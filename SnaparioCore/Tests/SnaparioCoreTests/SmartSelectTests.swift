@@ -10,6 +10,10 @@ private func content(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGF
     ScreenBox(CGRect(x: x, y: y, width: width, height: height), .content)
 }
 
+private func picture(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) -> ScreenBox {
+    ScreenBox(CGRect(x: x, y: y, width: width, height: height), .picture)
+}
+
 private let card = surface(100, 100, 600, 300)
 
 /// Each case: what is on screen, where the pointer is, and what a click should take.
@@ -26,6 +30,12 @@ private let pickCases: [(String, [ScreenBox], CGPoint, CGRect)] = [
     // Prevents: a click on one of a list's short entries taking the whole list.
     ("a list's entry is itself", [card, content(120, 150, 90, 130), content(120, 150, 60, 14)],
      CGPoint(x: 140, y: 156), CGRect(x: 120, y: 150, width: 60, height: 14)),
+    // Prevents: a click on a photo taking the caption block it sits in.
+    ("a picture stays itself", [card, picture(120, 150, 200, 120), content(120, 150, 300, 160)],
+     CGPoint(x: 200, y: 200), CGRect(x: 120, y: 150, width: 200, height: 120)),
+    // Prevents: a click on a photo in a soft frame taking only the sharp part.
+    ("a framed picture is the frame", [surface(100, 140, 300, 140), picture(150, 140, 200, 140)],
+     CGPoint(x: 250, y: 200), CGRect(x: 100, y: 140, width: 300, height: 140)),
     // Prevents: a click on a card's empty space taking something inside it.
     ("empty space is the card", [card, content(120, 150, 400, 12)], CGPoint(x: 600, y: 350), card.rect),
 ]

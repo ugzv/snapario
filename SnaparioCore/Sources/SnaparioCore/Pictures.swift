@@ -1,0 +1,152 @@
+import CoreGraphics
+
+/// Finds photos and other pictures. Neighbouring pixels in them differ a little, across and
+/// down: more than the one step at a time of an interface's gradient, and far less than the
+/// edges of writing.
+enum Pictures {
+    /// The picture is judged in squares of this many points.
+    private static let block = 8
+    /// The differences between neighbours that a picture's grain and shading make.
+    private static let soft = 3...24
+    /// The share of a square's pixels that differ softly, each way, when it is of a picture.
+    private static let share = 0.15
+
+    /// `rgba` is four bytes a pixel, rows from the top, `scale` pixels to a point. The
+    /// pictures are in points.
+    static func find(rgba: [UInt8], width: Int, height: Int, scale: Int) -> [CGRect] {
+        let side = block * scale
+        let columns = width / side, rows = height / side
+        guard columns > 0, rows > 0 else { return [] }
+        return rgba.withUnsafeBufferPointer { bytes in
+            func difference(_ a: Int, _ b: Int) -> Int {
+                max(abs(Int(bytes[a * 4]) - Int(bytes[b * 4])),
+                    abs(Int(bytes[a * 4 + 1]) - Int(bytes[b * 4 + 1])),
+                    abs(Int(bytes[a * 4 + 2]) - Int(bytes[b * 4 + 2])))
+            }
+            var textured = [Bool](repeating: false, count: columns * rows)
+            let enough = Int(Double(side * side) * share)
+            for row in 0..<rows {
+                for column in 0..<columns {
+                    var across = 0, down = 0
+                    for y in max(row * side, 1)..<(row + 1) * side {
+                        for x in max(column * side, 1)..<(column + 1) * side {
+                            let at = y * width + x
+                            if soft ~= difference(at, at - 1) { across += 1 }
+                            if soft ~= difference(at, at - width) { down += 1 }
+                        }
+                    }
+                    textured[row * columns + column] = across > enough && down > enough
+                }
+            }
+            return regions(textured, columns: columns, rows: rows).flatMap { cells in
+                let rough = CGRect(x: cells.minX * side, y: cells.minY * side, width: cells.width * side, height: cells.height * side)
+                let exact = sharpened(rough, reach: side * 3 / 2, width: width, height: height) { difference($0, $1) > 4 }
+                // A gap of two points or more with nothing in it parts two pictures.
+                return parted(exact, gap: 2 * scale, width: width, height: height) { difference($0, $1) <= 2 }
+            }
+            .filter { $0.width >= CGFloat(32 * scale) && $0.height >= CGFloat(32 * scale) }
+            .map { $0.applying(CGAffineTransform(scaleX: 1 / CGFloat(scale), y: 1 / CGFloat(scale))).integral }
+        }
+    }
+
+    /// Textured squares near one another, as boxes in squares, when they fill enough of one
+    /// to be a picture and not scattered detail.
+    private static func regions(_ textured: [Bool], columns: Int, rows: Int) -> [(minX: Int, minY: Int, width: Int, height: Int)] {
+        var seen = [Bool](repeating: false, count: textured.count)
+        var found: [(minX: Int, minY: Int, width: Int, height: Int)] = []
+        for first in textured.indices where textured[first] && !seen[first] {
+            seen[first] = true
+            var queue = [first]
+            var (minX, minY, maxX, maxY) = (columns, rows, 0, 0)
+            var next = 0
+            while next < queue.count {
+                let column = queue[next] % columns, row = queue[next] / columns
+                next += 1
+                (minX, minY, maxX, maxY) = (min(minX, column), min(minY, row), max(maxX, column), max(maxY, row))
+                // A smooth patch one square wide does not part a picture.
+                for y in max(row - 2, 0)...min(row + 2, rows - 1) {
+                    for x in max(column - 2, 0)...min(column + 2, columns - 1) where textured[y * columns + x] && !seen[y * columns + x] {
+                        seen[y * columns + x] = true
+                        queue.append(y * columns + x)
+                    }
+                }
+            }
+            let width = maxX - minX + 1, height = maxY - minY + 1
+            if min(width, height) >= 5, queue.count * 100 >= width * height * 35 {
+                found.append((minX, minY, width, height))
+            }
+        }
+        return found
+    }
+
+    /// A box of pixels split along every line of the page's own colour that crosses it, as the
+    /// gaps in a row or a grid of pictures do. A plain stretch of one picture, such as a black
+    /// backdrop, is not the page's colour and parts nothing.
+    private static func parted(
+        _ box: CGRect, gap: Int, width: Int, height: Int, same: (Int, Int) -> Bool
+    ) -> [CGRect] {
+        let xs = Int(box.minX)..<Int(box.maxX), ys = Int(box.minY)..<Int(box.maxY)
+        guard xs.count > 2, ys.count > 2 else { return [box] }
+        // The page, as seen just outside each side.
+        let page = [
+            (xs.lowerBound - 3, ys.lowerBound + ys.count / 2), (xs.upperBound + 2, ys.lowerBound + ys.count / 2),
+            (xs.lowerBound + xs.count / 2, ys.lowerBound - 3), (xs.lowerBound + xs.count / 2, ys.upperBound + 2),
+        ].filter { x, y in x >= 0 && x < width && y >= 0 && y < height }.map { x, y in y * width + x }
+        /// The stretches of `along` between runs of plain lines.
+        func pieces(_ along: Range<Int>, across: Range<Int>, at: (Int, Int) -> Int) -> [Range<Int>] {
+            var pieces: [Range<Int>] = []
+            var start = along.lowerBound
+            var plain = 0
+            for line in along {
+                let first = at(line, across.lowerBound)
+                if page.contains(where: { same(first, $0) }), across.allSatisfy({ same(first, at(line, $0)) }) {
+                    plain += 1
+                    continue
+                }
+                if plain >= gap {
+                    if line - plain > start { pieces.append(start..<line - plain) }
+                    start = line
+                }
+                plain = 0
+            }
+            let end = plain >= gap ? along.upperBound - plain : along.upperBound
+            if end > start { pieces.append(start..<end) }
+            return pieces
+        }
+        let across = pieces(xs, across: ys) { x, y in y * width + x }
+        let down = pieces(ys, across: xs) { y, x in y * width + x }
+        let parts = across.flatMap { x in
+            down.map { y in CGRect(x: x.lowerBound, y: y.lowerBound, width: x.count, height: y.count) }
+        }
+        // Each part may be crossed by gaps that did not reach across the whole.
+        return parts == [box] ? parts : parts.flatMap { parted($0, gap: gap, width: width, height: height, same: same) }
+    }
+
+    /// Each side of a box moved to the line near it where the most changes, which is where the
+    /// picture really ends. In pixels.
+    private static func sharpened(
+        _ box: CGRect, reach: Int, width: Int, height: Int, changes: (Int, Int) -> Bool
+    ) -> CGRect {
+        let (left, top, right, bottom) = (Int(box.minX), Int(box.minY), Int(box.maxX), Int(box.maxY))
+        /// The best line within reach of `rough`, along the middle of the other side.
+        func best(_ rough: Int, limit: Int, span: Range<Int>, pair: (Int, Int) -> (Int, Int)) -> Int {
+            let middle = span.lowerBound + span.count / 8..<span.upperBound - span.count / 8
+            var found = (line: min(max(rough, 0), limit), count: middle.count * 2 / 5)
+            for line in max(rough - reach, 1)..<max(min(rough + reach, limit), max(rough - reach, 1)) {
+                let count = middle.count { position in
+                    let (a, b) = pair(line, position)
+                    return changes(a, b)
+                }
+                if count > found.count { found = (line, count) }
+            }
+            return found.line
+        }
+        let across = { (x: Int, y: Int) in (y * width + x, y * width + x - 1) }
+        let down = { (y: Int, x: Int) in (y * width + x, (y - 1) * width + x) }
+        let x0 = best(left, limit: width, span: top..<min(bottom, height), pair: across)
+        let x1 = best(right, limit: width, span: top..<min(bottom, height), pair: across)
+        let y0 = best(top, limit: height, span: left..<min(right, width), pair: down)
+        let y1 = best(bottom, limit: height, span: left..<min(right, width), pair: down)
+        return CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+    }
+}

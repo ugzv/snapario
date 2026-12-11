@@ -50,6 +50,11 @@ public enum SmartSelect {
     /// rather than a word or a line of it.
     public static func likely(_ levels: [ScreenBox]) -> Int {
         var index = 0
+        // A picture in a frame of its own, such as one on a soft backdrop, is seen as the frame.
+        if levels.count > 1, levels[0].kind == .picture, levels[1].kind == .surface,
+           area(levels[1].rect) <= area(levels[0].rect) * 2 {
+            return 1
+        }
         while index + 1 < levels.count, levels[index].kind == .content {
             let now = levels[index].rect
             // A label or an icon stands for the control around it.

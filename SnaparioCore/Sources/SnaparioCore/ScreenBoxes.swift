@@ -5,8 +5,10 @@ public struct ScreenBox: Hashable, Sendable {
     public enum Kind: Sendable {
         /// A flat part with edges of its own: a window, a panel, a card, a button, a field.
         case surface
-        /// A cluster of detail: a line of text, a paragraph, an icon, a photo.
+        /// A cluster of detail: a line of text, a paragraph, an icon.
         case content
+        /// A photo or another picture, which is one thing however much is in it.
+        case picture
     }
 
     public var rect: CGRect
@@ -111,15 +113,55 @@ public enum ScreenBoxes {
                 }
             }
         }
-        let surfaces = surfaces(left: left, above: above, width: width, height: height)
-            + outlines(left: left, above: above, width: width, height: height)
+        let pictures = Pictures.find(rgba: rgba, width: pixelsWide, height: pixelsHigh, scale: scale)
+        // A flat part that runs from beside a picture into it, as a soft margin does, is no
+        // thing; inside one, only what is the size of a control laid over it is.
+        let surfaces = (surfaces(left: left, above: above, width: width, height: height)
+            + outlines(left: left, above: above, width: width, height: height) { x, y in
+                // How light a point is, read from the screen's own pixels.
+                let at = (min(max(y, 0), height - 1) * scale * pixelsWide + min(max(x, 0), width - 1) * scale) * 4
+                return Int(rgba[at]) + Int(rgba[at + 1]) + Int(rgba[at + 2])
+            })
+            .filter { surface in
+                !pictures.contains { picture in
+                    straddles(surface.rect, picture)
+                        || picture.insetBy(dx: -3, dy: -3).contains(surface.rect) && (surface.rect.width > 220 || surface.rect.height > 90)
+                }
+            }
+        let writing = detail(left: left, above: above, width: width, height: height, frames: surfaces.map(\.rect), pictures: pictures)
         let content = TextBlocks.find(
-            in: detail(left: left, above: above, width: width, height: height, frames: surfaces.map(\.rect)),
-            width: width, height: height, roots: surfaces.map(\.rect).filter { $0.width >= 160 && $0.height >= 80 })
+            in: writing, width: width, height: height,
+            roots: surfaces.map(\.rect).filter { $0.width >= 160 && $0.height >= 80 })
         // Detail that straddles the edge of a pane or a card is two things run together.
         let holders = surfaces.filter { $0.rect.width >= 80 && $0.rect.height >= 40 }
         let whole = content.filter { piece in !holders.contains { straddles(piece.rect, $0.rect) } }
-        return distinct(surfaces + whole)
+        // A frame holding a picture and next to nothing else, such as a photo with a plain
+        // backdrop, is seen as one picture.
+        let frames = surfaces.map(\.rect).filter {
+            // A surface as large as the picture is the page, not a frame.
+            $0.width * $0.height < CGFloat(width * height) / 2 && isFrame($0, of: pictures, writing: writing, width: width)
+        }
+        let seen = frames + pictures.filter { picture in !frames.contains { $0.insetBy(dx: -3, dy: -3).contains(picture) } }
+        // What is left of a frame's inside, its margins and grain, is the picture's own; only
+        // what is the size of a control laid over it is a thing.
+        func inside(_ box: CGRect, big: Bool) -> Bool {
+            frames.contains { $0.contains(box) && (!big || box.width > 220 || box.height > 90) }
+        }
+        let apart = whole.filter { !inside($0.rect, big: false) }
+        let loose = surfaces.filter { !inside($0.rect, big: true) && !frames.contains($0.rect) || frames.isEmpty }
+        return distinct(seen.map { ScreenBox($0, .picture) } + loose + apart)
+    }
+
+    private static func isFrame(_ surface: CGRect, of pictures: [CGRect], writing: [Bool], width: Int) -> Bool {
+        let room = surface.insetBy(dx: -3, dy: -3)
+        let held = pictures.filter { room.contains($0) }.reduce(0) { $0 + $1.width * $1.height }
+        let area = surface.width * surface.height
+        guard held > 0, area <= held * 6 else { return false }
+        var marks = 0
+        for y in Int(surface.minY)..<Int(surface.maxY) {
+            for x in Int(surface.minX)..<Int(surface.maxX) where writing[y * width + x] { marks += 1 }
+        }
+        return CGFloat(marks) < area * 0.007
     }
 
     private static func straddles(_ piece: CGRect, _ surface: CGRect) -> Bool {
@@ -191,7 +233,7 @@ public enum ScreenBoxes {
 
     /// Closed rings of edge, such as a faint capsule button whose soft corners let its fill
     /// run into the page.
-    private static func outlines(left: [Bool], above: [Bool], width: Int, height: Int) -> [ScreenBox] {
+    private static func outlines(left: [Bool], above: [Bool], width: Int, height: Int, light: (Int, Int) -> Int) -> [ScreenBox] {
         var seen = [Bool](repeating: false, count: width * height)
         var found: [ScreenBox] = []
         var pixels: [Int] = []
@@ -215,8 +257,15 @@ public enum ScreenBoxes {
             }
             // An edge lies between two pixels and is marked on the later one.
             let w = maxX - minX, h = maxY - minY
-            // Wider than tall, as a button or a field is and a letter is not.
-            guard w >= 28, h >= 16, w * 10 >= h * 17, pixels.count >= w + h else { continue }
+            guard w >= 28, h >= 16, pixels.count >= w + h else { continue }
+            // A border is thin: a few points inside it is as light as outside. A letter is
+            // solid ink, which is not.
+            let (midX, midY) = ((minX + maxX) / 2, (minY + maxY) / 2)
+            let thin = [
+                (light(minX + 4, midY), light(minX - 3, midY)), (light(maxX - 4, midY), light(maxX + 3, midY)),
+                (light(midX, minY + 4), light(midX, minY - 3)), (light(midX, maxY - 4), light(midX, maxY + 3)),
+            ].filter { abs($0 - $1) <= 120 }.count
+            guard thin >= 2 else { continue }
             // How much of its own box it runs along.
             var top = Set<Int>(), bottom = Set<Int>(), leading = Set<Int>(), trailing = Set<Int>()
             for pixel in pixels {
@@ -236,7 +285,9 @@ public enum ScreenBoxes {
 
     /// The edges that belong to letters, icons and pictures: those of rules and of the
     /// frames of surfaces are left out, or they would join everything inside a frame.
-    private static func detail(left: [Bool], above: [Bool], width: Int, height: Int, frames: [CGRect]) -> [Bool] {
+    private static func detail(
+        left: [Bool], above: [Bool], width: Int, height: Int, frames: [CGRect], pictures: [CGRect]
+    ) -> [Bool] {
         var detail = [Bool](repeating: false, count: width * height)
         func keepShortRuns(of edges: [Bool], lines: Int, length: Int, index: (Int, Int) -> Int) {
             for line in 0..<lines {
@@ -259,6 +310,10 @@ public enum ScreenBoxes {
                 for column in max(x, 0)..<max(min(x + w, width), max(x, 0)) { detail[row * width + column] = false }
             }
         }
+        // What is in a picture is the picture's own, not writing to be read.
+        for picture in pictures {
+            clear(Int(picture.minX) - 1, Int(picture.minY) - 1, Int(picture.width) + 3, Int(picture.height) + 3)
+        }
         for frame in frames {
             let (x, y, w, h) = (Int(frame.minX), Int(frame.minY), Int(frame.width), Int(frame.height))
             // The sides, and the corners, where a rounded frame is no straight line.
@@ -279,8 +334,9 @@ public enum ScreenBoxes {
     /// One box for each spot: where two have every side within a few points, the surface
     /// stays, or else the larger.
     private static func distinct(_ boxes: [ScreenBox]) -> [ScreenBox] {
+        func rank(_ kind: ScreenBox.Kind) -> Int { kind == .picture ? 0 : kind == .surface ? 1 : 2 }
         let ordered = boxes.sorted { a, b in
-            if (a.kind == .surface) != (b.kind == .surface) { return a.kind == .surface }
+            if a.kind != b.kind { return rank(a.kind) < rank(b.kind) }
             return a.rect.width * a.rect.height > b.rect.width * b.rect.height
         }
         var kept: [ScreenBox] = []

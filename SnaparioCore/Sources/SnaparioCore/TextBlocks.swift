@@ -6,7 +6,7 @@ enum TextBlocks {
     /// Lines closer than this share of their height are one block, such as a paragraph.
     private static let lineGap = 0.65
     /// Blank this wide, between two parts each this wide, divides columns.
-    private static let columnGap = 24, columnWidth = 120
+    private static let columnGap = 24, columnWidth = 60
 
     /// `detail` marks the pixels that belong to letters, icons and pictures. Each root, and
     /// the picture itself, is read on its own.
@@ -18,7 +18,8 @@ enum TextBlocks {
             let inside = root.insetBy(dx: 3, dy: 3)
             page.read(Region(
                 x: max(Int(inside.minX), 0)..<max(min(Int(inside.maxX), width), max(Int(inside.minX), 0)),
-                y: max(Int(inside.minY), 0)..<max(min(Int(inside.maxY), height), max(Int(inside.minY), 0))), into: &found)
+                y: max(Int(inside.minY), 0)..<max(min(Int(inside.maxY), height), max(Int(inside.minY), 0))),
+                into: &found, isRoot: true)
         }
         return found
     }
@@ -70,6 +71,12 @@ enum TextBlocks {
             runs(region.y) { count(region.x, $0..<$0 + 1) > 0 }
         }
 
+        /// The rows tall enough to be writing: slivers are what is left of an edge or the line
+        /// under a tab.
+        private func lines(_ region: Region) -> [Range<Int>] {
+            rows(region).filter { $0.count >= 6 }
+        }
+
         private func columns(_ region: Region) -> [Range<Int>] {
             runs(region.x) { count($0..<$0 + 1, region.y) > 0 }
         }
@@ -101,8 +108,10 @@ enum TextBlocks {
         }
 
         /// Splits a region along its widest kind of gap, adding each part and reading into it.
-        func read(_ region: Region, into found: inout [ScreenBox], depth: Int = 0) {
+        func read(_ region: Region, into found: inout [ScreenBox], depth: Int = 0, isRoot: Bool = false) {
             guard depth < 12, let region = trimmed(region) else { return }
+            // A root that is one line is no part of anything that would add it.
+            if isRoot, lines(region).count == 1, !isRowOfThings(region) { add(region, to: &found) }
             func take(_ parts: [Region], adding: Bool = true) {
                 for part in parts {
                     guard let part = trimmed(part) else { continue }
@@ -117,7 +126,7 @@ enum TextBlocks {
                 return take(cols.map { Region(x: $0, y: region.y) })
             }
 
-            let lines = rows(region)
+            let lines = lines(region)
             if lines.count > 1 {
                 let blocks = joined(lines) { last, next in
                     // By the height of one line, which a block already joined has many of.
@@ -128,21 +137,36 @@ enum TextBlocks {
                 return take((blocks.count > 1 ? blocks : lines).map { Region(x: region.x, y: $0) })
             }
 
+            // One real line among slivers of edge is that line on its own.
+            if lines.count == 1, lines[0] != region.y { return take([Region(x: region.x, y: lines[0])]) }
+            if lines.isEmpty { return }
+
             // One line: things set apart first, then the words of each.
-            let height = region.y.count
             let glyphs = columns(region)
-            let things = joined(glyphs) { _, _ in max(height * 6 / 5, 12) }
+            let things = things(region)
             if things.count > 1 { return take(things.map { Region(x: $0, y: region.y) }) }
-            let words = joined(glyphs) { _, _ in max(height * 3 / 10, 4) }
+            let words = joined(glyphs) { _, _ in max(region.y.count * 3 / 10, 4) }
             guard words.count > 1 else { return }
             for word in words {
                 if let part = trimmed(Region(x: word, y: region.y)) { add(part, to: &found) }
             }
         }
 
+        /// The parts of a line set further apart than its words are. How far that is goes by
+        /// the height of the writing, not of the tallest thing on the line.
+        private func things(_ region: Region) -> [Range<Int>] {
+            let glyphs = columns(region)
+            let heights = joined(glyphs) { _, _ in 4 }
+                .compactMap { trimmed(Region(x: $0, y: region.y))?.y.count }.sorted()
+            guard !heights.isEmpty else { return [] }
+            let height = heights[heights.count / 2]
+            // Large writing has wide spaces, yet less of them for its size.
+            let apart = height > 28 ? max(height / 2, 22) : max(height * 4 / 5, 10)
+            return joined(glyphs) { _, _ in apart }
+        }
+
         private func isRowOfThings(_ region: Region) -> Bool {
-            let height = region.y.count
-            return rows(region).count == 1 && joined(columns(region)) { _, _ in max(height * 6 / 5, 12) }.count > 1
+            lines(region).count == 1 && things(region).count > 1
         }
     }
 }
