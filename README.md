@@ -16,9 +16,15 @@ Snapario lives in the menu bar. Click its icon to show or hide the shelf; right-
 
 The shelf opens by itself when something arrives, a fresh capture flying into it (not with Reduce Motion on), and leaves by itself: 6 seconds after you drop, paste or copy something out, or after 30 seconds if you use nothing. It stays while you point at it, drag from it or write notes, and a shelf you opened yourself waits 5 minutes instead of 30 seconds. It fades for a few seconds before leaving unused, and pointing at it brings it back. A dot on the icon means a capture still waits unused.
 
-Drag a thumbnail to take one item or the row heading to take the whole set. Three captures in 10 seconds form a set of their own, as do two captures from different apps or sites within 10 seconds. The burst includes consecutive shots up to 10 seconds apart and ends at a longer pause. Slower captures from the same site or app stay together for up to two minutes between shots. Using or editing an item closes its set. Downloads stay separate from captures.
+Drag a thumbnail to take one item or the row heading to take the whole set. Three captures in 10 seconds form a set of their own, as do two captures from different apps or sites within 10 seconds. The burst includes consecutive shots up to 10 seconds apart and ends at a longer pause. Slower captures from the same project can stay together across apps for up to two minutes between shots. When the project is unknown, the site or app guides grouping. Two shots of the same view get a Before & After label. Using or editing an item closes its set. Downloads stay separate from captures.
 
-Removing or clearing moves Snapario's own captures to the Trash. Used ones are deleted a day after use, and one never used goes to the Trash after a week.
+⌘-click thumbnails across sets. The strip shows the picks in drag order. Drag a selected thumbnail, copy the picks or choose Group to keep those captures together. Right-click a capture for suggested merges, automatic grouping or Pin Set. Similar pictures can fold together. Expand them to pick one, or drag the row heading to take the whole set.
+
+Hover over a picture and press Space within three seconds, or right-click and choose Quick Preview. Add notes, drag to blur, copy text or use Save Crop to keep a cropped copy alongside the original. Press Space to close the preview.
+
+Use the magnifying glass to search across Recent and Earlier. Snapario reads text from capture images on this Mac while you search. It skips protected images and discards the text when search closes.
+
+For ten seconds after a screenshot, click Undo or swipe left on that button to move the shot to the Trash. A newer clipboard copy stays put. Removing or clearing moves Snapario's own captures to the Trash. Used ones are deleted a day after use, and unused ones go to the Trash after a week. Pinned sets stay in Recent and skip automatic cleanup and Clear Used. You can still remove them explicitly.
 
 ## Projects
 
@@ -50,9 +56,9 @@ A capture none of these decides is left without a project rather than guessed. T
 
 Whatever is under the pointer lights up: a button, a paragraph of text, a list entry, a picture, a card, a panel or the whole window. Click to capture it. Scroll, or press ↑ and ↓, for something larger or smaller, down to a single line or word. This is worked out from the picture on this Mac, so it works in any app, terminals included, and needs no extra access.
 
-The highlight follows the corners of a card, a round button or a pill when Snapario can see the outline. The saved crop stays rectangular. In a feed, point at a thumbnail to take the picture. Press ↑ to include the post when Snapario can see its edges or the dividers between posts. Changes in text colour and vertical separators help it pick out individual links and labels.
+The orange outline glides between levels as you scroll. A brief ripple and a light tap on supported trackpads signal a settled target. Reduce Motion turns these cues off. The highlight follows the corners of a card, a round button or a pill when Snapario can see the outline. The saved crop stays rectangular. In a feed, point at a thumbnail to take the picture. Press ↑ to include the post when Snapario can see its edges or the dividers between posts. Changes in text colour and vertical separators help it pick out individual links and labels.
 
-Or drag. The edges of a drag catch on the edges of what is on screen and of the window, and on the spot that leaves equal space on both sides. An edge does not cut a word or a line in half when a clean place is close, and runs on to the end of lines you have mostly taken. Hold ⌘ to drag freely, and Space to move the area while you drag it.
+During a screenshot drag a magnifier follows the snapped corner. The edges of a drag catch on the edges of what is on screen and of the window, and on the spot that leaves equal space on both sides. An edge does not cut a word or a line in half when a clean place is close, and runs on to the end of lines you have mostly taken. Hold ⌘ to drag freely, and Space to move the area while you drag it.
 
 ## Freeze and mark
 
@@ -110,7 +116,7 @@ swift test --package-path SnaparioCore
 Tools/check.sh
 ```
 
-The second clicks through a debug build on a made-up shelf. It takes the screen and keyboard for about half a minute.
+The second clicks through a debug build on a made-up shelf. It needs an unlocked screen and takes the keyboard while it runs. To check Undo without using the display, run the debug executable with `SNAPARIO_CHECK=store`. Both checks use a private clipboard and a disposable shelf. Run them one at a time.
 
 ## Layout
 
