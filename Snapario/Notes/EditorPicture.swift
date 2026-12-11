@@ -54,7 +54,7 @@ struct EditorPicture: View {
             Color.clear
                 .contentShape(.rect)
                 .onTapGesture { model.click(at: $0, in: size) }
-            if let draft {
+            if let draft, model.tool != .crop {
                 RoundedRectangle(cornerRadius: 4)
                     .fill(.gray.opacity(0.45))
                     .strokeBorder(.white.opacity(0.7), lineWidth: 1)
@@ -90,9 +90,32 @@ struct EditorPicture: View {
         .gesture(DragGesture(minimumDistance: 6)
             .onChanged { draft = CGRect(from: $0.startLocation, to: $0.location) }
             .onEnded { _ in
-                if let draft { model.cover(draft, in: size) }
+                if model.tool != .crop, let draft { model.cover(draft, in: size) }
                 draft = nil
             })
+        .overlay {
+            if model.tool == .crop {
+                let frame = CGRect(origin: .zero, size: size)
+                let saved = model.crop?.applying(CGAffineTransform(scaleX: size.width, y: size.height))
+                let area = (draft ?? saved ?? frame).intersection(frame)
+                ZStack(alignment: .topLeading) {
+                    Dim(cutout: area, radius: 0).fill(.black.opacity(0.52), style: FillStyle(eoFill: true))
+                    Rectangle().strokeBorder(Brand.orange, lineWidth: 2)
+                        .frame(width: area.width, height: area.height)
+                        .offset(x: area.minX, y: area.minY)
+                }
+                .contentShape(.rect)
+                .gesture(DragGesture(minimumDistance: 1)
+                    .onChanged { draft = CGRect(from: $0.startLocation, to: $0.location) }
+                    .onEnded { value in
+                        let crop = CGRect(from: value.startLocation, to: value.location).intersection(frame)
+                        if crop.width > 4, crop.height > 4 {
+                            model.crop = crop.applying(CGAffineTransform(scaleX: 1 / size.width, y: 1 / size.height))
+                        }
+                        draft = nil
+                    })
+            }
+        }
         .coordinateSpace(.named("picture"))
     }
 

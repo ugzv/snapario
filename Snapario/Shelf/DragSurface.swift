@@ -90,18 +90,34 @@ final class DragSurfaceView: NSView, NSDraggingSource {
     }
 
     private func updateHover(with event: NSEvent) {
+        (window as? ShelfPanel)?.point(at: pointedImage, in: self)
         let point = convert(event.locationInWindow, from: nil)
         guard bounds.contains(point) else { return setHover(.outside) }
         setHover(item(at: point).map { .item($0.id) } ?? .row)
     }
 
+    var pointedImage: UUID? {
+        guard let window, let hit = item(at: convert(window.mouseLocationOutsideOfEventStream, from: nil)),
+              hit.kind == .image, hit.awaitingCheck != true else { return nil }
+        return hit.id
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow == nil { (window as? ShelfPanel)?.point(at: nil, in: self) }
+        super.viewWillMove(toWindow: newWindow)
+    }
+
     override func mouseEntered(with event: NSEvent) { updateHover(with: event) }
     override func mouseMoved(with event: NSEvent) { updateHover(with: event) }
-    override func mouseExited(with event: NSEvent) { setHover(.outside) }
+    override func mouseExited(with event: NSEvent) {
+        (window as? ShelfPanel)?.point(at: nil, in: self)
+        setHover(.outside)
+    }
 
     // MARK: Press and drag
 
     override func mouseDown(with event: NSEvent) {
+        (window as? ShelfPanel)?.stopPointing()
         let hit = item(at: convert(event.locationInWindow, from: nil))
         if let hit, let store, event.modifierFlags.contains(.command) {
             store.toggleSelection(hit.id)

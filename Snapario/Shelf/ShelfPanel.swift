@@ -1,9 +1,62 @@
 import AppKit
 import SwiftUI
+import SnaparioCore
 
 /// The floating shelf window. It never takes focus, so the app you drop into stays active.
 final class ShelfPanel: NSPanel {
     private let layout: ShelfLayout
+    private var previewKey: HotKey?
+    private weak var previewOwner: DragSurfaceView?
+    private var previewID: UUID?
+    private var preview: NSPanel?
+    var onHide: (() -> Void)?
+
+    /// Bind Space only while the pointer is over a picture. The shelf must
+    /// leave keyboard focus with the destination app during an ordinary drag.
+    func point(at id: UUID?, in row: DragSurfaceView) {
+        if id == nil, previewOwner !== row { return }
+        guard previewID != id || previewOwner !== row else { return }
+        stopPointing()
+        guard let id, isShown, !isKeyWindow, NSApp.keyWindow == nil, preview?.isVisible != true else { return }
+        previewOwner = row
+        previewID = id
+        previewKey = HotKey(.preview) { [weak self, weak row] in
+            guard let self else { return }
+            stopPointing()
+            guard isShown, let row, row.window === self, let store = row.store,
+                  let item = store.item(id), row.pointedImage == id else { return }
+            showPreview(item, store: store)
+        }
+    }
+
+    func stopPointing() {
+        previewKey?.cancel()
+        previewKey = nil
+        previewOwner = nil
+        previewID = nil
+    }
+
+    func showPreview(_ item: ShelfItem, store: ShelfStore) {
+        stopPointing()
+        guard item.kind == .image, item.awaitingCheck != true else { return }
+        preview?.close()
+        let visible = (screen ?? Self.pointerScreen).visibleFrame
+        let size = CGSize(width: min(visible.width * 0.84, 1200), height: min(visible.height * 0.86, 900))
+        let panel = NSPanel(contentRect: CGRect(origin: .zero, size: size),
+                            styleMask: [.titled, .closable, .resizable, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel.title = item.outgoingTitle
+        panel.level = .floating
+        panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
+        panel.minSize = CGSize(width: 550, height: 330)
+        panel.contentView = NSHostingView(rootView: MarkerEditor(item: item, store: store, window: panel, preview: true))
+        panel.setContentSize(size)
+        panel.setFrameOrigin(NSPoint(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2))
+        preview = panel
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    var hasPreview: Bool { preview?.isVisible == true }
     /// On a small screen the shelf's top sits this share of the screen's height below the
     /// menu bar: clear of notifications, and of the toolbars along a window's top.
     private static let smallScreenDrop: CGFloat = 0.16
@@ -206,6 +259,10 @@ final class ShelfPanel: NSPanel {
 
     func hide() {
         guard isShown else { return }
+        stopPointing()
+        preview?.close()
+        preview = nil
+        onHide?()
         isShown = false
         isFading = false
         NSAnimationContext.runAnimationGroup({ context in

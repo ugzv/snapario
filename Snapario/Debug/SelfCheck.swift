@@ -94,6 +94,7 @@ final class SelfCheck {
     func run() async {
         await pause(1.5)
         await shelfKeepsItsShape()
+        await selectionAndCrop()
         await earlierLoadsAsItGoes()
         let card = Card()
         capture.onlyWindow = card.asAppWindow
@@ -121,6 +122,40 @@ final class SelfCheck {
         expect(!pictures.isEmpty, "the shelf shows pictures")
         expect(picturesInsideGlass, "a very long name leaves every picture inside the shelf")
         expect(panel.screen.map { $0.visibleFrame.contains(panel.frame) } == true, "the shelf is wholly on screen")
+    }
+
+    private func selectionAndCrop() async {
+        let ids = pictures.compactMap(\.id).prefix(2)
+        guard ids.count == 2, let first = ids.first, let item = store.item(first) else {
+            return expect(false, "two recent thumbnails are visible")
+        }
+        for id in ids {
+            guard let view = CellMarker.view(of: id, in: panel) else { continue }
+            let point = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+            mouse(.leftMouseDown, at: point, in: panel, with: .command)
+            mouse(.leftMouseUp, at: point, in: panel, with: .command)
+            await pause(0.35)
+        }
+        expect(store.selected == Array(ids), "command-click keeps both picks in order")
+        expect(picturesInsideGlass, "the selection strip fits the shelf")
+        store.selected = []
+        store.onPreview?(item)
+        await pause(0.5)
+        guard let preview = NSApp.windows.first(where: { $0 !== panel && $0 is NSPanel && $0.isVisible && $0.title == item.outgoingTitle }) else {
+            return expect(false, "quick preview opens")
+        }
+        let count = store.items.count
+        let middle = NSPoint(x: preview.frame.width / 2, y: preview.frame.height / 2)
+        expect(await click("crop"), "the preview has a crop tool")
+        await drag(in: preview, from: middle, to: NSPoint(x: middle.x + 120, y: middle.y + 55))
+        expect(await click("saveCrop"), "a crop can be saved")
+        expect(await wait { store.items.count > count }, "the crop lands as a new image")
+        expect(FileManager.default.fileExists(atPath: item.url.path), "the original remains after cropping")
+        press(" ", code: Key.space, in: preview)
+        expect(await wait { !preview.isVisible }, "Space closes quick preview")
+        if preview.isVisible { preview.close() }
+        if store.items.count > count { store.remove(Array(store.items.dropFirst(count)).map(\.id)) }
+        await pause(0.4)
     }
 
     private func earlierLoadsAsItGoes() async {

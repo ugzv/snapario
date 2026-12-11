@@ -19,6 +19,7 @@ struct Shortcut {
     static let addNotes = Shortcut(keyCode: kVK_ANSI_A, key: "a", modifiers: [.control, .option])
     static let toggleShelf = Shortcut(keyCode: kVK_ANSI_S, key: "s", modifiers: [.control, .option])
     static let copyLatest = Shortcut(keyCode: kVK_ANSI_C, key: "c", modifiers: [.control, .option])
+    static let preview = Shortcut(keyCode: kVK_Space, key: " ", modifiers: [])
     /// The menu's own, not registered with the system.
     static let quit = Shortcut(keyCode: kVK_ANSI_Q, key: "q", modifiers: .command)
 
@@ -39,10 +40,13 @@ struct Shortcut {
 final class HotKey {
     private static var actions: [UInt32: () -> Void] = [:]
     private static var handlerInstalled = false
+    private static var nextID: UInt32 = 0
+    private let id: UInt32
     private var ref: EventHotKeyRef?
 
     init(_ shortcut: Shortcut, action: @escaping () -> Void) {
-        let id = UInt32(Self.actions.count + 1)
+        Self.nextID &+= 1
+        id = Self.nextID
         Self.actions[id] = action
         if !Self.handlerInstalled {
             var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -54,6 +58,12 @@ final class HotKey {
         if status != noErr {
             Logger.snapario("hotkey").error("Shortcut with key code \(shortcut.keyCode) could not be registered: \(status)")
         }
+    }
+
+    func cancel() {
+        if let ref { UnregisterEventHotKey(ref) }
+        ref = nil
+        Self.actions[id] = nil
     }
 
     fileprivate static func fire(_ id: UInt32) { actions[id]?() }

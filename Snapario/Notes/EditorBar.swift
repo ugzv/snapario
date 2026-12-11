@@ -8,61 +8,98 @@ struct EditorBar: View {
     let close: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            let details = PrivacyToggle(hiding: !model.hidden.level(people: false).covered.isEmpty)
-            Button {
-                model.toggleHiding()
-            } label: {
-                Label(details.title, systemImage: details.symbol)
-                    .contentTransition(.symbolEffect(.replace))
+        HStack(spacing: 8) {
+            if model.tool == .crop {
+                Button("Cancel") { model.tool = .hide; model.crop = nil }
+                Text(model.store.toast ?? "Drag over the part to keep.").font(.callout).lineLimit(1)
+                Spacer(minLength: 0)
+                Button("Save Crop", action: model.saveCrop)
+                    .checkpoint("saveCrop")
+                    .disabled(model.crop == nil)
+                    .buttonStyle(.glassProminent)
+            } else {
+                tools
             }
-            .buttonStyle(.glass)
-            // The second level: other people's names, found by the on-device model when asked.
-            let hidingPeople = !model.hidden.level(people: true).covered.isEmpty
-            let people = PrivacyToggle(people: true, hiding: hidingPeople)
-            Button(people.title, systemImage: people.symbol) {
-                model.toggleHiding(people: true)
-            }
-            .labelStyle(.iconOnly)
-            .contentTransition(.symbolEffect(.replace))
-            .buttonStyle(.glass)
-            .help(hidingPeople ? "Show other people's names again" : "Replace other people's names with Person 1, Person 2…")
-            Text(status)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .contentTransition(.opacity)
-            Spacer(minLength: 12)
-            if zoom.scale > 1 {
-                Button("\(Int((zoom.scale * 100).rounded()))%") { zoom.zoom(to: 1, animated: true) }
-                    .buttonStyle(.glass)
-                    .monospacedDigit()
-                    .help("Show the whole picture again (⌘0)")
-            }
-            if model.canUndo {
-                Button("Undo", systemImage: "arrow.uturn.backward", action: model.undo)
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.glass)
-                    .help("Undo the last change (⌘Z)")
-            }
-            if !model.markers.isEmpty || !model.hidden.covered.isEmpty {
-                Button("Clear", action: model.clear)
-                    .buttonStyle(.glass)
-            }
-            Button("Done", action: close)
-                .keyboardShortcut(.return, modifiers: .command)
-                .buttonStyle(.glassProminent)
         }
+        .disabled(model.processing)
+        .tint(Brand.orange)
         .padding(8)
-        .frame(maxWidth: 640)
+        .frame(maxWidth: 880)
         .glassEffect(.regular, in: .capsule)
         .padding(.horizontal, 24)
         .animation(.snappy(duration: 0.2), value: status)
     }
 
+    @ViewBuilder private var tools: some View {
+        Button("Crop", systemImage: "crop") {
+            model.editing = nil
+            model.tool = .crop
+        }
+        .checkpoint("crop")
+        .help("Save a cropped copy")
+        .labelStyle(.iconOnly)
+        .buttonStyle(.glass)
+        Toggle(isOn: Binding(get: { model.tool == .blur }, set: { model.tool = $0 ? .blur : .hide })) {
+            Label("Blur", systemImage: "drop.halffull")
+        }
+        .toggleStyle(.button)
+        .labelStyle(.iconOnly)
+        .help("Drag to blur")
+        Button("Copy Text", systemImage: "text.viewfinder", action: model.copyText)
+            .labelStyle(.iconOnly)
+            .buttonStyle(.glass)
+            .help("Copy text from the picture")
+            .disabled(model.store.item(model.item.id)?.keepsWordsIn != false || !model.hidden.covered.isEmpty)
+        let details = PrivacyToggle(hiding: !model.hidden.level(people: false).covered.isEmpty)
+        Button {
+            model.toggleHiding()
+        } label: {
+            Label(details.title, systemImage: details.symbol)
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .buttonStyle(.glass)
+        // The second level: other people's names, found by the on-device model when asked.
+        let hidingPeople = !model.hidden.level(people: true).covered.isEmpty
+        let people = PrivacyToggle(people: true, hiding: hidingPeople)
+        Button(people.title, systemImage: people.symbol) {
+            model.toggleHiding(people: true)
+        }
+        .labelStyle(.iconOnly)
+        .contentTransition(.symbolEffect(.replace))
+        .buttonStyle(.glass)
+        .help(hidingPeople ? "Show other people's names again" : "Replace other people's names with Person 1, Person 2…")
+        Text(status)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .contentTransition(.opacity)
+        Spacer(minLength: 12)
+        if zoom.scale > 1 {
+            Button("\(Int((zoom.scale * 100).rounded()))%") { zoom.zoom(to: 1, animated: true) }
+                .buttonStyle(.glass)
+                .monospacedDigit()
+                .help("Show the whole picture again (⌘0)")
+        }
+        if model.canUndo {
+            Button("Undo", systemImage: "arrow.uturn.backward", action: model.undo)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.glass)
+                .help("Undo the last change (⌘Z)")
+        }
+        if !model.markers.isEmpty || !model.hidden.covered.isEmpty {
+            Button("Clear", action: model.clear)
+                .buttonStyle(.glass)
+        }
+        Button("Done", action: close)
+            .keyboardShortcut(.return, modifiers: .command)
+            .buttonStyle(.glassProminent)
+    }
+
     /// What has been done so far, or how to start.
     private var status: String {
         if let toast = model.store.toast { return toast }
+        if model.processing { return "Working…" }
+        if model.tool == .blur { return "Drag to blur. Click to add a note." }
         let covered = model.hidden.covered.count
         if model.markers.isEmpty && covered == 0 { return "Click to add a note. Drag to hide a part." }
         var parts: [String] = []

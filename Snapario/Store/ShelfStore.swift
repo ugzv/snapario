@@ -44,6 +44,7 @@ final class ShelfStore {
     /// Called after a new item lands on the shelf.
     @ObservationIgnored var onNewItem: (() -> Void)?
     /// Called after items were dragged out or copied.
+    @ObservationIgnored var onPreview: ((ShelfItem) -> Void)?
     @ObservationIgnored var onUsed: (() -> Void)?
     /// Called to capture once more the place a capture on the shelf shows.
     @ObservationIgnored var onCaptureAgain: ((ShelfItem) -> Void)?

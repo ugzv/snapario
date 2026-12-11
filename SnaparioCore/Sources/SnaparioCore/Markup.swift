@@ -20,6 +20,8 @@ public struct HiddenArea: Identifiable, Codable, Hashable, Sendable {
     /// True for the profile picture beside a hidden name. It is shown melted into a few soft
     /// patches of colour, and belongs to the same level as the name.
     public var face: Bool?
+    /// A blur drawn by hand covers the full rectangle, including its corners.
+    public var blur: Bool?
 
     /// Found by Snapario, not drawn by hand.
     public var wasFound: Bool { standIn != nil || face == true }
@@ -124,5 +126,26 @@ public struct Marker: Identifiable, Codable, Hashable, Sendable {
         self.x = x
         self.y = y
         self.note = note
+    }
+}
+
+public extension Marker {
+    /// Project a point or the visible part of a box onto a crop in unit coordinates.
+    func cropped(to crop: CGRect) -> Marker? {
+        guard !crop.isEmpty else { return nil }
+        var result = self
+        if let width, let height {
+            let clipped = crop.intersection(CGRect(x: x, y: y, width: width, height: height))
+            guard !clipped.isEmpty else { return nil }
+            result.x = (clipped.minX - crop.minX) / crop.width
+            result.y = (clipped.minY - crop.minY) / crop.height
+            result.width = clipped.width / crop.width
+            result.height = clipped.height / crop.height
+        } else {
+            guard crop.contains(CGPoint(x: x, y: y)) else { return nil }
+            result.x = (x - crop.minX) / crop.width
+            result.y = (y - crop.minY) / crop.height
+        }
+        return result
     }
 }

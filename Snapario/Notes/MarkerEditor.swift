@@ -13,6 +13,7 @@ struct MarkerEditor: View {
     let store: ShelfStore
     /// The window this editor fills.
     weak var window: NSWindow?
+    let preview: Bool
 
     @State private var model: MarkupModel
     @State private var zoom = PictureZoom()
@@ -21,7 +22,8 @@ struct MarkerEditor: View {
     /// Watches the keys that end a note. The text field swallows them before SwiftUI sees them.
     @State private var keys: Any?
 
-    init(item: ShelfItem, store: ShelfStore, window: NSWindow?) {
+    init(item: ShelfItem, store: ShelfStore, window: NSWindow?, preview: Bool = false) {
+        self.preview = preview
         self.item = item
         self.store = store
         self.window = window
@@ -68,6 +70,7 @@ struct MarkerEditor: View {
             .onChange(of: store.item(item.id)?.hidden) { _, saved in
                 if saved ?? [] != model.hidden { model.hidden = saved ?? [] }
             }
+            .onChange(of: store.item(item.id) == nil) { if store.item(item.id) == nil { window?.close() } }
             .onDisappear {
                 keys.map(NSEvent.removeMonitor)
                 model.save()
@@ -79,6 +82,10 @@ struct MarkerEditor: View {
     private func pressed(_ event: NSEvent) -> Bool {
         // While a note is being typed the keys are the field's, but for those that end it.
         guard model.editing == nil else { return model.endNote(on: event.keyCode) }
+        if preview, event.keyCode == Key.escape || event.keyCode == Key.space && zoom.scale == 1 {
+            if !event.isARepeat { window?.close() }
+            return true
+        }
         if zoom.keyDown(event) { return true }
         // ⌘Z takes back the last change. While a note is being typed it undoes typing instead.
         // Matched by letter, not by key position: Z sits elsewhere on some keyboards.

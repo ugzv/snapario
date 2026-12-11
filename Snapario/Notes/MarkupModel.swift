@@ -1,3 +1,4 @@
+import AppKit
 import SnaparioCore
 import SwiftUI
 
@@ -11,6 +12,10 @@ final class MarkupModel {
     var hidden: [HiddenArea]
     /// The note being typed.
     var editing: UUID?
+    enum Tool { case hide, blur, crop }
+    var tool = Tool.hide
+    var crop: CGRect?
+    var processing = false
     /// True once anything was changed here, so the finished picture is copied on the way out.
     private(set) var changed = false
     /// The notes and hidden parts as they were before each change, newest last.
@@ -138,9 +143,14 @@ final class MarkupModel {
     func cover(_ box: CGRect, in size: CGSize) {
         let box = box.intersection(CGRect(origin: .zero, size: size))
         guard box.width > 4, box.height > 4 else { return }
-        let drawn = HiddenArea(
+        var drawn = HiddenArea(
             x: box.minX / size.width, y: box.minY / size.height,
             width: box.width / size.width, height: box.height / size.height)
+        if tool == .blur {
+            drawn.blur = true
+            hidden.append(drawn)
+            return
+        }
         let known = hidden.indices.filter { hidden[$0].wasFound && hidden[$0].overlaps(drawn) }
         // Only when those details fill most of the box. A bigger box means more than them.
         let filled = known.reduce(0) { $0 + hidden[$1].width * hidden[$1].height }
@@ -148,6 +158,75 @@ final class MarkupModel {
             for index in known { hidden[index].off = nil }
         } else {
             hidden.append(drawn)
+        }
+    }
+}
+
+extension MarkupModel {
+    func saveCrop() {
+        save()
+        guard let crop, let latest = store.item(item.id), !processing, latest.awaitingCheck != true else { return }
+        processing = true
+        Task {
+            defer { processing = false }
+            let result = await Task.detached(priority: .userInitiated) {
+                Self.croppedImage(latest, region: crop)
+            }.value
+            guard let (png, region, width, height) = result, let current = store.item(item.id),
+                  current.awaitingCheck != true, current.covered == latest.covered else {
+                return store.show(toast: "Couldn’t crop this picture. Try again.")
+            }
+            let now = Date()
+            let file = ShelfDisk.newCapture(named: nil, at: now)
+            do { try png.write(to: file, options: [.atomic]) }
+            catch { return store.show(toast: "Couldn’t save the crop.") }
+            var copy = ShelfItem(url: file, kind: .image, source: .snapario, createdAt: now,
+                                 sourceApp: current.sourceApp, pixelWidth: width, pixelHeight: height, ownsFile: true)
+            copy.project = current.project
+            copy.projectFrom = current.projectFrom
+            copy.sourceBundleID = current.sourceBundleID
+            copy.sourceHost = current.sourceHost
+            copy.guarded = current.keepsWordsIn
+            if !current.keepsWordsIn {
+                copy.title = current.title
+                copy.pageURL = current.pageURL
+            }
+            copy.markers = current.markers?.compactMap { $0.cropped(to: region) }
+            store.add(copy)
+            self.crop = nil
+            tool = .hide
+            store.show(toast: "Crop saved to the shelf. Original kept.")
+        }
+    }
+
+    /// Cover first, then crop. No original hidden pixels get copied into the new file.
+    nonisolated private static func croppedImage(_ item: ShelfItem, region: CGRect) -> (Data, CGRect, Int, Int)? {
+        guard let image = item.covered.isEmpty ? Upright.image(at: item.url) : Redactor.hiding(item.covered, in: item.url)
+        else { return nil }
+        let size = CGSize(width: image.width, height: image.height)
+        let pixels = region.applying(CGAffineTransform(scaleX: size.width, y: size.height)).integral
+            .intersection(CGRect(origin: .zero, size: size))
+        guard pixels.width > 1, pixels.height > 1, let cropped = image.cropping(to: pixels),
+              let data = NSBitmapImageRep(cgImage: cropped).representation(using: .png, properties: [:]) else { return nil }
+        return (data, pixels.applying(CGAffineTransform(scaleX: 1 / size.width, y: 1 / size.height)), cropped.width, cropped.height)
+    }
+
+    func copyText() {
+        save()
+        guard let latest = store.item(item.id), !processing, !latest.keepsWordsIn else { return }
+        processing = true
+        let board = NSPasteboard.shelf
+        let revision = board.changeCount
+        Task {
+            defer { processing = false }
+            let text = await Task.detached(priority: .userInitiated) { PrivateDetails.text(in: latest.url) }.value
+            guard let current = store.item(item.id), !current.keepsWordsIn, hidden.covered.isEmpty,
+                  board.changeCount == revision else { return store.show(toast: "Picture or clipboard changed. Try again.") }
+            guard let text, !text.isEmpty else { return store.show(toast: "No text found.") }
+            board.clearContents()
+            board.setString(text, forType: .string)
+            changed = false
+            store.show(toast: "Text copied.")
         }
     }
 }

@@ -30,6 +30,9 @@ enum ItemMenu {
         if items.count == 1, let item = store.item(items[0].id) {
             menu.addItem(.separator())
             if item.kind == .image {
+                if item.awaitingCheck != true {
+                    menu.addItem(actionItem("Quick Preview   Space", symbol: "eye") { store.onPreview?(item) })
+                }
                 menu.addItem(actionItem("Add Notes…", symbol: "square.and.pencil") {
                     MarkerEditor.open(item, store: store)
                 })

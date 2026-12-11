@@ -67,3 +67,18 @@ private func privacyToggle(_ example: PrivacyCase) {
     let plain = try JSONDecoder().decode(Marker.self, from: JSONEncoder().encode(Marker(pill, on: picture)))
     #expect(plain.cornerRadius(in: pill.size) == nil)
 }
+
+@Test func cropRemovesNotesOutsideAndRelocatesClippedBoxes() throws {
+    let picture = CGRect(x: 0, y: 0, width: 100, height: 100)
+    let crop = CGRect(x: 0.25, y: 0.25, width: 0.5, height: 0.5)
+    let point = Marker(x: 0.5, y: 0.5)
+    #expect(point.cropped(to: crop) == point)
+    #expect(Marker(x: 0, y: 0).cropped(to: crop) == nil)
+    var mark = Marker(CGRect(x: 50, y: 0, width: 50, height: 50), on: picture)
+    mark.note = "inside"
+    let clipped = try #require(mark.cropped(to: crop))
+    #expect(clipped.x == 0.5 && clipped.y == 0)
+    #expect(clipped.width == 0.5 && clipped.height == 0.5)
+    #expect(clipped.note == mark.note)
+    #expect(mark.cropped(to: .zero) == nil)
+}
