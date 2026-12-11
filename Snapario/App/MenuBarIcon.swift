@@ -72,17 +72,15 @@ final class MenuBarIcon: NSObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + soonest.timeIntervalSince(now) + 1, execute: work)
     }
 
-    /// The glyph with a dot at its top right, and a clear ring that keeps the two apart.
+    /// The glyph with a dot beside its top right corner. The picture is wider by the dot's room,
+    /// so the dot never cuts into the logo's square.
     private static let dottedGlyph: NSImage? = {
         guard let glyph = NSImage(named: "Glyph") else { return nil }
-        let dotted = NSImage(size: glyph.size, flipped: false) { bounds in
-            glyph.draw(in: bounds)
-            let dot = NSRect(x: bounds.maxX - 6, y: bounds.maxY - 6, width: 6, height: 6)
-            NSGraphicsContext.current?.compositingOperation = .destinationOut
-            NSBezierPath(ovalIn: dot.insetBy(dx: -1.5, dy: -1.5)).fill()
-            NSGraphicsContext.current?.compositingOperation = .sourceOver
+        let size = NSSize(width: glyph.size.width + 3, height: glyph.size.height)
+        let dotted = NSImage(size: size, flipped: false) { bounds in
+            glyph.draw(in: NSRect(origin: .zero, size: glyph.size))
             NSColor.black.setFill()
-            NSBezierPath(ovalIn: dot).fill()
+            NSBezierPath(ovalIn: NSRect(x: bounds.maxX - 4.5, y: bounds.maxY - 4.5, width: 4.5, height: 4.5)).fill()
             return true
         }
         dotted.isTemplate = true

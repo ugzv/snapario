@@ -131,7 +131,7 @@ A capture goes from `AreaCapture` through `CaptureIntake` to `ShelfStore`, which
 npx wrangler pages deploy site --project-name snapario --branch main
 ```
 
-`Tools/RenderIcon.swift` draws the mark, a leaning capture on a box, and the logo, the name in Fredoka (`Tools/Fonts`) with the same capture as the dot of its i and the hole of each round letter. It writes the app icon, the menu bar glyph, the logo on shared captures and the website's art:
+`Tools/RenderIcon.swift` draws the mark, a leaning capture (on a box in the app icon), and the logo, the name in Fredoka (`Tools/Fonts`) with the same capture as the dot of its i and the hole of each round letter. It writes the app icon, the menu bar glyph, the logo on shared captures and the website's art:
 
 ```bash
 swift Tools/RenderIcon.swift

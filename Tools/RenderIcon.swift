@@ -7,8 +7,8 @@ import CoreText
 //
 //     swift Tools/RenderIcon.swift
 //
-// The mark is a capture, a rounded square leaning as it flies, on a box: white on orange, or cut
-// out of the box where there is one colour only. The logo is the name alone, set in Fredoka
+// The mark is a capture, a rounded square leaning as it flies: alone in the menu bar, and white on
+// an orange box for the app icon and the website. The logo is the name alone, set in Fredoka
 // (Tools/Fonts, SIL Open Font License): the same capture is the dot of its i, landing, and the
 // hole of each of its round letters.
 
@@ -42,11 +42,6 @@ func capturePath(share: CGFloat, side: CGFloat, origin: CGPoint = .zero) -> CGPa
     var place = CGAffineTransform(translationX: origin.x + side * (1 - share) / 2, y: origin.y + side * (1 - share) / 2)
         .scaledBy(x: side * share, y: side * share)
     return fitted.copy(using: &place)!
-}
-
-/// The box the capture sits on, `side` across with its bottom left at `origin`.
-func box(side: CGFloat, origin: CGPoint = .zero) -> CGPath {
-    rounded(CGRect(origin: origin, size: CGSize(width: side, height: side)), side * 0.23)
 }
 
 func fill(_ canvas: CGContext, _ path: CGPath, _ color: NSColor) {
@@ -228,9 +223,7 @@ for side in [16, 32, 64, 128, 256, 512, 1024] {
 }
 // The menu bar glyph is 18 points high.
 for (side, name) in [(18, "glyph.png"), (36, "glyph@2x.png")] {
-    let across = CGFloat(side) * 0.82, inset = CGPoint(x: CGFloat(side) * 0.09, y: CGFloat(side) * 0.09)
-    let cut = box(side: across, origin: inset).subtracting(capturePath(share: 0.56, side: across, origin: inset))
-    write(png(side, side) { fill($0, cut, .black) }, "\(assets)/Glyph.imageset/\(name)")
+    write(png(side, side) { fill($0, capturePath(share: 0.82, side: CGFloat(side)), .black) }, "\(assets)/Glyph.imageset/\(name)")
 }
 
 // The logo that signs shared captures, on the strip's dark ground, as a PDF so it stays sharp.
@@ -248,7 +241,7 @@ for (name, color) in [("logo-on-dark", NSColor.white), ("logo-on-light", ink)] {
     print("\(name).svg is \(Int(logo.width)) × \(Int(logo.height))")
 }
 svg(100, 100, [
-    svgShape(box(side: 100), persimmon, height: 100),
+    svgShape(rounded(CGRect(x: 0, y: 0, width: 100, height: 100), 23), persimmon, height: 100),
     svgShape(capturePath(share: 0.56, side: 100), .white, height: 100),
 ], to: "site/assets/favicon.svg")
 write(appIcon(512), "site/assets/icon-512.png")
