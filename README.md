@@ -125,7 +125,7 @@ A capture goes from `AreaCapture` through `CaptureIntake` to `ShelfStore`, which
 
 ## Release and website
 
-`Tools/release.sh --publish` builds, signs and notarises the app and uploads `Snapario.dmg` as a GitHub release. The website is the static folder `site/`, served by Cloudflare Pages:
+`Tools/release.sh --publish` builds, signs and notarises the app and uploads `Snapario.dmg` as a GitHub release. The website is the static folder `site/`, served by Cloudflare Pages, with `functions/` redirecting the other host names to `snapario.com`:
 
 ```bash
 npx wrangler pages deploy site --project-name snapario --branch main

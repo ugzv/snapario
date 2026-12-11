@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · Snapario</title>
+<meta name="description" content="Snapario has no account, no telemetry and no analytics. The only network request it makes fetches a captured site's icon from that site.">
+<link rel="canonical" href="https://snapario.com/privacy">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fbf7f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#140e0c" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/icon-180.png">
+<link rel="stylesheet" href="/site.css">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Snapario">
+<meta property="og:url" content="https://snapario.com/privacy">
+<meta property="og:title" content="Privacy · Snapario">
+<meta property="og:description" content="No account, no telemetry, no analytics. Your captures stay on your Mac until you send them.">
+<meta property="og:image" content="https://snapario.com/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href="/" aria-label="Snapario home">
+      <picture>
+        <source srcset="/assets/logo-on-dark.svg" media="(prefers-color-scheme: dark)">
+        <img src="/assets/logo-on-light.svg" alt="" width="160" height="28">
+      </picture>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="/#features">Features</a>
+      <a href="/#agents">Agents</a>
+      <a href="/privacy" aria-current="page">Privacy</a>
+      <a href="https://github.com/ugzv/snapario">Source</a>
+    </nav>
+    <a class="btn btn-primary btn-small for-mac" href="https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg">Download</a>
+  </div>
+</header>
+
+<main id="main" class="page">
+  <article class="wrap prose">
+    <h1>Privacy</h1>
+    <p class="lead">Snapario has no account, no telemetry and no analytics. Your captures stay on your Mac until you send them somewhere.</p>
+
+    <h2>What stays on your Mac</h2>
+    <p>Captures, recordings, notes and the shelf itself are kept in Snapario’s folder in Application Support on your Mac. Reading the text in a picture, finding private details and other people’s names, and placing captures in projects all happen on your Mac, with macOS’s own on-device tools.</p>
+
+    <h2>The one request Snapario makes</h2>
+    <p>When you capture a web page, Snapario shows the site’s icon beside it. To get the icon, it asks that site: first for <code>/favicon.ico</code>, then for the icon the site’s front page names. It keeps the icon on your Mac. Like any visit, the site sees the request come from your IP address.</p>
+    <p>That is the only network request Snapario makes. It does not report usage or errors, and it does not check for updates. Get new versions from this site or the source page.</p>
+
+    <h2>What leaves, and when</h2>
+    <p>A capture leaves your Mac only when you drag it, copy it or paste it somewhere, or when a coding agent you connected asks for it. It goes out with any hidden details covered and, unless you turned it off, a strip saying what it shows. A capture from a site or app you always hide waits until you have checked it.</p>
+    <p>A coding agent reads the shelf through a program on your Mac that the agent starts. What the agent does with a picture after that is up to the agent.</p>
+
+    <h2>This website</h2>
+    <p>snapario.com sets no cookies, runs no analytics and loads nothing from other sites. The host that serves it sees the usual details of each request, such as your IP address, to deliver the pages.</p>
+
+    <h2>Check it yourself</h2>
+    <p>Snapario is open source under GPL-3.0, so every line of this can be checked in <a href="https://github.com/ugzv/snapario">the source</a>. Questions are welcome in the <a href="https://github.com/ugzv/snapario/issues">issue tracker</a>.</p>
+
+    <p class="fine">Last updated 11 December 2026.</p>
+  </article>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-row">
+    <a class="brand brand-small" href="/" aria-label="Snapario home">
+      <picture>
+        <source srcset="/assets/logo-on-dark.svg" media="(prefers-color-scheme: dark)">
+        <img src="/assets/logo-on-light.svg" alt="" width="120" height="21">
+      </picture>
+    </a>
+    <p>Free software under <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a>.</p>
+    <nav class="foot-nav" aria-label="Footer">
+      <a href="/privacy" aria-current="page">Privacy</a>
+      <a href="https://github.com/ugzv/snapario">Source</a>
+      <a href="https://github.com/ugzv/snapario/releases">Releases</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>
