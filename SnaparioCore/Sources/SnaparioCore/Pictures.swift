@@ -4,6 +4,43 @@ import CoreGraphics
 /// down: more than the one step at a time of an interface's gradient, and far less than the
 /// edges of writing.
 enum Pictures {
+    /// White lettering over a darkened photo footer. Require two aligned lines
+    /// with a clear gutter to avoid turning bright patches into targets.
+    static func caption(in photo: CGRect, rgba: [UInt8], width: Int, scale: Int) -> [ScreenBox] {
+        guard photo.width >= 180, photo.height >= 160 else { return [] }
+        let x = Int(photo.minX) + 6..<Int(photo.maxX) - 6
+        let end = Int(photo.maxY)
+        var lines: [CGRect] = []
+        var line = CGRect.null
+        for y in (end - min(Int(photo.height * 0.45), 150))..<end {
+            var start: Int?, last = 0, count = 0
+            for column in x {
+                let at = (y * width + column) * scale * 4
+                guard min(rgba[at], rgba[at + 1], rgba[at + 2]) >= 239 else { continue }
+                if start == nil { start = column }
+                last = column
+                count += 1
+            }
+            if let start, count >= 5, count < x.count / 2 {
+                line = line.union(CGRect(x: start, y: y, width: last - start + 1, height: 1))
+            } else if !line.isNull {
+                if line.height >= 10 { lines.append(line) }
+                line = .null
+            }
+        }
+        guard lines.count >= 2 else { return [] }
+        let first = lines[lines.count - 2], second = lines[lines.count - 1]
+        let words = first.union(second)
+        let margin = words.minX - photo.minX
+        guard (8...44).contains(margin), abs(first.minX - second.minX) <= 6,
+              first.width > 48, second.width > 32, words.width < photo.width * 0.93,
+              second.minY - first.maxY <= 16, abs(first.height - second.height) <= 8,
+              photo.maxY - second.maxY <= 40, words.height <= 82 else { return [] }
+        let top = words.minY - margin / 2
+        let footer = CGRect(x: photo.minX, y: top, width: photo.width, height: photo.maxY - top)
+        return [ScreenBox(words, .label), ScreenBox(footer, .surface)]
+    }
+
     /// The picture is judged in squares of this many points.
     private static let block = 8
     /// The differences between neighbours that a picture's grain and shading make.

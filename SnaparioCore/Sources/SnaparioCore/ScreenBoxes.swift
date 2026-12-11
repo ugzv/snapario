@@ -180,7 +180,8 @@ public enum ScreenBoxes {
             !frames.contains { isBackdrop(surface.rect, in: $0) } && !icons.contains { $0.contains(surface.rect) }
         }
         let posts = rows.filter { row in !seen.contains { $0.intersects(row) && !row.contains($0) } }
-        let boxes = distinct(seen.map { ScreenBox($0, .picture) } + loose + apart + posts.map { ScreenBox($0, .surface) })
+        let captions = seen.flatMap { Pictures.caption(in: $0, rgba: rgba, width: pixelsWide, scale: scale) }
+        let boxes = distinct(captions + seen.map { ScreenBox($0, .picture) } + loose + apart + posts.map { ScreenBox($0, .surface) })
         return boxes.map { box in
             guard !box.isDetail else { return box }
             // Very short strips of solid ink are often the outline of an underlined word.

@@ -19,7 +19,9 @@ enum TextBlocks {
         let whole = CGRect(x: 0, y: 0, width: width, height: height)
         for root in [whole] + roots {
             if root != whole, root.height < 80 || root.width < 160 {
-                if let icon = page.leadingIcon(in: root) { icons.append(icon) }
+                let rows = page.pairedRows(in: root)
+                if !rows.isEmpty { found += rows }
+                else if let icon = page.leadingIcon(in: root) { icons.append(icon) }
                 continue
             }
             let inside = root.insetBy(dx: 3, dy: 3)
@@ -118,6 +120,24 @@ enum TextBlocks {
             let width = region.x.count - 1, height = region.y.count - 1
             guard min(width, height) >= 5, max(width, height) >= 9 else { return }
             found.append(ScreenBox(CGRect(x: region.x.lowerBound, y: region.y.lowerBound, width: width, height: height), kind))
+        }
+
+            /// A short panel may hold two centred rows with independent actions.
+        /// Keep the panel as a scroll level and split at the whitespace between rows.
+        func pairedRows(in panel: CGRect) -> [ScreenBox] {
+            guard (48...78).contains(panel.height), panel.width >= 76, panel.width <= 340 else { return [] }
+            let inside = panel.insetBy(dx: 6, dy: 5)
+            let x = Int(inside.minX)..<Int(inside.maxX)
+            let region = Region(x: x, y: Int(inside.minY)..<Int(inside.maxY))
+            let rows = lines(region)
+            guard rows.count == 2, rows[1].lowerBound - rows[0].upperBound >= 4,
+                  rows.allSatisfy({ row in
+                      guard let span = trimmed(Region(x: x, y: row))?.x else { return false }
+                      return span.count >= 20 && abs(CGFloat(span.lowerBound + span.upperBound) / 2 - panel.midX) < 8
+                  }) else { return [] }
+            let y = CGFloat((rows[0].upperBound + rows[1].lowerBound) / 2)
+            let (top, bottom) = panel.divided(atDistance: y - panel.minY, from: .minYEdge)
+            return [ScreenBox(top, .surface), ScreenBox(bottom, .surface)]
         }
 
         /// A large icon beside a label, with space separating the two. Look inside

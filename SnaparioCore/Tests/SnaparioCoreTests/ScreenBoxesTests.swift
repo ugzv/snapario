@@ -357,3 +357,40 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
         #expect(levels[SmartSelect.likely(levels)].rect.isClose(to: CGRect(x: 195, y: 55, width: 210, height: 180), within: 4))
     }
 }
+
+@Test func pairedLinkAndSubtitleRemainSeparateInsideACompactPanel() throws {
+    let image = canvas { context in
+        context.setFillColor(CGColor(gray: 0.93, alpha: 1))
+        context.fill(CGRect(x: 120, y: 50, width: 168, height: 60))
+        for (row, ink) in [CGColor(srgbRed: 0.1, green: 0.3, blue: 1, alpha: 1), CGColor(gray: 0.1, alpha: 1)].enumerated() {
+            context.setFillColor(ink)
+            for i in 0..<15 { context.fill(CGRect(x: 145 + i * 8, y: 60 + row * 26, width: 5, height: 14)) }
+        }
+    }
+    let boxes = seen(image)
+    for y in [67, 93] {
+        let levels = SmartSelect.levels(at: CGPoint(x: 180, y: y), in: boxes, window: nil)
+        try #require(!levels.isEmpty)
+        let pick = levels[SmartSelect.likely(levels)]
+        #expect(pick.rect.height < 37 && pick.rect.width >= 155)
+        #expect(levels.contains { $0.rect.height >= 57 && $0.rect.width < 175 })
+    }
+}
+
+@Test func photoCaptionRequiresTwoAlignedLinesAndKeepsPhotoReachable() throws {
+    let photo = CGRect(x: 60, y: 30, width: 320, height: 245)
+    let image = canvas { context in
+        grain(context, photo, base: 0.3)
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        for (row, count) in [18, 14].enumerated() {
+            for i in 0..<count { context.fill(CGRect(x: 80 + i * 10, y: 208 + row * 26, width: 6, height: 17)) }
+        }
+    }
+    let boxes = seen(image)
+    let levels = SmartSelect.levels(at: CGPoint(x: 110, y: 220), in: boxes, window: nil)
+    try #require(!levels.isEmpty)
+    #expect(levels[SmartSelect.likely(levels)].rect.width < 220)
+    #expect(levels.contains { $0.kind == .picture && $0.rect.isClose(to: photo, within: 3) })
+    let above = SmartSelect.levels(at: CGPoint(x: 90, y: 100), in: boxes, window: nil)
+    #expect(above[SmartSelect.likely(above)].kind == .picture)
+}

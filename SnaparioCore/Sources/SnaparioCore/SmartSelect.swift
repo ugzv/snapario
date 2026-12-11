@@ -125,13 +125,15 @@ public enum SmartSelect {
         while index + 1 < levels.count, levels[index].isDetail {
             let now = levels[index].rect
             // A label or an icon stands for the control around it.
-            let control = (index + 1..<levels.count).last { above in
+            let control = (index + 1..<levels.count).first { above in
                 let rect = levels[above].rect
                 let inset: CGFloat = levels[above].cornerRadius == rect.height / 2 ? 1 : 3
+                let row = levels.dropFirst(above + 1).first?.rect
+                let split = row.map { abs($0.width - rect.width) <= 3 && $0.height >= rect.height * 1.5 && $0.height <= 78 } == true
                 return levels[above].kind == .surface && rect.height <= 64
                     && (rect.height <= 44 || levels[above].cornerRadius != 0 || rect.width < rect.height * 1.4)
-                    && rect.width <= max(now.width * 3, rect.height * 4)
-                    && area(rect) <= max(area(now) * 9, 40 * 40) && rect.insetBy(dx: inset, dy: inset).contains(now)
+                    && (split || rect.width <= max(now.width * 3, rect.height * 4) && area(rect) <= max(area(now) * 9, 40 * 40))
+                    && rect.insetBy(dx: inset, dy: inset).contains(now)
             }
             let next = levels[index + 1]
             if let control {
