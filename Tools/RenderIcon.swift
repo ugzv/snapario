@@ -8,8 +8,9 @@ import CoreText
 //     swift Tools/RenderIcon.swift
 //
 // The mark is a capture, a rounded square leaning as it flies, on a box: white on orange, or cut
-// out of the box where there is one colour only. The name is set in Fredoka (Tools/Fonts, SIL
-// Open Font License), and the dot of its i is the same capture, landing.
+// out of the box where there is one colour only. The logo is the name alone, set in Fredoka
+// (Tools/Fonts, SIL Open Font License): the same capture is the dot of its i, landing, and the
+// hole of each of its round letters.
 
 let persimmon = NSColor(srgbRed: 1.0, green: 0.33, blue: 0.14, alpha: 1)
 let ink = NSColor(srgbRed: 0.09, green: 0.07, blue: 0.07, alpha: 1)
@@ -48,11 +49,6 @@ func box(side: CGFloat, origin: CGPoint = .zero) -> CGPath {
     rounded(CGRect(origin: origin, size: CGSize(width: side, height: side)), side * 0.23)
 }
 
-/// The mark in colour.
-func badge(side: CGFloat, origin: CGPoint = .zero) -> [(path: CGPath, color: NSColor)] {
-    [(box(side: side, origin: origin), persimmon), (capturePath(share: 0.56, side: side, origin: origin), .white)]
-}
-
 func fill(_ canvas: CGContext, _ path: CGPath, _ color: NSColor) {
     canvas.addPath(path)
     canvas.setFillColor(color.cgColor)
@@ -75,9 +71,33 @@ let face: CTFontDescriptor = {
 /// How much closer than the face sets them the letters stand, as a share of the size.
 let tracking: CGFloat = -0.012
 
+/// `letter`, an a, p or o, with its round hole made a capture `side` across.
+func squareHole(_ letter: CGPath, side: CGFloat) -> CGPath {
+    var rings: [CGMutablePath] = []
+    letter.normalized(using: .winding).applyWithBlock { element in
+        let points = element.pointee.points
+        switch element.pointee.type {
+        case .moveToPoint:
+            rings.append(CGMutablePath())
+            rings.last!.move(to: points[0])
+        case .addLineToPoint: rings.last!.addLine(to: points[0])
+        case .addQuadCurveToPoint: rings.last!.addQuadCurve(to: points[1], control: points[0])
+        case .addCurveToPoint: rings.last!.addCurve(to: points[2], control1: points[0], control2: points[1])
+        case .closeSubpath: rings.last!.closeSubpath()
+        @unknown default: break
+        }
+    }
+    // The hole is the narrowest ring.
+    let hole = rings.map(\.boundingBoxOfPath).min { $0.width < $1.width }!
+    let solid = CGMutablePath()
+    for ring in rings where ring.boundingBoxOfPath != hole { solid.addPath(ring) }
+    return solid.subtracting(capture(CGPoint(x: hole.midX, y: hole.midY), side), using: .winding)
+}
+
 /// A word as one outline from its baseline at 0, set `size` tall and slightly tight, and how
-/// far it runs.
-func outline(_ word: String, size: CGFloat) -> (path: CGPath, width: CGFloat) {
+/// far it runs. With `squared`, the hole of each a, p and o is a capture.
+func outline(_ word: String, size: CGFloat, squared: Bool = false) -> (path: CGPath, width: CGFloat) {
+    let letters = Array(word)
     let font = CTFontCreateWithFontDescriptor(face, size, nil)
     let line = CTLineCreateWithAttributedString(NSAttributedString(string: word, attributes: [.font: font]))
     let spacing = tracking * size
@@ -90,7 +110,9 @@ func outline(_ word: String, size: CGFloat) -> (path: CGPath, width: CGFloat) {
         CTRunGetPositions(run, CFRange(), &places)
         for i in 0..<count {
             var move = CGAffineTransform(translationX: places[i].x + CGFloat(index) * spacing, y: places[i].y)
-            if let glyph = CTFontCreatePathForGlyph(font, glyphs[i], &move) { path.addPath(glyph) }
+            if let glyph = CTFontCreatePathForGlyph(font, glyphs[i], &move) {
+                path.addPath(squared && "apo".contains(letters[index]) ? squareHole(glyph, side: 0.2 * size) : glyph)
+            }
             index += 1
         }
     }
@@ -99,7 +121,8 @@ func outline(_ word: String, size: CGFloat) -> (path: CGPath, width: CGFloat) {
 
 // MARK: The logo
 
-/// The mark beside the name, in `ink`, with ".com" fainter when `address` is wanted.
+/// The name in `ink` with its i dotted by the orange capture, and ".com" fainter when `address`
+/// is wanted.
 struct Logo {
     let width: CGFloat
     let height: CGFloat
@@ -107,24 +130,21 @@ struct Logo {
 
     init(ink: NSColor, address: Bool) {
         // Set with a dotless i, where the capture takes the dot's place.
-        let name = outline("Snapar\u{131}o", size: 100)
+        let name = outline("Snapar\u{131}o", size: 100, squared: true)
         let domain = outline(".com", size: 100)
         let font = CTFontCreateWithFontDescriptor(face, 100, nil)
-        // The mark is centred on the capital, a touch taller than it.
-        let capital = CTFontGetCapHeight(font)
         var character = UniChar(("i" as Character).utf16.first!), glyph = CGGlyph()
         CTFontGetGlyphsForCharacters(font, &character, &glyph, 1)
         let dotted = CTFontCreatePathForGlyph(font, glyph, nil)!.boundingBoxOfPath
         let before = outline("Snapar", size: 100).width + tracking * 100
         let dot = dotted.width * 1.25
 
-        let low = -name.path.boundingBoxOfPath.minY
-        let pad: CGFloat = 2, side = capital * 1.04, gap = capital * 0.34
-        var baseline = CGAffineTransform(translationX: side + gap, y: low + pad)
-        var pieces = badge(side: side, origin: CGPoint(x: 0, y: low + pad - (side - capital) / 2))
-        pieces.append((name.path.copy(using: &baseline)!, ink))
-        pieces.append((capture(CGPoint(x: side + gap + before + dotted.midX, y: low + pad + dotted.maxY - dot * 0.45), dot), persimmon))
-        var end = side + gap + name.width
+        let ground = name.path.boundingBoxOfPath
+        let pad: CGFloat = 2, low = -ground.minY, left = pad - ground.minX
+        var baseline = CGAffineTransform(translationX: left, y: low + pad)
+        var pieces: [(path: CGPath, color: NSColor)] = [(name.path.copy(using: &baseline)!, ink)]
+        pieces.append((capture(CGPoint(x: left + before + dotted.midX, y: low + pad + dotted.maxY - dot * 0.45), dot), persimmon))
+        var end = left + name.width
         if address {
             var after = CGAffineTransform(translationX: end, y: low + pad)
             pieces.append((domain.path.copy(using: &after)!, ink.withAlphaComponent(0.5)))
@@ -132,7 +152,7 @@ struct Logo {
         }
         self.pieces = pieces
         width = (end + pad).rounded(.up)
-        height = (max(dotted.maxY + dot * 0.2, side) + low + pad * 2).rounded(.up)
+        height = (dotted.maxY + dot * 0.2 + low + pad * 2).rounded(.up)
     }
 
     func draw(_ canvas: CGContext) {
@@ -227,7 +247,10 @@ for (name, color) in [("logo-on-dark", NSColor.white), ("logo-on-light", ink)] {
     svg(logo.width, logo.height, logo.pieces.map { svgShape($0.path, $0.color, height: logo.height) }, to: "site/assets/\(name).svg")
     print("\(name).svg is \(Int(logo.width)) × \(Int(logo.height))")
 }
-svg(100, 100, badge(side: 100).map { svgShape($0.path, $0.color, height: 100) }, to: "site/assets/favicon.svg")
+svg(100, 100, [
+    svgShape(box(side: 100), persimmon, height: 100),
+    svgShape(capturePath(share: 0.56, side: 100), .white, height: 100),
+], to: "site/assets/favicon.svg")
 write(appIcon(512), "site/assets/icon-512.png")
 // iOS rounds the corners itself.
 write(png(180, 180) { canvas in
