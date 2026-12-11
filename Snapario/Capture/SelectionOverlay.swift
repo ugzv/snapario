@@ -15,9 +15,6 @@ struct SelectionOverlay: View {
     private static let windowRadius: CGFloat = 12
     private static let thingRadius: CGFloat = 7
 
-    /// How the highlight moves from one thing to the next.
-    static let glide = Animation.spring(response: 0.24, dampingFraction: 0.82)
-
     var body: some View {
         GeometryReader { proxy in
             let bounds = CGRect(origin: .zero, size: proxy.size)
@@ -31,7 +28,7 @@ struct SelectionOverlay: View {
         .fontDesign(.rounded)
         // The screen dims in as the selection opens, so the freeze is felt and not a jolt.
         .opacity(shown || calm ? 1 : 0)
-        .onAppear { withAnimation(.easeOut(duration: 0.16)) { shown = true } }
+        .onAppear { withAnimation(calm ? nil : .easeOut(duration: 0.12)) { shown = true } }
     }
 
     private func picking(in bounds: CGRect) -> some View {
@@ -40,27 +37,25 @@ struct SelectionOverlay: View {
         let radius = target.map { $0.cornerRadius ?? ($0.window == nil ? Self.thingRadius : Self.windowRadius) } ?? 0
 
         return ZStack(alignment: .topLeading) {
-            Dim(cutout: cutout ?? collapsed(at: state.pointer, in: bounds), radius: radius)
-                .fill(.black.opacity(state.windowMode ? 0.38 : 0.3), style: FillStyle(eoFill: true))
+            ZStack(alignment: .topLeading) {
+                Dim(cutout: cutout ?? .zero, radius: radius)
+                    .fill(.black.opacity(state.windowMode ? 0.38 : 0.3), style: FillStyle(eoFill: true))
+                if let target {
+                    highlight(target, radius: radius, in: bounds)
+                }
+            }
+            .modifier(FocusMotion(rect: target?.rect))
 
-            // Hairlines through the pointer, to line the first corner of a drag up with an edge.
-            if !state.windowMode, !state.overBar, state.area == nil, let pointer = state.pointer {
+            // Keep the drag guides off the content once an element is in focus.
+            if !state.windowMode, !state.overBar, state.area == nil,
+               target == nil || target?.window != nil, let pointer = state.pointer {
                 guides(at: pointer, in: bounds, labelled: target == nil)
             }
-            if let target {
-                highlight(target, radius: radius, in: bounds)
-            } else if let area = state.area, area.width > 0, area.height > 0 {
+            if let area = state.area, area.width > 0, area.height > 0 {
                 areaFrame(area, in: bounds)
             }
             SnapLines(guides: state.guides)
         }
-        .animation(calm ? nil : Self.glide, value: state.target)
-        .animation(calm ? nil : .easeOut(duration: 0.15), value: state.windowMode)
-    }
-
-    /// With nothing chosen the cut-out shrinks to a point, so it can grow from the pointer.
-    private func collapsed(at pointer: CGPoint?, in bounds: CGRect) -> CGRect {
-        CGRect(origin: pointer ?? CGPoint(x: bounds.midX, y: bounds.midY), size: .zero)
     }
 
     // MARK: What a click takes
@@ -71,13 +66,16 @@ struct SelectionOverlay: View {
         // Below it, or above where the screen ends, or else inside.
         let below = rect.maxY + 38 < bounds.maxY
         let above = rect.minY - 38 > bounds.minY
-        let y = below ? rect.maxY + 21 : above ? rect.minY - 21 : rect.maxY - 22
+        let y = below ? rect.maxY + 24 : above ? rect.minY - 24 : rect.maxY - 22
+        let margin: CGFloat = target.window == nil ? 62 : 110
 
         return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: radius + 2, style: .circular)
-                .fill(.tint.opacity(target.window == nil ? 0.06 : 0.12))
-                .strokeBorder(.tint, lineWidth: 2)
-                .shadow(color: .accentColor.opacity(0.65), radius: 9)
+            let outline = RoundedRectangle(cornerRadius: radius + 2, style: .circular)
+            outline
+                .stroke(.white.opacity(0.85), lineWidth: 1.5)
+                .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+                .overlay { outline.strokeBorder(Brand.orange, lineWidth: 2) }
+                .overlay { FocusPulse(radius: radius + 2, color: Brand.orange).id(rect) }
                 .frame(width: frame.width, height: frame.height)
                 .offset(x: frame.minX, y: frame.minY)
 
@@ -98,11 +96,14 @@ struct SelectionOverlay: View {
                 }
             }
             .font(.caption.weight(.medium))
+            .foregroundStyle(.white)
             .padding(.horizontal, 11)
             .padding(.vertical, 6)
+            .background(.black.opacity(0.65), in: .capsule)
             .glassEffect(.regular, in: .capsule)
+            .environment(\.colorScheme, .dark)
             .fixedSize()
-            .position(x: min(max(rect.midX, 110), bounds.maxX - 110), y: y)
+            .position(x: min(max(rect.midX, margin), bounds.maxX - margin), y: y)
         }
     }
 
@@ -147,8 +148,6 @@ struct SelectionOverlay: View {
                     .offset(x: right ? pointer.x + 14 : pointer.x - 96, y: down ? pointer.y + 14 : pointer.y - 38)
             }
         }
-        // They follow the pointer exactly, whatever else is gliding.
-        .animation(nil, value: pointer)
     }
 
     private func badge(_ text: String) -> some View {
@@ -157,6 +156,53 @@ struct SelectionOverlay: View {
             .padding(.horizontal, 9)
             .padding(.vertical, 4)
             .glassEffect(.regular, in: .capsule)
+    }
+}
+
+/// The cut-out, outline and label travel together. Drags and large jumps stay instant.
+struct FocusMotion: ViewModifier {
+    let rect: CGRect?
+    @State private var previous: CGRect?
+    @Environment(\.accessibilityReduceMotion) private var calm
+
+    func body(content: Content) -> some View {
+        let glide = if !calm, let previous, let rect {
+            SmartSelect.canGlide(from: previous, to: rect)
+        } else { false }
+        content
+            .animation(glide ? .easeOut(duration: 0.14) : nil, value: rect)
+            .onChange(of: rect, initial: true) { previous = rect }
+    }
+}
+
+/// One outward ripple after the pointer rests. A new rect removes this view and
+/// cancels the wait, so passing over a row of controls never queues up flashes.
+struct FocusPulse: View {
+    let radius: CGFloat
+    let color: Color
+    @Environment(\.accessibilityReduceMotion) private var calm
+    @State private var ready = false
+
+    var body: some View {
+        if !calm {
+            KeyframeAnimator(initialValue: 0.0, trigger: ready) { progress in
+                if progress > 0, progress < 1 {
+                    let spread = 9 * progress
+                    RoundedRectangle(cornerRadius: radius + spread, style: .circular)
+                        .stroke(color, lineWidth: 2 - progress)
+                        .shadow(color: color, radius: 3)
+                        .padding(-spread)
+                        .opacity(min(progress * 6, 1 - progress) * 0.85)
+                }
+            } keyframes: { _ in
+                CubicKeyframe(1, duration: 0.36, startVelocity: 5, endVelocity: 0)
+            }
+            .task {
+                do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+                ready = true
+            }
+            .transition(.identity)
+        }
     }
 }
 
@@ -170,8 +216,8 @@ struct SnapLines: View {
                 // A little past the corners, so it reads as a line caught and not a side.
                 let length = guide.to - guide.from + 36
                 Rectangle()
-                    .fill(.tint)
-                    .shadow(color: .accentColor.opacity(0.8), radius: 4)
+                    .fill(Brand.orange)
+                    .shadow(color: Brand.orange.opacity(0.8), radius: 4)
                     .frame(width: guide.vertical ? 1.5 : length, height: guide.vertical ? length : 1.5)
                     .offset(
                         x: guide.vertical ? guide.at - 0.75 : guide.from - 18,

@@ -29,11 +29,14 @@ struct MarkingOverlay: View {
 
             // What a click would put a box round.
             if let hover = marking.hover {
-                RoundedRectangle(cornerRadius: hover.cornerRadius ?? 5, style: .circular)
+                let corner = hover.cornerRadius ?? 5
+                RoundedRectangle(cornerRadius: corner, style: .circular)
                     .fill(red.opacity(0.1))
                     .strokeBorder(red.opacity(0.9), style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
+                    .overlay { FocusPulse(radius: corner, color: red).id(hover.rect) }
                     .frame(width: hover.rect.width, height: hover.rect.height)
                     .offset(x: hover.rect.minX, y: hover.rect.minY)
+                    .modifier(FocusMotion(rect: hover.rect))
             }
             if let draft = marking.draft { box(draft) }
             SnapLines(guides: marking.guides)
@@ -57,7 +60,6 @@ struct MarkingOverlay: View {
                 }
             }
         }
-        .animation(calm ? nil : SelectionOverlay.glide, value: marking.hover)
         .animation(calm ? nil : .spring(response: 0.28, dampingFraction: 0.62), value: marking.marks.count)
     }
 

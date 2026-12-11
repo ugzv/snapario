@@ -70,6 +70,7 @@ struct ShelfView: View {
                     list(shown, now: timeline.date) {
                         chosen == nil ? inEarlier : !Grouper.isCurrent($0, now: timeline.date)
                     }
+                    .tint(Brand.orange)
                     // Each list starts at its own top.
                     .id("\(inEarlier) \(chosen ?? "")")
                 }

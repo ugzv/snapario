@@ -5,6 +5,13 @@ import CoreGraphics
 public enum SmartSelect {
     // MARK: Pointing
 
+    /// Limit how far any edge travels, including when a window resolves to a small control.
+    public static func canGlide(from a: CGRect, to b: CGRect) -> Bool {
+        let reach: CGFloat = 140
+        return max(abs(a.minX - b.minX), abs(a.maxX - b.maxX),
+                   abs(a.minY - b.minY), abs(a.maxY - b.maxY)) <= reach
+    }
+
     /// The boxes under a point, innermost first, each noticeably larger than the one before.
     /// With a window under the pointer, nothing reaching outside it counts, and the window
     /// itself is the last level.

@@ -57,15 +57,14 @@ struct CaptureFlight {
             try? await Task.sleep(for: Self.settle)
             // No place to land when the shelf was closed or scrolled away, or is on another screen.
             if let item, let cell = Self.place(of: item.id, in: panel), screen.frame.intersects(cell) {
-                var edge = CGColor.clear, ripple = CGColor.clear
+                var edge = CGColor.clear
                 panel.effectiveAppearance.performAsCurrentDrawingAppearance {
                     edge = NSColor.separatorColor.cgColor
-                    ripple = NSColor.controlAccentColor.cgColor
                 }
                 let shape = CellShape(aspect: size.width / size.height, trueSize: item.trueSize(scale: panel.backingScaleFactor))
                 let flying = card.fly(into: Self.local(cell, on: screen), picture: Framing.frame(of: shape, in: cell.size), edgeColor: edge)
                 try? await Task.sleep(for: .seconds(flying))
-                card.setDown(ripple: ripple)
+                card.setDown(ripple: NSColor(Brand.orange).cgColor)
                 try? await Task.sleep(for: .seconds(FlightCard.setDownTime))
                 // The cell comes back under the card before the card goes, so it never blinks.
                 store.arriving.remove(item.id)

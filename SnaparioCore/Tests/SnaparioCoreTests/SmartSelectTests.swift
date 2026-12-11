@@ -63,6 +63,15 @@ func likelyPick(name: String, boxes: [ScreenBox], point: CGPoint, expected: CGRe
     #expect(levels[SmartSelect.likely(levels)].rect == expected, "\(name)")
 }
 
+@Test func highlightGlidesBetweenNeighboursButNeverSweepsAcrossTheScreen() {
+    let button = surface(114, 147, 68, 32).rect
+    #expect(SmartSelect.canGlide(from: button, to: surface(16, 147, 86, 32).rect))
+    #expect(SmartSelect.canGlide(from: button, to: button.insetBy(dx: -38, dy: -16)))
+    #expect(!SmartSelect.canGlide(from: button, to: button.offsetBy(dx: 0, dy: 450)))
+    #expect(!SmartSelect.canGlide(from: card.rect, to: button))
+    #expect(!SmartSelect.canGlide(from: button.insetBy(dx: -430, dy: -230), to: button))
+}
+
 /// Scrolling up from the top of a thumbnail must reach its card without clipping
 /// the image to a line that happens to overlap it.
 @Test func largerLevelsKeepTheWholePicture() {
