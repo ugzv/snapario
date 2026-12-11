@@ -31,7 +31,7 @@ struct DragSurface: NSViewRepresentable {
         view.onHover = onHover
         view.toolTip = items.count > 1
             ? "Drag a picture to take one. Drag anywhere else to take all \(items.count)."
-            : "Drag into any app"
+            : "Drag into any app. ⌘-click to select several."
     }
 }
 
@@ -102,13 +102,24 @@ final class DragSurfaceView: NSView, NSDraggingSource {
     // MARK: Press and drag
 
     override func mouseDown(with event: NSEvent) {
+        let hit = item(at: convert(event.locationInWindow, from: nil))
+        if let hit, let store, event.modifierFlags.contains(.command) {
+            store.toggleSelection(hit.id)
+            mouseDownEvent = nil
+            pressed = []
+            return
+        }
         mouseDownEvent = event
-        pressed = item(at: convert(event.locationInWindow, from: nil)).map { [$0] } ?? items
+        if let hit, let store, store.selected.contains(hit.id) {
+            pressed = store.selection
+        } else {
+            pressed = hit.map { [$0] } ?? items
+        }
     }
 
     override func mouseUp(with event: NSEvent) {
         mouseDownEvent = nil
-        if event.clickCount == 2, let first = pressed.first, let store {
+        if event.clickCount == 2, let first = item(at: convert(event.locationInWindow, from: nil)) ?? pressed.first, let store {
             MarkerEditor.open(store.item(first.id) ?? first, store: store)
         }
     }
@@ -122,8 +133,14 @@ final class DragSurfaceView: NSView, NSDraggingSource {
         let pointer = convert(to, from: nil)
         // The dressed-up picture when there is one: markers, notes and the context strip. A
         // picture whose hidden parts could not be covered stays behind.
-        let handed = pressed.compactMap { item in store?.fileURL(for: item).map { (item: item, url: $0) } }
-        guard !handed.isEmpty else { return NSSound.beep() }
+        guard let store else { return }
+        let handed = pressed.compactMap { entry in
+            store.item(entry.id).flatMap { item in store.fileURL(for: item).map { (item: item, url: $0) } }
+        }
+        guard handed.count == pressed.count else {
+            store.show(toast: "Some items aren’t ready. Try dragging again.")
+            return
+        }
         pressed = handed.map(\.item)
         let dragItems = handed.map { item, url in
             let dragItem = NSDraggingItem(pasteboardWriter: url as NSURL)
@@ -138,7 +155,7 @@ final class DragSurfaceView: NSView, NSDraggingSource {
         session.animatesToStartingPositionsOnCancelOrFail = true
         // Several pictures gather into a pile under the pointer.
         session.draggingFormation = pressed.count > 1 ? .pile : .none
-        store?.dragging = Set(pressed.map(\.id))
+        store.dragging = Set(pressed.map(\.id))
     }
 
     /// The thumbnail drawn the way the shelf shows it: the same part of the picture, corners
@@ -169,6 +186,7 @@ final class DragSurfaceView: NSView, NSDraggingSource {
         guard !operation.isEmpty else { return }
         // A drop back onto the shelf is not a use.
         if let window, window.frame.contains(screenPoint) { return }
+        store?.selected.removeAll { id in dragged.contains { $0.id == id } }
         store?.didDragOut(dragged)
     }
 

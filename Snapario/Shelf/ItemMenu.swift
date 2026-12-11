@@ -12,6 +12,20 @@ enum ItemMenu {
         menu.addItem(actionItem("Copy Details", symbol: "text.quote") {
             store.copyDetails(of: items.map { store.item($0.id) ?? $0 })
         })
+        if let first = items.first, items.allSatisfy({ $0.source.isCapture }),
+           let group = store.sets.first(where: { $0.items.contains(where: { $0.id == first.id }) }) {
+            if group.items.first?.setID != nil {
+                menu.addItem(actionItem("Return Set to Automatic Grouping", symbol: "rectangle.split.2x1") {
+                    store.group(group.items, together: false)
+                })
+            }
+            if let earlier = store.sets.last(where: { Grouper.suggestsMerge($0.items, with: group.items) }) {
+                let name = earlier.items.last?.sourceHost ?? earlier.items.last?.sourceApp ?? "earlier set"
+                menu.addItem(actionItem("Merge Set with \(name) (\(earlier.items.count) earlier)", symbol: "square.stack.3d.up") {
+                    store.group(earlier.items + group.items, together: true)
+                })
+            }
+        }
         if let project = projectChoice(for: items.compactMap { store.item($0.id) }, store: store) { menu.addItem(project) }
         if items.count == 1, let item = store.item(items[0].id) {
             menu.addItem(.separator())

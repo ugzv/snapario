@@ -10,6 +10,26 @@ final class ShelfStore {
     private(set) var items: [ShelfItem] = []
     /// Items being dragged right now, so the shelf can dim them.
     var dragging: Set<UUID> = []
+    /// A temporary selection can span sets. It never changes what an agent reads.
+    var selected: [UUID] = []
+    var selection: [ShelfItem] { selected.compactMap(item) }
+
+    func toggleSelection(_ id: UUID) {
+        if let index = selected.firstIndex(of: id) { selected.remove(at: index) }
+        else { selected.append(id) }
+        prepareExports(for: selection)
+    }
+
+    func group(_ picked: [ShelfItem], together: Bool) {
+        let ids = Set(picked.map(\.id))
+        guard !ids.isEmpty, picked.allSatisfy({ $0.source.isCapture }) else { return }
+        let setID = together ? UUID() : nil
+        for index in items.indices where ids.contains(items[index].id) {
+            items[index].setID = setID
+        }
+        selected = []
+        save()
+    }
     /// Captures still on their way to the shelf, whose cells wait empty for them to land.
     var arriving: Set<UUID> = []
     /// The sites and apps whose captures are hidden as soon as they are taken.
@@ -102,7 +122,9 @@ final class ShelfStore {
                 deleteOwnedFile(item)
                 return
             }
-            deleteOwnedFile(items.remove(at: twin))
+            let replaced = items.remove(at: twin)
+            selected.removeAll { $0 == replaced.id }
+            deleteOwnedFile(replaced)
         }
         items.append(item)
         save()
@@ -186,6 +208,7 @@ final class ShelfStore {
             }
             exports.forget(item.id)
         }
+        selected.removeAll { ids.contains($0) }
         items.removeAll { ids.contains($0.id) }
         save()
     }

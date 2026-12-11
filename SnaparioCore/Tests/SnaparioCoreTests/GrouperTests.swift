@@ -108,3 +108,36 @@ func duplicates(name: String, a: ShelfItem, b: ShelfItem, expected: Bool) {
     #expect(!Grouper.isExpired(item(at: 0, usedAt: 100), now: later))
     #expect(Grouper.isExpired(item(at: 0, usedAt: 5), now: later))
 }
+
+@Test func relatedAppsStayTogetherButDistinctProjectsSplitAfterAPause() {
+    var a = shot(0), b = shot(35, "Xcode"), c = shot(68, "Xcode")
+    a.project = "North"
+    b.project = a.project
+    c.project = "South"
+    #expect(Grouper.sets(from: [a, b, c]).map(\.items) == [[a, b], [c]])
+    #expect(!Grouper.suggestsMerge([a], with: [c]))
+    let again = shot(Grouper.maxGap + 20)
+    #expect(Grouper.suggestsMerge([a], with: [again]))
+    #expect(!Grouper.suggestsMerge([a], with: [item(at: 35, .downloads)]))
+}
+
+@Test func manualGroupsDoNotAbsorbOtherCapturesOrChangeTheNewestSet() {
+    var a = shot(0), b = shot(50), c = shot(100)
+    a.setID = UUID()
+    c.setID = a.setID
+    #expect(Grouper.sets(from: [a,b,c]).map(\.items) == [[b],[a,c]])
+    b.setID = UUID()
+    #expect(Grouper.sets(from: [b,c,a]).map(\.items) == [[b],[a,c]])
+}
+
+@Test func beforeAndAfterNeedsTheSameSourceAndFrame() {
+    var a = shot(0), b = shot(35)
+    a.capturedArea = Area(x: 120, y: 120, width: 250, height: 100)
+    b.capturedArea = a.capturedArea
+    #expect(Grouper.sameFrame(a,b))
+    b.sourceApp = "Preview"
+    #expect(!Grouper.sameFrame(a,b))
+    b.sourceApp = a.sourceApp
+    b.capturedArea?.x += 40
+    #expect(!Grouper.sameFrame(a,b))
+}

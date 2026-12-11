@@ -17,6 +17,10 @@ struct SetRow: View {
     /// Reported by the row's drag surface, which sees every pointer move in the row.
     @State private var hover: RowHover = .outside
 
+    private func ringed(_ item: ShelfItem) -> Bool {
+        store.selected.contains(item.id) || wholeSetTargeted || hoveredItem == item.id
+    }
+
     private var hoveringRow: Bool { hover != .outside }
     private var hoveredItem: UUID? {
         if case .item(let id) = hover { id } else { nil }
@@ -61,7 +65,7 @@ struct SetRow: View {
                     ForEach(group.items.reversed()) { item in
                         FileLine(
                             item: item, store: store, detail: group.items.count == 1 ? [origin, age].compactMap { $0 }.joined(separator: " · ") : nil,
-                            ringed: wholeSetTargeted || hoveredItem == item.id, compact: compact)
+                            ringed: ringed(item), compact: compact)
                             .transition(.scale(scale: 0.6).combined(with: .opacity))
                     }
                 }
@@ -69,7 +73,7 @@ struct SetRow: View {
                 JustifiedLayout(rows: thumbnailRows, maxHeight: compact ? 48 : thumbnailHeight, spacing: 5) {
                     // Newest first, like the sets themselves: the picture just taken is top left.
                     ForEach(group.items.reversed()) { item in
-                        ItemCell(item: item, store: store, ringed: wholeSetTargeted || hoveredItem == item.id, lifted: hoveredItem == item.id, showsSource: mixedApps)
+                        ItemCell(item: item, store: store, ringed: ringed(item), lifted: hoveredItem == item.id, showsSource: mixedApps)
                             .transition(.scale(scale: 0.6).combined(with: .opacity))
                     }
                 }
@@ -167,7 +171,8 @@ struct SetRow: View {
         let pointed = listsByName ? nil : items.first { $0.id == hoveredItem }
         if let one = pointed ?? (items.count == 1 ? items[0] : nil) {
             if let title = one.title { return title }
-            if !group.isCapture { return one.url.lastPathComponent }
+            if items.count == 2, Grouper.sameFrame(items[0], items[1]) { return "Before & After" }
+        if !group.isCapture { return one.url.lastPathComponent }
             return one.kind == .video ? "Recording" : "Screenshot"
         }
         if !group.isCapture { return "\(items.count) files" }

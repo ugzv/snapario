@@ -74,6 +74,7 @@ struct ShelfView: View {
                     // Each list starts at its own top.
                     .id("\(inEarlier) \(chosen ?? "")")
                 }
+                if !store.selected.isEmpty { selectionBar }
                 if let toast = store.toast {
                     Text(toast)
                         .font(.callout.weight(.medium))
@@ -142,6 +143,36 @@ struct ShelfView: View {
         .frame(height: long ? layout.listHeight : nil)
         .frame(maxHeight: layout.listHeight)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// The exact items a drag from any selected thumbnail will take, in drag order.
+    private var selectionBar: some View {
+        let picked = store.selection
+        return HStack(spacing: 6) {
+            ScrollView(.horizontal) {
+                HStack(spacing: 3) {
+                    ForEach(picked) { item in
+                        Button { store.toggleSelection(item.id) } label: {
+                            DragPreview(item: item).id(item)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Remove from selection")
+                    }
+                }
+            }
+            .scrollIndicators(.hidden)
+            Text("\(picked.count)").monospacedDigit()
+            if picked.count > 1, picked.allSatisfy({ $0.source.isCapture }) {
+                Button("Group") { store.group(picked, together: true) }
+            }
+            Button("Copy") { store.copy(picked) }
+            Button("Deselect All", systemImage: "xmark") { store.selected = [] }
+                .labelStyle(.iconOnly)
+        }
+        .font(.caption.weight(.medium))
+        .controlSize(.small)
+        .padding(.horizontal, 12)
+        .frame(height: 40)
     }
 
     /// The strip along the top: close on the left, the grabber that moves the shelf, and on
@@ -239,5 +270,23 @@ private struct ShelfButton: View {
         .onHover { hovering = $0 }
         .help(title)
         .accessibilityLabel(title)
+    }
+}
+
+private struct DragPreview: View {
+    let item: ShelfItem
+    @State private var image: NSImage?
+
+    var body: some View {
+        Group {
+            if let image { Image(nsImage: image).resizable().scaledToFit() }
+            else { Image(systemName: "photo") }
+        }
+        .frame(width: 32, height: 28)
+        .clipShape(.rect(cornerRadius: 4))
+        .task {
+            guard item.awaitingCheck != true else { return }
+            image = await ThumbnailCache.shared.preview(.init(url: item.url, kind: item.kind, hiding: item.covered, pixels: 96)).image
+        }
     }
 }

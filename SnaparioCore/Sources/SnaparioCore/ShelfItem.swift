@@ -15,6 +15,8 @@ public struct ShelfItem: Identifiable, Codable, Hashable, Sendable {
         public var isCapture: Bool { self == .clipboard || self == .screenshotFolder || self == .snapario }
     }
 
+    /// Fixed membership after a manual merge. Missing on automatically grouped items.
+    public var setID: UUID?
     public var id: UUID
     public var url: URL
     public var kind: Kind

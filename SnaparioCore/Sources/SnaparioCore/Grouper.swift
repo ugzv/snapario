@@ -31,6 +31,22 @@ public enum Grouper {
     /// Groups items into sets, oldest first. A drag or edit closes a set to later arrivals.
     public static func sets(from items: [ShelfItem]) -> [ShelfSet] {
         let ordered = items.sorted { $0.createdAt < $1.createdAt }
+        guard ordered.contains(where: { $0.setID != nil }) else { return automatic(ordered) }
+        var groups: [UUID: [ShelfItem]] = [:]
+        var result: [ShelfSet] = []
+        var start = 0
+        for (i, item) in ordered.enumerated() {
+            guard let id = item.setID else { continue }
+            result += automatic(Array(ordered[start..<i]))
+            groups[id, default: []].append(item)
+            start = i + 1
+        }
+        result += automatic(Array(ordered[start...]))
+        result += groups.values.map { ShelfSet(items: $0) }
+        return result.sorted { $0.newest < $1.newest }
+    }
+
+    private static func automatic(_ ordered: [ShelfItem]) -> [ShelfSet] {
         var result: [ShelfSet] = []
         var start = 0, run = 0
         var burst = false
@@ -50,7 +66,7 @@ public enum Grouper {
                 continue
             } else if gap > burstWindow {
                 run = i
-                let split = burst || differentSources(previous, item)
+                let split = burst || !related(previous, item)
                 burst = false
                 if !split { continue }
             } else {
@@ -67,6 +83,29 @@ public enum Grouper {
         }
         if start < ordered.count { result.append(ShelfSet(items: Array(ordered[start...]))) }
         return result
+    }
+
+    private static func related(_ a: ShelfItem, _ b: ShelfItem) -> Bool {
+        if let one = a.project, let two = b.project { return one == two }
+        return !differentSources(a, b)
+    }
+
+    /// Offer to combine nearby finished runs without changing them under the pointer.
+    public static func suggestsMerge(_ earlier: [ShelfItem], with later: [ShelfItem]) -> Bool {
+        guard let a = earlier.last, let b = later.first, a.createdAt < b.createdAt,
+              b.createdAt.timeIntervalSince(a.createdAt) <= currentWindow,
+              (earlier + later).allSatisfy({ $0.source.isCapture && $0.usedAt == nil && $0.markedUpAt == nil }),
+              a.sourceApp != nil || a.sourceHost != nil || a.project != nil else { return false }
+        return related(a, b)
+    }
+
+    /// Two takes of the same view. An app name or matching dimensions alone isn't enough.
+    public static func sameFrame(_ a: ShelfItem, _ b: ShelfItem) -> Bool {
+        guard a.kind == .image, b.kind == .image, a.source.isCapture, b.source.isCapture,
+              !differentSources(a, b), related(a, b) else { return false }
+        if let window = a.capturedWindow { return window == b.capturedWindow }
+        guard b.capturedWindow == nil, let left = a.capturedArea, let right = b.capturedArea else { return false }
+        return left == right
     }
 
     private static func differentSources(_ a: ShelfItem, _ b: ShelfItem) -> Bool {
