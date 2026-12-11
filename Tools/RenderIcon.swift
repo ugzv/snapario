@@ -250,11 +250,16 @@ write(png(180, 180) { canvas in
     fill(canvas, CGPath(rect: CGRect(x: 0, y: 0, width: 180, height: 180), transform: nil), persimmon)
     fill(canvas, capturePath(share: 0.52, side: 180), .white)
 }, "site/assets/icon-180.png")
-// The picture shown where a link to the site is shared.
+// The picture shown where a link to the site is shared: the name, and what it is.
 write(png(1200, 630) { canvas in
     fill(canvas, CGPath(rect: CGRect(x: 0, y: 0, width: 1200, height: 630), transform: nil), ink)
-    let logo = Logo(ink: .white, address: true), scale = 940 / logo.width
-    canvas.translateBy(x: 130, y: 315 - logo.height * scale / 2)
+    let logo = Logo(ink: .white, address: true), scale = 900 / logo.width
+    let line = outline("The free screenshot shelf for Mac", size: 50)
+    canvas.saveGState()
+    canvas.translateBy(x: 150, y: 372 - logo.height * scale / 2)
     canvas.scaleBy(x: scale, y: scale)
     logo.draw(canvas)
+    canvas.restoreGState()
+    canvas.translateBy(x: 600 - line.width / 2, y: 172)
+    fill(canvas, line.path, NSColor.white.withAlphaComponent(0.78))
 }, "site/assets/og.png")
