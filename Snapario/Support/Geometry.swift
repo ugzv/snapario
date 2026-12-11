@@ -30,9 +30,4 @@ extension CGRect {
     var flippedOnMainScreen: CGRect {
         CGRect(x: minX, y: NSScreen.primaryHeight - maxY, width: width, height: height)
     }
-
-    /// The box with these two points as opposite corners.
-    init(from start: CGPoint, to end: CGPoint) {
-        self.init(x: min(start.x, end.x), y: min(start.y, end.y), width: abs(end.x - start.x), height: abs(end.y - start.y))
-    }
 }
