@@ -98,6 +98,10 @@ final class SelfCheck {
     }
 
     func run() async {
+        if ProcessInfo.processInfo.environment["SNAPARIO_CHECK"] == "store" {
+            checkUndo()
+            finish()
+        }
         await pause(1.5)
         await shelfKeepsItsShape()
         await selectionAndCrop()
@@ -114,6 +118,10 @@ final class SelfCheck {
         await markedWindowStaysOnTarget(card)
         await hideButtonHides()
         card.window.orderOut(nil)
+        finish()
+    }
+
+    private func finish() -> Never {
         print(failures == 0 ? "All checks passed." : "\(failures) checks failed.")
         fflush(stdout)
         try? FileManager.default.removeItem(at: Self.folder)
@@ -191,6 +199,41 @@ final class SelfCheck {
         expect(eachPictureCanBePickedUp, "each of Earlier's pictures can be dragged by itself")
     }
 
+    /// Runs on the same disposable shelf without needing a visible screen.
+    private func checkUndo() {
+        guard let image = NSBitmapImageRep(data: Self.picture(wide: true))?.cgImage else {
+            return expect(false, "a fixture image can be drawn")
+        }
+        let count = store.items.count
+        func take() -> UUID? {
+            let frame = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+            let shot = Capture(image: image, scale: 1, area: frame, windowID: nil, marks: [])
+            guard let id = store.addCapture(shot, window: nil, hold: false) else { return nil }
+            store.offerUndo(id)
+            return id
+        }
+        guard let first = take(), let second = take(), let file = store.item(second)?.url else {
+            return expect(false, "two screenshots can be saved")
+        }
+        store.undoCapture(first)
+        expect(store.undoID == second && store.items.count == count + 2, "stale Undo cannot remove a newer shot")
+        store.undoCapture(second)
+        expect(store.items.count == count + 1 && store.item(first) != nil && !FileManager.default.fileExists(atPath: file.path),
+               "Undo removes only the newest screenshot and its file")
+        expect(NSPasteboard.shelf.pasteboardItems?.isEmpty != false, "Undo clears the matching clipboard copy")
+        guard let third = take() else { return expect(false, "a third screenshot can be saved") }
+        let laterCopy = UUID().uuidString
+        NSPasteboard.shelf.clearContents()
+        NSPasteboard.shelf.setString(laterCopy, forType: .string)
+        store.undoCapture(third)
+        expect(store.item(third) == nil && NSPasteboard.shelf.string(forType: .string) == laterCopy,
+               "Undo preserves a newer clipboard copy")
+        guard let last = take() else { return expect(false, "another screenshot can be saved") }
+        store.update(last) { $0.pinned = true }
+        store.undoCapture(last)
+        expect(store.item(last) != nil && store.undoID == nil, "pinning protects a capture from Undo")
+    }
+
     private func captureLands(_ card: Card) async {
         let count = store.items.count
         capture.captureForTesting(window: card.id, bounds: card.bounds)
@@ -199,6 +242,12 @@ final class SelfCheck {
         }
         expect(FileManager.default.fileExists(atPath: item.url.path), "a capture lands on the shelf, with its file")
         expect(NSPasteboard.shelf.pasteboardItems?.isEmpty == false, "the capture is on the clipboard")
+        let laterCopy = UUID().uuidString
+        NSPasteboard.shelf.clearContents()
+        NSPasteboard.shelf.setString(laterCopy, forType: .string)
+        expect(await click("undoCapture"), "a new screenshot offers Undo")
+        expect(await wait { store.item(item.id) == nil && store.items.count == count }, "Undo removes just the last screenshot")
+        expect(NSPasteboard.shelf.string(forType: .string) == laterCopy, "Undo preserves a newer clipboard copy")
     }
 
     private func recordingLands(_ card: Card) async {

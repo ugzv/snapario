@@ -44,6 +44,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
                 thing = SelectionState.Mark(rect: cut, cornerRadius: levels[index].cornerRadius)
             }
         }
+        state.marking?.stepped = step != 0
         state.marking?.hover = thing
     }
 

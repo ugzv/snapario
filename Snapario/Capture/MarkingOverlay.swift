@@ -36,7 +36,7 @@ struct MarkingOverlay: View {
                     .overlay { FocusPulse(radius: corner, color: red).id(hover.rect) }
                     .frame(width: hover.rect.width, height: hover.rect.height)
                     .offset(x: hover.rect.minX, y: hover.rect.minY)
-                    .modifier(FocusMotion(rect: hover.rect))
+                    .modifier(FocusMotion(rect: hover.rect, stepped: marking.stepped))
             }
             if let draft = marking.draft { box(draft) }
             SnapLines(guides: marking.guides)

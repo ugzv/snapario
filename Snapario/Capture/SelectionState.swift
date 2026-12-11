@@ -41,6 +41,7 @@ final class SelectionState {
         var guides: [SmartSelect.Guide] = []
         /// What a click would put a box round.
         var hover: Mark?
+        var stepped = false
         /// The mark whose note is being typed.
         var editing: Int?
 
@@ -77,6 +78,7 @@ final class SelectionState {
         var window: Window?
         /// True when scrolling goes to something larger or smaller.
         var hasLevels = false
+        var stepped = false
     }
 
     struct Window: Equatable {

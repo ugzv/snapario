@@ -165,3 +165,15 @@ func cropping(name: String, boxes: [ScreenBox], from: CGPoint, to: CGPoint, expe
     #expect(cursor.index(in: [surface(300, 150, 100, 36), card]) == 0)
     #expect(cursor.index(in: [], step: -1) == nil)
 }
+
+@Test func loupeKeepsSnappedCornerUnderCrosshairAtRetinaEdges() throws {
+    let area = CGRect(x: 0, y: 30, width: 120, height: 70)
+    let screen = CGSize(width: 200, height: 100)
+    let pixels = CGSize(width: 400, height: 200)
+    let sample = try #require(SmartSelect.loupe(area, pointer: CGPoint(x: 2, y: 98), screen: screen, pixels: pixels, radius: 12))
+    #expect(sample.crop == CGRect(x: 0, y: 176, width: 24, height: 24))
+    #expect(sample.offset == CGPoint(x: 12, y: 0))
+    let interior = try #require(SmartSelect.loupe(area, pointer: CGPoint(x: 124, y: 29), screen: screen, pixels: pixels, radius: 12))
+    #expect(interior.crop == CGRect(x: 216, y: 36, width: 48, height: 48))
+    #expect(interior.offset == .zero)
+}

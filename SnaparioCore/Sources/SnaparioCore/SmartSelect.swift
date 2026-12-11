@@ -3,6 +3,21 @@ import CoreGraphics
 /// Reads what a person means from where the pointer is: which of the things seen on screen
 /// they are pointing at, and where the edge they are dragging was meant to go.
 public enum SmartSelect {
+    /// Sample the snapped corner, even when it is a few points from the pointer.
+    /// Offset in points leaves missing pixels blank at the edge of the screen.
+    public static func loupe(_ area: CGRect, pointer: CGPoint, screen: CGSize, pixels: CGSize,
+                             radius: CGFloat) -> (crop: CGRect, offset: CGPoint)? {
+        guard screen.width > 0, screen.height > 0, pixels.width > 0, pixels.height > 0 else { return nil }
+        let sx = pixels.width / screen.width, sy = pixels.height / screen.height
+        let x = pointer.x < area.midX ? area.minX : area.maxX
+        let y = pointer.y < area.midY ? area.minY : area.maxY
+        let sample = CGRect(x: (x - radius) * sx, y: (y - radius) * sy,
+                            width: 2 * radius * sx, height: 2 * radius * sy).integral
+        let crop = sample.intersection(CGRect(origin: .zero, size: pixels))
+        guard !crop.isEmpty else { return nil }
+        return (crop, CGPoint(x: radius + crop.minX / sx - x, y: radius + crop.minY / sy - y))
+    }
+
     // MARK: Pointing
 
     /// Limit how far any edge travels, including when a window resolves to a small control.

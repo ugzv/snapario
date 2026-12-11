@@ -43,7 +43,7 @@ final class SelectionPanel: NSPanel {
         }
 
         // The drawing sits on top and lets every click through to the input view.
-        let drawing = PassthroughHostingView(rootView: SelectionOverlay(state: selectionView.state))
+        let drawing = PassthroughHostingView(rootView: SelectionOverlay(state: selectionView.state, still: still))
         drawing.frame = bounds
         drawing.autoresizingMask = [.width, .height]
         drawing.safeAreaRegions = []

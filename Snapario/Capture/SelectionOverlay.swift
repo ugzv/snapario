@@ -8,6 +8,7 @@ import SwiftUI
 /// input; the AppKit view beneath it does.
 struct SelectionOverlay: View {
     let state: SelectionState
+    let still: CGImage?
 
     @Environment(\.accessibilityReduceMotion) private var calm
     @State private var shown = false
@@ -44,7 +45,7 @@ struct SelectionOverlay: View {
                     highlight(target, radius: radius, in: bounds)
                 }
             }
-            .modifier(FocusMotion(rect: target?.rect))
+            .modifier(FocusMotion(rect: target?.rect, stepped: target?.stepped == true))
 
             // Keep the drag guides off the content once an element is in focus.
             if !state.windowMode, !state.overBar, state.area == nil,
@@ -55,6 +56,9 @@ struct SelectionOverlay: View {
                 areaFrame(area, in: bounds)
             }
             SnapLines(guides: state.guides)
+            if let area = state.area, !area.isEmpty, let pointer = state.pointer, !state.recording, let still {
+                loupe(still, area: area, pointer: pointer, in: bounds)
+            }
         }
     }
 
@@ -75,7 +79,7 @@ struct SelectionOverlay: View {
                 .stroke(.white.opacity(0.85), lineWidth: 1.5)
                 .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
                 .overlay { outline.strokeBorder(Brand.orange, lineWidth: 2) }
-                .overlay { FocusPulse(radius: radius + 2, color: Brand.orange).id(rect) }
+                .overlay { FocusPulse(radius: radius + 2, color: Brand.orange, haptic: target.window == nil || state.windowMode).id(rect) }
                 .frame(width: frame.width, height: frame.height)
                 .offset(x: frame.minX, y: frame.minY)
 
@@ -130,6 +134,40 @@ struct SelectionOverlay: View {
         }
     }
 
+    /// Only the small patch around the moving corner is resampled. The saved
+    /// screenshot still comes directly from the frozen screen.
+    @ViewBuilder private func loupe(_ image: CGImage, area: CGRect, pointer: CGPoint, in bounds: CGRect) -> some View {
+        let pixels = CGSize(width: image.width, height: image.height)
+        let radius: CGFloat = 12, zoom: CGFloat = 4
+        let diameter = 2 * radius * zoom
+        if let sample = SmartSelect.loupe(area, pointer: pointer, screen: bounds.size, pixels: pixels, radius: radius),
+           let crop = image.cropping(to: sample.crop) {
+            let right = pointer.x < bounds.midX
+            let down = pointer.y < diameter + 36
+            ZStack(alignment: .topLeading) {
+                Color.black.opacity(0.75)
+                Image(decorative: crop, scale: 1)
+                    .resizable().interpolation(.none)
+                    .frame(width: sample.crop.width * zoom * bounds.width / pixels.width,
+                           height: sample.crop.height * zoom * bounds.height / pixels.height)
+                    .offset(x: sample.offset.x * zoom, y: sample.offset.y * zoom)
+            }
+            .frame(width: diameter, height: diameter)
+            .overlay {
+                ZStack {
+                    Rectangle().frame(width: 1)
+                    Rectangle().frame(height: 1)
+                }
+                .foregroundStyle(Brand.orange)
+                .shadow(color: .black, radius: 1)
+            }
+            .clipShape(Circle())
+            .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+            .shadow(color: .black.opacity(0.35), radius: 5, y: 2)
+            .position(x: pointer.x + (right ? 66 : -66), y: pointer.y + (down ? 74 : -74))
+        }
+    }
+
     // MARK: Before a drag
 
     private func guides(at pointer: CGPoint, in bounds: CGRect, labelled: Bool) -> some View {
@@ -159,18 +197,19 @@ struct SelectionOverlay: View {
     }
 }
 
-/// The cut-out, outline and label travel together. Drags and large jumps stay instant.
+/// The cut-out, outline and label travel together. Only a deliberate step can glide across a large gap.
 struct FocusMotion: ViewModifier {
     let rect: CGRect?
+    let stepped: Bool
     @State private var previous: CGRect?
     @Environment(\.accessibilityReduceMotion) private var calm
 
     func body(content: Content) -> some View {
         let glide = if !calm, let previous, let rect {
-            SmartSelect.canGlide(from: previous, to: rect)
+            stepped || SmartSelect.canGlide(from: previous, to: rect)
         } else { false }
         content
-            .animation(glide ? .easeOut(duration: 0.14) : nil, value: rect)
+            .animation(glide ? .smooth(duration: stepped ? 0.18 : 0.14) : nil, value: rect)
             .onChange(of: rect, initial: true) { previous = rect }
     }
 }
@@ -180,6 +219,8 @@ struct FocusMotion: ViewModifier {
 struct FocusPulse: View {
     let radius: CGFloat
     let color: Color
+    var haptic = true
+    private static var lastTick: ContinuousClock.Instant?
     @Environment(\.accessibilityReduceMotion) private var calm
     @State private var ready = false
 
@@ -200,6 +241,11 @@ struct FocusPulse: View {
             .task {
                 do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
                 ready = true
+                let now = ContinuousClock.now
+                if haptic, Self.lastTick.map({ now - $0 > .milliseconds(300) }) ?? true {
+                    Self.lastTick = now
+                    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+                }
             }
             .transition(.identity)
         }

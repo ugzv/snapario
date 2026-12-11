@@ -134,7 +134,7 @@ final class SelectionView: NSView {
             rect: SmartSelect.cut(index, of: levels).intersection(bounds).integral,
             cornerRadius: levels[index].cornerRadius,
             window: whole ? hovered.map { .init(id: $0.id, name: $0.ownerName, pid: $0.pid) } : nil,
-            hasLevels: levels.count > 1)
+            hasLevels: levels.count > 1, stepped: step != 0)
     }
 
     /// One level larger, or smaller.

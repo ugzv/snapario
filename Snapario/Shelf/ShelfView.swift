@@ -238,6 +238,22 @@ struct ShelfView: View {
         HStack(spacing: 6) {
             ShelfButton(title: "Hide Shelf", symbol: "xmark", action: onClose)
                 .checkpoint("hide")
+            if let id = store.undoID {
+                Button { store.undoCapture(id) } label: {
+                    Label("Undo", systemImage: "arrow.uturn.backward")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(Brand.orange)
+                        .frame(height: 24)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .help("Click or swipe left here to move the last screenshot to the Trash")
+                .checkpoint("undoCapture")
+                .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { drag in
+                    if drag.translation.width < -28, abs(drag.translation.height) < 20 { store.undoCapture(id) }
+                })
+                .id(id)
+            }
             Spacer(minLength: 0)
                 .overlay {
                     Capsule()

@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import Observation
 import SnaparioCore
 
@@ -10,8 +10,8 @@ final class ShelfStore {
     private(set) var items: [ShelfItem] = []
     /// Items being dragged right now, so the shelf can dim them.
     var dragging: Set<UUID> = []
-    /// A temporary selection can span sets. It never changes what an agent reads.
     var searching = false
+    /// A temporary selection can span sets. It never changes what an agent reads.
     var selected: [UUID] = []
     var selection: [ShelfItem] { selected.compactMap(item) }
 
@@ -138,6 +138,7 @@ final class ShelfStore {
             selected.removeAll { $0 == replaced.id }
             deleteOwnedFile(replaced)
         }
+        lastShot = nil
         items.append(item)
         save()
         refreshExport(item.id)
@@ -208,6 +209,34 @@ final class ShelfStore {
     }
 
     // MARK: Removing
+
+    private var lastShot: UUID?
+    var undoID: UUID? {
+        guard let id = lastShot, let shot = items.last, shot.id == id, shot.source == .snapario,
+              shot.ownsFile, shot.kind == .image, shot.usedAt == nil, shot.markedUpAt == nil,
+              shot.pinned != true, shot.setID == nil, !dragging.contains(id) else { return nil }
+        return id
+    }
+
+    func offerUndo(_ id: UUID) {
+        lastShot = id
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            if self?.lastShot == id { self?.lastShot = nil }
+        }
+    }
+
+    func undoCapture(_ id: UUID) {
+        guard undoID == id else { return }
+        lastShot = nil
+        awaitingClipboard[id] = nil
+        unread.remove(id)
+        if clipboard.item == id, clipboard.holds {
+            clipboard.stopWatching()
+            NSPasteboard.shelf.clearContents()
+        }
+        remove([id])
+    }
 
     /// Files Snapario owns go to the Trash, so whatever is removed can be brought back.
     /// With `forGood` they are deleted, for what was used and has had its day.

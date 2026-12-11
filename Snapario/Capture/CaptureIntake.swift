@@ -23,6 +23,7 @@ struct CaptureIntake {
         let id = store.addCapture(taken, window: window, hold: held)
         flight?.land(on: id, store: store, panel: panel)
         guard let id else { return }
+        store.offerUndo(id)
         Task {
             await readPage(of: window, into: id)
             // Now that the site is known, or cannot be.
