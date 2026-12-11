@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 300" width="420" height="300" font-family="system-ui, sans-serif">
+  <path d="M0 0h420v300H0Z" fill="#eef0e5"/>
+  <path d="M28 24h112l14 76-104 20Z" fill="#c9e6b8"/><path d="M296 120h96v66h-84Z" fill="#c9e6b8"/>
+  <path d="M0 234c90-18 150 22 240 6s130-24 180-8v68H0Z" fill="#a6d3f3"/>
+  <path d="M-10 150 430 96M60-10l60 240M200-10l16 250M310-10l-40 240M-10 70l440 6M150 130l190 90" stroke="#fff" stroke-width="13" fill="none"/>
+  <path d="M82 190 112 148l92-12 12-60 82-6 24 40" stroke="#0a84ff" stroke-width="6" stroke-dasharray="11 8" stroke-linecap="round" fill="none"/>
+  <circle cx="82" cy="190" r="10" fill="#0a84ff" stroke="#fff" stroke-width="4"/>
+  <path d="M322 112c-14-18-18-26-18-32a18 18 0 0 1 36 0c0 6-4 14-18 32Z" fill="#e5332b"/><circle cx="322" cy="80" r="6.5" fill="#fff"/>
+  <text x="226" y="170" fill="#6b6b73" font-size="20" font-weight="700">Alfama</text>
+</svg>

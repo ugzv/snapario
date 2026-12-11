@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Snapario: every screenshot has somewhere to be</title>
-<meta name="description" content="A free Mac app that lifts your screenshots off the screen, keeps them on a floating shelf and drops them where they belong: a chat, an issue or your coding agent.">
+<meta name="description" content="A free Mac app that lifts your screenshots off the screen, keeps them on a floating shelf and drops them where they belong: a message, an email or a document.">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/icon-180.png">
 <link rel="preload" href="/assets/tiktoksans.woff2" as="font" type="font/woff2" crossorigin>
@@ -13,149 +13,502 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://snapario.com/">
 <meta property="og:title" content="Snapario: every screenshot has somewhere to be">
-<meta property="og:description" content="A free Mac app that lifts your screenshots off the screen, keeps them on a floating shelf and drops them where they belong: a chat, an issue or your coding agent.">
+<meta property="og:description" content="A free Mac app that lifts your screenshots off the screen, keeps them on a floating shelf and drops them where they belong: a message, an email or a document.">
 <meta property="og:image" content="https://snapario.com/assets/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The Snapario logo">
 <meta name="twitter:card" content="summary_large_image">
+<script type="module" src="/demo.js"></script>
+<script type="module" src="/site.js"></script>
 </head>
-<body>
+<body class="home">
 <a class="skip" href="#main">Skip to content</a>
 
+<svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true">
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-github" viewBox="0 0 24 24"><path class="solid" d="M12 2C6.5 2 2 6.6 2 12.2c0 4.5 2.9 8.3 6.8 9.7.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.4-3.4-1.4-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1.1 1.5 1.1.9 1.5 2.3 1.1 2.9.8.1-.7.4-1.1.6-1.4-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.4 9.4 0 0 1 5 0c1.9-1.3 2.7-1 2.7-1 .6 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.3 4.7-4.6 5 .4.3.7.9.7 1.9v2.8c0 .3.2.6.7.5 4-1.4 6.8-5.2 6.8-9.7C22 6.6 17.5 2 12 2Z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3 9a2 2 0 0 1 2-2h2.2l1.6-2.4h6.4L16.8 7H19a2 2 0 0 1 2 2v8.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><circle cx="12" cy="13" r="3.6"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="m15.5 10.5 6-3.2v9.4l-6-3.2"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><g class="solid"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></g></symbol>
+  <symbol id="i-area" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3" stroke-dasharray="3.6 3.2"/></symbol>
+  <symbol id="i-window" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M3 9.5h18"/></symbol>
+  <symbol id="i-screen" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><rect class="solid" x="5.8" y="7.8" width="12.4" height="8.4" rx="1.2"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20l1-4.2L16 4.8a2 2 0 0 1 2.8 0l.4.4a2 2 0 0 1 0 2.8L8.2 19Z"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-2" transform="translate(0 -1.5)"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></symbol>
+  <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M4 4l16 16M9.9 5.4A9 9 0 0 1 12 5.2c5 0 8.5 4.4 9.5 6.8a13 13 0 0 1-2.7 3.9M6.4 7.2A13 13 0 0 0 2.5 12c1 2.4 4.5 6.8 9.5 6.8a9 9 0 0 0 4-.9M10 10a2.9 2.9 0 0 0 4 4"/></symbol>
+  <symbol id="i-again" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19 3.5v4h-4"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 7V4.5h4V7M6.5 7l.8 12.5a1.5 1.5 0 0 0 1.5 1.4h6.4a1.5 1.5 0 0 0 1.5-1.4L17.5 7"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><g class="solid"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></g></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path class="solid" d="M7 5.4v13.2c0 .8.9 1.3 1.6.9l10.2-6.6c.6-.4.6-1.4 0-1.8L8.6 4.5C7.9 4.1 7 4.6 7 5.4Z"/></symbol>
+  <symbol id="i-glyph" viewBox="16.08 16.08 67.85 67.85"><path class="solid" d="M75.93 54.11l1.89-11.97c1.23-7.71-4.04-14.95-11.75-16.17l-23.93-3.79c-7.71-1.23-14.95 4.04-16.17 11.75l-3.79 23.93c-1.23 7.71 4.04 14.95 11.75 16.17l23.93 3.79c7.71 1.23 14.95-4.04 16.17-11.75Z"/></symbol>
+</svg>
+
 <header class="top">
-  <div class="wrap top-row">
+  <div class="top-row">
     <a class="brand" href="/" aria-label="Snapario home">
       <picture>
         <source srcset="/assets/logo-on-dark.svg" media="(prefers-color-scheme: dark)">
-        <img src="/assets/logo-on-light.svg" alt="" width="132" height="27">
+        <img src="/assets/logo-on-light.svg" alt="" width="98" height="25">
       </picture>
     </a>
     <nav class="nav" aria-label="Main">
-      <a href="/#story">How it works</a>
-      <a href="/#agents">Agents</a>
-      <a href="/privacy">Privacy</a>
-      <a href="https://github.com/ugzv/snapario">GitHub</a>
+      <a href="/#how">How it works</a>
+      <a href="/#private">Privacy</a>
+      <a href="/#developers">Developers</a>
+      <a href="/#faq">FAQ</a>
     </nav>
-    <a class="btn btn-solid btn-small for-mac" href="https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg">Download</a>
+    <a class="icon-link" href="https://github.com/ugzv/snapario" aria-label="Snapario on GitHub"><svg class="ico"><use href="#i-github"/></svg></a>
+    <a class="btn btn-accent btn-small for-mac" href="https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg">Download</a>
   </div>
 </header>
 
 <main id="main">
-  <section class="hero wrap">
-    <h1>Every screenshot has<br> somewhere to be.</h1>
-    <p class="sub">Snapario lifts it off your screen, keeps it close, and drops it where it belongs: a chat, an issue or your coding agent.</p>
-    <div class="actions">
-      <a class="btn btn-solid for-mac" href="https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg> Download for Mac</a>
-      <a class="btn btn-quiet" href="https://github.com/ugzv/snapario">View on GitHub</a>
+  <section class="hero">
+    <div class="wrap">
+      <h1>Every screenshot has somewhere to be<span class="stop" aria-hidden="true"></span><span class="sr-only">.</span></h1>
+      <p class="sub">Snapario lifts it off your screen, keeps it on a floating shelf and drops it where it belongs: a message, an email, a document or a team chat.</p>
+      <div class="actions">
+        <a class="btn btn-accent for-mac" href="https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg"><svg class="ico"><use href="#i-download"/></svg>Download for Mac</a>
+        <a class="btn btn-quiet" href="https://github.com/ugzv/snapario"><svg class="ico"><use href="#i-github"/></svg>View the source</a>
+      </div>
+      <p class="phone-only">Snapario is a Mac app. Open snapario.com on your Mac to get it.</p>
+      <p class="note">Free and open source · macOS 27 or later</p>
     </div>
-    <p class="phone-only">Snapario is a Mac app. Open snapario.com on your Mac to get it.</p>
-    <p class="note">Free and open source · macOS 27 or later</p>
-    <figure class="film">
-      <video data-film src="/assets/demo.mp4" poster="/assets/demo-poster.jpg" width="1680" height="1050" autoplay muted loop playsinline preload="metadata" aria-describedby="film-words"></video>
-      <figcaption id="film-words" class="sr-only">Command 3 freezes the screen. A drag selects a billing page. The capture lifts off, flies onto the Snapario shelf, and is dragged into Claude Code with the request to make a button purple. Claude Code answers that it is done.</figcaption>
-    </figure>
+
+    <!-- The app, live: a made-up Mac to capture from. demo.js plays it and hands it to the visitor. -->
+    <div class="demo">
+      <div class="mac" data-mac role="group" aria-label="Live demo of Snapario on a made-up Mac">
+        <p class="sr-only">The screen freezes, a drag picks a moment from a Lisbon travel video on YouTube and a box marks the tram in it. The capture flies onto the Snapario shelf and is dragged into a Slack channel, where it arrives with its source underneath and a teammate replies.</p>
+        <div class="screen">
+          <div class="scene">
+            <div class="wall" aria-hidden="true"><i></i><i></i><i></i></div>
+            <div class="menubar">
+              <b>Safari</b><span>File</span><span>Edit</span><span>View</span><span>History</span><span>Window</span>
+              <span class="menubar-end"><button type="button" data-glyph aria-label="Show or hide the shelf"><svg class="ico"><use href="#i-glyph"/></svg></button><span>Fri 15:00</span></span>
+            </div>
+
+            <div class="win browser">
+              <div class="titlebar" aria-hidden="true"><i></i><i></i><i></i><span class="url">youtube.com/watch?v=7hQ2</span></div>
+              <div class="yt-page">
+                <div class="yt-top" aria-hidden="true"><i class="yt-menu"></i><span class="yt-logo"><i></i>YouTube</span><span class="yt-search">Search</span><span class="yt-me">S</span></div>
+                <div class="yt-video">
+                  <div class="pic-photo" data-source="scene" data-frame data-name="the video">
+                    <img src="/assets/photos/tram.jpg" width="1280" height="720" alt="">
+                    <span class="caption">Day 1 · Alfama at sunset</span>
+                    <i class="spot" data-spot data-name="the tram"></i>
+                  </div>
+                  <div class="yt-controls" aria-hidden="true"><i class="yt-progress"></i><svg class="ico"><use href="#i-pause"/></svg><span>6:12 / 14:08</span></div>
+                </div>
+                <p class="yt-title" data-name="the video's title">48 hours in Lisbon: what to see first</p>
+                <div class="yt-channel" data-name="the channel"><i>ST</i><p><b>Slow Travel Notes</b><span>City breaks without the rush</span></p><em>Subscribe</em></div>
+                <div class="yt-desc" data-name="the chapters">
+                  <p><b>00:00</b> Where to stay</p>
+                  <p><b>06:12</b> The tram up the hill</p>
+                  <p><b>11:40</b> The best sunset spot</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="win slack-win" data-slack>
+              <div class="slack-top" aria-hidden="true"><i></i><i></i><i></i></div>
+              <div class="slack-body">
+                <div class="slack-side" data-name="the channel list">
+                  <b>Acme</b>
+                  <p>Channels</p><span># general</span><span class="on"># offsite</span><span># photos</span><span># random</span>
+                  <p>Direct messages</p><span><i></i>Maya Chen</span><span><i></i>Leo Park</span>
+                </div>
+                <div class="slack-main" data-drop>
+                  <p class="slack-head"><b># offsite</b><span>8 members</span></p>
+                  <div class="slack-log" data-log>
+                    <div class="msg"><i class="av leo">L</i><div><p><b>Leo Park</b><time>14:52</time></p><p>Offsite is in May. Where are we going?</p></div></div>
+                    <div class="msg"><i class="av maya">M</i><div><p><b>Maya Chen</b><time>14:58</time></p><p>Somewhere with sun and good food.</p></div></div>
+                  </div>
+                  <div class="composer">
+                    <div class="attach" data-attach hidden></div>
+                    <p class="composer-text"><span data-typed></span><i class="caret"></i><em data-placeholder>Message #offsite</em></p>
+                    <p class="composer-tools" aria-hidden="true"><span>＋</span><span>Aa</span><span>☺</span><span>@</span><span class="post" data-post>➤</span></p>
+                  </div>
+                  <span class="drop-here">Upload to #offsite</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="shelf" data-shelf aria-label="The Snapario shelf">
+            <noscript><img src="/assets/shelf.png" width="328" height="396" alt="The shelf: three screenshots from one page in a set, and a terminal capture below"></noscript>
+          </div>
+
+          <div class="freeze" data-freeze hidden>
+            <div class="picked" data-picked><i></i><i></i><i></i><i></i></div>
+            <div class="marks" data-marks></div>
+            <div class="hover-window" data-hover hidden></div>
+            <span class="size" data-size hidden></span>
+          </div>
+
+          <div class="bar" data-bar="pick" hidden>
+            <button type="button" data-act="shot" class="on"><svg class="ico"><use href="#i-camera"/></svg><span>Screenshot</span><kbd>⌘3</kbd></button>
+            <button type="button" data-act="video"><svg class="ico"><use href="#i-video"/></svg><span>Video</span><kbd>⌘4</kbd></button>
+            <i></i>
+            <button type="button" data-act="area" class="on"><svg class="ico"><use href="#i-area"/></svg><span>Area</span><kbd>drag</kbd></button>
+            <button type="button" data-act="window"><svg class="ico"><use href="#i-window"/></svg><span>Window</span><kbd>space</kbd></button>
+            <button type="button" data-act="screen"><svg class="ico"><use href="#i-screen"/></svg><span>Screen</span><kbd>⇧⌘3</kbd></button>
+            <button type="button" data-act="mark"><svg class="ico"><use href="#i-pencil"/></svg><span>Mark</span><kbd>⌥</kbd></button>
+            <i></i>
+            <button type="button" data-act="cancel"><svg class="ico"><use href="#i-x"/></svg><span>Cancel</span><kbd>esc</kbd></button>
+          </div>
+
+          <div class="bar" data-bar="mark" hidden>
+            <p>Drag a box, or click a spot</p>
+            <i></i>
+            <button type="button" data-act="undo"><svg class="ico"><use href="#i-undo"/></svg><span>Undo</span><kbd>⌫</kbd></button>
+            <button type="button" data-act="copy" class="on"><svg class="ico"><use href="#i-check"/></svg><span>Copy</span><kbd>↩</kbd></button>
+            <button type="button" data-act="cancel"><svg class="ico"><use href="#i-x"/></svg><span>Cancel</span><kbd>esc</kbd></button>
+          </div>
+
+          <div class="flight" data-flight aria-hidden="true"></div>
+          <div class="keycast" data-keycast aria-hidden="true"></div>
+          <svg class="pointer" data-pointer viewBox="0 0 32 32" aria-hidden="true">
+            <path class="arrow" d="M5 3v22l5.6-5 3.8 8.4 4-1.8-3.8-8.2H22Z"/>
+            <path class="cross" d="M16 4v24M4 16h24"/>
+          </svg>
+        </div>
+      </div>
+
+      <div class="demo-foot">
+        <p data-hint role="status">This is live. Drag across the video to capture it yourself.</p>
+        <button type="button" class="round" data-play aria-label="Pause the demo"><svg class="ico"><use href="#i-pause"/></svg></button>
+        <button type="button" class="round" data-replay aria-label="Replay the demo"><svg class="ico"><use href="#i-again"/></svg></button>
+      </div>
+
+      <!-- Pictures already on the shelf. -->
+      <template data-pic="map">
+        <img class="pic pic-map" src="/assets/map.svg" width="420" height="300" alt="">
+      </template>
+      <template data-pic="flat">
+        <div class="pic pic-listing">
+          <img src="/assets/photos/flat.jpg" width="768" height="512" alt="">
+          <p>Sunny flat in Alfama</p>
+          <span>€ 96 night · ★ 4.9</span>
+        </div>
+      </template>
+      <template data-pic="loft">
+        <div class="pic pic-listing">
+          <img src="/assets/photos/loft.jpg" width="768" height="512" alt="">
+          <p>Loft with a terrace</p>
+          <span>€ 124 night · ★ 4.8</span>
+        </div>
+      </template>
+      <template data-pic="viewpoint">
+        <div class="pic pic-photo"><img src="/assets/photos/viewpoint.jpg" width="768" height="512" alt=""><span class="caption">Sunset at Santa Luzia</span></div>
+      </template>
+      <template data-pic="notifications">
+        <div class="pic pic-notify">
+          <p>Notifications</p>
+          <span>Weekly summary<i class="on"></i></span><span>New member joined<i class="on"></i></span><span>Invoice ready<i></i></span><span>Usage near limit<i class="on"></i></span><span>Product news<i class="on"></i></span>
+        </div>
+      </template>
+      <template data-pic="signup">
+        <div class="pic pic-signup">
+          <div><p>Create your account</p><span>Name</span><i></i><span>Work email</span><i></i><span>Password</span><i></i><b>Continue</b></div>
+        </div>
+      </template>
+      <template data-pic="build">
+        <div class="pic pic-build">
+          <p>$ npm run build</p>
+          <p class="dim">&gt; acme-api@1.8.0 build</p>
+          <p class="dim">&gt; tsc -p .</p>
+          <p class="bad">src/billing/invoice.ts(42,18): error TS2339:</p>
+          <p class="bad">&#160;&#160;Property 'total' does not exist on type 'Invoice'.</p>
+          <p class="warn">Found 1 error in src/billing/invoice.ts:42</p>
+        </div>
+      </template>
+    </div>
   </section>
 
-  <section class="chapter wrap" id="story">
-    <header class="chapter-head">
-      <h2>Lift it off the screen.</h2>
-      <p>Press <span class="combo"><kbd>⌘</kbd><kbd>3</kbd></span> and the screen freezes, so a tooltip or a hover state is still there. Drag over what you mean, box what is wrong, and say why.</p>
+  <section class="uses wrap" aria-labelledby="uses-title">
+    <h2 id="uses-title">For whatever you need to show someone.</h2>
+    <ul>
+      <li><span>The flat you found, to your partner</span><b>Messages</b></li>
+      <li><span>That chart, to the team</span><b>Slack</b></li>
+      <li><span>The receipt, to your accountant</span><b>Mail</b></li>
+      <li><span>Which button to press, to your dad</span><b>WhatsApp</b></li>
+      <li><span>The recipe, for later</span><b>Notes</b></li>
+      <li><span>The map, onto a slide</span><b>Keynote</b></li>
+      <li><span>A letter you can’t make sense of, to your assistant</span><b>Claude or ChatGPT</b></li>
+    </ul>
+    <p>Anything that takes a file takes a capture. Drag one picture, or the whole set at once.</p>
+  </section>
+
+  <!-- A messy desktop gathers into sets. -->
+  <section class="pile" data-pile aria-labelledby="pile-title">
+      <div class="pile-words">
+        <h2 id="pile-title"><span class="before">Your Desktop is not a filing system.</span><span class="after">What you took together stays together.</span></h2>
+        <p><span class="before">Screenshot 2026-12-11 at 15.00.12, and eleven friends.</span><span class="after">Each set says where it came from. Nothing piles up on your Desktop.</span></p>
+      </div>
+      <div class="pile-field" data-field aria-hidden="true">
+        <div class="pile-set"><p><i class="src yt"></i><b>5 screenshots</b> · youtube.com · now</p>
+          <div><span class="file a"></span><span class="file b"></span><span class="file c"></span><span class="file d"></span><span class="file e"></span></div></div>
+        <div class="pile-set"><p><i class="src stay"></i><b>4 screenshots</b> · airbnb.com · 40m</p>
+          <div><span class="file f"></span><span class="file g"></span><span class="file h"></span><span class="file i"></span></div></div>
+        <div class="pile-set"><p><i class="src map"></i><b>3 screenshots</b> · Maps · 2h</p>
+          <div><span class="file j"></span><span class="file k"></span><span class="file l"></span></div></div>
+      </div>
+  </section>
+
+  <section class="story wrap" id="how" data-story>
+    <div class="story-steps">
+      <article class="step" data-step>
+        <div class="step-words">
+          <p class="kicker">Capture</p>
+          <h2>Lift it off the screen.</h2>
+          <p>Press <span class="combo"><kbd>⌘</kbd><kbd>3</kbd></span> and the screen freezes, so a tooltip, an open menu or a moment of a video is still there. Drag over what you mean. Hold <kbd>⌥</kbd> as you let go and box what matters.</p>
+          <ul>
+            <li>Hold Space to pick a window instead</li>
+            <li><span class="combo"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>3</kbd></span> takes the whole screen</li>
+            <li><span class="combo"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>3</kbd></span> takes the same place again</li>
+          </ul>
+        </div>
+        <div class="art art-freeze" data-art="freeze">
+          <p class="art-tip">Click anywhere on the frozen screen to add a mark.</p>
+          <div class="frozen" data-frozen>
+            <div class="mini-bar"><i></i><i></i><i></i><span>Stays in Lisbon</span></div>
+            <div class="mini-page">
+              <p class="mini-h">3 nights, 2 guests<span class="mini-btn">Sort</span></p>
+              <ul class="mini-menu"><li>Lowest price</li><li class="on">Top rated</li><li>Closest to centre</li></ul>
+              <span class="mini-tip">Free cancellation</span>
+              <p class="mini-row"><img src="/assets/photos/flat.jpg" width="768" height="512" alt=""><b>Sunny flat in Alfama</b><span>€ 96</span></p>
+              <p class="mini-row"><img src="/assets/photos/loft.jpg" width="768" height="512" alt=""><b>Loft with a terrace</b><span>€ 124</span></p>
+              <p class="mini-row"><img src="/assets/photos/room.jpg" width="768" height="512" alt=""><b>Room by the river</b><span>€ 71</span></p>
+              <p class="mini-row"><img src="/assets/photos/house.jpg" width="768" height="512" alt=""><b>House with a garden</b><span>€ 158</span></p>
+            </div>
+            <div class="marks" data-frozen-marks></div>
+          </div>
+          <div class="bar" data-frozen-bar>
+            <p data-frozen-say>Drag a box, or click a spot</p>
+            <i></i>
+            <button type="button" data-act="undo"><svg class="ico"><use href="#i-undo"/></svg><span>Undo</span><kbd>⌫</kbd></button>
+            <button type="button" data-act="copy" class="on"><svg class="ico"><use href="#i-check"/></svg><span>Copy</span><kbd>↩</kbd></button>
+            <button type="button" data-act="cancel"><svg class="ico"><use href="#i-x"/></svg><span>Cancel</span><kbd>esc</kbd></button>
+          </div>
+        </div>
+      </article>
+
+      <article class="step" data-step>
+        <div class="step-words">
+          <p class="kicker">Shelf</p>
+          <h2>It waits for you.</h2>
+          <p>Captures land on a floating shelf, grouped with what you took alongside them. Nothing piles up on your Desktop. Drag out one picture or a whole set, and the shelf leaves when you are done.</p>
+          <ul>
+            <li>Screen recordings and downloads too</li>
+            <li>Recent up front, the rest under Earlier</li>
+            <li><span class="combo"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd></span> copies the latest set</li>
+          </ul>
+        </div>
+        <div class="art art-shelf" data-art="shelf">
+          <p class="art-tip">Switch to Earlier, hide private details, or remove one.</p>
+          <div class="shelf" data-shelf-story aria-label="A sample Snapario shelf"></div>
+        </div>
+      </article>
+
+      <article class="step" data-step>
+        <div class="step-words">
+          <p class="kicker">Context</p>
+          <h2>It says what it shows.</h2>
+          <p>Every picture you send carries a strip with the page, the app and the time. Whoever gets it knows where it came from, without you typing a word.</p>
+          <ul>
+            <li>Your notes are drawn on, numbered</li>
+            <li>Large captures are shrunk, so they send quickly</li>
+            <li>Turn the strip off any time</li>
+          </ul>
+        </div>
+        <div class="art art-strip" data-art="strip">
+          <figure class="shared" data-shared>
+            <div class="shared-page">
+              <div class="pic-photo"><img src="/assets/photos/tram.jpg" width="1280" height="720" alt=""><span class="caption">Day 1 · Alfama at sunset</span></div>
+              <span class="box one"></span>
+              <span class="note-label one">Take this tram up<b>1</b></span>
+              <span class="note-label two">Sunset is best here<b>2</b></span>
+            </div>
+            <figcaption class="strip">
+              <div>
+                <img src="/assets/safari.png" width="66" height="66" alt="">
+                <p><b>48 hours in Lisbon - YouTube</b><span>youtube.com/watch?v=7hQ2</span><span>Safari · 11 Dec 2026 at 15:00</span></p>
+                <img class="lockup" src="/assets/lockup.png" alt="Snapario.com" width="298" height="50">
+              </div>
+            </figcaption>
+          </figure>
+          <button type="button" class="menu-switch" role="switch" aria-checked="true" data-strip-switch><svg class="ico"><use href="#i-check"/></svg><span>Info Strip Under Captures<small>Title, page and project, for whoever you paste to</small></span></button>
+        </div>
+      </article>
+
+      <article class="step" data-step>
+        <div class="step-words">
+          <p class="kicker">Record</p>
+          <h2>Show it, don’t explain it.</h2>
+          <p>Press <span class="combo"><kbd>⌘</kbd><kbd>4</kbd></span> to record an area or a window, and send a short video instead of five written steps. It lands on the shelf and on the clipboard. Copy Key Frames gives you each change as a picture.</p>
+          <ul>
+            <li>Sharp text, at your screen’s own pixels</li>
+            <li>About 2 MB a minute for a still screen</li>
+            <li>No sound, and a forgotten one stops after 2 minutes</li>
+          </ul>
+        </div>
+        <div class="art art-record" data-art="record">
+          <div class="rec-window" data-rec-window>
+            <div class="mini-bar"><i></i><i></i><i></i><span>Photos</span></div>
+            <div class="deploy">
+              <p><b>Export your photos</b><span data-rec-step>Step 1 of 4</span></p>
+              <div class="meter"><i data-rec-meter></i></div>
+              <div class="picks"><img src="/assets/photos/tram.jpg" width="1280" height="720" alt=""><img src="/assets/photos/viewpoint.jpg" width="768" height="512" alt=""><img src="/assets/photos/tarts.jpg" width="768" height="512" alt=""><img src="/assets/photos/beach.jpg" width="768" height="512" alt=""></div>
+              <ul data-rec-list><li>Select the photos</li><li>Open the File menu</li><li>Choose Export</li><li>Save them to a folder</li></ul>
+            </div>
+          </div>
+          <div class="rec-bar" data-rec-bar>
+            <button type="button" class="rec-start" data-rec-start><i></i>Start Recording<kbd>⌘4</kbd></button>
+            <span class="rec-time" data-rec-time hidden><i></i><b>0:00</b></span>
+            <button type="button" class="rec-stop" data-rec-stop hidden><i></i>Stop</button>
+            <button type="button" class="rec-drop" data-rec-drop hidden aria-label="Discard recording"><svg class="ico"><use href="#i-trash"/></svg></button>
+          </div>
+          <div class="frames" data-frames aria-live="polite"><p data-frames-say>Press Start Recording to try it.</p><div></div></div>
+        </div>
+      </article>
+    </div>
+    <div class="story-stage" data-story-stage></div>
+  </section>
+
+  <section class="private wrap" id="private">
+    <header class="head">
+      <h2>Your secrets stay yours.</h2>
+      <p>Tell Snapario to always hide private details or other people’s names from an app or a site. It covers them on your Mac, and until a capture from there is checked, it goes nowhere.</p>
     </header>
-    <figure class="shot">
-      <img src="/assets/shared.png" width="2000" height="1388" loading="lazy" alt="A captured billing page with two numbered notes, and a strip below naming the page, the app, the project and the time">
-    </figure>
-    <p class="under">Every picture you share says what it shows: the page, the app, the project and the time. People get the context, and so do agents.</p>
+    <div class="hide-demo" data-hide>
+      <div class="record">
+        <p class="record-title"><img src="/assets/photos/flat.jpg" width="768" height="512" alt="">Booking<span>3 nights in Lisbon</span></p>
+        <dl>
+          <div><dt>Name</dt><dd data-hide-people data-hidden="Person 1">Jane Cooper</dd></div>
+          <div><dt>Email</dt><dd data-hide-details data-hidden="name@example.com">jane@cooper.studio</dd></div>
+          <div><dt>Phone</dt><dd data-hide-details data-hidden="+00 00 0000 0000">+44 20 7946 0813</dd></div>
+          <div><dt>Card</dt><dd data-hide-details data-hidden="0000 0000 0000 0000">4539 1488 0343 6467</dd></div>
+        </dl>
+      </div>
+      <div class="hide-side">
+        <p class="hide-state" data-hide-state aria-live="polite">On your screen</p>
+        <div class="menu">
+          <p>Always Hide on Mail</p>
+          <button type="button" role="menuitemcheckbox" aria-checked="false" data-toggle="details"><svg class="ico"><use href="#i-check"/></svg>Private Details</button>
+          <button type="button" role="menuitemcheckbox" aria-checked="false" data-toggle="people"><svg class="ico"><use href="#i-check"/></svg>Other People’s Names</button>
+        </div>
+        <p class="fine">A recording cannot be covered. One from a hidden site or app is not copied by itself and is not given to agents.</p>
+      </div>
+    </div>
+    <ul class="facts">
+      <li><b>No account.</b> Nothing to sign up for.</li>
+      <li><b>No telemetry.</b> No usage or error reports, no update checks.</li>
+      <li><b>One kind of request.</b> A site’s icon, to show beside a capture of it. <a href="/privacy">How privacy works</a></li>
+    </ul>
   </section>
 
-  <section class="chapter wrap split">
-    <div class="words">
-      <h2>It waits for you.</h2>
-      <p>It lands on a floating shelf, grouped with what you took alongside it. Nothing piles up on your desktop, and the shelf leaves when you are done.</p>
-      <ul>
-        <li>Drag one item, or a whole set at once</li>
-        <li>Screen recordings and downloads too</li>
-        <li>A button for each project you work on</li>
+  <section class="keys wrap" id="keys" data-keys>
+    <header class="head">
+      <h2>All from the keyboard.</h2>
+      <p>Point at a shortcut to see where your fingers go.</p>
+    </header>
+    <div class="keys-grid">
+      <div class="board" aria-hidden="true">
+        <div><i data-k="esc">esc</i><i>1</i><i>2</i><i data-k="3">3</i><i data-k="4">4</i><i>5</i><i>6</i></div>
+        <div><i class="w15">tab</i><i>Q</i><i>W</i><i>E</i><i>R</i><i>T</i></div>
+        <div><i class="w18">caps</i><i data-k="a">A</i><i data-k="s">S</i><i>D</i><i>F</i><i>G</i></div>
+        <div><i class="w23" data-k="shift">⇧</i><i>Z</i><i>X</i><i data-k="c">C</i><i>V</i><i>B</i></div>
+        <div><i>fn</i><i data-k="ctrl">⌃</i><i data-k="opt">⌥</i><i class="w13" data-k="cmd">⌘</i><i class="grow"></i></div>
+      </div>
+      <ul class="shortcuts">
+        <li><button type="button" data-lights="cmd 3"><span>Capture an area or a window</span><span class="combo"><kbd>⌘</kbd><kbd>3</kbd></span></button></li>
+        <li><button type="button" data-lights="cmd shift 3"><span>Capture the whole screen</span><span class="combo"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>3</kbd></span></button></li>
+        <li><button type="button" data-lights="opt cmd 3"><span>Capture the same place again</span><span class="combo"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>3</kbd></span></button></li>
+        <li><button type="button" data-lights="cmd 4"><span>Record, and press again to stop</span><span class="combo"><kbd>⌘</kbd><kbd>4</kbd></span></button></li>
+        <li><button type="button" data-lights="cmd shift 4"><span>Record the whole screen</span><span class="combo"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>4</kbd></span></button></li>
+        <li><button type="button" data-lights="ctrl opt a"><span>Add notes to the latest capture</span><span class="combo"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>A</kbd></span></button></li>
+        <li><button type="button" data-lights="ctrl opt s"><span>Show or hide the shelf</span><span class="combo"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>S</kbd></span></button></li>
+        <li><button type="button" data-lights="ctrl opt c"><span>Copy the latest set</span><span class="combo"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd></span></button></li>
       </ul>
     </div>
-    <div class="stand">
-      <img class="shelf" src="/assets/shelf.png" width="328" height="396" loading="lazy" alt="The shelf: three screenshots from one page in a set, and a terminal capture below, with a button for each project">
-    </div>
   </section>
 
-  <section class="chapter wrap split flip" id="agents">
-    <div class="words">
-      <h2>Drop it in anywhere.</h2>
-      <p>Drag it into Slack, an issue or a document. Or tell your coding agent to look: Snapario hands it your newest captures, notes and all, over MCP.</p>
-    </div>
-    <div class="term">
-      <p class="term-label">Connect Claude Code once</p>
-      <div class="command">
-        <code id="mcp">claude mcp add --scope user snapario -- /Applications/Snapario.app/Contents/MacOS/Snapario mcp</code>
-        <button type="button" data-copy="mcp" hidden>Copy</button>
-        <span class="sr-only" role="status" data-copy-status></span>
+  <section class="agents" id="developers">
+    <div class="wrap agents-grid">
+      <div>
+        <p class="kicker">For people who build</p>
+        <h2>Your agent just looks.</h2>
+        <p>Connect your coding agent once, then say what you mean, even loosely. Snapario hands it the pictures with your notes and where they came from, over MCP.</p>
+        <p>Captures from your local servers and repositories also get a button for each project on the shelf.</p>
+        <div class="command">
+          <span>Connect Claude Code once</span>
+          <code id="mcp">claude mcp add --scope user snapario -- /Applications/Snapario.app/Contents/MacOS/Snapario mcp</code>
+          <button type="button" data-copy="mcp" hidden>Copy</button>
+          <span class="sr-only" role="status" data-copy-status></span>
+        </div>
       </div>
-      <p class="say"><span aria-hidden="true">❯</span> look at my last screenshots</p>
-      <p class="reply">3 screenshots from localhost:5173, project acme-web. The newest is the billing page, with your note: “Use the brand purple here”.</p>
+      <div>
+        <div class="asks" role="group" aria-label="Things to say to your agent">
+          <button type="button" class="on" aria-pressed="true" data-ask="last">look at my last screenshots</button>
+          <button type="button" aria-pressed="false" data-ask="error">the build error from earlier</button>
+          <button type="button" aria-pressed="false" data-ask="form">the sign-up form</button>
+        </div>
+        <div class="session" data-session aria-live="polite">
+          <p class="you"><span>❯</span> <b data-session-ask>look at my last screenshots</b></p>
+          <p class="tool">⏺ snapario · shelf</p>
+          <div class="found" data-session-found></div>
+          <p class="answer" data-session-answer>The newest is a build error: Invoice has no “total”. I’ll add it.</p>
+        </div>
+      </div>
     </div>
   </section>
 
-  <section class="chapter wrap" id="private">
-    <header class="chapter-head">
-      <h2>Your secrets stay yours.</h2>
-      <p>Tell Snapario to always hide private details or other people’s names from a site. It covers them before anything is copied, dragged or handed to an agent.</p>
-    </header>
-    <div class="compare">
-      <figure>
-        <img src="/assets/private-before.png" width="1120" height="760" loading="lazy" alt="A customer record showing a name, an email address, a phone number and an API key">
-        <figcaption>On your screen</figcaption>
-      </figure>
-      <figure>
-        <img src="/assets/private-after.png" width="1120" height="760" loading="lazy" alt="The same record with a stand-in name, email address, phone number and API key">
-        <figcaption>What they get</figcaption>
-      </figure>
+  <section class="faq wrap" id="faq">
+    <h2>Questions.</h2>
+    <div>
+      <details name="faq" open><summary>What does Snapario cost?</summary><p>Nothing. It is free software under GPL-3.0, and every line is on <a href="https://github.com/ugzv/snapario">GitHub</a>.</p></details>
+      <details name="faq"><summary>Is it only for developers?</summary><p>No. It is for anyone who takes screenshots on a Mac. The agent and project features are there if you build things, and out of your way if you don’t.</p></details>
+      <details name="faq"><summary>Which Macs does it run on?</summary><p>Any Mac with macOS 27 or later.</p></details>
+      <details name="faq"><summary>What does macOS ask me to allow?</summary><p>Screen Recording, to take captures. The first time you capture a browser window, also to let Snapario read the page’s address.</p></details>
+      <details name="faq"><summary>Does anything leave my Mac?</summary><p>Your captures stay on your Mac until you drag, copy or paste them, or a coding agent you connected asks for them. The one network request is for a site’s icon.</p></details>
+      <details name="faq"><summary>Which AI assistants can read the shelf?</summary><p>Any that speaks MCP. For Claude Code it is one command, and others run the same program: Snapario with the argument <code>mcp</code>. With any assistant you can also drag a capture straight into the chat.</p></details>
+      <details name="faq"><summary>Do ⌘3 and ⌘4 still work in my browser?</summary><p>While Snapario runs they go to Snapario, so they no longer pick your browser’s third and fourth tab.</p></details>
+      <details name="faq"><summary>What happens to captures I remove?</summary><p>Removing or clearing moves Snapario’s own captures to the Trash. Used ones are deleted a day after use.</p></details>
     </div>
   </section>
 
-  <section class="chapter wrap keys">
-    <h2>All from the keyboard.</h2>
-    <dl>
-      <div><dt><span class="combo"><kbd>⌘</kbd><kbd>3</kbd></span></dt><dd>Capture an area or a window</dd></div>
-      <div><dt><span class="combo"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>3</kbd></span></dt><dd>Capture the whole screen</dd></div>
-      <div><dt><span class="combo"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>3</kbd></span></dt><dd>Capture the same place again</dd></div>
-      <div><dt><span class="combo"><kbd>⌘</kbd><kbd>4</kbd></span></dt><dd>Record the screen</dd></div>
-      <div><dt><span class="combo"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>A</kbd></span></dt><dd>Add notes to the latest capture</dd></div>
-      <div><dt><span class="combo"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>S</kbd></span></dt><dd>Show or hide the shelf</dd></div>
-      <div><dt><span class="combo"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd></span></dt><dd>Copy the latest set</dd></div>
-      <div><dt><kbd>⌥</kbd> <span class="as">as you let go</span></dt><dd>Mark what you mean</dd></div>
-    </dl>
-  </section>
-
-  <section class="end wrap">
-    <img src="/assets/icon-512.png" width="512" height="512" loading="lazy" alt="">
+  <section class="end wrap" data-end>
+    <svg class="end-mark" viewBox="-6 -8 112 116" aria-hidden="true">
+      <path class="box" d="M100 50V23C100 10.3 89.7 0 77 0H23C10.3 0 0 10.3 0 23v54c0 12.7 10.3 23 23 23h54c12.7 0 23-10.3 23-23Z"/>
+      <path class="card" d="M75.93 54.11l1.89-11.97c1.23-7.71-4.04-14.95-11.75-16.17l-23.93-3.79c-7.71-1.23-14.95 4.04-16.17 11.75l-3.79 23.93c-1.23 7.71 4.04 14.95 11.75 16.17l23.93 3.79c7.71 1.23 14.95-4.04 16.17-11.75Z"/>
+    </svg>
     <h2>Get Snapario.</h2>
-    <p class="sub">Free, open source, and private: no account, no tracking.</p>
+    <p class="sub">Free, open source and private. No account, no tracking.</p>
     <div class="actions">
-      <a class="btn btn-solid for-mac" href="https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg> Download for Mac</a>
-      <a class="btn btn-quiet" href="https://github.com/ugzv/snapario">View on GitHub</a>
+      <a class="btn btn-accent for-mac" href="https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg"><svg class="ico"><use href="#i-download"/></svg>Download for Mac</a>
+      <a class="btn btn-quiet" href="https://github.com/ugzv/snapario"><svg class="ico"><use href="#i-github"/></svg>View the source</a>
     </div>
     <p class="phone-only">Snapario is a Mac app. Open snapario.com on your Mac to get it.</p>
-    <p class="note">macOS 27 or later</p>
+    <p class="note">Signed and notarised · Open the disk image, drag Snapario to Applications and press ⌘3</p>
   </section>
 </main>
 
 <footer class="foot">
-  <div class="wrap foot-row">
-    <a class="brand" href="/" aria-label="Snapario home">
-      <picture>
-        <source srcset="/assets/logo-on-dark.svg" media="(prefers-color-scheme: dark)">
-        <img src="/assets/logo-on-light.svg" alt="" width="109" height="22">
-      </picture>
-    </a>
-    <p>Free software under <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a>.</p>
-    <p class="foot-links"><a href="/privacy">Privacy</a> <a href="https://github.com/ugzv/snapario">GitHub</a> <a href="https://github.com/ugzv/snapario/issues">Report a problem</a></p>
+  <div class="wrap">
+    <div class="foot-grid">
+      <p>Every screenshot has<br> somewhere to be.</p>
+      <nav aria-label="Product"><h2>Product</h2><a href="/#how">How it works</a><a href="/#keys">Shortcuts</a><a href="/#developers">For developers</a><a href="/#faq">Questions</a></nav>
+      <nav aria-label="Source"><h2>Source</h2><a href="https://github.com/ugzv/snapario">GitHub</a><a href="https://github.com/ugzv/snapario/releases">Releases</a><a href="https://github.com/ugzv/snapario/issues">Report a problem</a></nav>
+      <nav aria-label="Legal"><h2>Legal</h2><a href="/privacy">Privacy</a><a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a></nav>
+    </div>
+    <picture class="wordmark">
+      <source srcset="/assets/logo-on-dark.svg" media="(prefers-color-scheme: dark)">
+      <img src="/assets/logo-on-light.svg" alt="Snapario" width="392" height="100" loading="lazy">
+    </picture>
   </div>
 </footer>
-<script src="/site.js" defer></script>
 </body>
 </html>

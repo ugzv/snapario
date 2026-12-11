@@ -137,7 +137,7 @@ npx wrangler pages deploy site --project-name snapario --branch main
 swift Tools/RenderIcon.swift
 ```
 
-The film on the website is rendered offscreen from the app's own flight animation by `Tools/RenderFilm/main.swift`, whose first lines say how to run it.
+The website's demo is built in the page (`site/demo.js`, `site/shelf.js`), after the app's own shelf and flight. `Tools/RenderFilm/main.swift` renders a short film of a capture from that flight animation; its first lines say how to run it.
 
 ## License
 
