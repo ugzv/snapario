@@ -7,9 +7,9 @@ import CoreText
 //
 //     swift Tools/RenderIcon.swift
 //
-// The mark is a capture lifting out of the corner it was taken from, leaning as it flies. The
-// name is set in TikTok Sans (Tools/Fonts, SIL Open Font License), and the dot of its i is the
-// capture itself, landing.
+// The mark is a capture, a rounded square leaning as it flies, on a box: white on orange, or cut
+// out of the box where there is one colour only. The name is set in Fredoka (Tools/Fonts, SIL
+// Open Font License), and the dot of its i is the same capture, landing.
 
 let persimmon = NSColor(srgbRed: 1.0, green: 0.33, blue: 0.14, alpha: 1)
 let ink = NSColor(srgbRed: 0.09, green: 0.07, blue: 0.07, alpha: 1)
@@ -28,37 +28,29 @@ func capture(_ center: CGPoint, _ side: CGFloat) -> CGPath {
                   cornerWidth: side * 14 / 52, cornerHeight: side * 14 / 52, transform: &lean)
 }
 
-/// The mark in one colour, filling a 1 × 1 space from side to side, y pointing up.
-let mark: CGPath = {
-    // On a grid of 100: the corner, 50 along each arm and 16 thick.
-    let arm: CGFloat = 50, thick: CGFloat = 16, outer: CGFloat = 23, end: CGFloat = 5
-    let corner = CGMutablePath()
-    corner.move(to: CGPoint(x: 0, y: arm - end))
-    for (through, to, radius) in [
-        (CGPoint(x: 0, y: arm), CGPoint(x: thick, y: arm), end),
-        (CGPoint(x: thick, y: arm), CGPoint(x: thick, y: thick), end),
-        (CGPoint(x: thick, y: thick), CGPoint(x: arm, y: thick), outer - thick),
-        (CGPoint(x: arm, y: thick), CGPoint(x: arm, y: 0), end),
-        (CGPoint(x: arm, y: 0), CGPoint.zero, end),
-        (CGPoint.zero, CGPoint(x: 0, y: arm), outer),
-    ] {
-        corner.addArc(tangent1End: through, tangent2End: to, radius: radius)
-    }
-    corner.closeSubpath()
-    let both = CGMutablePath()
-    both.addPath(corner)
-    // The capture, lifted clear of it.
-    both.addPath(capture(CGPoint(x: 54, y: 54), 52))
-    let box = both.boundingBoxOfPath, side = max(box.width, box.height)
-    var fit = CGAffineTransform(translationX: 0.5, y: 0.5).scaledBy(x: 1 / side, y: 1 / side).translatedBy(x: -box.midX, y: -box.midY)
-    return both.copy(using: &fit)!
+/// The capture, filling a 1 × 1 space from side to side, y pointing up.
+let fitted: CGPath = {
+    let shape = capture(.zero, 1)
+    let box = shape.boundingBoxOfPath
+    var fit = CGAffineTransform(translationX: 0.5, y: 0.5).scaledBy(x: 1 / box.width, y: 1 / box.width).translatedBy(x: -box.midX, y: -box.midY)
+    return shape.copy(using: &fit)!
 }()
 
-/// The mark `share` of the way across a square of side `side` whose bottom left is `origin`.
-func markPath(share: CGFloat, side: CGFloat, origin: CGPoint = .zero) -> CGPath {
+/// The capture `share` of the way across a square of side `side` whose bottom left is `origin`.
+func capturePath(share: CGFloat, side: CGFloat, origin: CGPoint = .zero) -> CGPath {
     var place = CGAffineTransform(translationX: origin.x + side * (1 - share) / 2, y: origin.y + side * (1 - share) / 2)
         .scaledBy(x: side * share, y: side * share)
-    return mark.copy(using: &place)!
+    return fitted.copy(using: &place)!
+}
+
+/// The box the capture sits on, `side` across with its bottom left at `origin`.
+func box(side: CGFloat, origin: CGPoint = .zero) -> CGPath {
+    rounded(CGRect(origin: origin, size: CGSize(width: side, height: side)), side * 0.23)
+}
+
+/// The mark in colour.
+func badge(side: CGFloat, origin: CGPoint = .zero) -> [(path: CGPath, color: NSColor)] {
+    [(box(side: side, origin: origin), persimmon), (capturePath(share: 0.56, side: side, origin: origin), .white)]
 }
 
 func fill(_ canvas: CGContext, _ path: CGPath, _ color: NSColor) {
@@ -70,22 +62,25 @@ func fill(_ canvas: CGContext, _ path: CGPath, _ color: NSColor) {
 // MARK: The name
 
 let face: CTFontDescriptor = {
-    let file = root.appendingPathComponent("Tools/Fonts/TikTokSans.ttf")
+    let file = root.appendingPathComponent("Tools/Fonts/Fredoka.ttf")
     var descriptor = (CTFontManagerCreateFontDescriptorsFromURL(file as CFURL) as! [CTFontDescriptor])[0]
-    // Weight, width and optical size, by their four-letter axis tags.
-    for (axis, value) in [("wght", 560.0), ("wdth", 100.0), ("opsz", 36.0)] {
+    // Weight and width, by their four-letter axis tags.
+    for (axis, value) in [("wght", 540.0), ("wdth", 100.0)] {
         let tag = axis.utf8.reduce(0) { $0 << 8 | Int($1) }
         descriptor = CTFontDescriptorCreateCopyWithVariation(descriptor, tag as CFNumber, value)
     }
     return descriptor
 }()
 
+/// How much closer than the face sets them the letters stand, as a share of the size.
+let tracking: CGFloat = -0.012
+
 /// A word as one outline from its baseline at 0, set `size` tall and slightly tight, and how
 /// far it runs.
 func outline(_ word: String, size: CGFloat) -> (path: CGPath, width: CGFloat) {
     let font = CTFontCreateWithFontDescriptor(face, size, nil)
     let line = CTLineCreateWithAttributedString(NSAttributedString(string: word, attributes: [.font: font]))
-    let tracking = -0.018 * size
+    let spacing = tracking * size
     let path = CGMutablePath()
     var index = 0
     for run in CTLineGetGlyphRuns(line) as! [CTRun] {
@@ -94,17 +89,17 @@ func outline(_ word: String, size: CGFloat) -> (path: CGPath, width: CGFloat) {
         CTRunGetGlyphs(run, CFRange(), &glyphs)
         CTRunGetPositions(run, CFRange(), &places)
         for i in 0..<count {
-            var move = CGAffineTransform(translationX: places[i].x + CGFloat(index) * tracking, y: places[i].y)
+            var move = CGAffineTransform(translationX: places[i].x + CGFloat(index) * spacing, y: places[i].y)
             if let glyph = CTFontCreatePathForGlyph(font, glyphs[i], &move) { path.addPath(glyph) }
             index += 1
         }
     }
-    return (path, CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)) + tracking * CGFloat(index - 1))
+    return (path, CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)) + spacing * CGFloat(index - 1))
 }
 
 // MARK: The logo
 
-/// The mark in orange beside the name, in `ink`, with ".com" fainter when `address` is wanted.
+/// The mark beside the name, in `ink`, with ".com" fainter when `address` is wanted.
 struct Logo {
     let width: CGFloat
     let height: CGFloat
@@ -115,21 +110,20 @@ struct Logo {
         let name = outline("Snapar\u{131}o", size: 100)
         let domain = outline(".com", size: 100)
         let font = CTFontCreateWithFontDescriptor(face, 100, nil)
-        // The mark stands on the baseline, a touch taller than the capital, since a shape with
-        // open corners looks smaller than it is.
+        // The mark is centred on the capital, a touch taller than it.
         let capital = CTFontGetCapHeight(font)
         var character = UniChar(("i" as Character).utf16.first!), glyph = CGGlyph()
         CTFontGetGlyphsForCharacters(font, &character, &glyph, 1)
         let dotted = CTFontCreatePathForGlyph(font, glyph, nil)!.boundingBoxOfPath
-        let before = outline("Snapar", size: 100).width - 0.018 * 100
-        let dot = dotted.width * 1.32
+        let before = outline("Snapar", size: 100).width + tracking * 100
+        let dot = dotted.width * 1.25
 
         let low = -name.path.boundingBoxOfPath.minY
-        let pad: CGFloat = 2, side = capital * 1.06, gap = capital * 0.34
+        let pad: CGFloat = 2, side = capital * 1.04, gap = capital * 0.34
         var baseline = CGAffineTransform(translationX: side + gap, y: low + pad)
-        var pieces = [(markPath(share: 1, side: side, origin: CGPoint(x: 0, y: low + pad)), persimmon)]
+        var pieces = badge(side: side, origin: CGPoint(x: 0, y: low + pad - (side - capital) / 2))
         pieces.append((name.path.copy(using: &baseline)!, ink))
-        pieces.append((capture(CGPoint(x: side + gap + before + dotted.midX, y: low + pad + dotted.maxY - dot * 0.42), dot), persimmon))
+        pieces.append((capture(CGPoint(x: side + gap + before + dotted.midX, y: low + pad + dotted.maxY - dot * 0.45), dot), persimmon))
         var end = side + gap + name.width
         if address {
             var after = CGAffineTransform(translationX: end, y: low + pad)
@@ -168,7 +162,7 @@ func appIcon(_ side: Int) -> Data {
         canvas.setShadow(offset: CGSize(width: 0, height: -10 * unit), blur: 24 * unit, color: CGColor(gray: 0, alpha: 0.3))
         fill(canvas, tile, persimmon)
         canvas.restoreGState()
-        fill(canvas, markPath(share: 0.58, side: 824 * unit, origin: CGPoint(x: 100 * unit, y: 100 * unit)), .white)
+        fill(canvas, capturePath(share: 0.5, side: 824 * unit, origin: CGPoint(x: 100 * unit, y: 100 * unit)), .white)
     }
 }
 
@@ -214,7 +208,9 @@ for side in [16, 32, 64, 128, 256, 512, 1024] {
 }
 // The menu bar glyph is 18 points high.
 for (side, name) in [(18, "glyph.png"), (36, "glyph@2x.png")] {
-    write(png(side, side) { fill($0, markPath(share: 0.9, side: CGFloat(side)), .black) }, "\(assets)/Glyph.imageset/\(name)")
+    let across = CGFloat(side) * 0.82, inset = CGPoint(x: CGFloat(side) * 0.09, y: CGFloat(side) * 0.09)
+    let cut = box(side: across, origin: inset).subtracting(capturePath(share: 0.56, side: across, origin: inset))
+    write(png(side, side) { fill($0, cut, .black) }, "\(assets)/Glyph.imageset/\(name)")
 }
 
 // The logo that signs shared captures, on the strip's dark ground, as a PDF so it stays sharp.
@@ -231,15 +227,12 @@ for (name, color) in [("logo-on-dark", NSColor.white), ("logo-on-light", ink)] {
     svg(logo.width, logo.height, logo.pieces.map { svgShape($0.path, $0.color, height: logo.height) }, to: "site/assets/\(name).svg")
     print("\(name).svg is \(Int(logo.width)) × \(Int(logo.height))")
 }
-svg(100, 100, [
-    svgShape(rounded(CGRect(x: 0, y: 0, width: 100, height: 100), 23), persimmon, height: 100),
-    svgShape(markPath(share: 0.64, side: 100), .white, height: 100),
-], to: "site/assets/favicon.svg")
+svg(100, 100, badge(side: 100).map { svgShape($0.path, $0.color, height: 100) }, to: "site/assets/favicon.svg")
 write(appIcon(512), "site/assets/icon-512.png")
 // iOS rounds the corners itself.
 write(png(180, 180) { canvas in
     fill(canvas, CGPath(rect: CGRect(x: 0, y: 0, width: 180, height: 180), transform: nil), persimmon)
-    fill(canvas, markPath(share: 0.6, side: 180), .white)
+    fill(canvas, capturePath(share: 0.52, side: 180), .white)
 }, "site/assets/icon-180.png")
 // The picture shown where a link to the site is shared.
 write(png(1200, 630) { canvas in

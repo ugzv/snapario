@@ -131,7 +131,7 @@ A capture goes from `AreaCapture` through `CaptureIntake` to `ShelfStore`, which
 npx wrangler pages deploy site --project-name snapario --branch main
 ```
 
-`Tools/RenderIcon.swift` draws the logo, a capture lifting out of its corner and landing as the dot of the name's i, set in TikTok Sans (`Tools/Fonts`). It writes the app icon, the menu bar glyph, the logo on shared captures and the website's art:
+`Tools/RenderIcon.swift` draws the logo, a leaning capture on a box, which also lands as the dot of the name's i, set in Fredoka (`Tools/Fonts`). It writes the app icon, the menu bar glyph, the logo on shared captures and the website's art:
 
 ```bash
 swift Tools/RenderIcon.swift

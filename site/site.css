@@ -138,10 +138,10 @@ kbd { display: inline-block; min-width: 1.9em; padding: 2px 6px; border-radius: 
 
 /* Not found */
 .page.lost, .lost { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 66vh; }
-.lost svg { width: 150px; height: auto; margin-bottom: 30px; }
+.lost svg { width: 108px; height: auto; margin-bottom: 30px; }
 .lost p { margin-top: 14px; color: var(--muted); font-size: 19px; }
-.lost-card { fill: var(--accent); }
-.lost-corner { fill: var(--text); }
+.lost-box { fill: var(--accent); }
+.lost-card { fill: #fff; }
 .lost-shadow { fill: rgb(128 128 128 / 0.16); }
 @media (prefers-reduced-motion: no-preference) {
   .lost .card-out { transform-box: fill-box; transform-origin: 50% 100%; animation: hover-card 3.2s ease-in-out infinite alternate; }
