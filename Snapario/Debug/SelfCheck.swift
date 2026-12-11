@@ -100,6 +100,7 @@ final class SelfCheck {
         await captureLands(card)
         await recordingLands(card)
         await selectionBarCancels()
+        await clickTakesWhatIsUnderIt(card)
         await markButtonMarksAndEscapeDrops(card)
         await markedAreaKeepsTheMoment(card)
         await markedWindowStaysOnTarget(card)
@@ -169,6 +170,15 @@ final class SelfCheck {
         expect(await wait { !capture.isSelecting }, "Cancel closes the selection")
     }
 
+    private func clickTakesWhatIsUnderIt(_ card: Card) async {
+        let count = store.items.count
+        guard let overlay = await openSelection() else { return }
+        // Near a corner of the card, clear of its words.
+        let corner = NSPoint(x: card.frame(in: overlay).minX + 12, y: card.frame(in: overlay).minY + 12)
+        await drag(in: overlay, from: corner, to: corner)
+        expect(await wait { !capture.isSelecting && store.items.count > count }, "a click takes what is under it")
+    }
+
     private func markButtonMarksAndEscapeDrops(_ card: Card) async {
         let count = store.items.count
         guard let overlay = await openSelection() else { return }
@@ -231,6 +241,11 @@ final class SelfCheck {
         let frame = card.frame(in: overlay)
         await drag(in: overlay, from: NSPoint(x: frame.minX + 60, y: frame.maxY - 50), to: NSPoint(x: frame.minX + 160, y: frame.maxY - 90))
         await snapshot("marking-window")
+        // A note typed beside the box: ↩ finishes it, and ↩ again copies.
+        press("h", code: 4, in: overlay)
+        press("i", code: 34, in: overlay)
+        press("\r", code: 36, in: overlay)
+        await pause(0.3)
         press("\r", code: 36, in: overlay)
         guard await wait(until: { store.items.count > count }), let item = store.items.last else {
             return expect(false, "a marked window lands on the shelf")
@@ -239,6 +254,7 @@ final class SelfCheck {
         let scale = overlay.backingScaleFactor
         let inset = (CGFloat(item.pixelWidth ?? 0) - frame.width * scale) / 2
         expect(colour(in: item.url, at: inset + 10 * scale, inset + 10 * scale).map { $0.brightnessComponent > 0.9 } == true, "the window is as it was at the shortcut")
+        expect(item.markers?.first?.note == "hi", "the note typed while marking is kept")
         let sent = await copiedPicture()
         keep(sent, as: "sent-window")
         expect(sent.flatMap { colour(in: $0, at: inset + 60 * scale, inset + 70 * scale) }.map { $0.saturationComponent > 0.5 } == true, "its box moves with it onto the wallpaper")

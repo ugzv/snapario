@@ -191,8 +191,8 @@ struct EditorPicture: View {
     }
 }
 
-private extension View {
-    /// The red label a note is shown in, on the picture and in the editor alike.
+extension View {
+    /// The red label a note is shown in, on the picture, while marking and in the editor.
     func noteBubble(_ color: Color) -> some View {
         font(.callout.weight(.semibold))
             .foregroundStyle(.white)

@@ -35,7 +35,7 @@ A capture none of these decides is left without a project rather than guessed. T
 
 | Shortcut | Action |
 |---|---|
-| ⌘3 | Capture an area. Hold Space to pick a window instead, or ⌥ as you let go to mark what you mean. A bar along the bottom has the same choices, and video or the whole screen. |
+| ⌘3 | Capture: click what is under the pointer, or drag an area. Hold Space to pick a window instead, or ⌥ to mark what you mean. A bar along the bottom has the same choices, and video or the whole screen. |
 | ⌘⇧3 | Capture the whole screen |
 | ⌥⌘3 | Capture the same area or window again |
 | ⌘4 | Record an area or window; press again to stop |
@@ -44,11 +44,17 @@ A capture none of these decides is left without a project rather than guessed. T
 | ⌃⌥S | Show or hide the shelf: at the pointer, or at the right edge on a small screen |
 | ⌃⌥C | Copy the latest set, ready to paste |
 
+## Point and click
+
+Whatever is under the pointer lights up: a button, a line or paragraph of text, a picture, a card, a panel or the whole window. Click to capture it. Scroll, or press ↑ and ↓, for something larger or smaller. This is worked out from the picture on this Mac, so it works in any app and needs no extra access.
+
+Or drag. The edges of a drag catch on the edges of what is on screen, and on the spot that leaves equal space on both sides. Hold ⌘ to drag freely, and Space to move the area while you drag it.
+
 ## Freeze and mark
 
 The screen freezes the moment you press ⌘3, so a tooltip, a hover state or a moment of motion is still there when you pick it. A video is picked on the live screen.
 
-To point at something, hold ⌥ as you let go, or press Mark in the bar first. Drag a box around each thing, or click a spot, and press Return or Copy. The picture is copied with the boxes numbered, so a message can say "1 is misaligned, 2 is fine". Backspace takes the last mark back and Escape drops the capture. The boxes stay editable in the notes window, where each can also take a note.
+To point at something, hold ⌥ and click it: its window is taken with a box round it. Or hold ⌥ as you let go of a drag, or press Mark in the bar first. Then click a thing to box it, or drag a box, or click a bare spot, and type a note beside its number if words help. Return finishes a note, and with nothing being typed it copies, as does ⌘Return at any time. The picture is copied with the boxes numbered and the notes drawn on, so a message can say "1 is misaligned, 2 is fine". Backspace takes the last mark back and Escape drops the capture. The marks stay editable in the notes window.
 
 ## Record the screen
 
@@ -104,7 +110,7 @@ The second clicks through a debug build on a made-up shelf. It takes the screen 
 
 ## Layout
 
-`SnaparioCore/` is a package with the rules that need no screen, all tested: grouping into sets, fitting pictures into rows, what may go out with an item, finding private text, and telling which project a capture is from.
+`SnaparioCore/` is a package with the rules that need no screen, all tested: grouping into sets, fitting pictures into rows, what may go out with an item, finding private text, telling which project a capture is from, and finding the things on a screen and which one is meant.
 
 `Snapario/` is the app, one folder per part:
 

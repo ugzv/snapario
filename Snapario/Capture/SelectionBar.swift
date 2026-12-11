@@ -17,7 +17,7 @@ struct SelectionBar: View {
             Choice("Screenshot", symbol: "camera", key: Shortcut.capture.label, on: !state.recording) { onKind(false) }
             Choice("Video", symbol: "video", key: Shortcut.record.label, on: state.recording, tint: .red) { onKind(true) }
             BarSeparator()
-            Choice("Area", symbol: "rectangle.dashed", key: "drag", on: !state.windowMode) { onWindowMode(false) }
+            Choice("Area", symbol: "rectangle.dashed", key: "click·drag", on: !state.windowMode) { onWindowMode(false) }
             Choice("Window", symbol: "macwindow", key: "space", on: state.windowMode) { onWindowMode(true) }
             Choice("Screen", symbol: "inset.filled.rectangle", key: (state.recording ? Shortcut.recordScreen : .captureScreen).label, on: false, action: onScreen)
             Choice("Mark", symbol: "pencil.and.outline", key: "⌥", on: state.marksNext, action: onMark)
@@ -38,7 +38,7 @@ struct MarkingBar: View {
 
     var body: some View {
         BarGlass {
-            Text("Drag a box, or click a spot")
+            Text("Click or drag, then type")
                 .font(.callout.weight(.medium))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 12)

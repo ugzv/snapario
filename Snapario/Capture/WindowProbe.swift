@@ -19,26 +19,36 @@ enum WindowProbe {
         var pid: pid_t
         var ownerName: String?
         var title: String?
+        /// False for a menu, a popover or a floating panel.
+        var isOrdinary = true
     }
 
-    /// Other apps' windows on screen, front to back.
-    static func appWindows() -> [AppWindow] {
+    /// The window levels of floating panels, dialogs and pop-up menus.
+    private static let popupLayers: Set<Int> = [3, 8, 101]
+
+    /// Other apps' windows on screen, front to back. With `popups`, also their menus,
+    /// popovers and floating panels, which hold things to point at.
+    static func appWindows(popups: Bool = false) -> [AppWindow] {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return [] }
         let own = ProcessInfo.processInfo.processIdentifier
+        let screen = NSScreen.main?.frame.size ?? .zero
         return list.compactMap { entry in
             // Layer 0 holds ordinary app windows; menus, the Dock and overlays sit above.
-            guard (entry[kCGWindowLayer as String] as? Int) == 0,
+            let layer = entry[kCGWindowLayer as String] as? Int ?? -1
+            guard layer == 0 || popups && popupLayers.contains(layer),
                   let pid = entry[kCGWindowOwnerPID as String] as? pid_t, pid != own,
                   ((entry[kCGWindowAlpha as String] as? Double) ?? 1) > 0,
                   let id = entry[kCGWindowNumber as String] as? CGWindowID,
                   let dict = entry[kCGWindowBounds as String] as? NSDictionary,
-                  let bounds = CGRect(dictionaryRepresentation: dict)
+                  let bounds = CGRect(dictionaryRepresentation: dict),
+                  // A see-through sheet over the whole screen is not a thing to point at.
+                  layer == 0 || bounds.width < screen.width * 0.9 || bounds.height < screen.height * 0.9
             else { return nil }
             return AppWindow(
                 id: id, bounds: bounds, pid: pid,
                 ownerName: entry[kCGWindowOwnerName as String] as? String,
-                title: entry[kCGWindowName as String] as? String)
+                title: entry[kCGWindowName as String] as? String, isOrdinary: layer == 0)
         }
     }
 

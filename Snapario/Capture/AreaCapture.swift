@@ -2,8 +2,9 @@ import AppKit
 import SnaparioCore
 import os
 
-/// Snapario's own screenshot: drag out an area, or hold Space and click a window. Because
-/// Snapario draws the selection, it knows exactly what was captured.
+/// Snapario's own screenshot: click the thing under the pointer, drag out an area, or hold
+/// Space and click a window. Because Snapario draws the selection, it knows exactly what was
+/// captured.
 ///
 /// The screen is frozen as the selection opens, and a picture is cut from that. With ⌥ held,
 /// or the Mark button, the pick stays up to have boxes drawn on it before it is copied.
@@ -106,7 +107,7 @@ final class AreaCapture {
         #if DEBUG
         if let onlyWindow { return [onlyWindow] }
         #endif
-        return WindowProbe.appWindows()
+        return WindowProbe.appWindows(popups: true)
     }
 
     /// Takes every screen, and the windows most likely to be picked, before the overlay
@@ -140,13 +141,27 @@ final class AreaCapture {
         // Key without activating Snapario, so the keyboard works and the app below keeps its state.
         let underPointer = panels.first { $0.frame.contains(NSEvent.mouseLocation) }
         (underPointer ?? panels.first)?.makeKey()
+        panels.forEach { $0.selectionView.placeBar() }
         // No mouse move has arrived yet, so tell that screen where the pointer already is.
         if let underPointer {
             let pointer = NSEvent.mouseLocation
-            underPointer.selectionView.state.pointer = CGPoint(
-                x: pointer.x - underPointer.frame.minX, y: underPointer.frame.maxY - pointer.y)
+            underPointer.selectionView.pointerMoved(
+                to: CGPoint(x: pointer.x - underPointer.frame.minX, y: underPointer.frame.maxY - pointer.y))
         }
-        panels.forEach { $0.selectionView.placeBar() }
+        for (panel, screen) in zip(panels, NSScreen.screens) { lookAt(screen, for: panel.selectionView) }
+    }
+
+    /// Finds the things on a screen's frozen picture, to point at and to snap to. Until it
+    /// has, the overlay knows only the windows.
+    private func lookAt(_ screen: NSScreen, for view: SelectionView) {
+        guard let image = still.screens[screen.displayID]?.image else { return }
+        let size = screen.frame.size
+        Task { [weak view] in
+            let started = Date()
+            let boxes = await Task.detached(priority: .userInitiated) { ScreenBoxes.find(in: image, size: size) }.value
+            Self.log.notice("Saw \(boxes.count) things in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+            view?.boxes = boxes
+        }
     }
 
     private func events(on screen: NSScreen) -> SelectionEvents {
