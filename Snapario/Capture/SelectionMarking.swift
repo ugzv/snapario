@@ -9,7 +9,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     private let state: SelectionState
     private unowned let view: NSView
     private let onCopy: () -> Void
-    private var press: (point: CGPoint, anchor: CGPoint)?
+    private var press: CGPoint?
     private var field: NoteField?
 
     /// A click boxes the thing under it only when that is a part of the picture, not most of it.
@@ -43,7 +43,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         }
         moved(to: point)
         guard state.marking?.rect.contains(point) == true else { return }
-        press = (point, snapping ? SmartSelect.snap(point, from: nil, to: boxes).point : point)
+        press = point
     }
 
     func dragged(to point: CGPoint, snapping: Bool) {
@@ -66,18 +66,17 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
             closeNote()
         } else {
             // Too small to be a box is a click: on a thing, or on one spot.
-            add(marking.hover ?? CGRect(origin: press.point, size: .zero))
+            add(marking.hover ?? CGRect(origin: press, size: .zero))
         }
     }
 
-    private func box(
-        from press: (point: CGPoint, anchor: CGPoint), to point: CGPoint, snapping: Bool
-    ) -> (box: CGRect, guides: [SmartSelect.Guide])? {
-        guard let rect = state.marking?.rect,
-              hypot(point.x - press.point.x, point.y - press.point.y) >= SelectionView.minSide
+    private func box(from press: CGPoint, to point: CGPoint, snapping: Bool) -> (box: CGRect, guides: [SmartSelect.Guide])? {
+        guard let rect = state.marking?.rect, hypot(point.x - press.x, point.y - press.y) >= SelectionView.minSide
         else { return nil }
-        let end = snapping ? SmartSelect.snap(point, from: press.anchor, to: boxes) : (point: point, guides: [])
-        return (CGRect(from: press.anchor, to: end.point).intersection(rect), end.guides)
+        let meant = snapping
+            ? SmartSelect.crop(from: press, to: point, in: boxes, window: rect)
+            : (rect: CGRect(from: press, to: point), guides: [])
+        return (meant.rect.intersection(rect), meant.guides)
     }
 
     /// The mark whose number is at `point`, the newest first.
@@ -110,12 +109,12 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
 
         let field = NoteField(text: mark.note)
         field.text.delegate = self
-        // Beside the number, on whichever side has room. The overlay counts from the top.
-        let centre = marking.numberCentre(of: mark.rect)
-        let right = centre.x + 18 + NoteField.size.width < view.bounds.width
+        // The overlay counts from the top.
+        let place = marking.notePlace(of: mark.rect, height: NoteField.size.height)
+        let x = place.right ? place.centre.x : place.centre.x - NoteField.size.width
         field.setFrameOrigin(NSPoint(
-            x: right ? centre.x + 18 : centre.x - 18 - NoteField.size.width,
-            y: view.bounds.height - centre.y - NoteField.size.height / 2))
+            x: min(max(x, 0), view.bounds.width - NoteField.size.width),
+            y: view.bounds.height - place.centre.y - NoteField.size.height / 2))
         view.addSubview(field)
         self.field = field
         view.window?.makeFirstResponder(field.text)

@@ -44,6 +44,17 @@ final class SelectionState {
         /// The mark whose note is being typed.
         var editing: Int?
 
+        /// Which side of its number a note goes, and how high: right of it, or left near the
+        /// picture's right edge, and raised so it never lies across its own box.
+        func notePlace(of mark: CGRect, height: CGFloat) -> (right: Bool, centre: CGPoint) {
+            let number = numberCentre(of: mark)
+            let right = number.x < rect.minX + rect.width * 0.62
+            let clear = mark.minY - 5 - height / 2
+            return (right, CGPoint(
+                x: number.x + (right ? 18 : -18),
+                y: mark.width > 0 && clear - height / 2 > 0 ? min(number.y, clear) : number.y))
+        }
+
         /// Where a mark's number sits, as in the finished picture: off a box's corner.
         func numberCentre(of mark: CGRect) -> CGPoint {
             let off = mark.width > 0 ? Self.numberRadius * NoteLayout.numberOffset : 0

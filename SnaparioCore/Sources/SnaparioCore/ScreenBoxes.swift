@@ -23,18 +23,50 @@ public struct ScreenBox: Hashable, Sendable {
 public enum ScreenBoxes {
     /// Two neighbouring pixels belong to one flat part unless a channel differs by more.
     private static let edge = 4
-    /// A straight edge at least this long divides things; it is not part of a letter or an icon.
-    private static let rule = 40
-    /// The grid detail is gathered on, and how many cells apart two pieces may be and still be
-    /// one: a line of text first, then a block of it.
-    private static let cell = 4
-    private static let reaches = [(x: 2, y: 1), (x: 4, y: 3)]
+    /// A straight edge at least this long divides things; it is not part of a letter, even of
+    /// a large headline.
+    private static let rule = 120
+
+    /// A part of a screen to be read by itself: a window, or the screen as a whole.
+    public struct Part: Equatable, Sendable {
+        public var rect: CGRect
+        /// The windows lying over it. What is found under them is not this part's own.
+        public var front: [CGRect]
+    }
+
+    /// Each window is read by itself, so nothing in one is run together with its neighbour;
+    /// the screen as a whole holds the menu bar and the desktop. `windows` are front to back,
+    /// and one wholly covered by another is not read.
+    public static func parts(of screen: CGRect, windows: [CGRect]) -> [Part] {
+        var front: [CGRect] = []
+        var parts: [Part] = []
+        for window in windows {
+            let rect = window.intersection(screen).integral
+            guard !rect.isEmpty else { continue }
+            if !front.contains(where: { $0.contains(rect) }) { parts.append(Part(rect: rect, front: front)) }
+            front.append(rect)
+        }
+        return parts + [Part(rect: screen, front: front)]
+    }
+
+    /// The things in one part of a picture of a screen that is `size` points large.
+    public static func find(in image: CGImage, size: CGSize, part: Part) -> [ScreenBox] {
+        let scale = CGFloat(image.width) / size.width
+        let pixels = part.rect.applying(CGAffineTransform(scaleX: scale, y: scale))
+        guard let cut = image.cropping(to: pixels) else { return [] }
+        return find(in: cut, size: part.rect.size)
+            .map { ScreenBox($0.rect.offsetBy(dx: part.rect.minX, dy: part.rect.minY), $0.kind) }
+            .filter { box in !part.front.contains { $0.contains(CGPoint(x: box.rect.midX, y: box.rect.midY)) } }
+    }
 
     /// The things on a picture of a screen that is `size` points large, in those points,
     /// counted from its top left.
     public static func find(in image: CGImage, size: CGSize) -> [ScreenBox] {
-        let width = Int(size.width), height = Int(size.height)
-        guard width > 2, height > 2, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return [] }
+        // Read at two pixels to a point when the picture has them: halved first, a divider
+        // one pixel wide fades into what is beside it.
+        let scale = image.width >= Int(size.width) * 2 ? 2 : 1
+        let width = Int(size.width) * scale, height = Int(size.height) * scale
+        guard width > 2 * scale, height > 2 * scale, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return [] }
         var rgba = [UInt8](repeating: 0, count: width * height * 4)
         let drawn = rgba.withUnsafeMutableBytes { bytes in
             guard let context = CGContext(
@@ -45,15 +77,17 @@ public enum ScreenBoxes {
             context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true
         }
-        return drawn ? find(rgba: rgba, width: width, height: height) : []
+        return drawn ? find(rgba: rgba, width: width, height: height, scale: scale) : []
     }
 
-    /// `rgba` is four bytes a pixel, rows from the top. Best given one pixel to a point.
-    /// The boxes are in its pixels, counted from its top left.
-    public static func find(rgba: [UInt8], width: Int, height: Int) -> [ScreenBox] {
-        guard width > 2, height > 2, rgba.count >= width * height * 4 else { return [] }
+    /// `rgba` is four bytes a pixel, rows from the top, `scale` pixels to a point. The boxes
+    /// are in points, counted from the top left.
+    private static func find(rgba: [UInt8], width pixelsWide: Int, height pixelsHigh: Int, scale: Int) -> [ScreenBox] {
+        guard rgba.count >= pixelsWide * pixelsHigh * 4 else { return [] }
+        let width = pixelsWide / scale, height = pixelsHigh / scale
         let count = width * height
-        // Whether each pixel differs from the one to its left, and from the one above it.
+        // Whether each point differs from the one to its left, and from the one above it:
+        // true when any of its pixels differs from the pixel before.
         var left = [Bool](repeating: false, count: count)
         var above = [Bool](repeating: false, count: count)
         rgba.withUnsafeBufferPointer { bytes in
@@ -65,24 +99,33 @@ public enum ScreenBoxes {
             for y in 0..<height {
                 for x in 0..<width {
                     let i = y * width + x
-                    left[i] = x == 0 || differ(i, i - 1)
-                    above[i] = y == 0 || differ(i, i - width)
+                    left[i] = x == 0
+                    above[i] = y == 0
+                    for row in y * scale..<(y + 1) * scale {
+                        for column in x * scale..<(x + 1) * scale {
+                            let at = row * pixelsWide + column
+                            if !left[i], column > 0, differ(at, at - 1) { left[i] = true }
+                            if !above[i], row > 0, differ(at, at - pixelsWide) { above[i] = true }
+                        }
+                    }
                 }
             }
         }
         let surfaces = surfaces(left: left, above: above, width: width, height: height)
             + outlines(left: left, above: above, width: width, height: height)
-        let content = content(left: left, above: above, width: width, height: height)
-        // Detail that straddles the edge of a flat part is two things run together.
-        let whole = content.filter { piece in !surfaces.contains { straddles(piece.rect, $0.rect) } }
+        let content = TextBlocks.find(
+            in: detail(left: left, above: above, width: width, height: height, frames: surfaces.map(\.rect)),
+            width: width, height: height, roots: surfaces.map(\.rect).filter { $0.width >= 160 && $0.height >= 80 })
+        // Detail that straddles the edge of a pane or a card is two things run together.
+        let holders = surfaces.filter { $0.rect.width >= 80 && $0.rect.height >= 40 }
+        let whole = content.filter { piece in !holders.contains { straddles(piece.rect, $0.rect) } }
         return distinct(surfaces + whole)
     }
 
     private static func straddles(_ piece: CGRect, _ surface: CGRect) -> Bool {
         let shared = piece.intersection(surface)
-        guard !shared.isNull else { return false }
-        let part = shared.width * shared.height / (piece.width * piece.height)
-        return part > 0.15 && part < 0.85 && !piece.insetBy(dx: -3, dy: -3).contains(surface)
+        return !shared.isNull && shared.width > 8 && shared.height > 8
+            && !surface.insetBy(dx: -3, dy: -3).contains(piece) && !piece.insetBy(dx: -3, dy: -3).contains(surface)
     }
 
     // MARK: Surfaces
@@ -172,7 +215,8 @@ public enum ScreenBoxes {
             }
             // An edge lies between two pixels and is marked on the later one.
             let w = maxX - minX, h = maxY - minY
-            guard w >= 28, h >= 16, pixels.count >= w + h else { continue }
+            // Wider than tall, as a button or a field is and a letter is not.
+            guard w >= 28, h >= 16, w * 10 >= h * 17, pixels.count >= w + h else { continue }
             // How much of its own box it runs along.
             var top = Set<Int>(), bottom = Set<Int>(), leading = Set<Int>(), trailing = Set<Int>()
             for pixel in pixels {
@@ -188,11 +232,12 @@ public enum ScreenBoxes {
         return found
     }
 
-    // MARK: Content
+    // MARK: Detail
 
-    private static func content(left: [Bool], above: [Bool], width: Int, height: Int) -> [ScreenBox] {
+    /// The edges that belong to letters, icons and pictures: those of rules and of the
+    /// frames of surfaces are left out, or they would join everything inside a frame.
+    private static func detail(left: [Bool], above: [Bool], width: Int, height: Int, frames: [CGRect]) -> [Bool] {
         var detail = [Bool](repeating: false, count: width * height)
-        // Long straight edges are left out: they would join everything inside a frame into one.
         func keepShortRuns(of edges: [Bool], lines: Int, length: Int, index: (Int, Int) -> Int) {
             for line in 0..<lines {
                 var start = 0
@@ -209,45 +254,24 @@ public enum ScreenBoxes {
         keepShortRuns(of: above, lines: height - 1, length: width) { ($0 + 1) * width + $1 }
         keepShortRuns(of: left, lines: width - 1, length: height) { $1 * width + $0 + 1 }
 
-        let columns = (width + cell - 1) / cell, rows = (height + cell - 1) / cell
-        /// The detail in each grid cell: the smallest box round it, and how much there is.
-        var cells = [(minX: Int, minY: Int, maxX: Int, maxY: Int, size: Int)?](repeating: nil, count: columns * rows)
-        for i in 0..<detail.count where detail[i] {
-            let x = i % width, y = i / width
-            let c = (y / cell) * columns + x / cell
-            let old = cells[c] ?? (x, y, x, y, 0)
-            cells[c] = (min(old.minX, x), min(old.minY, y), max(old.maxX, x), max(old.maxY, y), old.size + 1)
-        }
-
-        var found: [ScreenBox] = []
-        for reach in reaches {
-            var visited = [Bool](repeating: false, count: cells.count)
-            for first in cells.indices where cells[first] != nil && !visited[first] {
-                var box = cells[first]!
-                var queue = [first]
-                visited[first] = true
-                while let at = queue.popLast() {
-                    let column = at % columns, row = at / columns
-                    for y in max(row - reach.y, 0)...min(row + reach.y, rows - 1) {
-                        for x in max(column - reach.x, 0)...min(column + reach.x, columns - 1) {
-                            let next = y * columns + x
-                            guard !visited[next], let more = cells[next] else { continue }
-                            visited[next] = true
-                            queue.append(next)
-                            box = (
-                                min(box.minX, more.minX), min(box.minY, more.minY),
-                                max(box.maxX, more.maxX), max(box.maxY, more.maxY), box.size + more.size)
-                        }
-                    }
-                }
-                // An edge lies between two pixels and is marked on the later one.
-                let w = box.maxX - box.minX, h = box.maxY - box.minY
-                // Next to nothing in a large box is the corners of a frame, not a thing.
-                guard min(w, h) >= 8, max(w, h) >= 14, box.size * 10 >= w * h else { continue }
-                found.append(ScreenBox(CGRect(x: box.minX, y: box.minY, width: w, height: h), .content))
+        func clear(_ x: Int, _ y: Int, _ w: Int, _ h: Int) {
+            for row in max(y, 0)..<max(min(y + h, height), max(y, 0)) {
+                for column in max(x, 0)..<max(min(x + w, width), max(x, 0)) { detail[row * width + column] = false }
             }
         }
-        return found
+        for frame in frames {
+            let (x, y, w, h) = (Int(frame.minX), Int(frame.minY), Int(frame.width), Int(frame.height))
+            // The sides, and the corners, where a rounded frame is no straight line.
+            clear(x - 1, y - 1, w + 3, 3)
+            clear(x - 1, y + h - 1, w + 3, 3)
+            clear(x - 1, y - 1, 3, h + 3)
+            clear(x + w - 1, y - 1, 3, h + 3)
+            let corner = min(11, w / 4, h / 4)
+            for cornerX in [x, x + w - corner] {
+                for cornerY in [y, y + h - corner] { clear(cornerX, cornerY, corner, corner) }
+            }
+        }
+        return detail
     }
 
     // MARK: Tidying

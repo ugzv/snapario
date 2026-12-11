@@ -23,6 +23,9 @@ private let pickCases: [(String, [ScreenBox], CGPoint, CGRect)] = [
     // Prevents: a line of small text being skipped for the card around it.
     ("a lone line is itself", [card, content(120, 150, 400, 12)],
      CGPoint(x: 200, y: 155), CGRect(x: 120, y: 150, width: 400, height: 12)),
+    // Prevents: a click on one of a list's short entries taking the whole list.
+    ("a list's entry is itself", [card, content(120, 150, 90, 130), content(120, 150, 60, 14)],
+     CGPoint(x: 140, y: 156), CGRect(x: 120, y: 150, width: 60, height: 14)),
     // Prevents: a click on a card's empty space taking something inside it.
     ("empty space is the card", [card, content(120, 150, 400, 12)], CGPoint(x: 600, y: 350), card.rect),
 ]
@@ -52,18 +55,47 @@ func likelyPick(name: String, boxes: [ScreenBox], point: CGPoint, expected: CGRe
     #expect(SmartSelect.cut(1, of: levels) == card.rect)
 }
 
-/// Each case: the corner set, the pointer, and where the dragged corner should land.
-private let snapCases: [(String, CGPoint?, CGPoint, CGPoint)] = [
-    // Prevents: a crop a few points off the edge it was meant for.
-    ("catches a card's edges", CGPoint(x: 40, y: 40), CGPoint(x: 703, y: 396), CGPoint(x: 700, y: 400)),
+private func word(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat = 40) -> ScreenBox {
+    content(x, y, width, 12)
+}
+
+private let window = CGRect(x: 0, y: 0, width: 800, height: 500)
+
+/// Two long lines whose words lie across each other near `x`, so no straight side there
+/// runs between words on both.
+private func lines(wordsAt x: CGFloat) -> [ScreenBox] {
+    [word(100, 100, 500), word(100, 120, 500), word(x - 10, 100), word(x + 34, 100), word(x + 10, 120)]
+}
+
+/// Each case: what is on screen, the corners dragged, and the area meant.
+private let cropCases: [(String, [ScreenBox], CGPoint, CGPoint, CGRect)] = [
+    // Prevents: a crop a few points off the edges it was meant for.
+    ("catches a card's edges", [card], CGPoint(x: 97, y: 104), CGPoint(x: 703, y: 396), card.rect),
     // Prevents: an edge pulled to something it is nowhere near.
-    ("leaves open space alone", CGPoint(x: 40, y: 40), CGPoint(x: 730, y: 430), CGPoint(x: 730, y: 430)),
+    ("leaves open space alone", [card], CGPoint(x: 40, y: 40), CGPoint(x: 730, y: 430), CGRect(x: 40, y: 40, width: 690, height: 390)),
     // Prevents: a lopsided crop round a thing.
-    ("matches the margin on the other side", CGPoint(x: 80, y: 70), CGPoint(x: 724, y: 427), CGPoint(x: 720, y: 430)),
-    ("catches the first corner too", nil, CGPoint(x: 97, y: 104), CGPoint(x: 100, y: 100)),
+    ("matches the margin on the other side", [card], CGPoint(x: 80, y: 70), CGPoint(x: 724, y: 427), CGRect(x: 80, y: 70, width: 640, height: 360)),
+    // Prevents: a word sliced in two by the side that crosses it.
+    ("takes the whole word", [word(300, 100)], CGPoint(x: 80, y: 80), CGPoint(x: 322, y: 140), CGRect(x: 80, y: 80, width: 266, height: 60)),
+    // Prevents: an edge caught on one line's word running through the line below.
+    ("catches no edge that cuts another line", [word(260, 100, 60), word(300, 120)], CGPoint(x: 80, y: 80), CGPoint(x: 322, y: 160),
+     CGRect(x: 80, y: 80, width: 266, height: 80)),
+    // Prevents: a line of text sliced along its middle.
+    ("takes the whole line", [word(100, 200, 400)], CGPoint(x: 80, y: 80), CGPoint(x: 520, y: 205), CGRect(x: 80, y: 80, width: 440, height: 138)),
+    // Prevents: sentences chopped off where lines leave no clean place to stop.
+    ("runs on to the end of lines mostly held", lines(wordsAt: 440), CGPoint(x: 80, y: 80), CGPoint(x: 440, y: 140),
+     CGRect(x: 80, y: 80, width: 526, height: 58)),
+    // Prevents: a narrow crop of a long line widened to all of it.
+    ("leaves a crop of a line's start alone", lines(wordsAt: 240), CGPoint(x: 80, y: 80), CGPoint(x: 240, y: 140),
+     CGRect(x: 80, y: 80, width: 160, height: 58)),
+    // Prevents: a snap that strips the room left beside a line.
+    ("catches writing with room to breathe", [word(100, 100, 500)], CGPoint(x: 91, y: 70), CGPoint(x: 700, y: 170),
+     CGRect(x: 94, y: 70, width: 606, height: 100)),
+    // Prevents: a crop spilling a sliver of the next window.
+    ("stops at the window", [], CGPoint(x: 400, y: 100), CGPoint(x: 818, y: 300), CGRect(x: 400, y: 100, width: 400, height: 200)),
 ]
 
-@Test(arguments: snapCases)
-func snapping(name: String, anchor: CGPoint?, point: CGPoint, expected: CGPoint) {
-    #expect(SmartSelect.snap(point, from: anchor, to: [card]).point == expected, "\(name)")
+@Test(arguments: cropCases)
+func cropping(name: String, boxes: [ScreenBox], from: CGPoint, to: CGPoint, expected: CGRect) {
+    #expect(SmartSelect.crop(from: from, to: to, in: boxes, window: window).rect == expected, "\(name)")
 }

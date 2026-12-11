@@ -151,16 +151,19 @@ final class AreaCapture {
         for (panel, screen) in zip(panels, NSScreen.screens) { lookAt(screen, for: panel.selectionView) }
     }
 
-    /// Finds the things on a screen's frozen picture, to point at and to snap to. Until it
-    /// has, the overlay knows only the windows.
+    /// Finds the things on a screen's frozen picture, to point at and to snap to, a window at
+    /// a time. What arrives first is used first; until then the overlay knows only the windows.
     private func lookAt(_ screen: NSScreen, for view: SelectionView) {
         guard let image = still.screens[screen.displayID]?.image else { return }
         let size = screen.frame.size
-        Task { [weak view] in
-            let started = Date()
-            let boxes = await Task.detached(priority: .userInitiated) { ScreenBoxes.find(in: image, size: size) }.value
-            Self.log.notice("Saw \(boxes.count) things in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
-            view?.boxes = boxes
+        let windows = view.windows.map { view.local($0.bounds) }
+        for part in ScreenBoxes.parts(of: CGRect(origin: .zero, size: size), windows: windows) {
+            Task { [weak view] in
+                let started = Date()
+                let found = await Task.detached(priority: .userInitiated) { ScreenBoxes.find(in: image, size: size, part: part) }.value
+                Self.log.notice("Saw \(found.count) things in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+                view?.boxes += found
+            }
         }
     }
 

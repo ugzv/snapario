@@ -53,7 +53,7 @@ struct MarkingOverlay: View {
                     .transition(.scale(scale: 0.2).combined(with: .opacity))
                 // The note being typed is the field's to show.
                 if !mark.note.isEmpty, marking.editing != index {
-                    note(mark.note, beside: centre, in: rect)
+                    note(mark.note, at: marking.notePlace(of: mark.rect, height: NoteField.size.height))
                 }
             }
         }
@@ -71,13 +71,11 @@ struct MarkingOverlay: View {
         }
     }
 
-    /// Right of its number, or left of one near the picture's right edge.
-    private func note(_ text: String, beside centre: CGPoint, in rect: CGRect) -> some View {
-        let right = centre.x < rect.minX + rect.width * 0.62
-        return Text(text)
-            .lineLimit(2)
+    private func note(_ text: String, at place: (right: Bool, centre: CGPoint)) -> some View {
+        Text(text)
+            .lineLimit(1)
             .noteBubble(red)
-            .frame(width: 280, alignment: right ? .leading : .trailing)
-            .position(x: right ? centre.x + 18 + 140 : centre.x - 18 - 140, y: centre.y)
+            .frame(width: 280, alignment: place.right ? .leading : .trailing)
+            .position(x: place.centre.x + (place.right ? 140 : -140), y: place.centre.y)
     }
 }

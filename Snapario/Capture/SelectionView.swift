@@ -21,7 +21,8 @@ final class SelectionView: NSView {
     /// This screen's frame in AppKit's global space.
     var screenFrame: NSRect = .zero
 
-    /// A drag: where the button went down, the first corner and the one following the pointer.
+    /// A drag: where the button went down, the first corner (which Space moves) and where the
+    /// pointer last was.
     private var drag: (press: CGPoint, anchor: CGPoint, corner: CGPoint)?
     /// While Space moves a drag, where the pointer last was.
     private var movingFrom: CGPoint?
@@ -110,7 +111,7 @@ final class SelectionView: NSView {
     }
 
     /// A window's bounds, in global top-left-origin points, in this screen's own.
-    private func local(_ bounds: CGRect) -> CGRect {
+    func local(_ bounds: CGRect) -> CGRect {
         bounds.offsetBy(dx: -screenFrame.minX, dy: -(NSScreen.primaryHeight - screenFrame.maxY))
     }
 
@@ -283,8 +284,7 @@ final class SelectionView: NSView {
             return
         }
         let point = place(of: event)
-        let anchor = snaps(event) ? SmartSelect.snap(point, from: nil, to: boxes).point : point
-        drag = (point, anchor, anchor)
+        drag = (point, point, point)
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -295,19 +295,20 @@ final class SelectionView: NSView {
         guard var drag else { return }
         let point = place(of: event)
         if state.area == nil, hypot(point.x - drag.press.x, point.y - drag.press.y) < Self.minSide { return }
+        var area: CGRect
         if let last = movingFrom {
-            let (dx, dy) = (point.x - last.x, point.y - last.y)
-            drag.anchor = CGPoint(x: drag.anchor.x + dx, y: drag.anchor.y + dy)
-            drag.corner = CGPoint(x: drag.corner.x + dx, y: drag.corner.y + dy)
+            drag.anchor = CGPoint(x: drag.anchor.x + point.x - last.x, y: drag.anchor.y + point.y - last.y)
             movingFrom = point
-            state.guides = []
-        } else if snaps(event) {
-            (drag.corner, state.guides) = SmartSelect.snap(point, from: drag.anchor, to: boxes)
+        }
+        drag.corner = point
+        if movingFrom == nil, snaps(event) {
+            let window = windows.map { local($0.bounds) }.first { $0.contains(drag.press) }
+            (area, state.guides) = SmartSelect.crop(from: drag.anchor, to: drag.corner, in: boxes, window: window)
         } else {
-            (drag.corner, state.guides) = (point, [])
+            (area, state.guides) = (CGRect(from: drag.anchor, to: drag.corner), [])
         }
         self.drag = drag
-        state.area = CGRect(from: drag.anchor, to: drag.corner).intersection(bounds).integral
+        state.area = area.intersection(bounds).integral
         state.target = nil
         state.pointer = point
         placeBar()

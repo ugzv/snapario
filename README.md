@@ -46,9 +46,9 @@ A capture none of these decides is left without a project rather than guessed. T
 
 ## Point and click
 
-Whatever is under the pointer lights up: a button, a line or paragraph of text, a picture, a card, a panel or the whole window. Click to capture it. Scroll, or press ↑ and ↓, for something larger or smaller. This is worked out from the picture on this Mac, so it works in any app and needs no extra access.
+Whatever is under the pointer lights up: a button, a paragraph of text, a list entry, a picture, a card, a panel or the whole window. Click to capture it. Scroll, or press ↑ and ↓, for something larger or smaller, down to a single line or word. This is worked out from the picture on this Mac, so it works in any app, terminals included, and needs no extra access.
 
-Or drag. The edges of a drag catch on the edges of what is on screen, and on the spot that leaves equal space on both sides. Hold ⌘ to drag freely, and Space to move the area while you drag it.
+Or drag. The edges of a drag catch on the edges of what is on screen and of the window, and on the spot that leaves equal space on both sides. An edge does not cut a word or a line in half when a clean place is close, and runs on to the end of lines you have mostly taken. Hold ⌘ to drag freely, and Space to move the area while you drag it.
 
 ## Freeze and mark
 

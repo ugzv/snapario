@@ -35,6 +35,18 @@ private let seenCases: [(String, CGRect, ScreenBox.Kind)] = [
     ("the line of text", CGRect(x: 60, y: 60, width: 105, height: 12), .content),
 ]
 
+/// Prevents: a window behind lending its things to the one in front, or being read at all
+/// when none of it shows.
+@Test func windowsAreReadByThemselves() {
+    let screen = CGRect(x: 0, y: 0, width: 400, height: 300)
+    let front = CGRect(x: 0, y: 0, width: 200, height: 300)
+    let covered = CGRect(x: 20, y: 20, width: 100, height: 100)
+    let beside = CGRect(x: 150, y: 0, width: 600, height: 300)
+    let parts = ScreenBoxes.parts(of: screen, windows: [front, covered, beside])
+    #expect(parts.map(\.rect) == [front, CGRect(x: 150, y: 0, width: 250, height: 300), screen])
+    #expect(parts[1].front == [front, covered])
+}
+
 @Test(arguments: seenCases)
 func thingsOnScreen(name: String, rect: CGRect, kind: ScreenBox.Kind) {
     let found = ScreenBoxes.find(in: screen(), size: CGSize(width: 400, height: 300))
