@@ -1,8 +1,8 @@
 import AppKit
 import SnaparioCore
 
-/// Carries a fresh capture from where it was taken into its cell on the shelf, a card
-/// dropping into the box as on the icon. It flies in a clear window of its own that takes no
+/// Carries a fresh capture from where it was taken into its cell on the shelf, lifting off the
+/// page as the mark shows. It flies in a clear window of its own that takes no
 /// clicks, while the cell waits empty. With Reduce Motion on, the picture simply appears.
 ///
 /// It goes in two steps, so that saving the capture never holds the card back: `lift` as soon

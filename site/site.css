@@ -1497,14 +1497,11 @@ kbd {
 .lost p { margin-top: 14px; color: var(--muted); font-size: 19px; }
 .lost .actions { justify-content: center; margin-top: 30px; }
 .lost .card-out { transform-box: fill-box; transform-origin: 50% 100%; }
-.lost-card { fill: #fff; stroke: rgb(41 23 20 / 0.16); stroke-width: 0.6; }
-.lost-box { fill: #291714; }
-.lost-lip { fill: #452924; }
+.lost-card { fill: var(--persimmon); }
+.lost-corner { fill: #291714; }
 .lost-shadow { fill: rgb(41 23 20 / 0.08); }
 @media (prefers-color-scheme: dark) {
-  .lost-card { stroke: none; }
-  .lost-box { fill: #3a2622; }
-  .lost-lip { fill: #5c3b34; }
+  .lost-corner { fill: #f7efea; }
   .lost-shadow { fill: rgb(0 0 0 / 0.4); }
 }
 

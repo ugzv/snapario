@@ -131,7 +131,7 @@ A capture goes from `AreaCapture` through `CaptureIntake` to `ShelfStore`, which
 npx wrangler pages deploy site --project-name snapario --branch main
 ```
 
-`Tools/RenderIcon.swift` draws the one mark, a card dropping into a box, and writes the app icon, the menu bar glyph, the logo on shared captures and the website's art:
+`Tools/RenderIcon.swift` draws the logo, a capture lifting out of its corner beside the name in Bricolage Grotesque (`Tools/Fonts`), and writes the app icon, the menu bar glyph, the logo on shared captures and the website's art:
 
 ```bash
 swift Tools/RenderIcon.swift

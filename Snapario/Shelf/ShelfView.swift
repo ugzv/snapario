@@ -59,7 +59,7 @@ struct ShelfView: View {
                                 .foregroundStyle(.secondary)
                                 .padding(.top, 4)
                         }
-                        Text(sets.isEmpty ? "The box is empty.\nPress ⌘3 to capture, or save a download." : "Nothing new.")
+                        Text(sets.isEmpty ? "The shelf is empty.\nPress ⌘3 to capture, or save a download." : "Nothing new.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
