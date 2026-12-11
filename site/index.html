@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Snapario: the screenshot shelf for Mac</title>
-<meta name="description" content="A free Mac app that keeps your screenshots, recordings and downloads on a floating shelf, ready to drag into a message, an email or a document. Open source, no account.">
+<meta name="description" content="A free Mac screenshot app: point at anything and click. Captures wait on a floating shelf, ready to drag into a message, an email or a document. Open source, no account.">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/icon-180.png">
 <link rel="preload" href="/assets/tiktoksans.woff2" as="font" type="font/woff2" crossorigin>
@@ -73,7 +73,7 @@
     <div class="wrap">
       <p class="eyebrow"><svg class="ico"><use href="#i-glyph"/></svg><b>The screenshot shelf for Mac</b><span>Free</span></p>
       <h1>Every screenshot has somewhere to be<span class="stop" aria-hidden="true"></span><span class="sr-only">.</span></h1>
-      <p class="sub">Capture it and it waits on a floating shelf, ready to drag into a message, an email or a document. Nothing lands on your Desktop.</p>
+      <p class="sub">Point at anything and click. It waits on a floating shelf, ready to drag into a message, an email or a document. Nothing lands on your Desktop.</p>
       <div class="actions">
         <a class="btn btn-accent for-mac" href="https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg"><svg class="ico"><use href="#i-download"/></svg>Download for Mac</a>
         <a class="btn btn-accent phone-send" href="mailto:?subject=Snapario%20for%20my%20Mac&amp;body=https%3A%2F%2Fsnapario.com%2F" data-send><svg class="ico"><use href="#i-send"/></svg>Send to my Mac</a>
@@ -86,11 +86,11 @@
     <!-- The app, live: a made-up Mac to capture from. demo.js plays it and hands it to the visitor. -->
     <div class="demo">
       <div class="mac" data-mac role="group" aria-label="Live demo of Snapario on a made-up Mac">
-        <p class="sr-only">The screen freezes, a drag picks a moment from a Lisbon travel video on YouTube and a box marks the tram in it. The capture flies onto the Snapario shelf and is dragged into a Slack channel, where it arrives with its source underneath and a teammate replies.</p>
+        <p class="sr-only">The screen freezes. Pointing at a tram in a Lisbon travel video on YouTube lights it up, one step larger lights the whole video, and a click with Option held boxes the tram and takes a typed note. The capture flies onto the Snapario shelf and is dragged into a Slack channel, where it arrives with its source underneath and a teammate replies.</p>
         <div class="screen">
           <div class="scene">
             <div class="wall" aria-hidden="true"><i></i><i></i><i></i></div>
-            <div class="menubar">
+            <div class="menubar" data-name="the menu bar">
               <b>Safari</b><span>File</span><span>Edit</span><span>View</span><span>History</span><span>Window</span>
               <span class="menubar-end"><button type="button" data-glyph aria-label="Show or hide the shelf"><svg class="ico"><use href="#i-glyph"/></svg></button><span>Fri 15:00</span></span>
             </div>
@@ -98,7 +98,7 @@
             <div class="win browser">
               <div class="titlebar" aria-hidden="true"><i></i><i></i><i></i><span class="url">youtube.com/watch?v=7hQ2</span></div>
               <div class="yt-page">
-                <div class="yt-top" aria-hidden="true"><i class="yt-menu"></i><span class="yt-logo"><i></i>YouTube</span><span class="yt-search">Search</span><span class="yt-me">S</span></div>
+                <div class="yt-top" aria-hidden="true" data-name="the search bar"><i class="yt-menu"></i><span class="yt-logo"><i></i>YouTube</span><span class="yt-search">Search</span><span class="yt-me">S</span></div>
                 <div class="yt-video">
                   <div class="pic-photo" data-source="scene" data-frame data-name="the video">
                     <img src="/assets/photos/tram.jpg" width="1280" height="720" alt="">
@@ -126,12 +126,12 @@
                   <p>Direct messages</p><span><i></i>Maya Chen</span><span><i></i>Leo Park</span>
                 </div>
                 <div class="slack-main" data-drop>
-                  <p class="slack-head"><b># offsite</b><span>8 members</span></p>
+                  <p class="slack-head" data-name="the channel header"><b># offsite</b><span>8 members</span></p>
                   <div class="slack-log" data-log>
-                    <div class="msg"><i class="av leo">L</i><div><p><b>Leo Park</b><time>14:52</time></p><p>Offsite is in May. Where are we going?</p></div></div>
-                    <div class="msg"><i class="av maya">M</i><div><p><b>Maya Chen</b><time>14:58</time></p><p>Somewhere with sun and good food.</p></div></div>
+                    <div class="msg" data-name="the message"><i class="av leo">L</i><div><p><b>Leo Park</b><time>14:52</time></p><p>Offsite is in May. Where are we going?</p></div></div>
+                    <div class="msg" data-name="the message"><i class="av maya">M</i><div><p><b>Maya Chen</b><time>14:58</time></p><p>Somewhere with sun and good food.</p></div></div>
                   </div>
-                  <div class="composer">
+                  <div class="composer" data-name="the message box">
                     <div class="attach" data-attach hidden></div>
                     <p class="composer-text"><span data-typed></span><i class="caret"></i><em data-placeholder>Message #offsite</em></p>
                     <p class="composer-tools" aria-hidden="true"><span>＋</span><span>Aa</span><span>☺</span><span>@</span><span class="post" data-post>➤</span></p>
@@ -157,7 +157,7 @@
             <button type="button" data-act="shot" class="on"><svg class="ico"><use href="#i-camera"/></svg><span>Screenshot</span><kbd>⌘3</kbd></button>
             <button type="button" data-act="video"><svg class="ico"><use href="#i-video"/></svg><span>Video</span><kbd>⌘4</kbd></button>
             <i></i>
-            <button type="button" data-act="area" class="on"><svg class="ico"><use href="#i-area"/></svg><span>Area</span><kbd>drag</kbd></button>
+            <button type="button" data-act="area" class="on"><svg class="ico"><use href="#i-area"/></svg><span>Area</span><kbd>click·drag</kbd></button>
             <button type="button" data-act="window"><svg class="ico"><use href="#i-window"/></svg><span>Window</span><kbd>space</kbd></button>
             <button type="button" data-act="screen"><svg class="ico"><use href="#i-screen"/></svg><span>Screen</span><kbd>⇧⌘3</kbd></button>
             <button type="button" data-act="mark"><svg class="ico"><use href="#i-pencil"/></svg><span>Mark</span><kbd>⌥</kbd></button>
@@ -166,7 +166,7 @@
           </div>
 
           <div class="bar" data-bar="mark" hidden>
-            <p>Drag a box, or click a spot</p>
+            <p>Click or drag, then type</p>
             <i></i>
             <button type="button" data-act="undo"><svg class="ico"><use href="#i-undo"/></svg><span>Undo</span><kbd>⌫</kbd></button>
             <button type="button" data-act="copy" class="on"><svg class="ico"><use href="#i-check"/></svg><span>Copy</span><kbd>↩</kbd></button>
@@ -183,8 +183,8 @@
       </div>
 
       <div class="demo-foot">
-        <ol class="chapters" data-chapters aria-hidden="true"><li>Freeze</li><li>Mark</li><li>Keep</li><li>Drop</li></ol>
-        <p data-hint role="status">This is live. Drag across the video to capture it yourself.</p>
+        <ol class="chapters" data-chapters aria-hidden="true"><li>Point</li><li>Mark</li><li>Keep</li><li>Drop</li></ol>
+        <p data-hint role="status">This is live. Click anything to capture it yourself.</p>
         <button type="button" class="round" data-play aria-label="Pause the demo"><svg class="ico"><use href="#i-pause"/></svg></button>
         <button type="button" class="round" data-replay aria-label="Replay the demo"><svg class="ico"><use href="#i-again"/></svg></button>
       </div>
@@ -255,35 +255,37 @@
       <article class="step" data-step>
         <div class="step-words">
           <p class="kicker"><b>1</b>Capture</p>
-          <h2>Lift it off the screen.</h2>
-          <p>Press <span class="combo"><kbd>⌘</kbd><kbd>3</kbd></span> and the screen freezes, so a tooltip, an open menu or a moment of a video is still there. Drag over what you mean. Hold <kbd>⌥</kbd> as you let go and box what matters.</p>
+          <h2>Point at it. Click.</h2>
+          <p>Press <span class="combo"><kbd>⌘</kbd><kbd>3</kbd></span> and the screen freezes, so a tooltip, an open menu or a moment of a video is still there. Whatever is under the pointer lights up: a button, a paragraph, a picture, a whole window. Click to take it. Scroll for larger or smaller.</p>
           <ul>
-            <li>Hold Space to pick a window instead</li>
-            <li><span class="combo"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>3</kbd></span> takes the whole screen</li>
-            <li><span class="combo"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>3</kbd></span> takes the same place again</li>
+            <li>Works in any app, terminals included, with no extra access</li>
+            <li>Or drag: edges catch on what is on screen, and never cut a word in half</li>
+            <li>Hold <kbd>⌥</kbd> to box and number what matters, and type a note beside it</li>
           </ul>
         </div>
         <div class="art art-freeze" data-art="freeze">
-          <p class="art-tip">Click anywhere on the frozen screen to add a mark.</p>
+          <p class="art-tip">Point at anything and click.<span class="for-keys"><br><kbd>↑</kbd> <kbd>↓</kbd> or scroll for larger or smaller. Hold <kbd>⌥</kbd> to mark.</span></p>
           <div class="frozen" data-frozen>
             <div class="mini-bar"><i></i><i></i><i></i><span>Stays in Lisbon</span></div>
-            <div class="mini-page">
-              <p class="mini-h">3 nights, 2 guests<span class="mini-btn">Sort</span></p>
-              <ul class="mini-menu"><li>Lowest price</li><li class="on">Top rated</li><li>Closest to centre</li></ul>
-              <span class="mini-tip">Free cancellation</span>
-              <p class="mini-row"><img src="/assets/photos/flat.jpg" width="768" height="512" alt=""><b>Sunny flat in Alfama</b><span>€ 96</span></p>
-              <p class="mini-row"><img src="/assets/photos/loft.jpg" width="768" height="512" alt=""><b>Loft with a terrace</b><span>€ 124</span></p>
-              <p class="mini-row"><img src="/assets/photos/room.jpg" width="768" height="512" alt=""><b>Room by the river</b><span>€ 71</span></p>
-              <p class="mini-row"><img src="/assets/photos/house.jpg" width="768" height="512" alt=""><b>House with a garden</b><span>€ 158</span></p>
+            <div class="mini-page" data-thing>
+              <p class="mini-h" data-thing>3 nights, 2 guests<span class="mini-btn" data-thing>Sort</span></p>
+              <ul class="mini-menu" data-thing><li data-thing>Lowest price</li><li class="on" data-thing>Top rated</li><li data-thing>Closest to centre</li></ul>
+              <span class="mini-tip" data-thing>Free cancellation</span>
+              <p class="mini-row" data-thing><img src="/assets/photos/flat.jpg" width="768" height="512" alt="" data-thing><b data-thing>Sunny flat in Alfama</b><span>€ 96</span></p>
+              <p class="mini-row" data-thing><img src="/assets/photos/loft.jpg" width="768" height="512" alt="" data-thing><b data-thing>Loft with a terrace</b><span>€ 124</span></p>
+              <p class="mini-row" data-thing><img src="/assets/photos/room.jpg" width="768" height="512" alt="" data-thing><b data-thing>Room by the river</b><span>€ 71</span></p>
+              <p class="mini-row" data-thing><img src="/assets/photos/house.jpg" width="768" height="512" alt="" data-thing><b data-thing>House with a garden</b><span>€ 158</span></p>
             </div>
+            <i class="lit" data-lit hidden></i>
             <div class="marks" data-frozen-marks></div>
+            <label class="mark-input" data-note hidden><span class="sr-only">Note for the mark</span><input type="text" maxlength="40" placeholder="Add a note" autocomplete="off" spellcheck="false"></label>
           </div>
           <div class="bar" data-frozen-bar>
-            <p data-frozen-say>Drag a box, or click a spot</p>
+            <p data-frozen-say>Click to take what is lit</p>
             <i></i>
+            <button type="button" data-act="mark"><svg class="ico"><use href="#i-pencil"/></svg><span>Mark</span><kbd>⌥</kbd></button>
             <button type="button" data-act="undo"><svg class="ico"><use href="#i-undo"/></svg><span>Undo</span><kbd>⌫</kbd></button>
-            <button type="button" data-act="copy" class="on"><svg class="ico"><use href="#i-check"/></svg><span>Copy</span><kbd>↩</kbd></button>
-            <button type="button" data-act="cancel"><svg class="ico"><use href="#i-x"/></svg><span>Cancel</span><kbd>esc</kbd></button>
+            <button type="button" data-act="cancel"><svg class="ico"><use href="#i-x"/></svg><span>Clear</span><kbd>esc</kbd></button>
           </div>
         </div>
       </article>
@@ -311,7 +313,7 @@
           <h2>It says what it shows.</h2>
           <p>Every picture you send carries a strip with the page, the app and the time. Whoever gets it knows where it came from, without you typing a word.</p>
           <ul>
-            <li>Your notes are drawn on, numbered</li>
+            <li>Notes you type are drawn on, beside their numbers</li>
             <li>Large captures are shrunk, so they send quickly</li>
             <li>Turn the strip off any time</li>
           </ul>
@@ -472,10 +474,10 @@
   <section class="more wrap" id="more" aria-labelledby="more-title">
     <header class="head" data-reveal>
       <h2 id="more-title">It looks after itself.</h2>
-      <p>The tidying, naming and clearing up you would otherwise do by hand.</p>
+      <p>The fiddly parts you would otherwise do by hand: clean edges, names, tidying and clearing up.</p>
     </header>
     <ul class="bento">
-      <li class="tile tile-half" data-reveal>
+      <li class="tile" data-reveal>
         <div class="tile-art habits" aria-hidden="true">
           <ul>
             <li class="pop at1">Downloads</li>
@@ -493,13 +495,37 @@
         <h3>Keep your habits.</h3>
         <p>Downloads, copied images, CleanShot exports and shots from macOS’s own tool land on the shelf too.</p>
       </li>
-      <li class="tile tile-half" data-reveal>
+      <li class="tile" data-reveal>
         <div class="tile-art names" aria-hidden="true">
           <img src="/assets/photos/tram.jpg" width="1280" height="720" alt="" loading="lazy">
           <p><del>Screenshot 2026-12-11 at 15.00.12.png</del><ins>48 hours in Lisbon - YouTube.png</ins></p>
         </div>
         <h3>Named for what it shows.</h3>
         <p>A capture takes the name of its window. With Apple Intelligence on, copied images are named too, on your Mac.</p>
+      </li>
+      <li class="tile" data-reveal>
+        <div class="tile-art edges" aria-hidden="true">
+          <div class="snap-page">
+            <div class="snap-text">
+              <i class="snap-title"></i>
+              <p><i></i><i></i><i></i><i></i><i></i><i class="short"></i></p>
+              <span class="snap-sel"><b>312 × 60</b></span>
+            </div>
+            <img src="/assets/photos/viewpoint.jpg" width="768" height="512" alt="" loading="lazy">
+          </div>
+        </div>
+        <h3>Edges that catch.</h3>
+        <p>A drag catches on the edges of what is on screen, and never cuts a word or a line in half. Hold ⌘ to drag freely.</p>
+      </li>
+      <li class="tile" data-reveal>
+        <div class="tile-art framed" aria-hidden="true">
+          <div>
+            <p><i></i><i></i><i></i></p>
+            <img src="/assets/map.svg" width="420" height="300" alt="" loading="lazy">
+          </div>
+        </div>
+        <h3>Windows, nicely framed.</h3>
+        <p>Pick a window and it arrives on your wallpaper with a soft shadow, not cut out.</p>
       </li>
       <li class="tile" data-reveal>
         <div class="tile-art ages" aria-hidden="true">
@@ -518,16 +544,6 @@
         <h3>Gets out of the way.</h3>
         <p>The shelf leaves a few seconds after you drop something. A dot on its icon says a capture still waits.</p>
       </li>
-      <li class="tile" data-reveal>
-        <div class="tile-art framed" aria-hidden="true">
-          <div>
-            <p><i></i><i></i><i></i></p>
-            <img src="/assets/map.svg" width="420" height="300" alt="" loading="lazy">
-          </div>
-        </div>
-        <h3>Windows, nicely framed.</h3>
-        <p>Pick a window and it arrives on your wallpaper with a soft shadow, not cut out.</p>
-      </li>
       <li class="tile tile-full" id="keys" data-keys data-reveal>
         <div class="tile-head">
           <h3>All from the keyboard.</h3>
@@ -542,7 +558,7 @@
           <div><i>fn</i><i data-k="ctrl">⌃</i><i data-k="opt">⌥</i><i class="w13" data-k="cmd">⌘</i><i class="grow"></i></div>
         </div>
         <ul class="shortcuts">
-          <li><button type="button" data-lights="cmd 3"><span>Capture an area or a window</span><span class="combo"><kbd>⌘</kbd><kbd>3</kbd></span></button></li>
+          <li><button type="button" data-lights="cmd 3"><span>Capture what you point at, or drag</span><span class="combo"><kbd>⌘</kbd><kbd>3</kbd></span></button></li>
           <li><button type="button" data-lights="cmd shift 3"><span>Capture the whole screen</span><span class="combo"><kbd>⌘</kbd><kbd>⇧</kbd><kbd>3</kbd></span></button></li>
           <li><button type="button" data-lights="opt cmd 3"><span>Capture the same place again</span><span class="combo"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>3</kbd></span></button></li>
           <li><button type="button" data-lights="cmd 4"><span>Record, and press again to stop</span><span class="combo"><kbd>⌘</kbd><kbd>4</kbd></span></button></li>
@@ -595,7 +611,7 @@
         <p class="kicker">For people who build</p>
         <h2>Your agent just looks.</h2>
         <p>Connect your coding agent once, then say what you mean, even loosely. Snapario hands it the pictures with your notes and where they came from, over MCP.</p>
-        <p>Captures from your local servers and repositories also get a button for each project on the shelf.</p>
+        <p>Captures are sorted by project too: a local page by the folder it runs from, a GitHub page by the repository you cloned. The shelf gets a button for each project, and what Snapario cannot place is left alone, not guessed.</p>
         <div class="command">
           <span>Connect Claude Code once</span>
           <code id="mcp">claude mcp add --scope user snapario -- <wbr>/Applications/<wbr>Snapario.app/<wbr>Contents/<wbr>MacOS/<wbr>Snapario mcp</code>
@@ -625,8 +641,9 @@
       <details name="faq" open><summary>What does Snapario cost?</summary><p>Nothing. It is free software under GPL-3.0, and every line is on <a href="https://github.com/ugzv/snapario">GitHub</a>.</p></details>
       <details name="faq"><summary>Is it only for developers?</summary><p>No. It is for anyone who takes screenshots on a Mac. The agent and project features are there if you build things, and out of your way if you don’t.</p></details>
       <details name="faq"><summary>Do I have to change how I take screenshots?</summary><p>No. Copied images, downloads, CleanShot exports and pictures from macOS’s own screenshot tool land on the shelf too. Snapario adds its own shortcuts, <kbd>⌘</kbd> <kbd>3</kbd> for a picture and <kbd>⌘</kbd> <kbd>4</kbd> for a video.</p></details>
+      <details name="faq"><summary>How does it know what I am pointing at?</summary><p>When you press <kbd>⌘</kbd> <kbd>3</kbd>, Snapario freezes the screen and works out the buttons, text, pictures and panels from the picture itself, on your Mac. So it works in any app, terminals included, and needs no Accessibility access.</p></details>
       <details name="faq"><summary>Which Macs does it run on?</summary><p>Any Mac with macOS 27 or later.</p></details>
-      <details name="faq"><summary>What does macOS ask me to allow?</summary><p>Screen Recording, to take captures. The first time you capture a browser window, also to let Snapario read the page’s address. It may ask to read your Desktop and Downloads folders, so new files there can go on the shelf.</p></details>
+      <details name="faq"><summary>What does macOS ask me to allow?</summary><p>Screen Recording, to take captures. The first time you capture a browser window, also to let Snapario read the page’s address. It may ask to read your Desktop and Downloads folders, so new files there can go on the shelf. It does not ask for Accessibility access.</p></details>
       <details name="faq"><summary>Does anything leave my Mac?</summary><p>Your captures stay on your Mac until you drag, copy or paste them, or a coding agent you connected asks for them. The one network request is for a site’s icon.</p></details>
       <details name="faq"><summary>Which AI assistants can read the shelf?</summary><p>Any that speaks MCP. For Claude Code it is one command, and others run the same program: Snapario with the argument <code>mcp</code>. With any assistant you can also drag a capture straight into the chat.</p></details>
       <details name="faq"><summary>Do ⌘3 and ⌘4 still work in my browser?</summary><p>While Snapario runs they go to Snapario, so they no longer pick your browser’s third and fourth tab.</p></details>

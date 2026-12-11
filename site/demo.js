@@ -1,5 +1,6 @@
 // The made-up Mac under the headline. It plays one capture from a travel video into a Slack
-// channel, and hands over to the visitor the moment they touch it.
+// channel, and hands over to the visitor the moment they touch it: whatever is under the pointer
+// lights up, a click takes it, and the same goes for marking it and typing a note.
 import { $, $$, el, place, still, cover, markNodes, Shelf, sampleShelf, newItem } from "./shelf.js";
 
 const mac = $("[data-mac]");
@@ -20,6 +21,16 @@ const picked = $("[data-picked]");
 const marksLayer = $("[data-marks]");
 const sizeBadge = $("[data-size]");
 const hoverBox = $("[data-hover]");
+const noteInput = el("input");
+noteInput.type = "text";
+noteInput.maxLength = 40;
+noteInput.placeholder = "Add a note";
+noteInput.autocomplete = "off";
+noteInput.spellcheck = false;
+noteInput.setAttribute("aria-label", "Note for the mark");
+const noteField = el("label", "mark-input", noteInput);
+noteField.hidden = true;
+freeze.append(noteField);
 const pickBar = $('[data-bar="pick"]');
 const markBar = $('[data-bar="mark"]');
 const flight = $("[data-flight]");
@@ -55,6 +66,8 @@ const span = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.
 const inside = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 const middle = (r) => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 const grow = (r, by) => ({ x: r.x - by, y: r.y - by, w: r.w + by * 2, h: r.h + by * 2 });
+const area = (r) => r.w * r.h;
+const contains = (outer, r) => r.x >= outer.x - 3 && r.y >= outer.y - 3 && r.x + r.w <= outer.x + outer.w + 3 && r.y + r.h <= outer.y + outer.h + 3;
 const overlap = (a, b) =>
   Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) *
   Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
@@ -290,24 +303,45 @@ async function fly(item, rect, about, shelfComing) {
 
 /* ---------- Freezing, picking and marking ---------- */
 
-let picking = null; // The frozen screen: `{ window, mark, rect, marks, draft, edit }`.
+let picking = null; // The frozen screen: `{ window, mark, rect, marks, levels, level, dragging, editing, edit }`.
+let lastPointer = "mouse";
+
+/**
+ * What the pointer could mean at `p`, smallest first and each noticeably larger than the one
+ * before: the page's own parts, then the window. With `within`, only what lies inside it.
+ */
+function levelsAt(p, within) {
+  const parts = $$("[data-name]", scene).map((node) => ({ rect: rectOf(node), name: node.dataset.name }));
+  const windows = [[browser, "Safari"], [slack, "Slack"]].map(([node, name]) => ({ rect: rectOf(node), name, window: true }));
+  return [...parts, ...windows]
+    .filter((thing) => inside(p, thing.rect) && (!within || contains(within, thing.rect)))
+    .sort((a, b) => area(a.rect) - area(b.rect))
+    .reduce((all, thing) => (all.length && area(thing.rect) < area(all.at(-1).rect) * 1.25 ? all : [...all, thing]), []);
+}
+
+/** What a click would put a box round while marking: a part of the pick, but not all of it. */
+const thingAt = (p) => levelsAt(p, picking.rect).find((thing) => !thing.window && area(thing.rect) < area(picking.rect) * 0.8);
+const boxOf = (thing) => ({ ...grow(thing.rect, 4), note: "" });
 
 function startPicking(from) {
   endPicking();
-  chapter(0, 2900);
-  picking = { window: false, mark: false, marks: null };
+  // A button that began this keeps the keys: ↑ and ↓ are for the pick.
+  if (screen.contains(document.activeElement)) document.activeElement.blur();
+  chapter(0, 4800);
+  picking = { window: false, mark: false, marks: null, levels: [], level: 0, dragging: false, editing: null };
   freeze.hidden = false;
   pickBar.hidden = false;
   syncBar();
   setPick(null, from);
-  say("Drag over what you want. Hold ⌥ as you let go to mark it.");
+  say("Point at what you want and click. ↑ ↓ or scroll for larger or smaller.");
 }
 
 function endPicking() {
   picking = null;
-  for (const node of [freeze, pickBar, markBar, hoverBox, sizeBadge]) node.hidden = true;
+  for (const node of [freeze, pickBar, markBar, hoverBox, sizeBadge, noteField]) node.hidden = true;
+  noteInput.value = "";
   marksLayer.replaceChildren();
-  picked.classList.remove("on");
+  picked.classList.remove("on", "glide");
   chapter(-1);
 }
 
@@ -317,15 +351,79 @@ function syncBar() {
   }
 }
 
+function badgeAt(r, text, levels = false) {
+  const { w } = size();
+  sizeBadge.replaceChildren(text, ...(levels ? [el("small", "", "↑↓")] : []));
+  // Below it, or above where the screen ends, or else inside.
+  const room = size().h - 90; // The bar along the bottom is in the way.
+  const top = r.y + r.h + 34 < room ? r.y + r.h + 10 : r.y - 34 > 4 ? r.y - 34 : r.y + 10;
+  place(sizeBadge, { left: Math.min(Math.max(r.x + r.w / 2, 80), w - 80), top });
+  sizeBadge.hidden = false;
+}
+
+/** A drag, set where it is. */
 function setPick(rect, from = { x: size().w / 2, y: size().h / 2 }) {
   const r = rect || { ...from, w: 0, h: 0 };
-  place(picked, { left: r.x, top: r.y, width: r.w, height: r.h });
+  picked.classList.remove("glide");
+  place(picked, { left: r.x, top: r.y, width: r.w, height: r.h, "border-radius": 0 });
   const real = r.w > 1 && r.h > 1;
   picked.classList.toggle("on", real);
   sizeBadge.hidden = !real || !!picking.marks;
-  if (!real) return;
-  sizeBadge.textContent = `${Math.round(r.w)} × ${Math.round(r.h)}`;
-  place(sizeBadge, { left: r.x + r.w / 2, top: r.y + r.h + 34 < size().h ? r.y + r.h + 10 : r.y + r.h - 34 });
+  if (real && !picking.marks) badgeAt(r, `${Math.round(r.w)} × ${Math.round(r.h)}`);
+}
+
+/** What a click would take: the screen dims round it, a frame glides to it and a label says what size it is. */
+function lightUp(target, kind = "take", pointer = at) {
+  const marking = kind === "mark";
+  hoverBox.hidden = !target;
+  if (!marking) {
+    const r = target?.rect ?? { ...pointer, w: 0, h: 0 };
+    picked.classList.remove("on");
+    picked.classList.add("glide");
+    place(picked, { left: r.x, top: r.y, width: r.w, height: r.h, "border-radius": target ? (target.window ? 12 : 7) : 0 });
+  }
+  if (!target || marking) sizeBadge.hidden = true;
+  if (!target) return;
+  const { x, y, w, h } = target.rect;
+  hoverBox.className = "hover-window" + (target.window ? " window" : "") + (marking ? " mark" : "");
+  place(hoverBox, marking ? { left: x, top: y, width: w, height: h } : { left: x - 2, top: y - 2, width: w + 4, height: h + 4 });
+  if (!marking) badgeAt(target.rect, `${target.window ? target.name + " · " : ""}${Math.round(w)} × ${Math.round(h)}`, picking.levels.length > 1 && !picking.window);
+}
+
+/** The pointer moved over the frozen screen: light up what is under it, smallest thing first. */
+function aim(p) {
+  if (!picking || picking.marks || picking.window || picking.dragging) return;
+  const levels = levelsAt(p);
+  if (levels[0]?.rect.x !== picking.levels[0]?.rect.x || levels[0]?.rect.y !== picking.levels[0]?.rect.y) picking.level = 0;
+  picking.levels = levels;
+  picking.level = Math.min(picking.level, Math.max(levels.length - 1, 0));
+  lightUp(levels[picking.level], "take", p);
+}
+
+function aimMark(p) {
+  if (!picking?.marks) return;
+  lightUp(inside(p, picking.rect) ? thingAt(p) : null, "mark", p);
+}
+
+const canStep = (dir) =>
+  picking && !picking.marks && !picking.window && !picking.dragging && picking.level + dir >= 0 && picking.level + dir < picking.levels.length;
+
+/** One level larger (1) or smaller (-1). Says whether there was one. */
+function bump(dir) {
+  if (!canStep(dir)) return false;
+  picking.level += dir;
+  lightUp(picking.levels[picking.level]);
+  return true;
+}
+
+/** A click without a drag takes what is lit. With ⌥ or Mark it points at it instead. */
+function click(event) {
+  const target = picking.levels[picking.level];
+  if (!target) {
+    endPicking();
+    say("Nothing there. Click the video, a message or the page.");
+  } else if (picking.mark || event.altKey) startMarking(target.rect);
+  else take(target.rect);
 }
 
 function setWindowMode(on) {
@@ -337,8 +435,10 @@ function setWindowMode(on) {
 }
 
 function startMarking(rect) {
-  chapter(1, 3000);
+  chapter(1, 4200);
   picking.marks = [];
+  picking.editing = null;
+  picking.dragging = false;
   picking.rect = rect;
   setPick(rect);
   pickBar.hidden = true;
@@ -347,17 +447,46 @@ function startMarking(rect) {
   // Along the bottom, unless the pick reaches down there.
   const low = rect.y + rect.h > size().h - 110;
   place(markBar, { top: low ? "44px" : "", bottom: low ? "auto" : "" });
-  say("Drag a box, or click a spot. Then press Copy.");
+  say("Click what you mean, or drag a box. Then type a note.");
 }
 
 function renderMarks() {
-  marksLayer.replaceChildren(...markNodes(picking.draft ? [...picking.marks, picking.draft] : picking.marks));
+  const shown = picking.marks.map((mark, i) => (i === picking.editing ? { ...mark, note: "" } : mark));
+  marksLayer.replaceChildren(...markNodes(picking.draft ? [...shown, picking.draft] : shown));
+}
+
+/** A new mark, with its note ready to type beside the number. */
+function addMark(mark) {
+  picking.marks.push(mark);
+  picking.editing = picking.marks.length - 1;
+  renderMarks();
+  const box = mark.w > 4 && mark.h > 4;
+  place(noteField, { left: (box ? mark.x - 7 : mark.x) + 14, top: (box ? mark.y - 7 : mark.y) - 11 });
+  noteInput.value = "";
+  noteField.hidden = false;
+  if (!playing && lastPointer !== "touch") noteInput.focus({ preventScroll: true });
+}
+
+function finishNote() {
+  if (!picking?.marks || picking.editing === null) return;
+  picking.marks[picking.editing].note = noteInput.value.trim();
+  picking.editing = null;
+  noteField.hidden = true;
+  noteInput.value = "";
+  renderMarks();
+}
+
+function undoMark() {
+  finishNote();
+  picking.marks.pop();
+  renderMarks();
 }
 
 function copyMarked() {
   if (!picking?.marks) return;
+  finishNote();
   const { rect, marks, edit } = picking;
-  if (!edit) return void take(rect, marks);
+  if (!edit) return take(rect, marks);
   const before = edit.node;
   edit.node = () => {
     const picture = before();
@@ -383,25 +512,37 @@ function drag(move, done) {
   addEventListener("pointercancel", ended);
 }
 
+/** A press on the frozen screen is a click on what is lit, or, once the pointer has moved, a drag. */
 function dragArea(start) {
   drag(
-    (p) => picking && !picking.marks && setPick(span(start, p)),
+    (p) => {
+      if (!picking || picking.marks) return;
+      if (!picking.dragging) {
+        if (Math.hypot(p.x - start.x, p.y - start.y) < 6) return; // A slip of the hand is still a click.
+        picking.dragging = true;
+        hoverBox.hidden = true;
+      }
+      setPick(span(start, p));
+    },
     (p, event) => {
       if (!picking || picking.marks) return;
-      const rect = span(start, p);
-      if (event.type === "pointercancel" || rect.w < 6 || rect.h < 6) {
+      const dragged = picking.dragging;
+      picking.dragging = false;
+      if (event.type === "pointercancel") {
         endPicking();
-        say("Drag across the video to capture it.");
-      } else if (picking.mark || event.altKey) startMarking(rect);
-      else take(rect);
+        say("Cancelled. Click anything to try again.");
+      } else if (!dragged) click(event);
+      else if (picking.mark || event.altKey) startMarking(span(start, p));
+      else take(span(start, p));
     },
   );
 }
 
 const windowAt = (p) => [slack, browser].find((node) => inside(p, rectOf(node)));
+const windowLevel = (node) => node && { rect: rectOf(node), name: node === slack ? "Slack" : "Safari", window: true };
 
 freeze.addEventListener("pointerdown", (event) => {
-  if (!picking || event.button !== 0) return;
+  if (!picking || event.button !== 0 || event.target.closest(".mark-input")) return;
   event.preventDefault();
   const p = pointOf(event);
   if (playing) {
@@ -410,6 +551,7 @@ freeze.addEventListener("pointerdown", (event) => {
   }
   if (picking.marks) {
     if (!inside(p, picking.rect)) return;
+    finishNote();
     const within = (q) => ({
       x: Math.min(Math.max(q.x, picking.rect.x), picking.rect.x + picking.rect.w),
       y: Math.min(Math.max(q.y, picking.rect.y), picking.rect.y + picking.rect.h),
@@ -423,9 +565,10 @@ freeze.addEventListener("pointerdown", (event) => {
       (q) => {
         if (!picking?.marks) return;
         const box = span(p, within(q));
+        const thing = thingAt(q);
         picking.draft = null;
-        picking.marks.push(box.w > 4 && box.h > 4 ? box : { ...p, w: 0, h: 0 });
-        renderMarks();
+        // A drag draws a box, a click boxes what is under it, and a click on bare ground marks the spot.
+        addMark(box.w > 4 && box.h > 4 ? { ...box, note: "" } : thing ? boxOf(thing) : { ...p, w: 0, h: 0, note: "" });
       },
     );
   } else if (picking.window) {
@@ -433,19 +576,32 @@ freeze.addEventListener("pointerdown", (event) => {
     if (!target) return;
     if (picking.mark || event.altKey) startMarking(rectOf(target));
     else take(rectOf(target));
-  } else dragArea(p);
+  } else {
+    aim(p);
+    dragArea(p);
+  }
 });
 
 freeze.addEventListener("pointermove", (event) => {
-  if (!picking?.window || picking.marks) return;
-  const target = windowAt(pointOf(event));
-  hoverBox.hidden = !target;
-  if (!target) return;
-  const { x, y, w, h } = rectOf(target);
-  place(hoverBox, { left: x, top: y, width: w, height: h });
+  if (!picking || playing || picking.dragging) return;
+  const p = pointOf(event);
+  if (picking.marks) aimMark(p);
+  else if (picking.window) lightUp(windowLevel(windowAt(p)), "take", p);
+  else aim(p);
 });
 
-let lastPointer = "mouse";
+// Scrolling over the frozen screen goes larger or smaller. At either end the page scrolls as usual.
+let spun = 0;
+freeze.addEventListener("wheel", (event) => {
+  const dir = event.deltaY < 0 ? 1 : -1;
+  if (playing || !canStep(dir)) return;
+  event.preventDefault();
+  spun -= event.deltaY;
+  if (Math.abs(spun) < 24) return;
+  bump(spun > 0 ? 1 : -1);
+  spun = 0;
+}, { passive: false });
+
 screen.addEventListener("pointerdown", (event) => {
   lastPointer = event.pointerType;
   if (picking || event.pointerType === "touch" || event.button !== 0) return;
@@ -454,6 +610,7 @@ screen.addEventListener("pointerdown", (event) => {
   const p = pointOf(event);
   takeOver();
   startPicking(p);
+  aim(p);
   dragArea(p);
 });
 
@@ -469,10 +626,8 @@ screen.addEventListener("click", (event) => {
     takeOver(true);
     if (!picking) return;
     if (act === "copy") copyMarked();
-    else if (act === "undo") {
-      picking.marks.pop();
-      renderMarks();
-    } else if (act === "area" || act === "window") setWindowMode(act === "window");
+    else if (act === "undo") undoMark();
+    else if (act === "area" || act === "window") setWindowMode(act === "window");
     else if (act === "mark") {
       picking.mark = !picking.mark;
       syncBar();
@@ -480,7 +635,7 @@ screen.addEventListener("click", (event) => {
     else {
       endPicking();
       if (act === "video") showRecording();
-      else say("Cancelled. Drag across the video to try again.");
+      else say("Cancelled. Click anything to try again.");
     }
     return;
   }
@@ -494,18 +649,20 @@ screen.addEventListener("click", (event) => {
 
 addEventListener("keydown", (event) => {
   if (!picking || playing) return;
+  const typing = event.target === noteInput;
   if (event.key === "Escape") endPicking();
   else if (picking.marks) {
     if (event.key === "Enter") {
+      // Return finishes a note, and with none being typed it copies. ⌘Return copies at once.
       event.preventDefault();
-      copyMarked();
-    } else if (event.key === "Backspace") {
-      picking.marks.pop();
-      renderMarks();
-    }
+      if (typing) finishNote();
+      if (!typing || event.metaKey) copyMarked();
+    } else if (event.key === "Backspace" && !typing) undoMark();
   } else if (event.code === "Space") {
     event.preventDefault();
     setWindowMode(true);
+  } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+    if (bump(event.key === "ArrowUp" ? 1 : -1)) event.preventDefault();
   }
 });
 addEventListener("keyup", (event) => {
@@ -576,7 +733,9 @@ function chatter(item) {
 }
 
 function message(who, name, time, ...body) {
-  return el("div", "msg new", el("i", "av " + who, name[0]), el("div", "", el("p", "", el("b", "", name), el("time", "", time)), ...body));
+  const node = el("div", "msg new", el("i", "av " + who, name[0]), el("div", "", el("p", "", el("b", "", name), el("time", "", time)), ...body));
+  node.dataset.name = "the message";
+  return node;
 }
 
 /** The picture as it lands in the channel: with its strip, which says where it is from. */
@@ -686,59 +845,64 @@ function takeOver(keepPicking = false) {
   if (!keepPicking) endPicking();
   shelfRoot.classList.remove("away");
   syncPlay();
-  say("Your turn. Drag across the video to capture it.");
+  say("Your turn. Click anything to capture it.");
 }
 
 async function act(token) {
-  say("This is live. Drag across the video to capture it yourself.");
+  say("This is live. Click anything to capture it yourself.");
   await wait(1100, token);
   const { w, h } = size();
-  pointerTo({ x: w * 0.56, y: h * 0.76 });
+  pointerTo({ x: w * 0.56, y: h * 0.82 });
   showPointer(true);
   await wait(300, token);
   keys("⌘", "3");
   await wait(320, token);
   startPicking(at);
-  showPointer(true, true);
   say("⌘3 freezes the screen, even mid-video.");
   await wait(450, token);
 
-  const area = rectOf(frame);
-  const corner = { x: area.x, y: area.y };
-  await glide(corner, 650, token);
-  await wait(120, token);
-  const far = { x: area.x + area.w, y: area.y + area.h };
-  await tween(950, (t) => {
-    pointerTo(mix(corner, far, t));
-    setPick(span(corner, at));
-  }, { token });
-  alive(token);
+  // Over the video's title, then the tram in it: whatever is under the pointer lights up.
+  const reach = async (node, ms) => {
+    const from = at;
+    const to = middle(rectOf(node));
+    await tween(ms, (t) => {
+      pointerTo(mix(from, to, t));
+      if (picking.marks) aimMark(at);
+      else aim(at);
+    }, { token });
+    alive(token);
+  };
+  await reach($(".yt-title", scene), 900);
+  say("Point at something and it lights up.");
+  await wait(650, token);
+  await reach(spot, 800);
+  await wait(650, token);
+  keys("↑");
+  bump(1);
+  say("↑ or scroll goes larger, ↓ smaller.");
+  await wait(1100, token);
   keys("⌥");
   await wait(420, token);
-  startMarking(area);
+  click({ altKey: true });
   showPointer(true);
-  await wait(300, token);
+  await wait(450, token);
 
-  // A box round the tram.
-  const box = grow(rectOf(spot), 5);
-  await glide({ x: box.x, y: box.y }, 450, token);
-  showPointer(true, true);
-  await tween(520, (t) => {
-    pointerTo(mix({ x: box.x, y: box.y }, { x: box.x + box.w, y: box.y + box.h }, t));
-    picking.draft = span(box, at);
-    renderMarks();
-  }, { token });
-  alive(token);
-  picking.draft = null;
-  picking.marks.push(box);
-  renderMarks();
-  await wait(550, token);
-
-  showPointer(true);
-  const copy = $('[data-act="copy"]', markBar);
-  await glide(middle(rectOf(copy)), 520, token);
-  await wait(180, token);
-  const taking = take(picking.rect, picking.marks);
+  // Click the tram to box it, and type what is meant.
+  await reach(spot, 650);
+  await wait(500, token);
+  const tram = thingAt(at);
+  addMark(boxOf(tram));
+  say("A click boxes it. Type a note beside the number.");
+  await wait(450, token);
+  const words = "Take this tram up";
+  for (let i = 1; i <= words.length; i++) {
+    noteInput.value = words.slice(0, i);
+    await wait(48, token);
+  }
+  await wait(500, token);
+  keys("⌘", "↩");
+  await wait(380, token);
+  const taking = copyMarked();
   say("It flies to the shelf, beside what you already have.");
   const item = await taking;
   alive(token);
@@ -807,7 +971,7 @@ playButton.addEventListener("click", () => {
     stop();
     reset();
     syncPlay();
-    say("Paused. Drag across the video to capture it yourself.");
+    say("Paused. Click anything to capture it yourself.");
   } else show();
 });
 replayButton.addEventListener("click", () => {
@@ -819,7 +983,7 @@ replayButton.addEventListener("click", () => {
 if (still) {
   playButton.hidden = true;
   replayButton.hidden = true;
-  say("Drag across the video to capture it, then drag it into Slack.");
+  say("Click anything to capture it, then drag it into Slack.");
 } else {
   syncPlay();
   new IntersectionObserver(([entry]) => {

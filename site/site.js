@@ -125,84 +125,267 @@ wide.addEventListener("change", arrange);
 steps.forEach((step) => atMiddle.observe(step));
 arts.forEach((art) => inView.observe(art));
 
-/* ---------- Capture: mark the frozen screen ---------- */
+/* ---------- Capture: point at the frozen screen ---------- */
 
+// The app's pick in small: what is under the pointer lights up, scrolling or ↑ ↓ makes it larger or
+// smaller, and a click takes it. With ⌥, or Mark, a click boxes it instead and a note can be typed.
 const frozen = $("[data-frozen]");
 const frozenMarks = $("[data-frozen-marks]");
 const frozenSay = $("[data-frozen-say]");
-let marks = []; // As shares of the picture, so they hold when it is resized.
+const frozenBar = $("[data-frozen-bar]");
+const lit = $("[data-lit]", frozen);
+const noteField = $("[data-note]", frozen);
+const noteInput = $("input", noteField);
+const markButton = $('[data-act="mark"]', frozenBar);
+const TAKE = "Click to take what is lit";
+const MARK = "Click or drag, then type";
+let marks = []; // As shares of the picture, so they hold when it is resized: `{ x, y, w, h, note }`.
+let markOn = false; // Mark was pressed.
+let byFinger = false;
+let mark = false; // Marking, by Mark or by ⌥ held.
+let editing = null;
+let levels = []; // What is under the pointer, smallest first.
+let level = 0;
+let over = false;
 let touched = false;
 let sayTimer;
 
-function drawMarks(draft) {
-  const w = frozen.clientWidth;
-  const h = frozen.clientHeight;
-  const all = draft ? [...marks, draft] : marks;
-  frozenMarks.replaceChildren(...markNodes(all.map((m) => ({ x: m.x * w, y: m.y * h, w: m.w * w, h: m.h * h }))));
-  clearTimeout(sayTimer);
-  frozenSay.textContent = marks.length ? `${marks.length} marked` : "Drag a box, or click a spot";
-}
-
+const area = (box) => box.w * box.h;
 const shareAt = (event) => {
   const r = frozen.getBoundingClientRect();
   return { x: clamp((event.clientX - r.left) / r.width), y: clamp((event.clientY - r.top) / r.height) };
 };
 const boxFrom = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) });
+const inPixels = (share) => ({ x: share.x * frozen.clientWidth, y: share.y * frozen.clientHeight, w: share.w * frozen.clientWidth, h: share.h * frozen.clientHeight });
+const inShares = (box, by = 0) => ({ x: (box.x - by) / frozen.clientWidth, y: (box.y - by) / frozen.clientHeight, w: (box.w + by * 2) / frozen.clientWidth, h: (box.h + by * 2) / frozen.clientHeight });
+
+/** Where a part of the frozen page is, in pixels from its corner. */
+function boxOf(node) {
+  let x = 0;
+  let y = 0;
+  for (let n = node; n && n !== frozen; n = n.offsetParent) {
+    x += n.offsetLeft;
+    y += n.offsetTop;
+  }
+  return { x, y, w: node.offsetWidth, h: node.offsetHeight };
+}
+
+/** The things at `node`, smallest first: it and what holds it, each noticeably larger than the last. */
+function thingsFrom(node) {
+  const found = [];
+  for (let n = node.closest("[data-thing]"); n && frozen.contains(n); n = n.parentElement?.closest("[data-thing]")) {
+    const box = boxOf(n);
+    if (!found.length || area(box) >= area(found.at(-1).box) * 1.25) found.push({ node: n, box });
+  }
+  return found;
+}
+
+const status = () => (mark ? (marks.length ? `${marks.length} marked` : MARK) : TAKE);
+function say(words, ms = 0) {
+  frozenSay.textContent = words;
+  clearTimeout(sayTimer);
+  if (ms) sayTimer = setTimeout(() => (frozenSay.textContent = status()), ms);
+}
+
+function drawMarks(draft) {
+  const shown = marks.map((m, i) => (i === editing ? { ...m, note: "" } : m));
+  frozenMarks.replaceChildren(...markNodes((draft ? [...shown, draft] : shown).map((m) => ({ ...inPixels(m), note: m.note }))));
+  say(status());
+}
+
+/** The frame on what a click would take: blue to take it, dashed red to box it. */
+function lightUp() {
+  const thing = levels[level];
+  lit.hidden = !thing;
+  if (!thing) return;
+  const { x, y, w, h } = thing.box;
+  lit.className = "lit" + (mark ? " marking" : "") + (y + h + 40 > frozen.clientHeight ? " flip" : "");
+  place(lit, mark ? { left: x, top: y, width: w, height: h } : { left: x - 2, top: y - 2, width: w + 4, height: h + 4 });
+  lit.dataset.size = `${Math.round(w)} × ${Math.round(h)}${levels.length > 1 ? "  ↑↓" : ""}`;
+}
+
+function aimAt(node) {
+  const next = thingsFrom(node);
+  if (next[0]?.node !== levels[0]?.node) level = 0;
+  levels = next;
+  level = Math.min(level, Math.max(levels.length - 1, 0));
+  lightUp();
+}
+
+function bump(dir) {
+  if (level + dir < 0 || level + dir >= levels.length) return false;
+  level += dir;
+  lightUp();
+  return true;
+}
+
+function setMark(on) {
+  if (on === mark) return;
+  mark = on;
+  markButton.classList.toggle("on", on);
+  say(status());
+  lightUp();
+}
+
+function take(box) {
+  place(lit, { left: box.x, top: box.y, width: box.w, height: box.h });
+  lit.className = "lit taken";
+  lit.hidden = false;
+  lit.dataset.size = "";
+  say(`Taken · ${Math.round(box.w)} × ${Math.round(box.h)}`, 2400);
+}
+
+function addMark(share) {
+  finishNote();
+  marks.push({ ...share, note: "" });
+  editing = marks.length - 1;
+  drawMarks();
+  const { x, y, w, h } = inPixels(share);
+  const box = w > 4 && h > 4;
+  place(noteField, { left: (box ? x - 7 : x) + 14, top: (box ? y - 7 : y) - 11 });
+  noteInput.value = "";
+  noteField.hidden = false;
+  if (!byFinger) noteInput.focus({ preventScroll: true });
+}
+
+function finishNote() {
+  if (editing === null) return;
+  marks[editing].note = noteInput.value.trim();
+  editing = null;
+  noteField.hidden = true;
+  noteInput.value = "";
+  drawMarks();
+}
+
+function clearMarks() {
+  editing = null;
+  noteField.hidden = true;
+  noteInput.value = "";
+  marks = [];
+  drawMarks();
+}
 
 frozen.addEventListener("pointerdown", (event) => {
-  if (event.button !== 0) return;
+  if (event.button !== 0 || event.target.closest(".mark-input")) return;
   touched = true;
+  byFinger = event.pointerType === "touch";
+  setMark(markOn || event.altKey);
+  aimAt(event.target);
   const start = shareAt(event);
-  const moved = (e) => drawMarks(boxFrom(start, shareAt(e)));
+  let dragging = false;
+  const moved = (e) => {
+    const there = shareAt(e);
+    const away = Math.hypot((there.x - start.x) * frozen.clientWidth, (there.y - start.y) * frozen.clientHeight);
+    if (!dragging && away < 6) return; // A slip of the hand is still a click.
+    dragging = true;
+    lit.hidden = true;
+    if (mark) return drawMarks(boxFrom(start, there));
+    const { x, y, w, h } = inPixels(boxFrom(start, there));
+    place(lit, { left: x, top: y, width: w, height: h });
+    lit.className = "lit area";
+    lit.hidden = false;
+    lit.dataset.size = `${Math.round(w)} × ${Math.round(h)}`;
+  };
   const ended = (e) => {
     removeEventListener("pointermove", moved);
     removeEventListener("pointerup", ended);
     removeEventListener("pointercancel", ended);
-    if (e.type === "pointercancel") return drawMarks();
+    if (e.type === "pointercancel") {
+      lit.hidden = true;
+      return drawMarks();
+    }
     const box = boxFrom(start, shareAt(e));
-    marks.push(box.w * frozen.clientWidth > 6 && box.h * frozen.clientHeight > 6 ? box : { ...start, w: 0, h: 0 });
-    drawMarks();
+    if (dragging) return mark ? addMark(box) : take(inPixels(box));
+    const thing = levels[level];
+    if (mark) addMark(thing ? inShares(thing.box, 4) : { ...start, w: 0, h: 0 });
+    else if (thing) take(thing.box);
   };
   addEventListener("pointermove", moved);
   addEventListener("pointerup", ended);
   addEventListener("pointercancel", ended);
 });
 
-$("[data-frozen-bar]").addEventListener("click", (event) => {
+frozen.addEventListener("pointermove", (event) => {
+  if (event.buttons) return;
+  touched = true;
+  setMark(markOn || event.altKey);
+  aimAt(event.target);
+});
+frozen.addEventListener("pointerenter", () => (over = true));
+frozen.addEventListener("pointerleave", () => {
+  over = false;
+  levels = [];
+  lit.hidden = true;
+  setMark(markOn);
+});
+
+// Scrolling over the frozen page goes larger or smaller. At either end the page scrolls as usual.
+let spun = 0;
+frozen.addEventListener("wheel", (event) => {
+  const next = level + (event.deltaY < 0 ? 1 : -1);
+  if (!levels.length || next < 0 || next >= levels.length) return;
+  event.preventDefault();
+  spun -= event.deltaY;
+  if (Math.abs(spun) < 24) return;
+  bump(spun > 0 ? 1 : -1);
+  spun = 0;
+}, { passive: false });
+
+addEventListener("keydown", (event) => {
+  if (event.target === noteInput) {
+    // Return finishes a note. Escape drops the marks.
+    if (event.key === "Enter") {
+      event.preventDefault();
+      finishNote();
+    } else if (event.key === "Escape") clearMarks();
+    return;
+  }
+  if (!over) return;
+  if (event.key === "Alt") setMark(true);
+  else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+    if (bump(event.key === "ArrowUp" ? 1 : -1)) event.preventDefault();
+  } else if (event.key === "Backspace" && marks.length) {
+    finishNote();
+    marks.pop();
+    drawMarks();
+  } else if (event.key === "Escape") clearMarks();
+});
+addEventListener("keyup", (event) => {
+  if (over && event.key === "Alt") setMark(markOn);
+});
+
+frozenBar.addEventListener("click", (event) => {
   const act = event.target.closest("[data-act]")?.dataset.act;
   if (!act) return;
   touched = true;
-  if (act === "undo") marks.pop();
-  if (act === "cancel") marks = [];
-  drawMarks();
-  if (act === "copy") {
-    frozenSay.textContent = marks.length ? `Copied with ${marks.length} marked` : "Copied";
-    sayTimer = setTimeout(drawMarks, 2000);
+  if (act === "mark") {
+    markOn = !markOn;
+    setMark(markOn);
   }
+  if (act === "undo") {
+    finishNote();
+    marks.pop();
+    drawMarks();
+  }
+  if (act === "cancel") clearMarks();
 });
 
-/** Where a part of the frozen page is, as a mark round it. */
-function around(node, by = 4) {
-  let x = -by;
-  let y = -by;
-  for (let n = node; n && n !== frozen; n = n.offsetParent) {
-    x += n.offsetLeft;
-    y += n.offsetTop;
-  }
-  const w = frozen.clientWidth;
-  const h = frozen.clientHeight;
-  return { x: x / w, y: y / h, w: (node.offsetWidth + by * 2) / w, h: (node.offsetHeight + by * 2) / h };
-}
-
+// Shown to a visitor who has not touched it: the pick lights Top rated, then the whole menu.
 arts[0].addEventListener("shown", () => {
-  const seeds = [$(".mini-menu li.on", frozen), $(".mini-tip", frozen)];
-  seeds.forEach((node, i) => setTimeout(() => {
+  const tease = (node, up, ms) => setTimeout(() => {
     if (touched) return;
-    marks.push(around(node));
-    drawMarks();
-  }, still ? 0 : 600 + i * 700));
+    levels = thingsFrom(node);
+    level = up;
+    lightUp();
+  }, still ? 0 : ms);
+  const item = $(".mini-menu li.on", frozen);
+  tease(item, 0, 600);
+  if (!still) tease(item, 1, 2000);
 }, { once: true });
-addEventListener("resize", () => drawMarks());
+addEventListener("resize", () => {
+  drawMarks();
+  lightUp();
+});
 
 /* ---------- Shelf ---------- */
 

@@ -32,14 +32,16 @@ export function place(node, styles) {
 export const picture = (name) =>
   ($(`template[data-pic="${name}"]`)?.content.firstElementChild || $(`[data-source="${name}"]`)).cloneNode(true);
 
-/** Numbered boxes and spots, as the app draws them on a picture. */
+/** Numbered boxes and spots, as the app draws them on a picture, each with its note beside it. */
 export function markNodes(marks, origin = { x: 0, y: 0 }) {
   return marks.flatMap((mark, index) => {
     const x = mark.x - origin.x;
     const y = mark.y - origin.y;
     const box = mark.w > 4 && mark.h > 4;
-    const number = place(el("span", "mark-num", String(index + 1)), { left: box ? x - 7 : x, top: box ? y - 7 : y });
-    return box ? [place(el("div", "mark-box"), { left: x, top: y, width: mark.w, height: mark.h }), number] : [number];
+    const at = { left: box ? x - 7 : x, top: box ? y - 7 : y };
+    const number = place(el("span", "mark-num", String(index + 1)), at);
+    const note = mark.note ? [place(el("span", "mark-note", mark.note), { left: at.left + 14, top: at.top - 11 })] : [];
+    return [...(box ? [place(el("div", "mark-box"), { left: x, top: y, width: mark.w, height: mark.h })] : []), number, ...note];
   });
 }
 
