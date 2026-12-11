@@ -142,6 +142,12 @@ export class Shelf {
     this.render();
   }
 
+  /** The visitor changed what is listed: it eases in rather than jumping. */
+  show() {
+    this.render();
+    if (!still) $(".shelf-list", this.root).animate([{ opacity: 0, translate: "0 8px" }, { opacity: 1, translate: "0 0" }], { duration: 260, easing: "ease-out" });
+  }
+
   /** Puts a fresh capture first, in the set from the same place. */
   add(item, origin, sourceIcon) {
     let set = this.sets.find((candidate) => candidate.origin === origin && candidate.age === "now");
@@ -201,7 +207,7 @@ export class Shelf {
       chip.title = chosen ? "Show everything again" : "Show only what is from " + name;
       chip.addEventListener("click", () => {
         this.project = chosen ? null : name;
-        this.render();
+        this.show();
       });
       bar.append(chip);
     }
@@ -288,7 +294,7 @@ export class Shelf {
       tab.setAttribute("aria-pressed", String(this.tab === name));
       tab.addEventListener("click", () => {
         this.tab = name;
-        this.render();
+        this.show();
       });
       tabs.append(tab);
     }

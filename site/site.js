@@ -1,5 +1,5 @@
-// Everything below the demo Mac. Without it the page still reads: the story stacks, the pile is
-// already tidy and the command can be selected.
+// Everything around the demo Mac. Without it the page still reads: nothing waits to arrive, the
+// story stacks, the pile is already tidy and the command can be selected.
 import { $, $$, el, place, still, cover, picture, markNodes, Shelf, sampleShelf } from "./shelf.js";
 
 const clamp = (value, low = 0, high = 1) => Math.min(Math.max(value, low), high);
@@ -12,6 +12,81 @@ function once(node, enter, threshold = 0.4) {
     enter();
   }, { threshold });
   observer.observe(node);
+}
+
+/* ---------- The header: clear at the top, then marking the section being read ---------- */
+
+const header = $(".top");
+const nav = $(".nav", header);
+const navLinks = $$("a", nav);
+const sections = navLinks.map((link) => $(link.hash));
+const pill = el("i", "nav-pill");
+nav.append(pill);
+nav.classList.add("piloted");
+let reading; // The link of the section under the middle of the screen, if one is.
+
+function aim(link) {
+  const shown = pill.classList.contains("on");
+  if (link) {
+    // Appearing, it is simply there; from then on it slides.
+    if (!shown) place(pill, { transition: "none" });
+    place(pill, { translate: `${link.offsetLeft}px 0`, width: link.offsetWidth });
+    if (!shown) {
+      void pill.offsetWidth;
+      pill.style.removeProperty("transition");
+    }
+  }
+  pill.classList.toggle("on", Boolean(link));
+}
+
+function follow() {
+  header.classList.toggle("at-top", scrollY < 12);
+  const line = innerHeight * 0.4;
+  const found = navLinks.find((link, i) => {
+    const box = sections[i].getBoundingClientRect();
+    return box.top <= line && box.bottom > line;
+  });
+  if (found === reading) return;
+  reading?.removeAttribute("aria-current");
+  found?.setAttribute("aria-current", "true");
+  reading = found;
+  aim(found);
+}
+addEventListener("scroll", follow, { passive: true });
+addEventListener("resize", () => aim(reading));
+for (const link of navLinks) link.addEventListener("pointerenter", () => aim(link));
+nav.addEventListener("pointerleave", () => aim(reading));
+follow();
+
+/* ---------- Arriving: what is still below the screen comes in as it is reached ---------- */
+
+if (!still) {
+  const arriving = new IntersectionObserver((entries) => {
+    entries.filter((entry) => entry.isIntersecting).forEach(({ target }, i) => {
+      arriving.unobserve(target);
+      place(target, { "--delay": `${i * 0.09}s` });
+      target.classList.replace("pre", "in");
+    });
+  }, { rootMargin: "0px 0px -10% 0px" });
+  for (const node of $$("[data-reveal]")) {
+    if (node.getBoundingClientRect().top < innerHeight * 0.9) continue;
+    node.classList.add("pre");
+    arriving.observe(node);
+  }
+}
+
+/* ---------- A phone cannot install it, but it can send the link to the Mac ---------- */
+
+for (const link of $$("[data-send]")) {
+  link.addEventListener("click", async (event) => {
+    if (!navigator.share) return; // The link itself writes an email.
+    event.preventDefault();
+    try {
+      await navigator.share({ title: "Snapario", text: "Snapario, the screenshot shelf for Mac", url: "https://snapario.com/" });
+    } catch (error) {
+      if (error.name !== "AbortError") location.href = link.href;
+    }
+  });
 }
 
 /* ---------- The story: words scroll past one stage ---------- */
@@ -342,7 +417,10 @@ const fields = $$("dd", hideDemo);
 for (const field of fields) field.dataset.shown = field.textContent;
 let hideTouched = false;
 
+const scan = $(".scan", hideDemo);
+
 function applyHiding() {
+  let covered = false;
   const on = Object.fromEntries(toggles.map((t) => [t.dataset.toggle, t.getAttribute("aria-checked") === "true"]));
   for (const field of fields) {
     const hidden = field.hasAttribute("data-hide-people") ? on.people : on.details;
@@ -352,6 +430,11 @@ function applyHiding() {
     field.classList.remove("changed");
     void field.offsetWidth; // Start the blur again.
     field.classList.add("changed");
+    covered ||= hidden;
+  }
+  if (covered && !still) {
+    const down = scan.parentElement.offsetHeight;
+    scan.animate([{ opacity: 1, translate: "0 -90px" }, { opacity: 1, translate: `0 ${down}px` }], { duration: 750, easing: "ease-in-out" });
   }
   $("[data-hide-state]").textContent = on.details || on.people ? "What they get" : "On your screen";
 }

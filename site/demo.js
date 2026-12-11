@@ -29,6 +29,7 @@ const shelfRoot = $("[data-shelf]");
 const hint = $("[data-hint]");
 const playButton = $("[data-play]");
 const replayButton = $("[data-replay]");
+const chapters = $$("[data-chapters] li");
 const firstMessages = [...log.children];
 
 /* ---------- Places, in the screen's own pixels ---------- */
@@ -128,7 +129,20 @@ function keys(...caps) {
   clearTimeout(keyTimer);
   keyTimer = setTimeout(() => keycast.replaceChildren(), 1100);
 }
-const say = (text) => (hint.textContent = text);
+function say(text) {
+  if (hint.textContent === text) return;
+  hint.textContent = text;
+  if (!still) hint.animate([{ opacity: 0, translate: "0 5px" }, { opacity: 1, translate: "0 0" }], { duration: 280, easing: "ease-out" });
+}
+
+/** Fills the track under the Mac up to `at`: over the time the show spends there, or at once for the visitor. */
+function chapter(at, ms = 0) {
+  chapters.forEach((node, i) => {
+    node.classList.toggle("done", i < at);
+    node.classList.toggle("on", i === at);
+  });
+  if (at >= 0) place(chapters[at], { "--ms": `${playing ? ms : 400}ms` });
+}
 
 /* ---------- The shelf ---------- */
 
@@ -203,14 +217,13 @@ async function take(rect, marks = []) {
     about, icon: about.icon, strip: about.strip, title: about.strip[0], label: "Your capture from " + about.origin,
   });
   endPicking();
+  chapter(2, 2100);
   const wasAway = shelfRoot.classList.contains("away");
   shelfRoot.classList.remove("away");
-  if (still) {
-    shelf.add(item, about.origin, about.icon);
-    say("It is on the shelf. Drag it into Slack.");
-  } else {
-    await fly(item, rect, about, wasAway);
-  }
+  const visitor = !playing;
+  if (still) shelf.add(item, about.origin, about.icon);
+  else await fly(item, rect, about, wasAway);
+  if (visitor) say("It is on the shelf. Drag it into Slack, or just click it.");
   return item;
 }
 
@@ -281,6 +294,7 @@ let picking = null; // The frozen screen: `{ window, mark, rect, marks, draft, e
 
 function startPicking(from) {
   endPicking();
+  chapter(0, 2900);
   picking = { window: false, mark: false, marks: null };
   freeze.hidden = false;
   pickBar.hidden = false;
@@ -294,6 +308,7 @@ function endPicking() {
   for (const node of [freeze, pickBar, markBar, hoverBox, sizeBadge]) node.hidden = true;
   marksLayer.replaceChildren();
   picked.classList.remove("on");
+  chapter(-1);
 }
 
 function syncBar() {
@@ -322,6 +337,7 @@ function setWindowMode(on) {
 }
 
 function startMarking(rect) {
+  chapter(1, 3000);
   picking.marks = [];
   picking.rect = rect;
   setPick(rect);
@@ -597,6 +613,7 @@ async function send(item, posted) {
   const token = ++sending;
   const stale = () => token !== sending;
   const [text, reply] = chatter(item);
+  chapter(3, 3600);
   clearComposer();
   const face = item.node();
   cover(face, item.w, item.h, 84, 56);
