@@ -40,7 +40,7 @@ final class SelectionState {
         var draft: CGRect?
         var guides: [SmartSelect.Guide] = []
         /// What a click would put a box round.
-        var hover: CGRect?
+        var hover: Mark?
         /// The mark whose note is being typed.
         var editing: Int?
 
@@ -66,11 +66,13 @@ final class SelectionState {
 
     struct Mark: Equatable {
         var rect: CGRect
+        var cornerRadius: CGFloat?
         var note = ""
     }
 
     struct Target: Equatable {
         var rect: CGRect
+        var cornerRadius: CGFloat?
         /// The window this is, when it is a whole one.
         var window: Window?
         /// True when scrolling goes to something larger or smaller.

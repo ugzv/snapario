@@ -135,3 +135,18 @@ private let cropCases: [(String, [ScreenBox], CGPoint, CGPoint, CGRect)] = [
 func cropping(name: String, boxes: [ScreenBox], from: CGPoint, to: CGPoint, expected: CGRect) {
     #expect(SmartSelect.crop(from: from, to: to, in: boxes, window: window).rect == expected, "\(name)")
 }
+
+/// When another level arrives between hover and click the mark must stay on the
+/// selected card. A new target must not inherit that choice.
+@Test func scrollChoiceSurvivesNewLevelsOnlyOnTheSameTarget() {
+    var cursor = SmartSelect.Cursor()
+    let button = surface(120, 140, 80, 32)
+    let levels = [button, card]
+    #expect(cursor.index(in: levels) == 0)
+    #expect(cursor.index(in: levels, step: 1) == 1)
+    let expanded = [button, surface(110, 125, 220, 72), card]
+    #expect(cursor.index(in: expanded) == 2)
+    #expect(cursor.index(in: expanded, step: 1) == 2)
+    #expect(cursor.index(in: [surface(300, 150, 100, 36), card]) == 0)
+    #expect(cursor.index(in: [], step: -1) == nil)
+}

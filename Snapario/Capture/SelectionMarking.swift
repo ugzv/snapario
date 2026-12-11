@@ -10,6 +10,8 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     private unowned let view: NSView
     private let onCopy: () -> Void
     private var press: CGPoint?
+    private var pointer: CGPoint?
+    private var cursor = SmartSelect.Cursor()
     private var field: NoteField?
 
     /// A click boxes the thing under it only when that is a part of the picture, not most of it.
@@ -24,14 +26,23 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
 
     // MARK: Pointer
 
-    func moved(to point: CGPoint) {
+    func step(_ by: Int) {
+        guard let pointer, press == nil else { return }
+        moved(to: pointer, step: by)
+    }
+
+    func moved(to point: CGPoint, step: Int = 0) {
+        pointer = point
         guard let rect = state.marking?.rect else { return }
         let levels = rect.contains(point) && number(at: point) == nil
-            ? SmartSelect.levels(at: point, in: boxes, window: nil) : []
-        var thing: CGRect?
-        if !levels.isEmpty {
-            let cut = SmartSelect.cut(SmartSelect.likely(levels), of: levels).intersection(rect)
-            if cut.width * cut.height < rect.width * rect.height * Self.largestShare { thing = cut }
+            ? SmartSelect.levels(at: point, in: boxes, window: nil).filter { !$0.rect.contains(rect) } : []
+        var thing: SelectionState.Mark?
+        if let index = cursor.index(in: levels, step: step) {
+            let cut = SmartSelect.cut(index, of: levels).intersection(rect)
+            let limit = cursor.adjusted ? 1 : Self.largestShare
+            if cut.width * cut.height < rect.width * rect.height * limit {
+                thing = SelectionState.Mark(rect: cut, cornerRadius: levels[index].cornerRadius)
+            }
         }
         state.marking?.hover = thing
     }
@@ -60,13 +71,13 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         state.marking?.draft = nil
         state.marking?.guides = []
         if let drawn, drawn.width > SelectionView.minSide, drawn.height > SelectionView.minSide {
-            add(drawn)
+            add(.init(rect: drawn))
         } else if let index = marking.editing, !marking.marks[index].note.isEmpty {
             // A click away from a written note only finishes it, and drops no stray mark.
             closeNote()
         } else {
             // Too small to be a box is a click: on a thing, or on one spot.
-            add(marking.hover ?? CGRect(origin: press, size: .zero))
+            add(marking.hover ?? .init(rect: CGRect(origin: press, size: .zero)))
         }
     }
 
@@ -90,8 +101,10 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
 
     // MARK: Marks and notes
 
-    func add(_ rect: CGRect) {
-        state.marking?.marks.append(SelectionState.Mark(rect: rect))
+    func add(_ mark: SelectionState.Mark) {
+        cursor = SmartSelect.Cursor()
+        pointer = nil
+        state.marking?.marks.append(mark)
         state.marking?.hover = nil
         if let count = state.marking?.marks.count { edit(count - 1) }
     }

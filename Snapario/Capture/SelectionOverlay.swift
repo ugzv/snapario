@@ -37,7 +37,7 @@ struct SelectionOverlay: View {
     private func picking(in bounds: CGRect) -> some View {
         let target = state.target
         let cutout = target?.rect ?? state.area
-        let radius = target.map { $0.window == nil ? Self.thingRadius : Self.windowRadius } ?? 0
+        let radius = target.map { $0.cornerRadius ?? ($0.window == nil ? Self.thingRadius : Self.windowRadius) } ?? 0
 
         return ZStack(alignment: .topLeading) {
             Dim(cutout: cutout ?? collapsed(at: state.pointer, in: bounds), radius: radius)
@@ -74,7 +74,7 @@ struct SelectionOverlay: View {
         let y = below ? rect.maxY + 21 : above ? rect.minY - 21 : rect.maxY - 22
 
         return ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: radius + 2)
+            RoundedRectangle(cornerRadius: radius + 2, style: .circular)
                 .fill(.tint.opacity(target.window == nil ? 0.06 : 0.12))
                 .strokeBorder(.tint, lineWidth: 2)
                 .shadow(color: .accentColor.opacity(0.65), radius: 9)
@@ -196,7 +196,7 @@ struct Dim: Shape {
 
     nonisolated func path(in rect: CGRect) -> Path {
         var path = Path(rect)
-        path.addRoundedRect(in: cutout, cornerSize: CGSize(width: radius, height: radius))
+        path.addRoundedRect(in: cutout, cornerSize: CGSize(width: radius, height: radius), style: .circular)
         return path
     }
 }

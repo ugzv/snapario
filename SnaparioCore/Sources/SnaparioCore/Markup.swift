@@ -82,6 +82,9 @@ public struct Marker: Identifiable, Codable, Hashable, Sendable {
     /// A box's size in the same shares. Nil for a spot.
     public var width: Double?
     public var height: Double?
+    /// Corner radius as a fraction of the box's shorter side. Older marks
+    /// and freehand boxes use the renderer's default.
+    private var cornerFraction: Double?
     public var note: String
     /// The side of the number the note was dragged to. Nil lets Snapario pick the side
     /// that covers the least.
@@ -93,11 +96,16 @@ public struct Marker: Identifiable, Codable, Hashable, Sendable {
 
     /// A mark made while capturing: a box around something, or a spot when `mark` has no
     /// size. Both rects count from the same top left.
-    public init(_ mark: CGRect, on picture: CGRect) {
+    public init(_ mark: CGRect, on picture: CGRect, cornerRadius: CGFloat? = nil) {
         self.init(x: (mark.minX - picture.minX) / picture.width, y: (mark.minY - picture.minY) / picture.height)
         guard mark.width > 0, mark.height > 0 else { return }
         width = mark.width / picture.width
         height = mark.height / picture.height
+        cornerFraction = cornerRadius.map { min(0.5, max(0, $0 / min(mark.width, mark.height))) }
+    }
+
+    public func cornerRadius(in box: CGSize) -> CGFloat? {
+        cornerFraction.map { min(0.5, max(0, $0)) * min(box.width, box.height) }
     }
 
     /// The same mark once its picture sits in the middle of a larger one, as a window does

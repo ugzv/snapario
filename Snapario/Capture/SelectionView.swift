@@ -28,9 +28,7 @@ final class SelectionView: NSView {
     private var movingFrom: CGPoint?
     /// The window a click would take part of, or all of.
     private var hovered: WindowProbe.AppWindow?
-    /// The pick scrolling counts from, and how many levels it has been scrolled from it.
-    private var likely: CGRect?
-    private var steps = 0
+    private var cursor = SmartSelect.Cursor()
     private var scrolled: CGFloat = 0
     /// The pick being marked, once made, and what is marked on it.
     private var picked: AreaCapture.Pick?
@@ -116,7 +114,7 @@ final class SelectionView: NSView {
     }
 
     /// Works out what a click would take where the pointer is.
-    private func updateHover() {
+    private func updateHover(step: Int = 0) {
         guard state.marking == nil, drag == nil, !state.overBar, let point = state.pointer else {
             state.target = nil
             return
@@ -127,29 +125,25 @@ final class SelectionView: NSView {
         let levels = state.windowMode
             ? window.map { [ScreenBox($0, .surface)] } ?? []
             : SmartSelect.levels(at: point, in: boxes, window: window)
-        guard !levels.isEmpty else {
+        guard let index = cursor.index(in: levels, step: step) else {
             state.target = nil
             return
         }
-        let first = SmartSelect.likely(levels)
-        if levels[first].rect != likely {
-            likely = levels[first].rect
-            steps = 0
-        }
-        steps = min(max(steps, -first), levels.count - 1 - first)
-        let index = first + steps
         let whole = window != nil && index == levels.count - 1
         state.target = SelectionState.Target(
             rect: SmartSelect.cut(index, of: levels).intersection(bounds).integral,
+            cornerRadius: levels[index].cornerRadius,
             window: whole ? hovered.map { .init(id: $0.id, name: $0.ownerName, pid: $0.pid) } : nil,
             hasLevels: levels.count > 1)
     }
 
     /// One level larger, or smaller.
     private func step(_ by: Int) {
-        guard state.marking == nil, !state.windowMode else { return }
-        steps += by
-        updateHover()
+        if let marking {
+            marking.step(by)
+        } else if !state.windowMode {
+            updateHover(step: by)
+        }
     }
 
     override func mouseMoved(with event: NSEvent) {
@@ -187,14 +181,14 @@ final class SelectionView: NSView {
     // MARK: Picking
 
     /// Hands the pick over, or holds it to be marked first, with a box round `thing` if given.
-    func take(_ pick: AreaCapture.Pick, pointingAt thing: CGRect? = nil) {
+    func take(_ pick: AreaCapture.Pick, pointingAt thing: SelectionState.Mark? = nil) {
         guard state.marksNext else {
             events?.done(pick, [])
             return
         }
         switch pick {
         case .area(let rect):
-            mark(pick, in: flipped(rect), clearOf: thing)
+            mark(pick, in: flipped(rect), clearOf: thing?.rect)
         case .window(let id, let bounds):
             mark(pick, in: local(bounds))
             Task {
@@ -202,7 +196,7 @@ final class SelectionView: NSView {
                 state.marking?.picture = picture
                 // Its own things, without whatever was in front of it.
                 let found = await Task.detached(priority: .userInitiated) { ScreenBoxes.find(in: picture, size: rect.size) }.value
-                marking?.boxes = found.map { ScreenBox($0.rect.offsetBy(dx: rect.minX, dy: rect.minY), $0.kind) }
+                marking?.boxes = found.map { $0.offsetBy(dx: rect.minX, dy: rect.minY) }
             }
         }
         if let thing { marking?.add(thing) }
@@ -229,7 +223,7 @@ final class SelectionView: NSView {
     private func copyMarked() {
         guard let picked, let marking = state.marking else { return }
         events?.done(picked, marking.marks.map { mark in
-            var marker = Marker(mark.rect, on: marking.rect)
+            var marker = Marker(mark.rect, on: marking.rect, cornerRadius: mark.cornerRadius)
             marker.note = mark.note.trimmingCharacters(in: .whitespacesAndNewlines)
             return marker
         })
@@ -246,7 +240,7 @@ final class SelectionView: NSView {
             take(.window(id, hovered.bounds))
         } else if state.marksNext, target.window == nil, let hovered {
             let around = local(hovered.bounds).intersection(bounds)
-            take(.area(flipped(around)), pointingAt: target.rect)
+            take(.area(flipped(around)), pointingAt: .init(rect: target.rect, cornerRadius: target.cornerRadius))
         } else {
             take(.area(flipped(target.rect)))
         }

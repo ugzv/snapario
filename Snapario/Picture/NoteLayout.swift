@@ -15,6 +15,7 @@ nonisolated struct NoteLayout {
         var center: CGPoint
         /// The box drawn around something, in the same pixels. Nil for a spot.
         var box: CGRect?
+        var cornerRadius: CGFloat?
         /// Where the note's label goes, in the same pixels. Nil for a marker without words.
         var label: CGRect?
         var side: Side
@@ -77,9 +78,10 @@ nonisolated struct NoteLayout {
 
         for (index, marker) in markers.enumerated() {
             let center = spots[index]
+            let corner = boxes[index].flatMap { marker.cornerRadius(in: $0.size) }
             let words = marker.note.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !words.isEmpty else {
-                notes.append(Note(number: index + 1, text: "", center: center, box: boxes[index], label: nil, side: .right))
+                notes.append(Note(number: index + 1, text: "", center: center, box: boxes[index], cornerRadius: corner, label: nil, side: .right))
                 continue
             }
             let measured = NSAttributedString(string: words, attributes: [.font: font])
@@ -113,7 +115,7 @@ nonisolated struct NoteLayout {
                 if best == nil || cost < best!.cost { best = (slid, side, cost) }
             }
             taken.append(best!.rect)
-            notes.append(Note(number: index + 1, text: words, center: center, box: boxes[index], label: best!.rect, side: best!.side))
+            notes.append(Note(number: index + 1, text: words, center: center, box: boxes[index], cornerRadius: corner, label: best!.rect, side: best!.side))
         }
     }
 }

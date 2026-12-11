@@ -131,9 +131,10 @@ nonisolated enum Annotator {
         }
         // Boxes first, so numbers and labels sit on top of their lines.
         let line = max((fontSize * 0.16).rounded(), 3)
-        for box in layout.notes.compactMap(\.box) {
+        for note in layout.notes {
+            guard let box = note.box else { continue }
             let rect = onCanvas(box)
-            let corner = min(radius * 0.4, rect.width / 2, rect.height / 2)
+            let corner = note.cornerRadius ?? min(radius * 0.4, rect.width / 2, rect.height / 2)
             let path = CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil)
             for (color, width) in [(NSColor.white, line + edge * 2), (layout.color, line)] {
                 canvas.addPath(path)

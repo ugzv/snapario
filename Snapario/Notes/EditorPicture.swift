@@ -73,9 +73,10 @@ struct EditorPicture: View {
             ForEach(model.markers.filter { $0.width != nil }) { marker in
                 let width = (marker.width ?? 0) * size.width
                 let height = (marker.height ?? 0) * size.height
-                RoundedRectangle(cornerRadius: 4)
-                    .stroke(.white, lineWidth: 4)
-                    .overlay { RoundedRectangle(cornerRadius: 4).stroke(noteColor, lineWidth: 2.5) }
+                let corner = marker.cornerRadius(in: CGSize(width: width, height: height)) ?? 4
+                let shape = RoundedRectangle(cornerRadius: corner, style: .circular)
+                shape.stroke(.white, lineWidth: 4)
+                    .overlay { shape.stroke(noteColor, lineWidth: 2.5) }
                     .frame(width: width, height: height)
                     .offset(x: marker.x * size.width, y: marker.y * size.height)
                     .allowsHitTesting(false)

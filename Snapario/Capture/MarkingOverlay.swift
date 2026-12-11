@@ -29,17 +29,17 @@ struct MarkingOverlay: View {
 
             // What a click would put a box round.
             if let hover = marking.hover {
-                RoundedRectangle(cornerRadius: 5)
+                RoundedRectangle(cornerRadius: hover.cornerRadius ?? 5, style: .circular)
                     .fill(red.opacity(0.1))
                     .strokeBorder(red.opacity(0.9), style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
-                    .frame(width: hover.width, height: hover.height)
-                    .offset(x: hover.minX, y: hover.minY)
+                    .frame(width: hover.rect.width, height: hover.rect.height)
+                    .offset(x: hover.rect.minX, y: hover.rect.minY)
             }
             if let draft = marking.draft { box(draft) }
             SnapLines(guides: marking.guides)
 
             ForEach(Array(marking.marks.enumerated()), id: \.offset) { index, mark in
-                box(mark.rect)
+                box(mark.rect, corner: mark.cornerRadius ?? 4)
                 // The number sits where the finished picture will have it.
                 let centre = marking.numberCentre(of: mark.rect)
                 Text("\(index + 1)")
@@ -61,11 +61,11 @@ struct MarkingOverlay: View {
         .animation(calm ? nil : .spring(response: 0.28, dampingFraction: 0.62), value: marking.marks.count)
     }
 
-    @ViewBuilder private func box(_ mark: CGRect) -> some View {
+    @ViewBuilder private func box(_ mark: CGRect, corner: CGFloat = 4) -> some View {
         if mark.width > 0, mark.height > 0 {
-            RoundedRectangle(cornerRadius: 4)
+            RoundedRectangle(cornerRadius: corner, style: .circular)
                 .stroke(.white, lineWidth: 5)
-                .overlay { RoundedRectangle(cornerRadius: 4).stroke(red, lineWidth: 3) }
+                .overlay { RoundedRectangle(cornerRadius: corner, style: .circular).stroke(red, lineWidth: 3) }
                 .frame(width: mark.width, height: mark.height)
                 .offset(x: mark.minX, y: mark.minY)
         }

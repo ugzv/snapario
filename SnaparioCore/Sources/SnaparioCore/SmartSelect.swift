@@ -11,7 +11,7 @@ public enum SmartSelect {
     public static func levels(at point: CGPoint, in boxes: [ScreenBox], window: CGRect?) -> [ScreenBox] {
         let room = window?.insetBy(dx: -3, dy: -3) ?? .infinite
         let under = boxes
-            .filter { $0.rect.contains(point) && room.contains($0.rect) }
+            .filter { $0.contains(point) && room.contains($0.rect) }
             .sorted { area($0.rect) < area($1.rect) }
         // Whitespace sometimes joins a link to part of the preceding word. Keep
         // smaller words only when they fit inside the stronger visual boundary.
@@ -31,6 +31,30 @@ public enum SmartSelect {
         // What is all but the window is the window.
         levels.removeAll { area($0.rect) > area(window) * 0.92 }
         return levels + [ScreenBox(window, .surface)]
+    }
+
+    /// Keep a deliberate scroll choice through a click or a second layout pass.
+    /// Moving to another target or losing the chosen outline resets the choice.
+    public struct Cursor {
+        private var base: CGRect?
+        private var chosen: CGRect?
+        public var adjusted: Bool { chosen != base }
+
+        public init() {}
+
+        public mutating func index(in levels: [ScreenBox], step: Int = 0) -> Int? {
+            guard !levels.isEmpty else {
+                self = Cursor()
+                return nil
+            }
+            let first = SmartSelect.likely(levels)
+            let nextBase = levels[first].rect
+            let current = base == nextBase ? levels.firstIndex { $0.rect == chosen } ?? first : first
+            let index = min(max(current + step, 0), levels.count - 1)
+            base = nextBase
+            chosen = levels[index].rect
+            return index
+        }
     }
 
     /// The part of the picture a level takes: a surface exactly, and detail with a little air
@@ -80,9 +104,10 @@ public enum SmartSelect {
             // A label or an icon stands for the control around it.
             let control = (index + 1..<levels.count).last { above in
                 let rect = levels[above].rect
+                let inset: CGFloat = levels[above].cornerRadius == rect.height / 2 ? 1 : 3
                 return levels[above].kind == .surface && rect.height <= 64
                     && rect.width <= max(now.width * 3, rect.height * 4)
-                    && area(rect) <= max(area(now) * 9, 40 * 40) && rect.insetBy(dx: 3, dy: 3).contains(now)
+                    && area(rect) <= max(area(now) * 9, 40 * 40) && rect.insetBy(dx: inset, dy: inset).contains(now)
             }
             let next = levels[index + 1]
             if let control {

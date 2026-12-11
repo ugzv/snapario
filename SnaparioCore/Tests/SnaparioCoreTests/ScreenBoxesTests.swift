@@ -25,6 +25,55 @@ private func screen() -> CGImage {
     return context.makeImage()!
 }
 
+/// A circular button used to be lost among the details of its icon. Its empty
+/// corners belong to the card behind it.
+@Test func roundButtonIsSelectableWithoutItsEmptyCorners() throws {
+    let button = CGRect(x: 120, y: 80, width: 48, height: 48)
+    let image = canvas { context in
+        context.setFillColor(CGColor(gray: 0.15, alpha: 1))
+        context.fillEllipse(in: button)
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 134, y: 102, width: 20, height: 4))
+        context.fill(CGRect(x: 142, y: 94, width: 4, height: 20))
+    }
+    let boxes = seen(image)
+    let centre = SmartSelect.levels(at: CGPoint(x: 144, y: 104), in: boxes, window: nil)
+    let pick = try #require(centre.first { $0.kind == .surface && $0.rect.isClose(to: button, within: 2) })
+    #expect(centre[SmartSelect.likely(centre)] == pick)
+    let corner = SmartSelect.levels(at: CGPoint(x: 122, y: 82), in: boxes, window: nil)
+    #expect(!corner.contains(pick))
+}
+
+/// A short pill with an icon has too little straight border to look rectangular.
+@Test func compactPillKeepsBothEndsAtRetinaScale() throws {
+    let image = canvas { context in
+        let pill = CGRect(x: 80, y: 80, width: 84, height: 64)
+        context.setFillColor(CGColor(gray: 0.9, alpha: 1))
+        context.addPath(CGPath(roundedRect: pill, cornerWidth: 32, cornerHeight: 32, transform: nil))
+        context.fillPath()
+        context.setFillColor(CGColor(gray: 0.1, alpha: 1))
+        context.fill(CGRect(x: 110, y: 100, width: 24, height: 24))
+    }
+    let boxes = ScreenBoxes.find(in: image, size: CGSize(width: 300, height: 150))
+    let levels = SmartSelect.levels(at: CGPoint(x: 60, y: 56), in: boxes, window: nil)
+    let pick = try #require(levels.first { $0.kind == .surface && $0.rect.width == 42 })
+    #expect(pick.cornerRadius == 16)
+    #expect(levels[SmartSelect.likely(levels)] == pick)
+}
+
+/// A fixed highlight radius would round off a square card and cut across the ends
+/// of a pill. Moving the result into screen coordinates must keep the same curve.
+@Test func cornerRadiusFollowsTheOutline() throws {
+    let boxes = ScreenBoxes.find(in: screen(), size: CGSize(width: 400, height: 300))
+    for (rect, radius) in [(CGRect(x: 39, y: 29, width: 322, height: 162), 0.0),
+                           (CGRect(x: 260, y: 140, width: 80, height: 30), 8.0),
+                           (CGRect(x: 40, y: 220, width: 160, height: 44), 22.0)] {
+        let box = try #require(boxes.first { $0.rect.isClose(to: rect, within: 2) })
+        let measured = try #require(box.offsetBy(dx: 30, dy: 40).cornerRadius)
+        #expect(abs(measured - radius) <= 2)
+    }
+}
+
 /// Each case: what should be seen, and where.
 private let seenCases: [(String, CGRect, ScreenBox.Kind)] = [
     ("the card, with its border", CGRect(x: 39, y: 29, width: 322, height: 162), .surface),
@@ -133,6 +182,10 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
         for y in [145, 260] {
             context.fill(CGRect(x: 50, y: y, width: 320, height: 1))
         }
+        // Closely spaced rules in a table lower down must not reach up to the header.
+        for y in [160, 190, 220, 250] {
+            context.fill(CGRect(x: 75, y: y, width: 130, height: 1))
+        }
         context.fill(CGRect(x: 390, y: 80, width: 180, height: 1))
         for y in [50, 165] {
             context.fill(CGRect(x: 65, y: y, width: 140, height: 12))
@@ -140,6 +193,7 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
         }
     }
     let boxes = seen(image)
+    #expect(!boxes.contains { $0.rect.isClose(to: CGRect(x: 75, y: 30, width: 130, height: 130), within: 2) })
     for y in [30, 146] {
         let levels = SmartSelect.levels(at: CGPoint(x: 300, y: y + 50), in: boxes, window: nil)
         let post = CGRect(x: 50, y: y, width: 320, height: 114)

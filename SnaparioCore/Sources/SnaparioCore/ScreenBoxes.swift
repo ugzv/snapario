@@ -17,6 +17,22 @@ public struct ScreenBox: Hashable, Sendable {
 
     public var rect: CGRect
     public var kind: Kind
+    /// The measured corner in screen points. Nil means the outline was uncertain.
+    public var cornerRadius: CGFloat?
+
+    public func offsetBy(dx: CGFloat, dy: CGFloat) -> Self {
+        var moved = self
+        moved.rect = rect.offsetBy(dx: dx, dy: dy)
+        return moved
+    }
+
+    func contains(_ point: CGPoint) -> Bool {
+        guard rect.contains(point) else { return false }
+        guard let r = cornerRadius, r > 0 else { return true }
+        let dx = max(0, abs(point.x - rect.midX) - (rect.width / 2 - r))
+        let dy = max(0, abs(point.y - rect.midY) - (rect.height / 2 - r))
+        return dx * dx + dy * dy <= r * r
+    }
 
     public init(_ rect: CGRect, _ kind: Kind) {
         self.rect = rect
@@ -61,7 +77,7 @@ public enum ScreenBoxes {
         let pixels = part.rect.applying(CGAffineTransform(scaleX: scale, y: scale))
         guard let cut = image.cropping(to: pixels) else { return [] }
         return find(in: cut, size: part.rect.size)
-            .map { ScreenBox($0.rect.offsetBy(dx: part.rect.minX, dy: part.rect.minY), $0.kind) }
+            .map { $0.offsetBy(dx: part.rect.minX, dy: part.rect.minY) }
             .filter { box in !part.front.contains { $0.contains(CGPoint(x: box.rect.midX, y: box.rect.midY)) } }
     }
 
@@ -153,7 +169,78 @@ public enum ScreenBoxes {
             !frames.contains { isBackdrop(surface.rect, in: $0) } && !icons.contains { $0.contains(surface.rect) }
         }
         let posts = rows.filter { row in !seen.contains { $0.intersects(row) && !row.contains($0) } }
-        return distinct(seen.map { ScreenBox($0, .picture) } + loose + apart + posts.map { ScreenBox($0, .surface) })
+        let boxes = distinct(seen.map { ScreenBox($0, .picture) } + loose + apart + posts.map { ScreenBox($0, .surface) })
+        return boxes.map { box in
+            guard !box.isDetail else { return box }
+            var fitted = box
+            fitted.cornerRadius = cornerRadius(of: box.rect, left: left, above: above, width: width)
+            return fitted
+        }
+    }
+
+    /// Scan diagonally in from each corner until the first edge. On a circular
+    /// arc, the smallest x + y is (2 - √2) times the radius. A stray shadow or
+    /// overlapping badge can spoil one corner without changing the other three.
+    private static func cornerRadius(of rect: CGRect, left: [Bool], above: [Bool], width: Int) -> CGFloat? {
+        let half = min(rect.width, rect.height) / 2
+        let diagonal = 2 - CGFloat(2).squareRoot()
+        let reach = Int(ceil(min(half, 128) * diagonal)) + 2
+        let height = left.count / width
+        func first(_ x: Int, _ y: Int, _ dx: Int, _ dy: Int) -> CGFloat? {
+            for distance in 0...reach {
+                for step in 0...distance {
+                    let u = x + step * dx, v = y + (distance - step) * dy
+                    guard u > 0, u < width, v > 0, v < height else { continue }
+                    let i = v * width + u
+                    if left[i] || above[i] { return CGFloat(distance) / diagonal }
+                }
+            }
+            return nil
+        }
+        let x = Int(rect.minX), y = Int(rect.minY), right = Int(rect.maxX), bottom = Int(rect.maxY)
+        let samples = [first(x, y, 1, 1), first(right, y, -1, 1),
+                       first(x, bottom, 1, -1), first(right, bottom, -1, -1)].compactMap { $0 }.sorted()
+        guard samples.count >= 3 else { return nil }
+        let middle = samples[samples.count / 2]
+        let close = samples.filter { abs($0 - middle) <= max(3.5, middle * 0.15) }
+        guard close.count >= 3, middle <= half + 4 else { return nil }
+        let radius = (close.reduce(0, +) / CGFloat(close.count)).rounded()
+        if radius <= 2 { return 0 }
+        let fitted = radius >= half - 2 ? half : radius
+        // A tilted frame can have similar diagonal insets but misses the arcs.
+        guard fitted <= 5 || followsCorners(rect, radius: fitted, left: left, above: above, width: width) else { return nil }
+        return fitted
+    }
+
+    /// Sample the four arcs of a rounded rectangle. A border needs a consistent
+    /// edge with clear space just outside it, or it may be a ring inside a logo.
+    private static func followsCorners(
+        _ rect: CGRect, radius: CGFloat, left: [Bool], above: [Bool], width: Int
+    ) -> Bool {
+        let height = left.count / width
+        func edge(_ x: Int, _ y: Int) -> Bool {
+            x > 0 && x < width && y > 0 && y < height && (left[y * width + x] || above[y * width + x])
+        }
+        var matched = 0, outside = 0
+        for dx in [-1.0, 1.0] {
+            for dy in [-1.0, 1.0] {
+                let centreX = rect.midX + dx * (rect.width / 2 - radius)
+                let centreY = rect.midY + dy * (rect.height / 2 - radius)
+                for step in 0..<6 {
+                    let angle = (Double(step) + 0.5) * .pi / 12
+                    let u = cos(angle) * dx, v = sin(angle) * dy
+                    let x = Int((centreX + u * radius).rounded()), y = Int((centreY + v * radius).rounded())
+                    if (y - 1...y + 1).contains(where: { row in (x - 1...x + 1).contains { edge($0, row) } }) {
+                        matched += 1
+                    }
+                    if (3...6).contains(where: { distance in
+                        let r = radius + CGFloat(distance)
+                        return edge(Int((centreX + u * r).rounded()), Int((centreY + v * r).rounded()))
+                    }) { outside += 1 }
+                }
+            }
+        }
+        return matched >= 23 && outside <= 6
     }
 
     /// Smooth bands in a thumbnail can be smaller than a button. A control on a picture
@@ -272,7 +359,7 @@ public enum ScreenBoxes {
             }
             // An edge lies between two pixels and is marked on the later one.
             let w = maxX - minX, h = maxY - minY
-            guard w >= 28, h >= 16, pixels.count >= w + h else { continue }
+            guard w >= 20, h >= 16, pixels.count >= w + h else { continue }
             // A continuous edge around a photo can be tilted or round. Take its
             // outside bounds even when few pixels run along the sides of that box.
             let bounds = CGRect(x: minX, y: minY, width: w, height: h)
@@ -285,6 +372,13 @@ public enum ScreenBoxes {
                 pictures[i] = bounds
                 continue
             }
+            // Round buttons and short pills have too little straight border.
+            if h >= 20, h <= 256, w >= h - 2, w <= 3 * h, pixels.count <= 8 * (w + h),
+               followsCorners(bounds, radius: min(bounds.width, bounds.height) / 2, left: left, above: above, width: width) {
+                found.append(ScreenBox(bounds, .surface))
+                continue
+            }
+            guard w >= 28 else { continue }
             // A border is thin: a few points inside it is as light as outside. A letter is
             // solid ink, which is not.
             let (midX, midY) = ((minX + maxX) / 2, (minY + maxY) / 2)
@@ -365,7 +459,7 @@ public enum ScreenBoxes {
         let headers = dividers.filter { $0.key.count >= width * 4 / 5 }
         var rows: [CGRect] = []
         for (span, edges) in dividers {
-            guard let first = edges.first, let last = edges.last, last - first >= 80 else { continue }
+            guard let first = edges.first, zip(edges, edges.dropFirst()).contains(where: { $1 - $0 >= 80 }) else { continue }
             var top = headers.filter { $0.key.contains(span) }.compactMap { $0.value.last { $0 < first } }.max()
             for bottom in edges {
                 if let top, bottom - top >= 80 {
