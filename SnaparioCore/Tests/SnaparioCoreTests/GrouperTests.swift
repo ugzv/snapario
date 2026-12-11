@@ -17,7 +17,15 @@ private func item(
     return item
 }
 
-private let gap = Grouper.maxGap
+private let gap = Grouper.maxGap, burst = Grouper.burstWindow
+
+private func shot(_ time: TimeInterval, _ app: String = "Dia", site: String? = nil, bundle: String? = nil) -> ShelfItem {
+    var shot = item(at: time, .snapario)
+    shot.sourceApp = app
+    shot.sourceHost = site
+    shot.sourceBundleID = bundle
+    return shot
+}
 
 private let groupingCases: [(String, [ShelfItem], [Int])] = [
     // Prevents: screenshots taken in one burst landing in separate sets.
@@ -37,11 +45,29 @@ private let groupingCases: [(String, [ShelfItem], [Int])] = [
     ("notes after arrival keep the set", [item(at: 0, markedUpAt: 20), item(at: 10)], [2]),
     // Prevents: arrival order, not time, deciding the sets.
     ("unsorted input", [item(at: gap + 50), item(at: 0), item(at: 10)], [2, 1]),
+    ("three quick shots leave older shots behind", [shot(0), shot(45), shot(45 + burst / 2), shot(45 + burst)], [1, 3]),
+    ("the window measures all three shots", [shot(0), shot(45), shot(45 + burst / 2), shot(46 + burst)], [4]),
+    ("an older edit cannot close the new burst",
+     [item(at: 0, markedUpAt: 56), item(at: 45), item(at: 50), item(at: 55), item(at: 60)], [1, 4]),
+    ("a fourth quick shot stays in the burst", [shot(0), shot(45), shot(50), shot(55), shot(62)], [1, 4]),
+    ("a pause ends a burst", [shot(0), shot(4), shot(9), shot(36)], [3, 1]),
+    ("a steady series from one app stays together", [shot(0), shot(24), shot(52)], [3]),
+    ("same bundle despite a name change", [shot(0, "A", bundle: "app.a"), shot(40, "B", bundle: "app.a")], [2]),
+    ("different apps after a pause", [shot(0), shot(25, "Preview")], [1, 1]),
+    ("different sites after a pause", [shot(0, site: "reddit.com"), shot(25, site: "example.com")], [1, 1]),
+    ("same site across browsers", [shot(0, site: "Example.com"), shot(30, "Safari", site: "example.com")], [2]),
+    ("a fast app switch takes only the recent pair", [shot(0), shot(25), shot(31, "Preview")], [1, 2]),
+    ("mixed burst stays together across sites and apps",
+     [shot(0, site: "reddit.com"), shot(4, site: "example.com"), shot(8, "Preview"), shot(40, "Preview")], [3, 1]),
+    ("a used shot cannot join a burst", [item(at: 0, usedAt: 2), item(at: 3), item(at: 6)], [1, 2]),
+    ("downloads keep their own timing", [item(at: 0, .downloads), item(at: 5, .downloads), item(at: 8, .downloads), item(at: 50, .downloads)], [4]),
 ]
 
 @Test("Grouping splits and joins sets at the right places", arguments: groupingCases)
 func grouping(name: String, items: [ShelfItem], expected: [Int]) {
-    #expect(Grouper.sets(from: items).map(\.items.count) == expected, "\(name)")
+    let result = Grouper.sets(from: items)
+    #expect(result.map(\.items.count) == expected, "\(name)")
+    #expect(result.flatMap(\.items).map(\.id) == items.sorted { $0.createdAt < $1.createdAt }.map(\.id))
 }
 
 @Test("Duplicate detection only matches one capture seen twice", arguments: [

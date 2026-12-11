@@ -24,31 +24,55 @@ public enum Grouper {
         return now.timeIntervalSince(lastUse) <= reuseWindow
     }
 
-    /// Groups items into sets, oldest first.
-    ///
-    /// An item joins the previous set when it is the same type of thing (capture or file),
-    /// arrived within `maxGap` of the set's newest item, and nothing in that set was used or
-    /// marked up before it arrived. A set you already dragged out, or put notes on, stays
-    /// closed, so the next capture shows as a new set at the top.
+    /// Fast captures can span apps. Three within this interval, or a switch of source,
+    /// make the run a set of its own even if older shots came from the same app.
+    static let burstWindow: TimeInterval = 10
+
+    /// Groups items into sets, oldest first. A drag or edit closes a set to later arrivals.
     public static func sets(from items: [ShelfItem]) -> [ShelfSet] {
+        let ordered = items.sorted { $0.createdAt < $1.createdAt }
         var result: [ShelfSet] = []
-        for item in items.sorted(by: { $0.createdAt < $1.createdAt }) {
-            if let last = result.last, joins(item, last) {
-                result[result.count - 1].items.append(item)
-            } else {
-                result.append(ShelfSet(items: [item]))
-            }
+        var start = 0, run = 0
+        var burst = false
+        func closingTime(_ time: Date, _ item: ShelfItem) -> Date {
+            min(time, item.usedAt ?? .distantFuture, item.markedUpAt ?? .distantFuture)
         }
+        var closes = Date.distantFuture
+        for i in ordered.indices.dropFirst() {
+            let item = ordered[i], previous = ordered[i - 1]
+            let gap = item.createdAt.timeIntervalSince(previous.createdAt)
+            closes = closingTime(closes, previous)
+
+            if item.source.isCapture != previous.source.isCapture || gap > maxGap || closes <= item.createdAt {
+                run = i
+                burst = false
+            } else if !item.source.isCapture {
+                continue
+            } else if gap > burstWindow {
+                run = i
+                let split = burst || differentSources(previous, item)
+                burst = false
+                if !split { continue }
+            } else {
+                let three = i - run >= 2 && item.createdAt.timeIntervalSince(ordered[i - 2].createdAt) <= burstWindow
+                burst = burst || three || differentSources(previous, item)
+                // A burst can become clear on its second or third shot. Split at
+                // the pause before it, keeping every shot since then together.
+                if !burst || run == start { continue }
+            }
+            result.append(ShelfSet(items: Array(ordered[start..<run])))
+            start = run
+            // A use or edit on the old set must not close the new one.
+            closes = ordered[start..<i].reduce(Date.distantFuture, closingTime)
+        }
+        if start < ordered.count { result.append(ShelfSet(items: Array(ordered[start...]))) }
         return result
     }
 
-    private static func joins(_ item: ShelfItem, _ set: ShelfSet) -> Bool {
-        guard item.source.isCapture == set.isCapture else { return false }
-        guard item.createdAt.timeIntervalSince(set.newest) <= maxGap else { return false }
-        let closedBeforeArrival = set.items.contains { earlier in
-            [earlier.usedAt, earlier.markedUpAt].contains { $0.map { $0 <= item.createdAt } ?? false }
-        }
-        return !closedBeforeArrival
+    private static func differentSources(_ a: ShelfItem, _ b: ShelfItem) -> Bool {
+        if let one = a.sourceHost, let two = b.sourceHost { return one.lowercased() != two.lowercased() }
+        if let one = a.sourceBundleID, let two = b.sourceBundleID { return one != two }
+        return a.sourceApp != b.sourceApp
     }
 
     /// True when `a` and `b` are the same capture: one from the clipboard, one saved to a
