@@ -26,6 +26,9 @@ xcodebuild -project Snapario.xcodeproj -scheme Snapario -configuration Release -
 
 APP=$OUT/disk/Snapario.app
 ditto .build/release-build/Build/Products/Release/Snapario.app $APP
+# The linker notes where each object file was built. Take that out, and sign again.
+xcrun strip -S $APP/Contents/MacOS/Snapario
+codesign --force --options runtime --timestamp --entitlements Config/Snapario.entitlements --sign "Developer ID Application" $APP
 codesign --verify --strict --deep $APP
 # A public build must not say where it was built.
 if grep -raqF "$HOME" $APP; then echo "The app holds paths from this Mac." >&2; exit 1; fi
