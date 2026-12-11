@@ -1,0 +1,106 @@
+import CoreGraphics
+import Testing
+@testable import SnaparioCore
+
+private let cell = CGSize(width: 200, height: 100)
+
+private func shape(_ width: CGFloat, _ height: CGFloat, known: Bool = true) -> CellShape {
+    CellShape(aspect: width / height, trueSize: known ? CGSize(width: width, height: height) : nil)
+}
+
+private let frameCases: [(String, CellShape, CGSize, CGRect)] = [
+    // Prevents: a picture stretched out of shape to match its cell.
+    ("same shape fills the cell", shape(800, 400), cell, CGRect(x: 0, y: 0, width: 200, height: 100)),
+    // Prevents: a wide strip blown up to the cell's height, which made it blurry.
+    ("small strip keeps its true size", shape(700, 50), cell, CGRect(x: 0, y: 25, width: 700, height: 50)),
+    // Prevents: a small picture stretched to fill a big cell.
+    ("small picture sits in the middle", shape(80, 40), cell, CGRect(x: 60, y: 30, width: 80, height: 40)),
+    // Prevents: a long page showing its middle and not its top.
+    ("tall picture keeps its top", shape(400, 4000), cell, CGRect(x: 0, y: 0, width: 200, height: 2000)),
+    // Prevents: a wide picture showing its middle and not where its lines start.
+    ("wide picture keeps its left", shape(4000, 400), cell, CGRect(x: 0, y: 0, width: 1000, height: 100)),
+    // Prevents: a video or document, whose size is not on file, left uncovered or misplaced.
+    ("unknown size covers the cell", shape(16, 9, known: false), cell, CGRect(x: 0, y: 0, width: 200, height: 112.5)),
+]
+
+@Test(arguments: frameCases)
+func pictureFrame(name: String, shape: CellShape, cell: CGSize, expected: CGRect) {
+    let frame = Framing.frame(of: shape, in: cell)
+    #expect(abs(frame.minX - expected.minX) < 0.01 && abs(frame.minY - expected.minY) < 0.01, "\(name)")
+    #expect(abs(frame.width - expected.width) < 0.01 && abs(frame.height - expected.height) < 0.01, "\(name)")
+}
+
+private let widest = Framing.aspectLimits.upperBound
+private let narrowest = Framing.aspectLimits.lowerBound
+
+/// Each case: the pictures, and the size expected for each cell in a row 240 wide, at most
+/// 120 tall, with gaps of 4.
+private let rowCases: [(String, [CellShape], [CGSize])] = [
+    // Prevents: a row that does not reach both edges.
+    ("two pictures share the width", [shape(1000, 1000), shape(1000, 1000)], [CGSize(width: 118, height: 118), CGSize(width: 118, height: 118)]),
+    // Prevents: a lone screenshot stopping just short of the row's edge, a lopsided margin.
+    ("row just short of the width fills it", [shape(1800, 1000)], [CGSize(width: 240, height: 120)]),
+    // Prevents: filling that margin by stretching a picture past its true size.
+    ("filling never passes true size", [shape(216, 120)], [CGSize(width: 216, height: 120)]),
+    // Prevents: one narrow picture growing as tall as the row is wide.
+    ("row stops at its tallest", [shape(1000, 1000)], [CGSize(width: 120, height: 120)]),
+    // Prevents: an extreme picture getting a sliver of a cell or a whole row to itself.
+    ("extreme shapes stay within limits", [shape(300, 3000), shape(1000, 1000)],
+     [CGSize(width: narrowest * 120, height: 120), CGSize(width: 120, height: 120)]),
+    // Prevents: a cell taller than its small picture, which stretched it or left bands.
+    ("small picture gets a small row", [shape(180, 60)], [CGSize(width: 180, height: 60)]),
+    // Prevents: a thin strip shown as a narrow cell with the row's width unused.
+    ("strip takes the spare width", [shape(900, 60)], [CGSize(width: 240, height: 60)]),
+    // Prevents: a cell too short for the buttons shown on a picture.
+    ("tiny picture keeps a usable row", [shape(40, 10)], [CGSize(width: Framing.minRowHeight * widest, height: Framing.minRowHeight)]),
+    // Prevents: one small picture shrinking the big ones beside it.
+    ("big neighbour sets the height", [shape(40, 20), shape(1000, 1000)],
+     [CGSize(width: 236.0 / 3 * 2, height: 236.0 / 3), CGSize(width: 236.0 / 3, height: 236.0 / 3)]),
+]
+
+@Test(arguments: rowCases)
+func rowCells(name: String, shapes: [CellShape], expected: [CGSize]) {
+    let frames = Framing.row(shapes, width: 240, maxHeight: 120, spacing: 4)
+    #expect(frames.count == expected.count, "\(name)")
+    for (frame, size) in zip(frames, expected) {
+        #expect(abs(frame.width - size.width) < 0.01 && abs(frame.height - size.height) < 0.01, "\(name)")
+    }
+    // Prevents: cells that overlap or spill out of the row.
+    for (left, right) in zip(frames, frames.dropFirst()) { #expect(abs(right.minX - left.maxX - 4) < 0.01, "\(name)") }
+    #expect((frames.last?.maxX ?? 0) <= 240.01, "\(name)")
+}
+
+/// Prevents: a preview with too few pixels for the cell it ends up in, the cause of blur.
+@Test(arguments: [0.05, 0.4, 1, 1.6, 2.4, 3.2, 14] as [CGFloat], [1, 2] as [CGFloat])
+func previewCoversItsLargestCell(aspect: CGFloat, scale: CGFloat) {
+    let largest = CGSize(width: 264, height: 132)
+    let side = CGFloat(Framing.pixelSide(aspect: aspect, largestCell: largest, scale: scale))
+    let pixels = CGSize(width: aspect >= 1 ? side : side * aspect, height: aspect >= 1 ? side / aspect : side)
+    let lone = Framing.row([CellShape(aspect: aspect)], width: largest.width, maxHeight: largest.height, spacing: 0)[0].size
+    let drawn = Framing.frame(of: CellShape(aspect: aspect), in: lone)
+    let capped = side >= CGFloat(Framing.maxPixelSide)
+    #expect(capped || pixels.width >= drawn.width * Framing.lift * scale - 1)
+    #expect(capped || pixels.height >= drawn.height * Framing.lift * scale - 1)
+}
+
+/// A box drawn on a window must still surround its target once wallpaper is put around the
+/// window.
+@Test func aMarkStaysOnItsTargetWhenItsPictureIsFramed() {
+    let box = Marker(CGRect(x: 110, y: 70, width: 40, height: 20), on: CGRect(x: 100, y: 50, width: 200, height: 100))
+    let framed = box.centred(CGSize(width: 200, height: 100), in: CGSize(width: 300, height: 200))
+    // The window now starts 50 in from the left and top, so the box starts 60 and 70 in.
+    #expect(abs(framed.x * 300 - 60) < 0.001 && abs(framed.y * 200 - 70) < 0.001)
+    #expect(abs((framed.width ?? 0) * 300 - 40) < 0.001 && abs((framed.height ?? 0) * 200 - 20) < 0.001)
+}
+
+@Test("Every row of a set gets a picture, and the rows come out about equally wide", arguments: [
+    (aspects: [1, 1, 1, 1], rows: 2, expected: [2, 2]),
+    (aspects: [2, 1, 1], rows: 2, expected: [1, 2]),
+    // The wide one takes more than its share, but the last row is never left empty.
+    (aspects: [1, 1, 2.4], rows: 3, expected: [1, 1, 1]),
+    (aspects: [1, 1], rows: 5, expected: [1, 1]),
+    (aspects: [], rows: 2, expected: [0]),
+])
+func rowsOfASet(aspects: [CGFloat], rows: Int, expected: [Int]) {
+    #expect(Framing.rowCounts(aspects.map { CellShape(aspect: $0) }, rows: rows) == expected)
+}

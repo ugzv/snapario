@@ -1,0 +1,49 @@
+import AppKit
+import SwiftUI
+
+/// Opens Snapario's own windows and keeps them alive while they are open. The app has no
+/// Dock icon, so each window brings the app forward itself.
+final class Windows: NSObject, NSWindowDelegate {
+    static let shared = Windows()
+    private var open: [NSWindow] = []
+    var hasOpen: Bool { !open.isEmpty }
+    /// The app that was in front before the first window opened. It gets the front back
+    /// when the last one closes, so a paste lands where the work was.
+    private var appBefore: NSRunningApplication?
+
+    func show(title: String, subtitle: String? = nil, size: NSSize, @ViewBuilder content: (NSWindow) -> some View) {
+        let window = NSWindow(
+            contentRect: NSRect(origin: .zero, size: size),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.title = title
+        window.subtitle = subtitle ?? ""
+        // The content runs to the top edge, so the window reads as one surface.
+        window.titlebarAppearsTransparent = true
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        window.contentViewController = NSHostingController(rootView: content(window))
+        window.setContentSize(size)
+        window.center()
+        if open.isEmpty, let front = NSWorkspace.shared.frontmostApplication, front != .current { appBefore = front }
+        open.append(window)
+        // An app that lives in the menu bar is not let in front of the app in use, so its
+        // window would open behind and typing would go elsewhere. While a window is open,
+        // Snapario is a regular app with a Dock icon, which may come forward.
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        // The change to a regular app lands a moment later, so ask once more then.
+        DispatchQueue.main.async { [weak window] in
+            NSApp.activate(ignoringOtherApps: true)
+            window?.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        open.removeAll { $0 === notification.object as? NSWindow }
+        guard open.isEmpty else { return }
+        NSApp.setActivationPolicy(.accessory)
+        appBefore?.activate()
+        appBefore = nil
+    }
+}

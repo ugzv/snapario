@@ -1,0 +1,132 @@
+import AppKit
+import SwiftUI
+
+/// The choices while picking what to capture: a picture or a video, of an area, a window or
+/// the whole screen. Each button shows the key that does the same, and the one in force is
+/// filled.
+struct SelectionBar: View {
+    let state: SelectionState
+    let onKind: (_ recording: Bool) -> Void
+    let onWindowMode: (Bool) -> Void
+    let onScreen: () -> Void
+    let onMark: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        BarGlass {
+            Choice("Screenshot", symbol: "camera", key: Shortcut.capture.label, on: !state.recording) { onKind(false) }
+            Choice("Video", symbol: "video", key: Shortcut.record.label, on: state.recording, tint: .red) { onKind(true) }
+            BarSeparator()
+            Choice("Area", symbol: "rectangle.dashed", key: "drag", on: !state.windowMode) { onWindowMode(false) }
+            Choice("Window", symbol: "macwindow", key: "space", on: state.windowMode) { onWindowMode(true) }
+            Choice("Screen", symbol: "inset.filled.rectangle", key: (state.recording ? Shortcut.recordScreen : .captureScreen).label, on: false, action: onScreen)
+            Choice("Mark", symbol: "pencil.and.outline", key: "⌥", on: state.marksNext, action: onMark)
+                .disabled(state.recording)
+                .opacity(state.recording ? 0.35 : 1)
+            BarSeparator()
+            Choice("Cancel", symbol: "xmark", key: "esc", on: false, action: onCancel)
+        }
+    }
+}
+
+/// What the bar offers once the pick is made and is being marked.
+struct MarkingBar: View {
+    let state: SelectionState
+    let onUndo: () -> Void
+    let onDone: () -> Void
+    let onCancel: () -> Void
+
+    var body: some View {
+        BarGlass {
+            Text("Drag a box, or click a spot")
+                .font(.callout.weight(.medium))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+            BarSeparator()
+            Choice("Undo", symbol: "arrow.uturn.backward", key: "⌫", on: false, action: onUndo)
+                .disabled(state.marking?.marks.isEmpty != false)
+                .opacity(state.marking?.marks.isEmpty != false ? 0.35 : 1)
+            Choice("Copy", symbol: "checkmark", key: "↩", on: true, action: onDone)
+            Choice("Cancel", symbol: "xmark", key: "esc", on: false, action: onCancel)
+        }
+    }
+}
+
+/// The dark glass both bars sit on.
+private struct BarGlass<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(spacing: 4) { content }
+            .padding(6)
+            // Backed in black, so a highlighted window behind it does not colour the glass.
+            .background(.black.opacity(0.55), in: .rect(cornerRadius: 20))
+            .glassEffect(.regular, in: .rect(cornerRadius: 20))
+            // Dark, to stand clear of whatever is being captured.
+            .environment(\.colorScheme, .dark)
+            .fontDesign(.rounded)
+            // Clear room round the glass for its shadow.
+            .padding(12)
+    }
+}
+
+private struct BarSeparator: View {
+    var body: some View {
+        Rectangle()
+            .fill(.white.opacity(0.18))
+            .frame(width: 1, height: 36)
+            .padding(.horizontal, 4)
+    }
+}
+
+private struct Choice: View {
+    let title: String
+    let symbol: String
+    let key: String
+    let on: Bool
+    var tint: Color?
+    let action: () -> Void
+
+    @State private var hovering = false
+
+    init(_ title: String, symbol: String, key: String, on: Bool, tint: Color? = nil, action: @escaping () -> Void) {
+        self.title = title
+        self.symbol = symbol
+        self.key = key
+        self.on = on
+        self.tint = tint
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: symbol)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(on ? tint ?? .white : .white.opacity(0.85))
+                    .frame(height: 20)
+                Text(title)
+                    .font(.caption.weight(on ? .semibold : .regular))
+                Text(key)
+                    .font(.system(size: 9, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.5))
+            }
+            .foregroundStyle(.white)
+            .frame(width: 66, height: 54)
+            .background(.white.opacity(on ? 0.2 : hovering ? 0.1 : 0), in: .rect(cornerRadius: 14))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityLabel(title)
+        .checkpoint(title)
+    }
+}
+
+/// Holds a bar above the selection: it takes its own clicks, leaves the keys to the
+/// selection, and shows the arrow where the rest of the screen shows the crosshair.
+final class SelectionBarHost<Bar: View>: NSHostingView<Bar> {
+    override var acceptsFirstResponder: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .arrow) }
+}

@@ -1,0 +1,146 @@
+import SnaparioCore
+import SwiftUI
+
+/// The controls for one item, drawn on it while it is pointed at: remove in its top corner,
+/// and along its bottom what is most often done to a picture before sending it. A picture
+/// too narrow for those gets one button that opens its menu.
+struct ItemControls: View {
+    let item: ShelfItem
+    let store: ShelfStore
+    /// The size of the item on the shelf.
+    let size: CGSize
+    /// True for a file's line, where there is only removal, at the line's end.
+    let isLine: Bool
+    let offersActions: Bool
+
+    private struct Action: Identifiable {
+        let title: String
+        let symbol: String
+        var dimmed = false
+        var width = ControlButton.width
+        let run: () -> Void
+        var id: String { title }
+    }
+
+    /// Shorter than this, the corner button would sit on the bottom ones.
+    private static let cornerHeight: CGFloat = 56
+
+    var body: some View {
+        let cornered = !offersActions || size.height >= Self.cornerHeight
+        ZStack {
+            if cornered {
+                ControlBar { button(remove) }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isLine ? .trailing : .topTrailing)
+            }
+            if offersActions {
+                ControlBar { ForEach(fitting(cornered ? actions : actions + [remove])) { button($0) } }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            }
+        }
+        .padding(isLine ? 6 : 3)
+        .frame(width: size.width, height: size.height)
+    }
+
+    private var remove: Action {
+        Action(title: "Remove from Shelf", symbol: "xmark", width: ControlButton.height) { store.remove([item.id]) }
+    }
+
+    private var actions: [Action] {
+        if item.kind == .video {
+            return [
+                Action(title: "Play", symbol: "play.fill") { NSWorkspace.shared.open(item.url) },
+                Action(title: "Copy Key Frames", symbol: "photo.stack") { store.copyKeyFrames(of: item.id) },
+            ]
+        }
+        let privacy = PrivacyToggle(hiding: item.privacyStep == .show)
+        var list = [
+            Action(title: "Add Notes", symbol: "pencil") { MarkerEditor.open(store.item(item.id) ?? item, store: store) },
+            Action(title: privacy.title, symbol: privacy.symbol, dimmed: item.privacyStep == .nothing) {
+                store.togglePrivateDetails(in: item.id)
+            },
+        ]
+        // Only captures that remember where they were taken can be taken again.
+        if item.capturedArea != nil {
+            list.append(Action(title: "Capture Again", symbol: "arrow.clockwise") { store.onCaptureAgain?(item) })
+        }
+        return list
+    }
+
+    /// As many of the buttons as fit across the picture. Failing all, the last one that is
+    /// least needed goes first, and then they all give way to the menu.
+    private func fitting(_ wanted: [Action]) -> [Action] {
+        let room = Int((size.width - 10) / ControlButton.width)
+        if wanted.count <= room { return wanted }
+        let main = wanted.filter { $0.title != "Capture Again" }
+        if main.count <= room { return main }
+        return [Action(title: "More", symbol: "ellipsis") {
+            ItemMenu.of([item], store: store).popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        }]
+    }
+
+    private func button(_ action: Action) -> some View {
+        ControlButton(title: action.title, symbol: action.symbol, dimmed: action.dimmed, width: action.width, run: action.run)
+    }
+}
+
+private struct ControlButton: View {
+    static let width: CGFloat = 26
+    static let height: CGFloat = 20
+    let title: String
+    let symbol: String
+    var dimmed = false
+    var width = ControlButton.width
+    let run: () -> Void
+
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: run) {
+            Image(systemName: symbol)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white.opacity(dimmed ? 0.45 : 1))
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: width, height: Self.height)
+                .background(.white.opacity(hovering ? 0.24 : 0), in: .capsule)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help(title)
+        .accessibilityLabel(title)
+    }
+}
+
+// MARK: Dark glass, for what sits on a picture
+
+/// The dark glass that buttons on a picture sit in, so they read on any picture.
+private struct ControlBar<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(spacing: 0) { content }
+            .padding(1.5)
+            .background(.black.opacity(0.4), in: .capsule)
+            .background(.ultraThinMaterial, in: .capsule)
+            .overlay { Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 0.5) }
+            .shadow(color: .black.opacity(0.3), radius: 4, y: 1)
+            .environment(\.colorScheme, .dark)
+    }
+}
+
+/// What is so about a picture, said in its corner. Dark like the controls that take its
+/// place on hover, so it reads on any picture.
+struct CornerMark<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ControlBar {
+            HStack(spacing: 3) { content }
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 4)
+                .frame(minWidth: 14, minHeight: 14)
+        }
+        .padding(4)
+    }
+}

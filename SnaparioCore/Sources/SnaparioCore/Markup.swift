@@ -1,0 +1,120 @@
+import CoreGraphics
+import Foundation
+
+/// A box on a picture that is covered up before the picture is handed out.
+public struct HiddenArea: Identifiable, Codable, Hashable, Sendable {
+    public var id: UUID
+    /// The box as shares of the picture's width and height, measured from its top left.
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+    /// Harmless text to show in place of what was there, such as "name@example.com". Without
+    /// one, the box is pixelated.
+    public var standIn: String?
+    /// True while the part is shown after all. The box is kept, so it can be hidden again.
+    public var off: Bool?
+    /// True for another person's name. These are a level of their own: the main hide button
+    /// leaves them alone, and they are hidden and shown together.
+    public var person: Bool?
+    /// True for the profile picture beside a hidden name. It is shown melted into a few soft
+    /// patches of colour, and belongs to the same level as the name.
+    public var face: Bool?
+
+    /// Found by Snapario, not drawn by hand.
+    public var wasFound: Bool { standIn != nil || face == true }
+
+    /// True when two boxes cover mostly the same spot, so the same detail is not hidden twice.
+    public func overlaps(_ other: HiddenArea) -> Bool {
+        let first = CGRect(x: x, y: y, width: width, height: height)
+        let second = CGRect(x: other.x, y: other.y, width: other.width, height: other.height)
+        let shared = first.intersection(second)
+        guard !shared.isNull else { return false }
+        return shared.width * shared.height > 0.5 * min(first.width * first.height, second.width * second.height)
+    }
+
+    public init(
+        id: UUID = UUID(), x: Double, y: Double, width: Double, height: Double,
+        standIn: String? = nil, off: Bool? = nil, person: Bool? = nil, face: Bool? = nil
+    ) {
+        self.standIn = standIn
+        self.off = off
+        self.person = person
+        self.face = face
+        self.id = id
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+}
+
+public extension [HiddenArea] {
+    /// Of what a search found, the areas not on file here yet.
+    func new(in found: [HiddenArea]) -> [HiddenArea] {
+        found.filter { area in !contains { $0.overlaps(area) } }
+    }
+
+    /// The areas that are covered right now.
+    var covered: [HiddenArea] { filter { $0.off != true } }
+
+    /// The areas of one level: other people's names, or everything else.
+    func level(people: Bool) -> [HiddenArea] { filter { ($0.person == true) == people } }
+
+    /// Areas switched on or off together: those of one level, or with `people` nil, all.
+    func all(off: Bool, people: Bool? = nil) -> [HiddenArea] {
+        map { area in
+            guard people == nil || (area.person == true) == people else { return area }
+            var area = area
+            area.off = off ? true : nil
+            return area
+        }
+    }
+}
+
+/// A numbered spot or box on a picture, with a note about it.
+public struct Marker: Identifiable, Codable, Hashable, Sendable {
+    public var id: UUID
+    /// Position as a share of the picture's width and height, from its top left. For a box,
+    /// its top left corner.
+    public var x: Double
+    public var y: Double
+    /// A box's size in the same shares. Nil for a spot.
+    public var width: Double?
+    public var height: Double?
+    public var note: String
+    /// The side of the number the note was dragged to. Nil lets Snapario pick the side
+    /// that covers the least.
+    public var side: Side?
+
+    public enum Side: String, Codable, CaseIterable, Sendable {
+        case right, left, below, above
+    }
+
+    /// A mark made while capturing: a box around something, or a spot when `mark` has no
+    /// size. Both rects count from the same top left.
+    public init(_ mark: CGRect, on picture: CGRect) {
+        self.init(x: (mark.minX - picture.minX) / picture.width, y: (mark.minY - picture.minY) / picture.height)
+        guard mark.width > 0, mark.height > 0 else { return }
+        width = mark.width / picture.width
+        height = mark.height / picture.height
+    }
+
+    /// The same mark once its picture sits in the middle of a larger one, as a window does
+    /// on its wallpaper.
+    public func centred(_ inner: CGSize, in outer: CGSize) -> Marker {
+        var moved = self
+        moved.x = ((outer.width - inner.width) / 2 + x * inner.width) / outer.width
+        moved.y = ((outer.height - inner.height) / 2 + y * inner.height) / outer.height
+        moved.width = width.map { $0 * inner.width / outer.width }
+        moved.height = height.map { $0 * inner.height / outer.height }
+        return moved
+    }
+
+    public init(id: UUID = UUID(), x: Double, y: Double, note: String = "") {
+        self.id = id
+        self.x = x
+        self.y = y
+        self.note = note
+    }
+}

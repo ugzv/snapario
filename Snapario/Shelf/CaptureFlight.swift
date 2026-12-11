@@ -1,0 +1,94 @@
+import AppKit
+import SnaparioCore
+
+/// Carries a fresh capture from where it was taken into its cell on the shelf, a card
+/// dropping into the box as on the icon. It flies in a clear window of its own that takes no
+/// clicks, while the cell waits empty. With Reduce Motion on, the picture simply appears.
+///
+/// It goes in two steps, so that saving the capture never holds the card back: `lift` as soon
+/// as there is a picture, then `land` once it is on the shelf.
+struct CaptureFlight {
+    /// Time for the shelf to appear and lay out its rows before the cell's place is read.
+    private static let settle: Duration = .milliseconds(280)
+
+    private let window: NSWindow
+    private let card: FlightCard
+    private let screen: NSScreen
+    /// The picture's size in points.
+    private let size: CGSize
+
+    /// Takes the picture off the page. `area` is what was captured, in global top-left-origin
+    /// points. Nil when there is to be no flight.
+    static func lift(_ image: CGImage, scale: CGFloat, area: CGRect) -> CaptureFlight? {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return nil }
+        // The picture can be larger than the area, as a window capture with wallpaper round it is.
+        let size = CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
+        let captured = area.flippedOnMainScreen
+        let middle = CGPoint(x: captured.midX, y: captured.midY)
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(middle) }) else { return nil }
+        let whole = CGRect(x: middle.x - size.width / 2, y: middle.y - size.height / 2, width: size.width, height: size.height)
+
+        let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        // Above the shelf and the shutter flash, and under the selection.
+        window.makeOverlay(level: NSWindow.Level(NSWindow.Level.screenSaver.rawValue - 1))
+        window.ignoresMouseEvents = true
+        let stage = CALayer()
+        let sheet = NSView(frame: CGRect(origin: .zero, size: screen.frame.size))
+        sheet.layer = stage
+        sheet.wantsLayer = true
+        window.contentView = sheet
+
+        let card = FlightCard(image, area: local(captured, on: screen), whole: local(whole, on: screen), on: stage)
+        window.orderFrontRegardless()
+        card.lift()
+        // Sent off now: the app is about to be busy saving the capture.
+        window.displayIfNeeded()
+        CATransaction.flush()
+        return CaptureFlight(window: window, card: card, screen: screen, size: size)
+    }
+
+    /// Flies the card into the cell of the item just put on the shelf. With no item, or no cell
+    /// in sight, it is simply gone.
+    func land(on id: UUID?, store: ShelfStore, panel: ShelfPanel) {
+        let item = id.flatMap(store.item)
+        if let item { store.arriving.insert(item.id) }
+
+        Task {
+            try? await Task.sleep(for: Self.settle)
+            // No place to land when the shelf was closed or scrolled away, or is on another screen.
+            if let item, let cell = Self.place(of: item.id, in: panel), screen.frame.intersects(cell) {
+                var edge = CGColor.clear, ripple = CGColor.clear
+                panel.effectiveAppearance.performAsCurrentDrawingAppearance {
+                    edge = NSColor.separatorColor.cgColor
+                    ripple = NSColor.controlAccentColor.cgColor
+                }
+                let shape = CellShape(aspect: size.width / size.height, trueSize: item.trueSize(scale: panel.backingScaleFactor))
+                let flying = card.fly(into: Self.local(cell, on: screen), picture: Framing.frame(of: shape, in: cell.size), edgeColor: edge)
+                try? await Task.sleep(for: .seconds(flying))
+                card.setDown(ripple: ripple)
+                try? await Task.sleep(for: .seconds(FlightCard.setDownTime))
+                // The cell comes back under the card before the card goes, so it never blinks.
+                store.arriving.remove(item.id)
+                try? await Task.sleep(for: .milliseconds(50))
+                card.leave()
+            } else {
+                card.vanish()
+            }
+            try? await Task.sleep(for: .seconds(FlightCard.leaveTime))
+            if let item { store.arriving.remove(item.id) }
+            window.orderOut(nil)
+        }
+    }
+
+    /// A screen rect as the flight's window draws it, from that screen's bottom left.
+    private static func local(_ rect: CGRect, on screen: NSScreen) -> CGRect {
+        rect.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
+    }
+
+    /// Where the item's picture sits on screen, when the shelf is up and showing it.
+    private static func place(of id: UUID, in panel: ShelfPanel) -> CGRect? {
+        guard panel.isShown, let cell = CellMarker.view(of: id, in: panel), !cell.visibleRect.isEmpty
+        else { return nil }
+        return panel.convertToScreen(cell.convert(cell.bounds, to: nil))
+    }
+}

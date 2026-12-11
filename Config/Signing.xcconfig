@@ -1,0 +1,9 @@
+// As cloned, the app is signed to run on this Mac only, which anyone can build. To sign with
+// your own team, so that macOS remembers its permissions from one build to the next, put these
+// two lines in Config/Local.xcconfig, which git ignores:
+//
+//   CODE_SIGN_IDENTITY = Developer ID Application
+//   DEVELOPMENT_TEAM = XXXXXXXXXX
+
+CODE_SIGN_IDENTITY = -
+#include? "Local.xcconfig"

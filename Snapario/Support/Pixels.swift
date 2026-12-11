@@ -1,0 +1,45 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
+
+nonisolated extension CGContext {
+    /// A canvas of 8-bit pixels with alpha, which is what every colour picture here is drawn
+    /// on. With `data`, the pixels are kept there, four bytes each, row after row.
+    static func rgba(_ width: Int, _ height: Int, space: CGColorSpace? = nil, data: UnsafeMutableRawPointer? = nil) -> CGContext? {
+        CGContext(
+            data: data, width: width, height: height, bitsPerComponent: 8, bytesPerRow: data == nil ? 0 : width * 4,
+            space: space ?? CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+    }
+}
+
+nonisolated extension CGImage {
+    /// The picture drawn at this size and read as numbers: red, green, blue and alpha for
+    /// each pixel, row after row from the top.
+    func rgbaBytes(width: Int, height: Int, quality: CGInterpolationQuality = .default) -> [UInt8]? {
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext.rgba(width, height, data: buffer.baseAddress) else { return false }
+            context.interpolationQuality = quality
+            context.draw(self, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        return drawn ? pixels : nil
+    }
+
+    /// A smaller or larger copy, scaled smoothly.
+    func scaled(by scale: CGFloat) -> CGImage? {
+        let size = CGSize(width: (CGFloat(width) * scale).rounded(), height: (CGFloat(height) * scale).rounded())
+        guard let copy = CGContext.rgba(Int(size.width), Int(size.height), space: colorSpace) else { return nil }
+        copy.interpolationQuality = .high
+        copy.draw(self, in: CGRect(origin: .zero, size: size))
+        return copy.makeImage()
+    }
+
+    func writePNG(to file: URL, properties: [CFString: Any] = [:]) -> Bool {
+        guard let destination = CGImageDestinationCreateWithURL(file as CFURL, UTType.png.identifier as CFString, 1, nil)
+        else { return false }
+        CGImageDestinationAddImage(destination, self, properties as CFDictionary)
+        return CGImageDestinationFinalize(destination)
+    }
+}

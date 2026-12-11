@@ -1,0 +1,210 @@
+import SnaparioCore
+import SwiftUI
+
+/// The picture in the notes editor, as it will be sent, with what is marked on it: click to
+/// drop a numbered note, drag to hide a part.
+struct EditorPicture: View {
+    let model: MarkupModel
+    let image: NSImage?
+    /// The note whose field has the keyboard.
+    var focused: FocusState<UUID?>.Binding
+
+    /// The box being drawn, in the picture's own points.
+    @State private var draft: CGRect?
+    /// The picture with its hidden parts covered.
+    @State private var covered: NSImage?
+    /// The hidden parts that `covered` already shows.
+    @State private var shownHidden: [HiddenArea] = []
+    /// The colour and side of each note, chosen from the picture as they will be when sent.
+    @State private var layout: NoteLayout?
+
+    var body: some View {
+        Group {
+            if let image {
+                Image(nsImage: model.hidden.covered.isEmpty ? image : covered ?? image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+                    .task(id: model.hidden.covered) {
+                        let (areas, url) = (model.hidden.covered, model.item.url)
+                        guard !areas.isEmpty else { return }
+                        let made = await Task.detached(priority: .userInitiated) { Redactor.hiding(areas, in: url) }.value
+                        if let made, !Task.isCancelled {
+                            covered = NSImage(cgImage: made, size: image.size)
+                            shownHidden = areas
+                        }
+                    }
+                    .clipShape(.rect(cornerRadius: 8))
+                    .shadow(color: .black.opacity(0.22), radius: 14, y: 5)
+                    // Outside the clip, so a note near the edge is never cut off.
+                    .overlay { GeometryReader { marks(in: $0.size) } }
+            } else {
+                ProgressView()
+            }
+        }
+        .task(id: model.markers) {
+            let (current, item, options) = (model.markers, model.item, ShelfExports.options)
+            let made = await Task.detached(priority: .userInitiated) { Annotator.noteLayout(for: current, on: item, options) }.value
+            if !Task.isCancelled { layout = made }
+        }
+    }
+
+    /// Everything on top of the picture, which is `size` on screen.
+    private func marks(in size: CGSize) -> some View {
+        ZStack(alignment: .topLeading) {
+            Color.clear
+                .contentShape(.rect)
+                .onTapGesture { model.click(at: $0, in: size) }
+            if let draft {
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(.gray.opacity(0.45))
+                    .strokeBorder(.white.opacity(0.7), lineWidth: 1)
+                    .frame(width: draft.width, height: draft.height)
+                    .offset(x: draft.minX, y: draft.minY)
+                    .allowsHitTesting(false)
+            }
+            // The picture underneath already shows each hidden part as it will be sent. A
+            // covered part catches the click that brings it back. A part that is showing
+            // keeps a faint outline and lets clicks through, so a note can go on it.
+            ForEach(model.hidden) { area in
+                hiddenPart(area)
+                    .frame(width: area.width * size.width, height: area.height * size.height)
+                    .offset(x: area.x * size.width, y: area.y * size.height)
+            }
+            ForEach(model.markers.filter { $0.width != nil }) { marker in
+                let width = (marker.width ?? 0) * size.width
+                let height = (marker.height ?? 0) * size.height
+                RoundedRectangle(cornerRadius: 4)
+                    .stroke(.white, lineWidth: 4)
+                    .overlay { RoundedRectangle(cornerRadius: 4).stroke(noteColor, lineWidth: 2.5) }
+                    .frame(width: width, height: height)
+                    .offset(x: marker.x * size.width, y: marker.y * size.height)
+                    .allowsHitTesting(false)
+            }
+            ForEach(Array(model.markers.enumerated()), id: \.element.id) { index, marker in
+                number(index + 1, of: marker, in: size)
+            }
+        }
+        // On the whole layer, so a box can start anywhere, also on a part that is already
+        // hidden. Numbers and notes keep their own drags.
+        .gesture(DragGesture(minimumDistance: 6)
+            .onChanged { draft = CGRect(from: $0.startLocation, to: $0.location) }
+            .onEnded { _ in
+                if let draft { model.cover(draft, in: size) }
+                draft = nil
+            })
+        .coordinateSpace(.named("picture"))
+    }
+
+    @ViewBuilder private func hiddenPart(_ area: HiddenArea) -> some View {
+        if area.off == true {
+            RoundedRectangle(cornerRadius: 3)
+                .strokeBorder(.orange.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                .allowsHitTesting(false)
+        } else {
+            // Grey until the picture with this part hidden is ready, so a new box never
+            // looks as if it did nothing.
+            (shownHidden.contains(area) ? Color.clear : Color.gray.opacity(0.55))
+                .clipShape(.rect(cornerRadius: 3))
+                .contentShape(.rect)
+                .onTapGesture { model.show(area) }
+                .help("Click to show this part again")
+        }
+    }
+
+    /// A marker's number, with its note beside it.
+    private func number(_ number: Int, of marker: Marker, in size: CGSize) -> some View {
+        // A box's number sits off its corner, as in the picture sent.
+        let off = marker.width == nil ? 0 : 13 * NoteLayout.numberOffset
+        let alignment: Alignment = switch side(of: marker) {
+        case .right: .leading
+        case .left: .trailing
+        case .below: .top
+        case .above: .bottom
+        }
+        return Text("\(number)")
+            .font(.system(size: 26 * 0.55, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 26, height: 26)
+            .background(noteColor, in: .circle)
+            .overlay { Circle().strokeBorder(.white, lineWidth: 26 * 0.08) }
+            .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
+            .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named("picture"))
+                .onChanged { model.move(marker.id, to: CGPoint(x: $0.location.x + off, y: $0.location.y + off), in: size) }
+                .onEnded { _ in model.save() })
+            .onTapGesture { model.editing = marker.id }
+            // The note sits beside its number, as it will in the picture that gets sent,
+            // and is typed right there.
+            .overlay(alignment: alignment) {
+                note(marker, in: size)
+                    .fixedSize()
+                    .alignmentGuide(.leading) { $0[.leading] - 32 }
+                    .alignmentGuide(.trailing) { $0[.trailing] + 32 }
+                    .alignmentGuide(.top) { $0[.top] - 32 }
+                    .alignmentGuide(.bottom) { $0[.bottom] + 32 }
+            }
+            .animation(.snappy(duration: 0.2), value: alignment)
+            .position(x: marker.x * size.width - off, y: marker.y * size.height - off)
+            .zIndex(model.editing == marker.id ? 1 : 0)
+    }
+
+    /// A marker's note: a field while it is being typed, a label after.
+    @ViewBuilder private func note(_ marker: Marker, in size: CGSize) -> some View {
+        if model.editing == marker.id {
+            HStack(spacing: 6) {
+                TextField("", text: model.text(of: marker.id), prompt: Text("What is off here?").foregroundStyle(.white.opacity(0.65)), axis: .vertical)
+                    .textFieldStyle(.plain)
+                    .lineLimit(1...4)
+                    .frame(width: 210)
+                    .focused(focused, equals: marker.id)
+                    .onSubmit { model.editing = nil }
+                Button("Remove Note", systemImage: "trash") { model.remove(marker) }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.plain)
+                .help("Remove this note")
+            }
+            .noteBubble(noteColor)
+        } else if !marker.note.isEmpty {
+            Text(marker.note)
+                .lineLimit(4)
+                .frame(maxWidth: 260, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .noteBubble(noteColor)
+                .onTapGesture { model.editing = marker.id }
+                // Drag the note around its number to put it on another side.
+                .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named("picture"))
+                    .onChanged { model.pull(marker.id, toward: $0.location, in: size) }
+                    .onEnded { _ in model.save() })
+                .help("Click to edit. Drag to move it to another side of its number.")
+        }
+    }
+
+    private var noteColor: Color { Color(nsColor: layout?.color ?? Annotator.markerColor) }
+
+    /// Which side of its number a note sits on. Until the picture has been looked at, right,
+    /// or left when the number is near the right edge.
+    private func side(of marker: Marker) -> NoteLayout.Side {
+        if let chosen = marker.side { return chosen }
+        if let index = model.markers.firstIndex(where: { $0.id == marker.id }), let note = layout?.notes[safe: index], note.label != nil {
+            return note.side
+        }
+        return marker.x > 0.62 ? .left : .right
+    }
+}
+
+private extension View {
+    /// The red label a note is shown in, on the picture and in the editor alike.
+    func noteBubble(_ color: Color) -> some View {
+        font(.callout.weight(.semibold))
+            .foregroundStyle(.white)
+            .tint(.white)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(color, in: .rect(cornerRadius: 10))
+            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.white, lineWidth: 1.5) }
+            .shadow(color: .black.opacity(0.3), radius: 4, y: 1)
+    }
+}
+
+private extension Array {
+    subscript(safe index: Int) -> Element? { indices.contains(index) ? self[index] : nil }
+}

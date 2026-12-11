@@ -1,0 +1,143 @@
+import CoreGraphics
+
+/// What a row needs to know about one picture to give it a cell.
+public struct CellShape: Hashable, Sendable {
+    /// The picture's width over its height.
+    public var aspect: CGFloat
+    /// The picture's size in points when one of its pixels takes one screen pixel. Nil when
+    /// the size is not known, or the picture has no size of its own, such as a file icon.
+    public var trueSize: CGSize?
+
+    public init(aspect: CGFloat, trueSize: CGSize? = nil) {
+        self.aspect = aspect
+        self.trueSize = trueSize
+    }
+}
+
+/// Where pictures sit on the shelf: the size of each cell in a row, and the part of a
+/// picture its cell shows. A picture is never stretched past its true size, since that is
+/// what makes it blurry.
+public enum Framing {
+    /// Cells keep the picture's own shape within these limits, so a wide screenshot looks
+    /// wide without one extreme picture taking a whole row.
+    public static let aspectLimits: ClosedRange<CGFloat> = 0.6...2.4
+    /// A row of small pictures is still this tall, so the buttons on a picture fit.
+    public static let minRowHeight: CGFloat = 44
+    /// How much a picture grows under the pointer. Previews are made sharp at this size.
+    public static let lift: CGFloat = 1.05
+    /// No preview is made with more pixels than this on its longer side.
+    public static let maxPixelSide = 4096
+    /// The share of a cell's shorter side a file icon takes.
+    private static let iconShare: CGFloat = 0.76
+    /// A row short of the width by no more than this share is stretched to fill it.
+    private static let fillShare: CGFloat = 0.15
+
+    /// The cells of one row, side by side from x 0. The row fills `width` at the height
+    /// where its pictures add up to it, but is never taller than `maxHeight`, nor than its
+    /// tallest picture at true size. Width left over goes to pictures wider than the limit.
+    public static func row(_ shapes: [CellShape], width: CGFloat, maxHeight: CGFloat, spacing: CGFloat) -> [CGRect] {
+        guard !shapes.isEmpty, width > 0 else { return [] }
+        let aspects = shapes.map { min(max($0.aspect, aspectLimits.lowerBound), aspectLimits.upperBound) }
+        let room = width - spacing * CGFloat(shapes.count - 1)
+        let tallest = shapes.map { $0.trueSize?.height ?? .infinity }.max() ?? .infinity
+        let height = max(min(room / aspects.reduce(0, +), maxHeight, max(tallest, min(minRowHeight, maxHeight))), 0)
+        var widths = aspects.map { $0 * height }
+
+        // More of a wide picture shows where the row has width to spare.
+        let wants = zip(shapes, widths).map { shape, cell in
+            max(shape.aspect * min(height, shape.trueSize?.height ?? height) - cell, 0)
+        }
+        let wanted = wants.reduce(0, +)
+        let spare = room - widths.reduce(0, +)
+        if wanted > 0, spare > 0 {
+            for index in widths.indices { widths[index] += wants[index] * min(spare / wanted, 1) }
+        }
+
+        // A narrow margin left on one side reads as a mistake, so such a row is filled at the
+        // cost of a sliver off the bottom. No picture grows past its true width.
+        let used = widths.reduce(0, +)
+        if used > 0, room > used, room - used <= room * fillShare {
+            for index in widths.indices {
+                let widest = max(widths[index], shapes[index].trueSize?.width ?? .infinity)
+                widths[index] = min(widths[index] * room / used, widest)
+            }
+        }
+
+        var x: CGFloat = 0
+        return widths.map { cell in
+            defer { x += cell + spacing }
+            return CGRect(x: x, y: 0, width: cell, height: height)
+        }
+    }
+
+    /// How many of the pictures, in order, go in each of up to `rows` rows, split so the rows
+    /// come out about equally wide, and so about equally tall.
+    public static func rowCounts(_ shapes: [CellShape], rows: Int) -> [Int] {
+        let aspects = shapes.map { min(max($0.aspect, aspectLimits.lowerBound), aspectLimits.upperBound) }
+        let rowCount = max(1, min(rows, aspects.count))
+        var counts: [Int] = []
+        var index = 0
+        var remaining = aspects.reduce(0, +)
+        for row in 0..<rowCount {
+            let rowsLeft = rowCount - row
+            if rowsLeft == 1 {
+                counts.append(aspects.count - index)
+                break
+            }
+            let goal = remaining / CGFloat(rowsLeft)
+            var sum: CGFloat = 0
+            let first = index
+            // Leave at least one picture for each row still to come.
+            while index < aspects.count - (rowsLeft - 1) {
+                let next = aspects[index]
+                if index > first, abs(sum + next - goal) > abs(sum - goal) { break }
+                sum += next
+                index += 1
+            }
+            counts.append(index - first)
+            remaining -= sum
+        }
+        return counts
+    }
+
+    /// Where a picture of this shape is drawn in its cell, from the cell's top left. It
+    /// covers the cell, and what spills over is cut off at the right or the bottom: the top
+    /// left is where a page or a line starts. A picture too small to cover the cell at its
+    /// true size sits in the middle at that size.
+    public static func frame(of shape: CellShape, in cell: CGSize) -> CGRect {
+        guard shape.aspect > 0, cell.width > 0, cell.height > 0 else { return CGRect(origin: .zero, size: cell) }
+        var height = max(cell.height, cell.width / shape.aspect)
+        if let trueHeight = shape.trueSize?.height, trueHeight > 0 { height = min(height, trueHeight) }
+        let width = height * shape.aspect
+        return CGRect(
+            x: max((cell.width - width) / 2, 0), y: max((cell.height - height) / 2, 0),
+            width: width, height: height)
+    }
+
+    /// Where a file's icon is drawn in its cell: whole, in the middle.
+    public static func iconFrame(in cell: CGSize) -> CGRect {
+        let side = min(cell.width, cell.height) * iconShare
+        return CGRect(x: (cell.width - side) / 2, y: (cell.height - side) / 2, width: side, height: side)
+    }
+
+    /// The pixels a preview needs on its longer side to stay sharp in the largest cell the
+    /// shelf can give it, on a screen with `scale` pixels to a point. With no `aspect`, the
+    /// shape is not known yet and the preview must fit a square.
+    public static func pixelSide(aspect: CGFloat?, largestCell: CGSize, scale: CGFloat) -> Int {
+        var side = max(largestCell.width, largestCell.height)
+        if let aspect, aspect > 0 {
+            let shown = frame(of: CellShape(aspect: aspect), in: row(
+                [CellShape(aspect: aspect)], width: largestCell.width, maxHeight: largestCell.height, spacing: 0)[0].size)
+            side = max(shown.width, shown.height)
+        }
+        return min(Int((side * lift * scale).rounded(.up)), maxPixelSide)
+    }
+}
+
+public extension ShelfItem {
+    /// The picture's size in points on a screen with `scale` pixels to a point, when known.
+    func trueSize(scale: CGFloat) -> CGSize? {
+        guard let pixelWidth, let pixelHeight, pixelWidth > 0, pixelHeight > 0, scale > 0 else { return nil }
+        return CGSize(width: CGFloat(pixelWidth) / scale, height: CGFloat(pixelHeight) / scale)
+    }
+}

@@ -1,0 +1,431 @@
+import Observation
+import SnaparioCore
+import SwiftUI
+
+extension View {
+    /// Marks a control so the click-through check can find it and click it. Nothing in a
+    /// release build.
+    func checkpoint(_ name: String) -> some View {
+        #if DEBUG
+        background(Checkpoint(name: name))
+        #else
+        self
+        #endif
+    }
+}
+
+#if DEBUG
+import ScreenCaptureKit
+
+private struct Checkpoint: NSViewRepresentable {
+    let name: String
+
+    func makeNSView(context: Context) -> NSView { Mark() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        SelfCheck.marks.setObject(name as NSString, forKey: view)
+    }
+
+    private final class Mark: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+
+/// Clicks through the app the way a person would and says what broke. `Tools/check.sh` runs
+/// it. It keeps to itself: a made-up shelf in a temporary folder, its own clipboard, no
+/// shortcuts or watched folders, and it captures and records only a test window of its own.
+final class SelfCheck {
+    static let isOn = ProcessInfo.processInfo.environment["SNAPARIO_CHECK"] != nil
+    static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("snapario-check", isDirectory: true)
+    /// The marked controls now in some window.
+    static let marks = NSMapTable<NSView, NSString>.weakToStrongObjects()
+
+    /// More sets than one screenful, so the list in Earlier has to load as it goes.
+    private static let earlierCount = 80
+
+    private let store: ShelfStore
+    private let panel: ShelfPanel
+    private let capture: AreaCapture
+    private let menuBarTitle: () -> String
+    private var failures = 0
+
+    init(store: ShelfStore, panel: ShelfPanel, capture: AreaCapture, menuBarTitle: @escaping () -> String) {
+        self.store = store
+        self.panel = panel
+        self.capture = capture
+        self.menuBarTitle = menuBarTitle
+    }
+
+    /// Writes the made-up shelf the check starts from. Called before the store reads it.
+    static func seed() {
+        try? FileManager.default.removeItem(at: folder)
+        let pictures = folder.appendingPathComponent("Captures", isDirectory: true)
+        try? FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
+        let now = Date()
+        // Newest two stay in Recent; the rest, far enough apart to be a set each, are Earlier.
+        let items = (0..<(earlierCount + 2)).map { index in
+            let url = pictures.appendingPathComponent("\(index).png")
+            try? picture(wide: index % 3 == 0).write(to: url)
+            let age = index < 2 ? Double(index) * 60 : 3600 + Double(index) * 25 * 60
+            var item = ShelfItem(url: url, kind: .image, source: .snapario, createdAt: now - age, ownsFile: true)
+            item.title = "Made-up capture \(index)"
+            // The name that once pushed the whole shelf out of shape.
+            if index == 0 {
+                item.title = String(repeating: "A very long name for a capture ", count: 4)
+                item.sourceHost = "an-extremely-long-made-up-subdomain-for-the-layout-check.trycloudflare.example"
+            }
+            return item
+        }
+        try? JSONEncoder().encode(items).write(to: folder.appendingPathComponent("items.json"))
+    }
+
+    private static func picture(wide: Bool) -> Data {
+        let size = wide ? CGSize(width: 900, height: 300) : CGSize(width: 600, height: 460)
+        let image = NSImage(size: size, flipped: false) { rect in
+            NSColor.darkGray.setFill()
+            rect.fill()
+            NSColor.systemIndigo.setFill()
+            NSRect(x: 30, y: 30, width: rect.width / 2, height: 24).fill()
+            return true
+        }
+        return image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.representation(using: .png, properties: [:]) ?? Data()
+    }
+
+    func run() async {
+        await pause(1.5)
+        await shelfKeepsItsShape()
+        await earlierLoadsAsItGoes()
+        let card = Card()
+        capture.onlyWindow = card.asAppWindow
+        await captureLands(card)
+        await recordingLands(card)
+        await selectionBarCancels()
+        await markButtonMarksAndEscapeDrops(card)
+        await markedAreaKeepsTheMoment(card)
+        await markedWindowStaysOnTarget(card)
+        await hideButtonHides()
+        card.window.orderOut(nil)
+        print(failures == 0 ? "All checks passed." : "\(failures) checks failed.")
+        fflush(stdout)
+        try? FileManager.default.removeItem(at: Self.folder)
+        NSPasteboard.shelf.clearContents()
+        exit(failures == 0 ? 0 : 1)
+    }
+
+    // MARK: Scenarios
+
+    private func shelfKeepsItsShape() async {
+        panel.show(asked: true)
+        await pause(1)
+        expect(!pictures.isEmpty, "the shelf shows pictures")
+        expect(picturesInsideGlass, "a very long name leaves every picture inside the shelf")
+        expect(panel.screen.map { $0.visibleFrame.contains(panel.frame) } == true, "the shelf is wholly on screen")
+    }
+
+    private func earlierLoadsAsItGoes() async {
+        expect(await click("earlier"), "Earlier can be clicked")
+        await pause(1.5)
+        expect(!pictures.isEmpty && pictures.count < 30, "Earlier loads only what is in view (\(pictures.count) of \(Self.earlierCount) loaded)")
+        expect(picturesInsideGlass, "Earlier's pictures are inside the shelf")
+        expect(eachPictureCanBePickedUp, "each of Earlier's pictures can be dragged by itself")
+    }
+
+    private func captureLands(_ card: Card) async {
+        let count = store.items.count
+        capture.captureForTesting(window: card.id, bounds: card.bounds)
+        guard await wait(until: { store.items.count > count }), let item = store.items.last else {
+            return expect(false, "a capture lands on the shelf")
+        }
+        expect(FileManager.default.fileExists(atPath: item.url.path), "a capture lands on the shelf, with its file")
+        expect(NSPasteboard.shelf.pasteboardItems?.isEmpty == false, "the capture is on the clipboard")
+    }
+
+    private func recordingLands(_ card: Card) async {
+        var count = store.items.count
+        capture.prepareRecordingForTesting(window: card.id, bounds: card.bounds)
+        await pause(1)
+        expect(await click("recordStart"), "Start Recording can be clicked")
+        expect(await wait { capture.isRecording }, "the recording starts")
+        await pause(2.5)
+        expect(menuBarTitle().contains(":"), "the menu bar shows the time while recording")
+        expect(await click("recordStop"), "Stop can be clicked")
+        expect(await wait(10) { newRecording(after: count) }, "a stopped recording lands on the shelf")
+
+        count = store.items.count
+        capture.prepareRecordingForTesting(window: card.id, bounds: card.bounds)
+        await pause(1)
+        capture.session?.start()
+        _ = await wait { capture.isRecording }
+        await pause(2.5)
+        capture.session?.stopAsMacOSDoes()
+        expect(await wait(10) { newRecording(after: count) }, "one stopped by macOS's own button lands too")
+    }
+
+    private func selectionBarCancels() async {
+        capture.begin()
+        await pause(0.8)
+        await snapshot("selecting")
+        expect(await click("Cancel"), "the selection bar is on screen and Cancel can be clicked")
+        expect(await wait { !capture.isSelecting }, "Cancel closes the selection")
+    }
+
+    private func markButtonMarksAndEscapeDrops(_ card: Card) async {
+        let count = store.items.count
+        guard let overlay = await openSelection() else { return }
+        expect(await click("Mark"), "Mark can be clicked")
+        let area = card.frame(in: overlay).insetBy(dx: 20, dy: 20)
+        await drag(in: overlay, from: area.origin, to: NSPoint(x: area.maxX, y: area.maxY))
+        expect(await wait { capture.isMarking }, "with Mark on, a pick is held to be marked")
+        press("\u{1B}", code: 53, in: overlay)
+        let dropped = await wait { !capture.isSelecting }
+        await pause(0.5)
+        expect(dropped && store.items.count == count, "Escape drops it, and nothing lands")
+    }
+
+    /// The screen moves on after the shortcut. The picture must show it as it was, with the
+    /// box on what it was drawn around.
+    private func markedAreaKeepsTheMoment(_ card: Card) async {
+        let count = store.items.count
+        NSPasteboard.shelf.clearContents()
+        guard let overlay = await openSelection() else { return }
+        card.look.turned = true
+        await pause(0.8)
+        let area = card.frame(in: overlay).insetBy(dx: 20, dy: 20)
+        await drag(in: overlay, from: NSPoint(x: area.minX, y: area.maxY), to: NSPoint(x: area.maxX, y: area.minY), with: .option)
+        expect(await wait { capture.isMarking }, "⌥ as you let go holds the pick to be marked")
+        // A box 100 by 40, 60 in and 50 down from the pick's top left, then a spot to take back.
+        await drag(in: overlay, from: NSPoint(x: area.minX + 60, y: area.maxY - 50), to: NSPoint(x: area.minX + 160, y: area.maxY - 90))
+        let spot = NSPoint(x: area.minX + 300, y: area.minY + 30)
+        await drag(in: overlay, from: spot, to: spot)
+        await snapshot("marking")
+        press("\u{7F}", code: 51, in: overlay)
+        await pause(0.3)
+        expect(await click("Copy"), "Copy can be clicked")
+        guard await wait(until: { store.items.count > count }), let item = store.items.last else {
+            return expect(false, "a marked area lands on the shelf")
+        }
+        expect(item.markers?.count == 1 && item.markers?.first?.width != nil, "one box is kept, and Backspace took the spot back")
+        let scale = overlay.backingScaleFactor
+        expect(colour(in: item.url, at: 10 * scale, 10 * scale).map { $0.brightnessComponent > 0.9 } == true, "the picture is of the screen as it was at the shortcut")
+        let sent = await copiedPicture()
+        keep(sent, as: "sent-area")
+        expect(sent.flatMap { colour(in: $0, at: 60 * scale, 70 * scale) }.map { $0.saturationComponent > 0.5 } == true, "the copied picture has the box where it was drawn")
+        card.look.turned = false
+        MarkerEditor.open(store.item(item.id) ?? item, store: store)
+        expect(await wait { Windows.shared.hasOpen }, "the notes window opens on a marked picture")
+        await pause(1.5)
+        await snapshot("notes")
+        NSApp.windows.first { $0.isVisible && $0.styleMask.contains(.titled) }?.close()
+        _ = await wait { !Windows.shared.hasOpen }
+        await pause(0.5)
+    }
+
+    private func markedWindowStaysOnTarget(_ card: Card) async {
+        let count = store.items.count
+        NSPasteboard.shelf.clearContents()
+        guard let overlay = await openSelection() else { return }
+        card.look.turned = true
+        await pause(0.8)
+        capture.markForTesting(window: card.asAppWindow)
+        expect(await wait { capture.isMarking }, "a picked window can be marked")
+        let frame = card.frame(in: overlay)
+        await drag(in: overlay, from: NSPoint(x: frame.minX + 60, y: frame.maxY - 50), to: NSPoint(x: frame.minX + 160, y: frame.maxY - 90))
+        await snapshot("marking-window")
+        press("\r", code: 36, in: overlay)
+        guard await wait(until: { store.items.count > count }), let item = store.items.last else {
+            return expect(false, "a marked window lands on the shelf")
+        }
+        // The wallpaper around the window moves everything on it by the same amount.
+        let scale = overlay.backingScaleFactor
+        let inset = (CGFloat(item.pixelWidth ?? 0) - frame.width * scale) / 2
+        expect(colour(in: item.url, at: inset + 10 * scale, inset + 10 * scale).map { $0.brightnessComponent > 0.9 } == true, "the window is as it was at the shortcut")
+        let sent = await copiedPicture()
+        keep(sent, as: "sent-window")
+        expect(sent.flatMap { colour(in: $0, at: inset + 60 * scale, inset + 70 * scale) }.map { $0.saturationComponent > 0.5 } == true, "its box moves with it onto the wallpaper")
+        card.look.turned = false
+    }
+
+    private func hideButtonHides() async {
+        panel.show(asked: true)
+        await pause(0.8)
+        expect(await click("hide"), "the close button can be clicked")
+        expect(await wait { !panel.isShown }, "the close button hides the shelf")
+    }
+
+    // MARK: Looking and clicking
+
+    private func openSelection() async -> NSWindow? {
+        capture.begin()
+        _ = await wait { capture.overlayForTesting != nil }
+        await pause(0.5)
+        expect(capture.overlayForTesting != nil, "the selection opens")
+        return capture.overlayForTesting
+    }
+
+    /// The picture file on the check's clipboard, once there is one.
+    private func copiedPicture() async -> URL? {
+        func copied() -> URL? { NSPasteboard.shelf.pasteboardItems?.first?.string(forType: .fileURL).flatMap(URL.init(string:)) }
+        _ = await wait(10) { copied() != nil }
+        return copied()
+    }
+
+    /// The colour of one pixel of a picture file, counted from its top left.
+    private func colour(in url: URL, at x: CGFloat, _ y: CGFloat) -> NSColor? {
+        (try? Data(contentsOf: url)).flatMap(NSBitmapImageRep.init(data:))?.colorAt(x: Int(x), y: Int(y))?.usingColorSpace(.sRGB)
+    }
+
+    /// With SNAPARIO_CHECK_SHOTS=<folder>, a copy of a picture to look at afterwards.
+    private func keep(_ file: URL?, as name: String) {
+        guard let file, let folder = ProcessInfo.processInfo.environment["SNAPARIO_CHECK_SHOTS"] else { return }
+        try? FileManager.default.copyItem(at: file, to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
+    }
+
+    /// With SNAPARIO_CHECK_SHOTS=<folder>, saves how the check's own windows look right now.
+    private func snapshot(_ name: String) async {
+        guard let folder = ProcessInfo.processInfo.environment["SNAPARIO_CHECK_SHOTS"],
+              let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
+              let display = content.displays.first(where: { $0.displayID == CGMainDisplayID() })
+        else { return }
+        let own = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
+        let config = SCStreamConfiguration()
+        config.width = display.width * 2
+        config.height = display.height * 2
+        guard let image = try? await SCScreenshotManager.captureImage(
+            contentFilter: SCContentFilter(display: display, including: own, exceptingWindows: []), configuration: config)
+        else { return }
+        let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+        try? png?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))
+    }
+
+    /// A real press, drag and release on a window, in its own points.
+    private func drag(in window: NSWindow, from start: NSPoint, to end: NSPoint, with modifiers: NSEvent.ModifierFlags = []) async {
+        mouse(.leftMouseDown, at: start, in: window, with: modifiers)
+        mouse(.leftMouseDragged, at: end, in: window, with: modifiers)
+        mouse(.leftMouseUp, at: end, in: window, with: modifiers)
+        await pause(0.4)
+    }
+
+    private func mouse(_ type: NSEvent.EventType, at point: NSPoint, in window: NSWindow, with modifiers: NSEvent.ModifierFlags = []) {
+        if let event = NSEvent.mouseEvent(
+            with: type, location: point, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) {
+            NSApp.postEvent(event, atStart: false)
+        }
+    }
+
+    private func expect(_ ok: Bool, _ what: String) {
+        if !ok { failures += 1 }
+        print(ok ? "ok    \(what)" : "FAIL  \(what)")
+        fflush(stdout)
+    }
+
+    private func newRecording(after count: Int) -> Bool {
+        guard store.items.count > count, let item = store.items.last, item.kind == .video else { return false }
+        return (item.duration ?? 0) >= 1 && FileManager.default.fileExists(atPath: item.url.path)
+    }
+
+    /// The thumbnails the shelf has built, one for each item.
+    private var pictures: [CellMarker.MarkerView] { CellMarker.views(in: panel) }
+
+    /// Every picture in a row on the shelf is known to that row, so a drag or the pointer
+    /// finds the one picture and not the whole set.
+    private var eachPictureCanBePickedUp: Bool {
+        func rows(in view: NSView) -> [DragSurfaceView] {
+            ((view as? DragSurfaceView).map { [$0] } ?? []) + view.subviews.flatMap(rows)
+        }
+        let items = panel.contentView.map(rows)?.flatMap(\.items) ?? []
+        return !items.isEmpty && items.allSatisfy { CellMarker.view(of: $0.id, in: panel) != nil }
+    }
+
+    private var picturesInsideGlass: Bool {
+        guard let glass = panel.contentView?.bounds.insetBy(dx: ShelfPanel.glassInset - 0.5, dy: 0) else { return false }
+        return (pictures + CellMarker.views(in: panel, line: true)).allSatisfy { view in
+            let frame = view.convert(view.bounds, to: nil)
+            return frame.minX >= glass.minX && frame.maxX <= glass.maxX
+        }
+    }
+
+    /// Sends a real mouse press to the middle of a marked control, so it counts only if the
+    /// control is on screen and takes the click.
+    private func click(_ name: String) async -> Bool {
+        var target: NSView?
+        let seen = await wait(3) {
+            target = (Self.marks.keyEnumerator().allObjects as? [NSView] ?? []).first { view in
+                Self.marks.object(forKey: view) as String? == name && view.window?.isVisible == true
+                    && !view.isHiddenOrHasHiddenAncestor && view.bounds.width > 0
+            }
+            return target != nil
+        }
+        guard seen, let view = target, let window = view.window else { return false }
+        let point = view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+        guard window.screen?.frame.contains(window.convertPoint(toScreen: point)) == true else { return false }
+        mouse(.leftMouseDown, at: point, in: window)
+        mouse(.leftMouseUp, at: point, in: window)
+        await pause(0.3)
+        return true
+    }
+
+    private func press(_ key: String, code: UInt16, with modifiers: NSEvent.ModifierFlags = [], in window: NSWindow) {
+        if let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: window.windowNumber, context: nil, characters: key, charactersIgnoringModifiers: key,
+            isARepeat: false, keyCode: code) {
+            NSApp.postEvent(event, atStart: false)
+        }
+    }
+
+    private func pause(_ seconds: Double) async {
+        try? await Task.sleep(for: .seconds(seconds))
+    }
+
+    private func wait(_ seconds: Double = 5, until ready: () -> Bool) async -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while !ready() {
+            if Date() > end { return false }
+            await pause(0.1)
+        }
+        return true
+    }
+
+    /// The window that gets captured and recorded: made-up words and a counter that keeps
+    /// the picture changing.
+    @Observable
+    fileprivate final class Look {
+        /// Turns the card dark, as the screen moving on.
+        var turned = false
+    }
+
+    private struct Card {
+        let window: NSWindow
+        let look = Look()
+
+        init() {
+            window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 220), styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.level = .floating
+            window.contentView = NSHostingView(rootView: TimelineView(.periodic(from: .now, by: 0.2)) { [look] timeline in
+                VStack(spacing: 16) {
+                    Text("snapario check").font(.system(size: 30, weight: .semibold))
+                    Text(timeline.date, format: .dateTime.second().secondFraction(.fractional(1))).font(.system(size: 24).monospaced())
+                }
+                .foregroundStyle(look.turned ? .white : .black)
+                .frame(width: 520, height: 220)
+                .background(look.turned ? Color.black : .white)
+            })
+            window.center()
+            window.orderFrontRegardless()
+        }
+
+        var id: CGWindowID { CGWindowID(window.windowNumber) }
+        /// Where it is, from the top left of the main screen.
+        var bounds: CGRect { window.frame.flippedOnMainScreen }
+        var asAppWindow: WindowProbe.AppWindow {
+            .init(id: id, bounds: bounds, pid: ProcessInfo.processInfo.processIdentifier, ownerName: "Check", title: nil)
+        }
+        /// Where it is in the points of a window that covers its screen.
+        func frame(in overlay: NSWindow) -> NSRect {
+            window.frame.offsetBy(dx: -overlay.frame.minX, dy: -overlay.frame.minY)
+        }
+    }
+}
+#endif

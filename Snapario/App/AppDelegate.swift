@@ -1,0 +1,165 @@
+import AppKit
+import SnaparioCore
+
+/// Sets the app up, and carries out what the menu, the shortcuts and the shelf's buttons ask
+/// for.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    let store = ShelfStore()
+    private(set) var panel: ShelfPanel?
+    private(set) var capture: AreaCapture?
+    private var timeout: ShelfTimeout?
+    private var menuBarIcon: MenuBarIcon?
+    private var clipboard: ClipboardWatcher?
+    private var folders: [FolderWatcher] = []
+    private var hotKeys: [HotKey] = []
+    private var purgeTimer: Timer?
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let layout = ShelfLayout()
+        let actions = ShelfActions(
+            capture: { [weak self] in self?.capture?.begin() },
+            // With one already set up, its own bar is what starts and stops it.
+            record: { [weak self] in if self?.capture?.session == nil { self?.capture?.toggleRecording() } },
+            more: { [weak self] in self?.menuFromShelf() })
+        let view = ShelfView(store: store, layout: layout, actions: actions) { [weak self] in self?.panel?.hide() } onPointedAt: { [weak self] in
+            self?.timeout?.restart()
+        }
+        let panel = ShelfPanel(rootView: view, layout: layout)
+        self.panel = panel
+        let timeout = ShelfTimeout(panel: panel, store: store)
+        self.timeout = timeout
+
+        // Clearing items whose file was deleted here keeps blank thumbnails off the shelf.
+        store.onNewItem = { [store] in
+            store.purge()
+            panel.show()
+            // More may follow, so the wait starts over.
+            timeout.hide(after: panel.openedByHand ? ShelfTimeout.askedFor : ShelfTimeout.unused)
+        }
+        // A drop or a copy is what the shelf was up for, whatever else still waits on it.
+        store.onUsed = { timeout.hide(after: ShelfTimeout.afterUse) }
+        store.onCaptureAgain = { [weak self] in self?.captureAgain($0) }
+        // An agent that read items through the agent server has used them.
+        DistributedNotificationCenter.default().addObserver(forName: AgentServer.fetched, object: nil, queue: .main) { [store] note in
+            let ids = (note.object as? String ?? "").split(separator: ",").compactMap { UUID(uuidString: String($0)) }
+            MainActor.assumeIsolated { store.markUsed(ids, byHand: false) }
+        }
+
+        if !isChecking {
+            clipboard = ClipboardWatcher(store: store)
+            folders = FolderWatcher.inbox(into: store)
+        }
+        let intake = CaptureIntake(store: store, panel: panel)
+        let capture = AreaCapture { intake.keep($0) }
+        capture.onRecordingChange = { [weak self] in self?.menuBarIcon?.recordingChanged() }
+        capture.onRecorded = { intake.keep($0) }
+        capture.onRecordingFailed = { [store] in
+            NSSound.beep()
+            panel.show()
+            store.reportLostRecording()
+            timeout.hide(after: ShelfTimeout.unused)
+        }
+        self.capture = capture
+        hotKeys = isChecking ? [] : [
+            HotKey(.record) { capture.toggleRecording() },
+            HotKey(.recordScreen) { capture.toggleRecording(wholeScreen: true) },
+            HotKey(.toggleShelf) { [weak self] in self?.toggleShelf() },
+            HotKey(.capture) { capture.begin() },
+            HotKey(.captureScreen) { capture.captureScreen() },
+            HotKey(.captureAgain) { capture.repeatLast() },
+            HotKey(.addNotes) { [weak self] in self?.annotateLatest() },
+            HotKey(.copyLatest) { [weak self] in self?.copyLatestSet() },
+        ]
+
+        purgeTimer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.store.purge() }
+        }
+        if hasUnusedSets || store.startupNotice != nil {
+            panel.show()
+            timeout.hide(after: ShelfTimeout.unused)
+        }
+        if let notice = store.startupNotice { store.show(toast: notice) }
+        menuBarIcon = MenuBarIcon(
+            store: store, capture: capture,
+            menu: { [weak self] in self?.menu() ?? NSMenu() },
+            onClick: { [weak self] in self?.toggleShelf() })
+
+        #if DEBUG
+        runScriptHooks(panel: panel, capture: capture) { [weak self] in self?.menuBarIcon?.title ?? "" }
+        #endif
+    }
+
+    /// True while the click-through check runs the app, which then keeps to itself: nothing
+    /// of yours comes onto its shelf, and no shortcut is taken.
+    private var isChecking: Bool {
+        #if DEBUG
+        SelfCheck.isOn
+        #else
+        false
+        #endif
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        store.stopWatchingPaste()
+        guard let capture, let session = capture.session, session.phase != .ready else { return .terminateNow }
+        // The file is only whole once the recording has been stopped and saved.
+        Task {
+            await session.finish(keeping: true)
+            while capture.session != nil { try? await Task.sleep(for: .milliseconds(100)) }
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
+    }
+
+    // MARK: Commands
+
+    /// Shows or hides the shelf because the user asked. Any hide that was waiting gives way
+    /// to the long wait of a shelf opened by hand.
+    func toggleShelf() {
+        store.purge()
+        panel?.toggle()
+        timeout?.hide(after: ShelfTimeout.askedFor)
+    }
+
+    /// The icon's menu, opened from the shelf, which stays while it is open.
+    private func menuFromShelf() {
+        timeout?.hold()
+        menu().popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        timeout?.hide(after: ShelfTimeout.askedFor)
+    }
+
+    /// Captures the place an earlier capture showed once more.
+    func captureAgain(_ item: ShelfItem) {
+        guard let area = item.capturedArea else { return }
+        capture?.repeatCapture(
+            of: CGRect(x: area.x, y: area.y, width: area.width, height: area.height), window: item.capturedWindow)
+    }
+
+    /// Opens the notes editor for the newest picture on the shelf.
+    func annotateLatest() {
+        guard let latest = store.items.last(where: { $0.kind == .image }) else {
+            NSSound.beep()
+            return
+        }
+        MarkerEditor.open(latest, store: store)
+    }
+
+    /// Puts the newest unused set on the clipboard, so one paste drops all of it. The shelf
+    /// comes up to show what was copied, then leaves on its own.
+    func copyLatestSet() {
+        guard let latest = store.sets.last(where: { !$0.isUsed }) else {
+            NSSound.beep()
+            return
+        }
+        panel?.show()
+        // The copy below shortens this. It is here for a copy that is held back.
+        timeout?.hide(after: ShelfTimeout.unused)
+        store.copy(latest.items)
+    }
+
+    /// True when the main list holds a set that has not been used yet.
+    private var hasUnusedSets: Bool {
+        let now = Date()
+        return store.sets.contains { !$0.isUsed && Grouper.isCurrent($0, now: now) }
+    }
+}

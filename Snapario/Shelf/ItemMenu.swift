@@ -1,0 +1,120 @@
+import AppKit
+import SnaparioCore
+
+/// The right-click menu of one item or a whole set: the way to do things without dragging.
+enum ItemMenu {
+    /// What can be done with these items: one picture, or a whole set.
+    static func of(_ items: [ShelfItem], store: ShelfStore) -> NSMenu {
+        let menu = NSMenu()
+        menu.addItem(actionItem(items.count > 1 ? "Copy \(items.count) Items" : "Copy", symbol: "doc.on.doc") {
+            store.copy(items)
+        })
+        menu.addItem(actionItem("Copy Details", symbol: "text.quote") {
+            store.copyDetails(of: items.map { store.item($0.id) ?? $0 })
+        })
+        if let project = projectChoice(for: items.compactMap { store.item($0.id) }, store: store) { menu.addItem(project) }
+        if items.count == 1, let item = store.item(items[0].id) {
+            menu.addItem(.separator())
+            if item.kind == .image {
+                menu.addItem(actionItem("Add Notes…", symbol: "square.and.pencil") {
+                    MarkerEditor.open(item, store: store)
+                })
+                for people in [false, true] {
+                    let privacy = PrivacyToggle(people: people, hiding: (people ? item.peopleStep : item.privacyStep) == .show)
+                    menu.addItem(actionItem(privacy.title, symbol: privacy.symbol) {
+                        store.togglePrivateDetails(in: item.id, people: people)
+                    })
+                }
+            }
+            if item.kind == .video {
+                menu.addItem(actionItem("Copy Key Frames", symbol: "photo.stack") {
+                    store.copyKeyFrames(of: item.id)
+                })
+            }
+            if item.capturedArea != nil {
+                menu.addItem(actionItem("Capture Again", symbol: "arrow.clockwise") {
+                    store.onCaptureAgain?(item)
+                })
+            }
+            if item.source == .snapario, item.kind == .image, let origin = HideRule.source(of: item) {
+                menu.addItem(hideAlways(on: origin.source, named: origin.name, from: item, store: store))
+            }
+            menu.addItem(actionItem("Open", symbol: "arrow.up.forward.app") {
+                NSWorkspace.shared.open(item.url)
+            })
+        }
+        menu.addItem(actionItem("Show in Finder", symbol: "folder") {
+            NSWorkspace.shared.activateFileViewerSelecting(items.map(\.url))
+        })
+        menu.addItem(.separator())
+        menu.addItem(actionItem("Remove from Shelf", symbol: "xmark") {
+            store.remove(items.map(\.id))
+        })
+        return menu
+    }
+
+    /// Which project these are from, and the way to say otherwise. Nil with no projects.
+    private static func projectChoice(for items: [ShelfItem], store: ShelfStore) -> NSMenuItem? {
+        let all = ProjectFolders.all().map(\.name).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        guard !all.isEmpty, !items.isEmpty else { return nil }
+        let ids = items.map(\.id)
+        // The project every one of them is in, or nil when they differ or are in none.
+        let common = Set(items.map(\.project)).count == 1 ? items[0].project : nil
+        let none = items.allSatisfy { $0.project == nil }
+
+        func choice(_ name: String) -> NSMenuItem {
+            actionItem(name, isOn: name == common) { store.move(ids, to: name) }
+        }
+        func submenu(_ title: String, _ entries: [NSMenuItem]) -> NSMenuItem {
+            let parent = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            parent.submenu = NSMenu()
+            parent.submenu?.items = entries
+            return parent
+        }
+
+        // Those already on the shelf are the likely ones, so they come first.
+        let near = store.items.projectCounts.map(\.name)
+        let others = all.filter { !near.contains($0) }.map(choice)
+        var entries = near.isEmpty ? others : near.map(choice) + (others.isEmpty ? [] : [submenu("Other", others)])
+        entries += [.separator(), actionItem("No Project", isOn: none) { store.move(ids, to: nil) }]
+        let sites = Set(items.map { $0.sourceHost?.lowercased() })
+        if let common, sites.count == 1, let site = sites.first ?? nil, !Project.isLocal(site) {
+            let given = store.sites[site] == common
+            entries += [.separator(), actionItem("Always for \(site)", isOn: given) {
+                store.alwaysPlace(site: site, in: given ? nil : common)
+            }]
+        }
+
+        let parent = submenu("Project", entries)
+        parent.show(symbol: "folder")
+        parent.subtitle = common
+        return parent
+    }
+
+    /// The choice to hide, in every capture from where this one came, as it is taken.
+    private static func hideAlways(on source: HideRule.Source, named name: String, from item: ShelfItem, store: ShelfStore) -> NSMenuItem {
+        let on = store.hideRules.first { $0.source == source }?.levels ?? []
+        let parent = NSMenuItem(title: "Always Hide on \(name)", action: nil, keyEquivalent: "")
+        parent.show(symbol: "eye.slash.circle")
+        parent.submenu = NSMenu()
+        for (title, level) in [("Private Details", HideRule.Levels.details), ("Other People's Names", .people)] {
+            parent.submenu?.addItem(actionItem(title, isOn: on.contains(level)) {
+                store.setRule(level, on: !on.contains(level), for: source, named: name, applyingTo: item.id)
+            })
+        }
+        return parent
+    }
+}
+
+/// The button for one level of hiding, wherever it shows. One button works both ways: it
+/// always offers the opposite of what the picture shows.
+struct PrivacyToggle {
+    let title: String
+    let symbol: String
+
+    /// With `people`, the second level: other people's names.
+    init(people: Bool = false, hiding: Bool) {
+        title = "\(hiding ? "Show" : "Hide") \(people ? "Other People's Names" : "Private Details")"
+        symbol = people ? (hiding ? "person" : "person.slash") : (hiding ? "eye" : "eye.slash")
+    }
+}

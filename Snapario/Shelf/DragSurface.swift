@@ -1,0 +1,181 @@
+import AppKit
+import SnaparioCore
+import SwiftUI
+
+/// What the pointer is over in a set's row.
+enum RowHover: Equatable {
+    case outside
+    /// On the row but not on a picture: a drag takes the whole set.
+    case row
+    /// On one picture: a drag takes that one.
+    case item(UUID)
+}
+
+/// A clear layer on top of a whole set row that handles every pointer action there: hover,
+/// drag, double-click and the menu. It works out by position whether the pointer is on one
+/// picture or on the row.
+///
+/// One AppKit view does all of this because layered SwiftUI views left dead zones (a drag
+/// started on the label went nowhere), and SwiftUI's own drag cannot carry several files with
+/// a preview for each or report whether the drop was accepted.
+struct DragSurface: NSViewRepresentable {
+    let items: [ShelfItem]
+    let store: ShelfStore
+    let onHover: (RowHover) -> Void
+
+    func makeNSView(context: Context) -> DragSurfaceView { DragSurfaceView() }
+
+    func updateNSView(_ view: DragSurfaceView, context: Context) {
+        view.items = items
+        view.store = store
+        view.onHover = onHover
+        view.toolTip = items.count > 1
+            ? "Drag a picture to take one. Drag anywhere else to take all \(items.count)."
+            : "Drag into any app"
+    }
+}
+
+final class DragSurfaceView: NSView, NSDraggingSource {
+    var items: [ShelfItem] = []
+    var store: ShelfStore?
+    var onHover: ((RowHover) -> Void)?
+
+    private var mouseDownEvent: NSEvent?
+    /// What the current press would drag: one picture, or the whole set.
+    private var pressed: [ShelfItem] = []
+    private var hover: RowHover = .outside
+
+    private static let cornerRadius: CGFloat = 7
+    private static let fallbackSize: CGFloat = 52
+    /// The pointer must travel this far before a press becomes a drag.
+    private static let dragThreshold: CGFloat = 3
+
+    // The panel never becomes the active window, so the first click must count.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    // MARK: Finding what is under the pointer
+
+    /// The frame of an item's picture, or of its line, in this view's coordinates, if it is
+    /// on screen in this window.
+    private func frame(of item: ShelfItem, line: Bool = false) -> NSRect? {
+        guard let cell = CellMarker.view(of: item.id, line: line, in: window) else { return nil }
+        return convert(cell.bounds, from: cell)
+    }
+
+    private func item(at point: NSPoint) -> ShelfItem? {
+        items.first { frame(of: $0)?.contains(point) == true || frame(of: $0, line: true)?.contains(point) == true }
+    }
+
+    #if DEBUG
+    /// For the hit map: true when a press at this window point would take one picture.
+    func wouldDragOne(at windowPoint: NSPoint) -> Bool {
+        item(at: convert(windowPoint, from: nil)) != nil
+    }
+    #endif
+
+    // MARK: Hover
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(
+            rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    private func setHover(_ new: RowHover) {
+        guard new != hover else { return }
+        hover = new
+        onHover?(new)
+    }
+
+    private func updateHover(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        guard bounds.contains(point) else { return setHover(.outside) }
+        setHover(item(at: point).map { .item($0.id) } ?? .row)
+    }
+
+    override func mouseEntered(with event: NSEvent) { updateHover(with: event) }
+    override func mouseMoved(with event: NSEvent) { updateHover(with: event) }
+    override func mouseExited(with event: NSEvent) { setHover(.outside) }
+
+    // MARK: Press and drag
+
+    override func mouseDown(with event: NSEvent) {
+        mouseDownEvent = event
+        pressed = item(at: convert(event.locationInWindow, from: nil)).map { [$0] } ?? items
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        mouseDownEvent = nil
+        if event.clickCount == 2, let first = pressed.first, let store {
+            MarkerEditor.open(store.item(first.id) ?? first, store: store)
+        }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let down = mouseDownEvent, !pressed.isEmpty else { return }
+        let from = down.locationInWindow, to = event.locationInWindow
+        guard hypot(to.x - from.x, to.y - from.y) >= Self.dragThreshold else { return }
+        mouseDownEvent = nil
+
+        let pointer = convert(to, from: nil)
+        // The dressed-up picture when there is one: markers, notes and the context strip. A
+        // picture whose hidden parts could not be covered stays behind.
+        let handed = pressed.compactMap { item in store?.fileURL(for: item).map { (item: item, url: $0) } }
+        guard !handed.isEmpty else { return NSSound.beep() }
+        pressed = handed.map(\.item)
+        let dragItems = handed.map { item, url in
+            let dragItem = NSDraggingItem(pasteboardWriter: url as NSURL)
+            // Each preview starts on top of its own thumbnail, so it lifts from where it sits.
+            let size = Self.fallbackSize
+            let start = frame(of: item)
+                ?? NSRect(x: pointer.x - size / 2, y: pointer.y - size / 2, width: size, height: size)
+            dragItem.setDraggingFrame(start, contents: Self.preview(of: item, size: start.size, scale: window?.backingScaleFactor ?? 2))
+            return dragItem
+        }
+        let session = beginDraggingSession(with: dragItems, event: event, source: self)
+        session.animatesToStartingPositionsOnCancelOrFail = true
+        // Several pictures gather into a pile under the pointer.
+        session.draggingFormation = pressed.count > 1 ? .pile : .none
+        store?.dragging = Set(pressed.map(\.id))
+    }
+
+    /// The thumbnail drawn the way the shelf shows it: the same part of the picture, corners
+    /// rounded. `scale` is the screen's pixels to a point.
+    private static func preview(of item: ShelfItem, size: NSSize, scale: CGFloat) -> NSImage {
+        let made = ThumbnailCache.shared.cached(for: item.url, hiding: item.covered)
+        let source = made?.image ?? NSWorkspace.shared.icon(forFile: item.url.path)
+        let frame = made.flatMap { $0.isIcon ? nil : Framing.frame(of: CellShape(aspect: $0.aspect, trueSize: item.trueSize(scale: scale)), in: size) }
+            ?? Framing.iconFrame(in: size)
+        // Flipped, so the frame's top left origin means the same here as on the shelf.
+        return NSImage(size: size, flipped: true) { rect in
+            NSBezierPath(roundedRect: rect, xRadius: cornerRadius, yRadius: cornerRadius).addClip()
+            NSColor.quaternarySystemFill.setFill()
+            rect.fill()
+            source.draw(in: frame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: [.interpolation: NSImageInterpolation.high.rawValue])
+            return true
+        }
+    }
+
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+        .copy
+    }
+
+    func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        store?.dragging = []
+        let dragged = pressed
+        pressed = []
+        guard !operation.isEmpty else { return }
+        // A drop back onto the shelf is not a use.
+        if let window, window.frame.contains(screenPoint) { return }
+        store?.didDragOut(dragged)
+    }
+
+    // MARK: Menu, the way to do the same without dragging
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let store, !items.isEmpty else { return nil }
+        return ItemMenu.of(item(at: convert(event.locationInWindow, from: nil)).map { [$0] } ?? items, store: store)
+    }
+}

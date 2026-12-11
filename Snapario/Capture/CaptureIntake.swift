@@ -1,0 +1,60 @@
+import AVFoundation
+import AppKit
+
+/// Puts what Snapario itself captured or recorded on the shelf: the picture flies to its
+/// place, the page it shows is filled in once the browser says, and then its project.
+struct CaptureIntake {
+    let store: ShelfStore
+    let panel: ShelfPanel
+
+    func keep(_ taken: Capture) {
+        var window = taken.windowID.flatMap(WindowProbe.window(id:)) ?? WindowProbe.window(under: taken.area)
+        #if DEBUG
+        // The check keeps your windows' names off its shelf.
+        if SelfCheck.isOn { window = nil }
+        #endif
+        // The shelf opens beside what was captured, not on top of it. `area` counts from the
+        // top of the main screen; AppKit counts from its bottom.
+        panel.justCaptured = taken.area.flippedOnMainScreen
+        // A capture that might fall under a hiding rule waits to be copied until that is known.
+        let held = store.hideRules.mightCover(app: window?.bundleID, isBrowser: Browser.isOne(window?.bundleID))
+        // Off the page before it is saved, which for a whole screen takes long enough to feel.
+        let flight = CaptureFlight.lift(taken.image, scale: taken.scale, area: taken.area)
+        let id = store.addCapture(taken, window: window, hold: held)
+        flight?.land(on: id, store: store, panel: panel)
+        guard let id else { return }
+        Task {
+            await readPage(of: window, into: id)
+            // Now that the site is known, or cannot be.
+            if held { store.release(id) }
+            await store.placeCaptured(id, windowTitle: window?.title)
+        }
+    }
+
+    /// Adds a finished recording, its first picture flying into the shelf as a capture does.
+    func keep(_ recording: Recording) {
+        Task {
+            // Read before the item appears, so its cell never shows empty and then flies.
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: recording.file))
+            let first = try? await generator.image(at: .zero).image
+            panel.justCaptured = recording.area.flippedOnMainScreen
+            let flight = first.flatMap { CaptureFlight.lift($0, scale: CGFloat($0.width) / recording.area.width, area: recording.area) }
+            let id = store.addRecording(recording)
+            flight?.land(on: id, store: store, panel: panel)
+            await readPage(of: recording.window, into: id)
+            await store.placeCaptured(id, windowTitle: recording.window?.title)
+        }
+    }
+
+    /// Fills in the page a browser's window showed. Only the front window's can be asked for.
+    private func readPage(of window: CapturedWindow?, into id: UUID) async {
+        guard let window, window.isFrontWindow, let browser = window.bundleID,
+              let url = await Browser.pageURL(bundleID: browser), let site = url.siteName
+        else { return }
+        store.update(id) {
+            $0.sourceHost = site
+            $0.pageURL = url.absoluteString
+        }
+        Favicons.shared.load(site)
+    }
+}

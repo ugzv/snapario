@@ -1,0 +1,142 @@
+# <img src="site/assets/icon-180.png" width="32" height="32" alt=""> Snapario
+
+A free, native macOS shelf for screenshots, recordings and downloads. It groups them into sets you can drag into any app, one item or the whole set at a time, and your coding agent can read it.
+
+[**Download for Mac**](https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg) · [snapario.com](https://snapario.com) · macOS 27 or later
+
+<img src="site/assets/shelf.png" width="380" alt="The Snapario shelf: three sets of captures, with a button for each project">
+
+## Install
+
+Download [Snapario.dmg](https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg), open it and drag Snapario to Applications. It is signed and notarised. On first use macOS asks for Screen Recording access, and, the first time you capture a browser window, to let Snapario read the page's address.
+
+## Using it
+
+Snapario lives in the menu bar. Click its icon to show or hide the shelf; right-click it for capture actions and settings. The shelf has its own buttons for a screenshot, a video and that menu, and a switch along the bottom between what is recent and what is earlier.
+
+The shelf opens by itself when something arrives, a fresh capture flying into it (not with Reduce Motion on), and leaves by itself: 6 seconds after you drop, paste or copy something out, or after 30 seconds if you use nothing. It stays while you point at it, drag from it or write notes, and a shelf you opened yourself waits 5 minutes instead of 30 seconds. It fades for a few seconds before leaving unused, and pointing at it brings it back. A dot on the icon means a capture still waits unused.
+
+Removing or clearing moves Snapario's own captures to the Trash. Used ones are deleted a day after use.
+
+## Projects
+
+The shelf has a button for each project with something on it. Click one to see only what is from it, and click it again to see everything.
+
+A project is a folder in `~/Dev`. Each capture is placed in one on this Mac, from the surest sign down:
+
+1. A page served by this Mac: the folder its server runs from, asked as the page is captured. Servers in Docker Compose and git worktrees count.
+2. A repository page, such as on GitHub: the project cloned from it.
+3. A site you gave to a project, or one named after it (`park.auto`).
+4. A window title with the project's name as one of its parts.
+5. The text in the picture, when one project clearly leads it.
+6. A local page that says none of this: the other captures of the same port within the hour.
+
+A capture none of these decides is left without a project rather than guessed. To fix one, right-click it and choose Project, or "Always for …" to give a whole site to a project. A choice you make is never changed by itself.
+
+| Shortcut | Action |
+|---|---|
+| ⌘3 | Capture an area. Hold Space to pick a window instead, or ⌥ as you let go to mark what you mean. A bar along the bottom has the same choices, and video or the whole screen. |
+| ⌘⇧3 | Capture the whole screen |
+| ⌥⌘3 | Capture the same area or window again |
+| ⌘4 | Record an area or window; press again to stop |
+| ⌘⇧4 | Record the whole screen |
+| ⌃⌥A | Add numbered notes to the latest capture |
+| ⌃⌥S | Show or hide the shelf: at the pointer, or at the right edge on a small screen |
+| ⌃⌥C | Copy the latest set, ready to paste |
+
+## Freeze and mark
+
+The screen freezes the moment you press ⌘3, so a tooltip, a hover state or a moment of motion is still there when you pick it. A video is picked on the live screen.
+
+To point at something, hold ⌥ as you let go, or press Mark in the bar first. Drag a box around each thing, or click a spot, and press Return or Copy. The picture is copied with the boxes numbered, so a message can say "1 is misaligned, 2 is fine". Backspace takes the last mark back and Escape drops the capture. The boxes stay editable in the notes window, where each can also take a note.
+
+## Record the screen
+
+⌘4 picks an area, or a window with Space held, and ⌘⇧4 the whole screen. The place is outlined with a small bar beside it: press Start Recording, Return or ⌘4. While it records, the bar and the menu bar show the time, and the bar has Stop and a button that throws the recording away. There is no sound. Like ⌘3, ⌘4 then no longer reaches the app in front, such as a browser's fourth tab. Press Stop, ⌘4 or the time in the menu bar to finish; macOS's own stop button keeps the video too, and a forgotten recording stops after 2 minutes. The video is an H.264 MP4 at the screen's own pixels, so text stays sharp: about 2 MB a minute for a still screen, up to about 60 for constant scrolling. It lands on the shelf and on the clipboard. "Copy Key Frames" gives the moments where the screen changed as pictures, which is also what an agent gets.
+
+A recording cannot be covered. One from a site or app set to be hidden is not copied by itself and is not given to agents.
+
+## What goes out with a capture
+
+A strip under the picture says what it shows: the window's title, the page, the app, the project and the time, so whoever it is pasted to, a person or an agent, has the context. With something hidden, only the app and the site remain, and it says that parts were covered or replaced. Turn it off under Settings with "Info Strip Under Captures".
+
+<img src="site/assets/shared.png" width="640" alt="A shared capture: two numbered notes on the page, and the strip below saying which page it shows">
+
+## Hide automatically
+
+Right-click a capture and choose "Always Hide on …" to hide private details, other people's names, or both in everything captured from that site or app. Such a capture is not copied, dragged or handed to an agent until it has been checked, and it goes out under a plain name. The chosen places are listed under Settings in the icon's menu.
+
+## Let an agent read the shelf
+
+Snapario can hand the newest set straight to an agent, so nothing has to be dragged. Register it once with Claude Code:
+
+```bash
+claude mcp add --scope user snapario -- /Applications/Snapario.app/Contents/MacOS/Snapario mcp
+```
+
+Then say "look at my last screenshots", or point further back: "the build error from GitHub", "the snapario screenshots". The agent gets each picture's file, where it came from and your notes. Pictures arrive the same way a drag delivers them: hidden private details replaced, notes drawn on, large captures shrunk. A picture with something hidden goes out under a plain name and says only which app and site it came from. Fetched items are marked used.
+
+## Privacy
+
+There is no account, no telemetry and no analytics. Pictures are read, named and searched on your Mac, with Apple's own models. The app makes one kind of network request: to show a site's icon beside a capture from it, it fetches the favicon from that site.
+
+## Build from source
+
+Needs macOS 27 or later and Xcode 27 or later.
+
+```bash
+git clone https://github.com/ugzv/snapario.git
+cd snapario
+xcodebuild -project Snapario.xcodeproj -scheme Snapario -derivedDataPath .build/xcode build
+open .build/xcode/Build/Products/Debug/Snapario.app
+```
+
+As cloned, the app is signed to run on your Mac only, so macOS asks for its permissions again after a rebuild. Sign with your own team to keep them: see `Config/Signing.xcconfig`.
+
+## Tests
+
+```bash
+swift test --package-path SnaparioCore
+Tools/check.sh
+```
+
+The second clicks through a debug build on a made-up shelf. It takes the screen and keyboard for about half a minute.
+
+## Layout
+
+`SnaparioCore/` is a package with the rules that need no screen, all tested: grouping into sets, fitting pictures into rows, what may go out with an item, finding private text, and telling which project a capture is from.
+
+`Snapario/` is the app, one folder per part:
+
+| Folder | What is in it |
+|---|---|
+| `App/` | Setup and commands (`AppDelegate`), the menu bar icon and its menu, when the shelf leaves by itself |
+| `Store/` | The shelf's items and what happens to them: taken in, handed out, hidden, named, placed in projects and saved; the watched folders and clipboard |
+| `Shelf/` | The floating panel and its views, dragging out and the right-click menu |
+| `Capture/` | Picking and taking a picture: the selection overlay, ScreenCaptureKit, finding windows and browser pages |
+| `Record/` | Recording video and picking its key frames |
+| `Notes/` | The notes window |
+| `Picture/` | What is done to pictures: drawing notes, covering hidden parts, finding private details |
+| `Agent/` | The `Snapario mcp` server |
+| `Support/` | Small shared helpers, and every keyboard shortcut (`Shortcut`) |
+| `Debug/` | The click-through check, and ways to drive a debug build from a script |
+
+A capture goes from `AreaCapture` through `CaptureIntake` to `ShelfStore`, which saves it and has `ShelfExports` draw the version that is handed out. The shelf's views read the store. The agent server runs as its own process and reads what the store saved.
+
+## Release and website
+
+`Tools/release.sh --publish` builds, signs and notarises the app and uploads `Snapario.dmg` as a GitHub release. The website is the static folder `site/`, served by Cloudflare Pages:
+
+```bash
+npx wrangler pages deploy site --project-name snapario --branch main
+```
+
+`Tools/RenderIcon.swift` draws the one mark, a card dropping into a box, and writes the app icon, the menu bar glyph, the logo on shared captures and the website's art:
+
+```bash
+swift Tools/RenderIcon.swift
+```
+
+## License
+
+[GPL-3.0](LICENSE)

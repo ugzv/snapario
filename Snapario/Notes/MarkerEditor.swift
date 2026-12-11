@@ -1,0 +1,137 @@
+import AppKit
+import SnaparioCore
+import SwiftUI
+
+/// The notes window. Click a picture to drop a numbered note right where something is off,
+/// and type it in place. Drag to hide a part, or let one button hide and show the private
+/// details.
+///
+/// Every change is saved as it is made (`MarkupModel`), and changes made on the shelf show up
+/// here, so the window and the shelf never disagree.
+struct MarkerEditor: View {
+    let item: ShelfItem
+    let store: ShelfStore
+    /// The window this editor fills.
+    weak var window: NSWindow?
+
+    @State private var model: MarkupModel
+    @State private var zoom = PictureZoom()
+    @State private var image: NSImage?
+    @FocusState private var focused: UUID?
+    /// Watches the keys that end a note. The text field swallows them before SwiftUI sees them.
+    @State private var keys: Any?
+
+    init(item: ShelfItem, store: ShelfStore, window: NSWindow?) {
+        self.item = item
+        self.store = store
+        self.window = window
+        _model = State(initialValue: MarkupModel(item: item, store: store))
+    }
+
+    var body: some View {
+        canvas
+            .padding(.horizontal, 24)
+            .padding(.top, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaInset(edge: .bottom, spacing: 14) {
+                EditorBar(model: model, zoom: zoom, close: { window?.close() }).padding(.bottom, 14)
+            }
+            .background(.background.secondary)
+            .task {
+                image = NSImage(contentsOf: item.url)
+                zoom.picture = image?.size ?? .zero
+            }
+            .onAppear {
+                keys = NSEvent.addLocalMonitorForEvents(matching: [
+                    .keyDown, .keyUp, .scrollWheel, .magnify, .smartMagnify,
+                    .otherMouseDown, .otherMouseDragged, .otherMouseUp,
+                ]) { event in
+                    // Every open notes window watches, and each is shown every window's
+                    // events: only its own are its business.
+                    guard event.window === window else { return event }
+                    let taken = switch event.type {
+                    case .keyDown: pressed(event)
+                    case .keyUp: zoom.keyUp(event)
+                    case .otherMouseDown, .otherMouseDragged, .otherMouseUp: zoom.wheelButton(event)
+                    default: zoom.scrolled(event)
+                    }
+                    return taken ? nil : event
+                }
+            }
+            .onChange(of: model.editing) { _, id in
+                model.save()
+                // The field only exists after this update, so focus it on the next turn.
+                DispatchQueue.main.async { focused = id }
+            }
+            .onChange(of: model.hidden) { model.save() }
+            // The shelf can hide and show details too, while this window is open.
+            .onChange(of: store.item(item.id)?.hidden) { _, saved in
+                if saved ?? [] != model.hidden { model.hidden = saved ?? [] }
+            }
+            .onDisappear {
+                keys.map(NSEvent.removeMonitor)
+                model.save()
+                if model.changed { store.copyFinishedPicture(of: item.id) }
+            }
+    }
+
+    /// True when the key was taken.
+    private func pressed(_ event: NSEvent) -> Bool {
+        // While a note is being typed the keys are the field's, but for those that end it.
+        guard model.editing == nil else { return model.endNote(on: event.keyCode) }
+        if zoom.keyDown(event) { return true }
+        // ⌘Z takes back the last change. While a note is being typed it undoes typing instead.
+        // Matched by letter, not by key position: Z sits elsewhere on some keyboards.
+        if event.charactersIgnoringModifiers?.lowercased() == "z",
+           event.modifierFlags.contains(.command), !event.modifierFlags.contains(.shift) {
+            model.undo()
+            return true
+        }
+        return false
+    }
+
+    /// The room the picture lives in. At first the picture fits it; zoomed in, the room
+    /// shows a part of the picture and the rest is reached by moving it.
+    private var canvas: some View {
+        GeometryReader { room in
+            let fit = zoom.fitSize(in: room.size)
+            EditorPicture(model: model, image: image, focused: $focused)
+                .frame(width: fit.width * zoom.scale, height: fit.height * zoom.scale)
+                .position(x: room.size.width / 2 + zoom.pan.width, y: room.size.height / 2 + zoom.pan.height)
+        }
+        .onGeometryChange(for: CGSize.self, of: \.size) { zoom.fit(room: $0) }
+        .onContinuousHover(coordinateSpace: .local) { phase in
+            if case .active(let point) = phase { zoom.pointer = point } else { zoom.pointer = nil }
+        }
+        // Held Space turns a drag into moving the picture, as in design tools.
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 1)
+                .onChanged { zoom.drag(by: $0.translation) }
+                .onEnded { _ in zoom.endDrag() },
+            including: zoom.spaceDown ? .all : .subviews)
+        // The cursor is set again as the pointer moves the picture, since views under it
+        // would put the arrow back.
+        .onChange(of: zoom.grabbing) { zoom.showHand() }
+        .onChange(of: zoom.spaceDown) { zoom.showHand() }
+        .onChange(of: zoom.pan) { zoom.showHand() }
+        // A zoomed picture stays inside its room. At full view nothing is cut, so a note
+        // near the picture's edge can still stick out.
+        .clipShape(Rectangle().inset(by: zoom.scale > 1 ? 0 : -400))
+    }
+}
+
+extension MarkerEditor {
+    /// Opens the editor for an item, sized to the picture.
+    static func open(_ item: ShelfItem, store: ShelfStore) {
+        guard item.kind == .image else {
+            NSWorkspace.shared.open(item.url)
+            return
+        }
+        let aspect = CGFloat(item.pixelWidth ?? 16) / CGFloat(max(item.pixelHeight ?? 10, 1))
+        let pictureHeight: CGFloat = 600
+        let width = min(max(pictureHeight * aspect, 560), 1180) + 48
+        Windows.shared.show(title: item.title ?? "Notes", subtitle: item.caption, size: NSSize(width: width, height: pictureHeight + 120)) { window in
+            MarkerEditor(item: item, store: store, window: window)
+        }
+    }
+}

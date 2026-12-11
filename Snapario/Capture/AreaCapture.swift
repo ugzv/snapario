@@ -1,0 +1,383 @@
+import AppKit
+import SnaparioCore
+import os
+
+/// Snapario's own screenshot: drag out an area, or hold Space and click a window. Because
+/// Snapario draws the selection, it knows exactly what was captured.
+///
+/// The screen is frozen as the selection opens, and a picture is cut from that. With ⌥ held,
+/// or the Mark button, the pick stays up to have boxes drawn on it before it is copied.
+final class AreaCapture {
+    /// What the user picked in the overlay.
+    enum Pick {
+        /// An area in the screen's own points, origin at its bottom left.
+        case area(NSRect)
+        /// One window, with its bounds in global top-left-origin points.
+        case window(CGWindowID, CGRect)
+    }
+
+    /// What was on screen as the selection opened, so a tooltip, a hover state or a moment of
+    /// motion is still there when the pick is made.
+    private struct Still {
+        var screens: [CGDirectDisplayID: Shot] = [:]
+        /// Windows picked whole: at first the one under the pointer and the front one, which
+        /// are the ones that can be showing something passing.
+        var windows: [CGWindowID: Shot] = [:]
+    }
+
+    private let onCapture: (Capture) -> Void
+    private var still = Still()
+    /// The selection now waiting for the screens to be frozen, if one is.
+    private var freezing: UUID?
+    /// How long it waits before opening on the live screen instead, so a stalled capture
+    /// service never leaves the shortcut dead.
+    private static let freezeLimit: Duration = .seconds(1)
+    /// The last thing captured, so it can be captured again.
+    private var last: (pick: Pick, screen: NSScreen)?
+    private var panels: [SelectionPanel] = []
+    private let shooter = ScreenShooter()
+    /// Called when a recording moves from one phase to the next, so the menu bar can show it.
+    var onRecordingChange: (() -> Void)?
+    var onRecorded: ((Recording) -> Void)?
+    /// Called when a recording the user meant to keep could not be saved.
+    var onRecordingFailed: (() -> Void)?
+    /// The recording being set up or made, if any.
+    private(set) var session: RecordingSession?
+    /// True while the selection being made is for a recording.
+    private var selectingForRecording = false
+
+    var isRecording: Bool { if case .recording = session?.phase { true } else { false } }
+
+    private static let log = Logger.snapario("capture")
+
+    init(onCapture: @escaping (Capture) -> Void) {
+        self.onCapture = onCapture
+    }
+
+    /// True when a capture may start: none is under way and macOS allows it. It also starts
+    /// the look-up of what is on screen, so that is done by the time the capture needs it.
+    private func ready() -> Bool {
+        guard panels.isEmpty, freezing == nil else { return false }
+        guard CGPreflightScreenCaptureAccess() else {
+            Self.log.error("No Screen Recording access")
+            askForAccess()
+            return false
+        }
+        shooter.lookUp()
+        return true
+    }
+
+    /// Picks an area or window to record, or the whole screen the pointer is on. With one
+    /// already picked it starts that, and while recording it stops.
+    func toggleRecording(wholeScreen: Bool = false) {
+        if let session { return session.advance() }
+        guard wholeScreen else { return begin(forRecording: true) }
+        guard ready(), let screen = NSScreen.underPointer ?? NSScreen.main else { return }
+        prepare(area: NSRect(origin: .zero, size: screen.frame.size), on: screen)
+    }
+
+    /// True once there is a place to capture again.
+    var canRepeat: Bool { last != nil }
+
+    func begin(forRecording: Bool = false) {
+        // Already picking: ⌘3 and ⌘4 switch between a picture and a video.
+        guard panels.isEmpty, freezing == nil else { return choose(recording: forRecording) }
+        guard ready() else { return }
+        selectingForRecording = forRecording
+        let turn = UUID()
+        freezing = turn
+        // Windows cannot move under the overlay, so one reading serves every hover.
+        let windows = windowsOnScreen()
+        // The frozen screens or the limit, whichever comes first, opens it, once.
+        let open = { [weak self] (taken: Still) in
+            guard let self, freezing == turn else { return }
+            freezing = nil
+            still = taken
+            show(windows)
+        }
+        Task {
+            try? await Task.sleep(for: Self.freezeLimit)
+            open(Still())
+        }
+        Task { open(await freeze(windows)) }
+    }
+
+    private func windowsOnScreen() -> [WindowProbe.AppWindow] {
+        #if DEBUG
+        if let onlyWindow { return [onlyWindow] }
+        #endif
+        return WindowProbe.appWindows()
+    }
+
+    /// Takes every screen, and the windows most likely to be picked, before the overlay
+    /// covers them and the app below sees the pointer leave. What cannot be taken now is
+    /// taken after the pick instead.
+    private func freeze(_ windows: [WindowProbe.AppWindow]) async -> Still {
+        let started = Date()
+        let quartz = NSEvent.mouseLocation.flippedOnMainScreen
+        let likely = Set([windows.first { $0.bounds.contains(quartz) }?.id, windows.first?.id].compactMap { $0 })
+        let screens = NSScreen.screens.map { screen in
+            (id: screen.displayID, shot: Task { await shooter.shot(of: NSRect(origin: .zero, size: screen.frame.size), on: screen) })
+        }
+        let picked = likely.map { id in (id: id, shot: Task { await shooter.shot(ofWindow: id) }) }
+        var still = Still()
+        for screen in screens { still.screens[screen.id] = await screen.shot.value }
+        for window in picked { still.windows[window.id] = await window.shot.value }
+        Self.log.notice("Froze \(still.screens.count) screens and \(still.windows.count) windows in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+        return still
+    }
+
+    private func show(_ windows: [WindowProbe.AppWindow]) {
+        panels = NSScreen.screens.map { screen in
+            SelectionPanel(screen: screen, windows: windows, still: still.screens[screen.displayID]?.image, events: events(on: screen))
+        }
+        NSCursor.crosshair.push()
+        choose(recording: selectingForRecording)
+        for panel in panels {
+            panel.selectionView.state.optionHeld = NSEvent.modifierFlags.contains(.option)
+            panel.orderFrontRegardless()
+        }
+        // Key without activating Snapario, so the keyboard works and the app below keeps its state.
+        let underPointer = panels.first { $0.frame.contains(NSEvent.mouseLocation) }
+        (underPointer ?? panels.first)?.makeKey()
+        // No mouse move has arrived yet, so tell that screen where the pointer already is.
+        if let underPointer {
+            let pointer = NSEvent.mouseLocation
+            underPointer.selectionView.state.pointer = CGPoint(
+                x: pointer.x - underPointer.frame.minX, y: underPointer.frame.maxY - pointer.y)
+        }
+        panels.forEach { $0.selectionView.placeBar() }
+    }
+
+    private func events(on screen: NSScreen) -> SelectionEvents {
+        SelectionEvents(
+            chooseRecording: { [weak self] recording in self?.choose(recording: recording) },
+            windowMode: { [weak self] on in self?.panels.forEach { $0.selectionView.setWindowMode(on) } },
+            toggleMarking: { [weak self] in self?.panels.forEach { $0.selectionView.state.markChosen.toggle() } },
+            marking: { [weak self] view in self?.keepOnly(view) },
+            picture: { [weak self] id in await self?.picture(ofPicked: id) },
+            done: { [weak self] pick, marks in self?.finish(pick, marks: marks, on: screen) })
+    }
+
+    /// Sets whether what is being picked will be captured or recorded.
+    private func choose(recording: Bool) {
+        // Marks are for a picture, and by then the pick is made.
+        guard !panels.contains(where: { $0.selectionView.state.marking != nil }) else { return }
+        selectingForRecording = recording
+        panels.forEach { $0.selectionView.setRecording(recording) }
+    }
+
+    /// Once a pick is being marked the other screens are let go, so a click there cannot
+    /// start a second one.
+    private func keepOnly(_ view: SelectionView) {
+        for panel in panels where panel.selectionView !== view { panel.orderOut(nil) }
+        panels.removeAll { $0.selectionView !== view }
+    }
+
+    /// The window as it was frozen, or taken now. Kept, so what is copied is what was marked.
+    private func picture(ofPicked id: CGWindowID) async -> CGImage? {
+        if still.windows[id] == nil { still.windows[id] = await shooter.shot(ofWindow: id) }
+        return still.windows[id]?.image
+    }
+
+    /// Captures the whole screen the pointer is on, with no selection step.
+    func captureScreen() {
+        guard ready(), let screen = NSScreen.underPointer ?? NSScreen.main else { return }
+        let whole = NSRect(origin: .zero, size: screen.frame.size)
+        last = (.area(whole), screen)
+        Task { await capture(area: whole, on: screen) }
+    }
+
+    /// Captures the same area or window as last time.
+    func repeatLast() {
+        guard ready() else { return }
+        guard let last else {
+            NSSound.beep()
+            return
+        }
+        switch last.pick {
+        case .area(let rect): Task { await capture(area: rect, on: last.screen) }
+        case .window(let id, let bounds): Task { await capture(window: id, bounds: bounds) }
+        }
+    }
+
+    /// Captures a place captured earlier: `area` in global top-left-origin points, and the
+    /// window that was picked then, if one was. A window is followed to where it is now; one
+    /// that has closed falls back to the area it filled.
+    func repeatCapture(of area: CGRect, window: CGWindowID?) {
+        if let window, let bounds = WindowProbe.bounds(of: window), let screen = NSScreen.main {
+            last = (.window(window, bounds), screen)
+        } else {
+            let rect = area.flippedOnMainScreen
+            guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSPoint(x: rect.midX, y: rect.midY)) }) else {
+                NSSound.beep()
+                return
+            }
+            last = (.area(rect.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)), screen)
+        }
+        repeatLast()
+    }
+
+    /// Explains why nothing was captured and opens the settings page that fixes it. macOS
+    /// shows its own prompt only once, so after that the shortcut would otherwise do nothing.
+    private func askForAccess() {
+        // Also adds Snapario to the list in System Settings.
+        CGRequestScreenCaptureAccess()
+        let alert = NSAlert()
+        alert.messageText = "Snapario Needs Screen Recording Access"
+        alert.informativeText = "Turn on Snapario under Screen & System Audio Recording, then quit and reopen Snapario. macOS applies the change only after a restart."
+        alert.addButton(withTitle: "Open Settings")
+        alert.addButton(withTitle: "Not Now")
+        NSApp.activate()
+        if alert.runModal() == .alertFirstButtonReturn,
+           let settings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+            NSWorkspace.shared.open(settings)
+        }
+    }
+
+    #if DEBUG
+    /// Captures a fixed area of the main screen with no selection step, for checking the
+    /// capture path from a script. `rect` is in the screen's points, origin at its bottom left.
+    func captureForTesting(_ rect: NSRect) {
+        guard ready(), let screen = NSScreen.main else { return }
+        last = (.area(rect), screen)
+        Task { await capture(area: rect, on: screen) }
+    }
+
+    /// Sets up a recording of a fixed area of the main screen, for checking from a script:
+    /// `mode` 0 starts it and stops it after `seconds`, 1 ends it the way macOS's own stop
+    /// button does, and 2 leaves it waiting at the Start button.
+    func recordForTesting(_ rect: NSRect, seconds: Double, mode: Int) {
+        guard ready(), let screen = NSScreen.main else { return }
+        prepare(area: rect, on: screen)
+        guard mode != 2 else { return }
+        session?.start()
+        Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            if mode == 1 { session?.stopAsMacOSDoes() } else { session?.stop() }
+        }
+    }
+
+    /// See `ScreenShooter.onlyWindow`.
+    var onlyWindow: WindowProbe.AppWindow? {
+        get { shooter.onlyWindow }
+        set { shooter.onlyWindow = newValue }
+    }
+
+    var isSelecting: Bool { !panels.isEmpty }
+    var isMarking: Bool { panels.contains { $0.selectionView.state.marking != nil } }
+    /// The overlay on the main screen, for the check to drag on.
+    var overlayForTesting: NSWindow? { panels.first { $0.frame.origin == .zero } }
+    /// Picks a window to mark, which a script cannot do by hovering.
+    func markForTesting(window: WindowProbe.AppWindow) {
+        panels.first { $0.frame.origin == .zero }?.selectionView.markWindow(window)
+    }
+
+    /// Captures one window by itself, for the click-through check.
+    func captureForTesting(window id: CGWindowID, bounds: CGRect) {
+        guard ready() else { return }
+        Task { await capture(window: id, bounds: bounds) }
+    }
+
+    /// Sets up a recording of one window by itself, for the click-through check.
+    func prepareRecordingForTesting(window id: CGWindowID, bounds: CGRect) {
+        guard ready() else { return }
+        prepare(window: id, bounds: bounds)
+    }
+
+    /// Captures the frontmost window of another app, for checking window capture from a script.
+    func captureFrontWindowForTesting() {
+        guard ready(), let front = WindowProbe.appWindows().first else { return }
+        Task { await capture(window: front.id, bounds: front.bounds) }
+    }
+    #endif
+
+    private func finish(_ pick: Pick?, marks: [Marker], on screen: NSScreen) {
+        NSCursor.pop()
+        for panel in panels { panel.orderOut(nil) }
+        panels = []
+        let forRecording = selectingForRecording
+        selectingForRecording = false
+        let still = still
+        // The pictures are large, so they are not held past the pick.
+        self.still = Still()
+        switch pick {
+        case .area(let rect) where forRecording:
+            prepare(area: rect, on: screen)
+        case .window(let id, let bounds) where forRecording:
+            prepare(window: id, bounds: bounds)
+        case .area(let rect):
+            last = (.area(rect), screen)
+            if let cut = still.screens[screen.displayID]?.cut(rect, height: screen.frame.height) {
+                deliver(cut, area: Self.global(rect, on: screen), window: nil, marks: marks)
+            } else {
+                Task { await capture(area: rect, on: screen, marks: marks) }
+            }
+        case .window(let id, let bounds):
+            last = (.window(id, bounds), screen)
+            Task { await capture(window: id, bounds: bounds, frozen: still.windows[id], marks: marks) }
+        case nil:
+            break
+        }
+    }
+
+    /// A screen's own points, from its bottom left, as global points from the top left.
+    private static func global(_ rect: NSRect, on screen: NSScreen) -> CGRect {
+        rect.offsetBy(dx: screen.frame.minX, dy: screen.frame.minY).flippedOnMainScreen
+    }
+
+    private func capture(area rect: NSRect, on screen: NSScreen, marks: [Marker] = []) async {
+        guard let shot = await shooter.shot(of: rect, on: screen) else { return }
+        deliver(shot, area: Self.global(rect, on: screen), window: nil, marks: marks)
+    }
+
+    private func deliver(_ shot: Shot, area: CGRect, window: CGWindowID?, marks: [Marker]) {
+        Self.log.notice("Captured \(shot.image.width)x\(shot.image.height)\(window == nil ? "" : " (window)", privacy: .public) with \(marks.count) marks")
+        CaptureFlash.show(over: area)
+        onCapture(Capture(image: shot.image, scale: shot.scale, area: area, windowID: window, marks: marks))
+    }
+
+    // MARK: Recording
+
+    private func prepare(area rect: NSRect, on screen: NSScreen) {
+        let global = Self.global(rect, on: screen)
+        present(area: global, window: WindowProbe.window(under: global)) { [shooter] in
+            await shooter.recordingSource(of: rect, on: screen)
+        }
+    }
+
+    private func prepare(window id: CGWindowID, bounds: CGRect) {
+        present(area: bounds, window: WindowProbe.window(id: id)) { [shooter] in
+            await shooter.recordingSource(ofWindow: id)
+        }
+    }
+
+    private func present(area: CGRect, window: CapturedWindow?, source: @escaping () async -> RecordingSession.Source?) {
+        let session = RecordingSession(
+            area: area, window: window, source: source,
+            onChange: { [weak self] in self?.onRecordingChange?() },
+            onEnd: { [weak self] recording, kept in
+                guard let self else { return }
+                self.session = nil
+                if let recording { onRecorded?(recording) } else if kept { onRecordingFailed?() }
+                onRecordingChange?()
+            })
+        self.session = session
+        session.present()
+    }
+
+    /// Captures one window, from the frozen picture of it when there is one.
+    private func capture(window id: CGWindowID, bounds: CGRect, frozen: Shot? = nil, marks: [Marker] = []) async {
+        var taken = frozen
+        if taken == nil { taken = await shooter.shot(ofWindow: id) }
+        guard var shot = taken else { return }
+        var marks = marks
+        if WindowFrame.isOn {
+            let bare = CGSize(width: shot.image.width, height: shot.image.height)
+            // The backdrop is fetched first, so the shutter flash still marks the window capture.
+            shot.image = WindowFrame.compose(shot.image, on: await shooter.wallpaper(behind: bounds), scale: shot.scale)
+            marks = marks.map { $0.centred(bare, in: CGSize(width: shot.image.width, height: shot.image.height)) }
+        }
+        deliver(shot, area: bounds, window: id, marks: marks)
+    }
+}

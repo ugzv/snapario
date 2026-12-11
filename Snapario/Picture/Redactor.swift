@@ -1,0 +1,277 @@
+import AppKit
+import CoreImage
+import SnaparioCore
+
+/// Covers the hidden parts of a picture, so that nothing of them can be read or worked back
+/// out, and what is left looks as if it always said that: stand-in text, a row of dots, a
+/// melted photo, or pixels.
+nonisolated enum Redactor {
+    /// Stands in for a hidden part that cannot be covered any other way.
+    private static let fill = NSColor(white: 0.55, alpha: 1)
+
+    /// The picture with its hidden parts covered and nothing else added, for the editor to
+    /// show what will be sent.
+    static func hiding(_ areas: [HiddenArea], in url: URL, maxSide: Int? = nil) -> CGImage? {
+        guard let full = hidingAtFullSize(areas, in: url) else { return nil }
+        guard let maxSide, max(full.width, full.height) > maxSide else { return full }
+        // A smaller copy, for a thumbnail.
+        return full.scaled(by: CGFloat(maxSide) / CGFloat(max(full.width, full.height)))
+    }
+
+    private static func hidingAtFullSize(_ areas: [HiddenArea], in url: URL) -> CGImage? {
+        guard let image = Upright.image(at: url),
+              let canvas = CGContext.rgba(image.width, image.height, space: image.colorSpace)
+        else { return nil }
+        canvas.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: canvas, flipped: false)
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        hide(areas, of: image, in: canvas, raisedBy: 0)
+        return canvas.makeImage()
+    }
+
+    /// Covers each hidden part of `image`, which is already drawn in `canvas` with its bottom
+    /// edge `lift` pixels up. A part with a stand-in is rewritten to look untouched; any
+    /// other is pixelated.
+    static func hide(_ areas: [HiddenArea], of image: CGImage, in canvas: CGContext, raisedBy lift: CGFloat) {
+        let width = CGFloat(image.width), height = CGFloat(image.height)
+        for area in areas {
+            let box = CGRect(
+                x: area.x * width, y: lift + (1 - area.y - area.height) * height,
+                width: area.width * width, height: area.height * height)
+            // Cropping measures from the picture's top left, as the area does.
+            let source = CGRect(x: area.x * width, y: area.y * height, width: box.width, height: box.height)
+            if area.face == true {
+                meltPhoto(source, at: box, of: image, in: canvas)
+                continue
+            }
+            if let standIn = area.standIn, rewrite(source, as: standIn, at: box, of: image, in: canvas) { continue }
+            if area.standIn == nil, dotOut(source, at: box, of: image, in: canvas) { continue }
+            guard let mosaic = mosaic(of: image, in: source) else {
+                fillHidden(box, in: canvas)
+                continue
+            }
+            canvas.saveGState()
+            let corner = min(box.height, box.width) * 0.15
+            canvas.addPath(CGPath(roundedRect: box, cornerWidth: corner, cornerHeight: corner, transform: nil))
+            canvas.clip()
+            canvas.interpolationQuality = .none
+            canvas.draw(mosaic, in: box)
+            canvas.restoreGState()
+        }
+    }
+
+    /// Paints over a piece of text with the colour behind it and writes `standIn` there in
+    /// the text's own colour, so the picture looks as if it always said that.
+    ///
+    /// Text recognition places a word's sides only roughly, so the sides are moved to the
+    /// nearest gaps between words. Returns false when the background is not one plain
+    /// colour, such as text over a photo; the caller then pixelates instead.
+    private static func rewrite(_ source: CGRect, as standIn: String, at box: CGRect, of image: CGImage, in canvas: CGContext) -> Bool {
+        // Look a little past both sides, to find the gaps around the text.
+        let reach = (source.height * 0.7).rounded()
+        let wide = source.insetBy(dx: -reach, dy: 0)
+            .intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height)).integral
+        guard let patch = PlainPatch(of: image, in: wide) else { return false }
+        let (columns, rows) = (patch.columns, patch.rows)
+        let distance = patch.distance
+
+        // Columns with nothing but background are the gaps between words and letters.
+        let empty = (0..<columns).map { column in (0..<rows).allSatisfy { distance($0 * columns + column) <= PlainPatch.contentDistance } }
+        // A gap between words is wider than one between letters.
+        let wordGap = max(Int(source.height * 0.12), 3)
+        var gaps: [Range<Int>] = []
+        var start: Int?
+        for column in 0...columns {
+            if column < columns, empty[column] {
+                if start == nil { start = column }
+            } else if let from = start {
+                // A gap that runs to the edge of the view counts whatever its width.
+                if column - from >= wordGap || from == 0 || column == columns { gaps.append(from..<column) }
+                start = nil
+            }
+        }
+        func nearestGap(to edge: Int) -> Range<Int>? {
+            gaps.min { abs(($0.lowerBound + $0.upperBound) / 2 - edge) < abs(($1.lowerBound + $1.upperBound) / 2 - edge) }
+        }
+        let roughLeft = Int(source.minX - wide.minX), roughRight = Int(source.maxX - wide.minX)
+        let pad = max(Int(source.height * 0.04), 1)
+        let left = max((nearestGap(to: roughLeft)?.upperBound ?? roughLeft) - pad, 0)
+        let gapAfter = nearestGap(to: roughRight)
+        var right = min((gapAfter?.lowerBound ?? roughRight) + pad, columns)
+        guard right - left > 4 else { return false }
+
+        // The text's colour is the one furthest from the background.
+        var ink = 0, inkDistance = 0
+        for row in 0..<rows {
+            for column in left..<right where distance(row * columns + column) > inkDistance {
+                ink = row * columns + column
+                inkDistance = distance(ink)
+            }
+        }
+        guard inkDistance > 40 else { return false }
+
+        // The box is one full line of text, from the bottom of a hanging "g" to the top of a
+        // capital, plus the growth added when it was found (see `PrivateDetails.area`).
+        let textHeight = box.height / (1 + 2 * PrivateDetails.verticalGrowth)
+        let line = PrivateDetails.tallShare + PrivateDetails.hangShare
+        var font = NSFont.systemFont(ofSize: textHeight / line)
+        let inkColor = patch.color(of: ink)
+        var label = NSAttributedString(string: standIn, attributes: [.font: font, .foregroundColor: inkColor])
+        // A stand-in wider than what it replaces first takes the empty space after it,
+        // leaving a clear gap before the next word. Only then is it made smaller.
+        let wanted = Int(label.size().width.rounded(.up)) + pad * 2
+        if wanted > right - left, let gapAfter {
+            right = min(left + wanted, max(gapAfter.upperBound - Int(source.height * 0.3), right))
+        }
+        let cover = CGRect(x: wide.minX - source.minX + box.minX + CGFloat(left), y: box.minY, width: CGFloat(right - left), height: box.height)
+        canvas.setFillColor(patch.backgroundColor.cgColor)
+        canvas.fill(cover)
+
+        let room = cover.width - CGFloat(pad * 2)
+        if label.size().width > room {
+            font = NSFont.systemFont(ofSize: font.pointSize * room / label.size().width)
+            label = NSAttributedString(string: standIn, attributes: [.font: font, .foregroundColor: inkColor])
+        }
+        // On the line the old text stood on, whatever size the stand-in ended up.
+        let baseline = box.minY + (PrivateDetails.verticalGrowth + PrivateDetails.hangShare / line) * textHeight
+        label.draw(at: CGPoint(x: cover.minX + CGFloat(pad), y: baseline + font.descender))
+        return true
+    }
+
+    /// A hidden profile picture is cut down to this many patches a side.
+    private static let photoPatches = 6
+
+    /// Hides a profile picture by melting it into a soft blur of its own colours. It still
+    /// reads as a photo of someone, in the place and shape it had, with any ring or border
+    /// around it untouched, but no face can be made out or worked back.
+    private static func meltPhoto(_ source: CGRect, at box: CGRect, of image: CGImage, in canvas: CGContext) {
+        // Shrinking to a few patches is where the face is lost for good. The blur after
+        // only smooths the patches' edges away.
+        let tiny = CGContext.rgba(photoPatches, photoPatches)
+        tiny?.interpolationQuality = .high
+        let side = source.integral.width
+        guard let crop = image.cropping(to: source.integral), let tiny else { return fillHidden(box, in: canvas) }
+        tiny.draw(crop, in: CGRect(x: 0, y: 0, width: photoPatches, height: photoPatches))
+        guard let patches = tiny.makeImage() else { return fillHidden(box, in: canvas) }
+        let grown = CIImage(cgImage: patches)
+            .transformed(by: CGAffineTransform(scaleX: side / CGFloat(photoPatches), y: side / CGFloat(photoPatches)))
+        let soft = grown.clampedToExtent().applyingGaussianBlur(sigma: side / CGFloat(photoPatches) * 0.8).cropped(to: grown.extent)
+        guard let melted = CIContext().createCGImage(soft, from: grown.extent) else { return fillHidden(box, in: canvas) }
+        canvas.saveGState()
+        // A round photo shows the page at its box's corners: the same colour as just above
+        // it. Such a photo keeps its round edge; a square one is covered corner to corner.
+        let corner = PlainPatch(of: image, in: CGRect(x: source.minX, y: source.minY, width: 6, height: 6))?.background
+        let above = PlainPatch(of: image, in: CGRect(x: source.minX, y: source.minY - 6, width: source.width, height: 5))?.background
+        if let corner, let above, zip(corner, above).allSatisfy({ abs($0 - $1) < 12 }) {
+            canvas.addEllipse(in: box)
+            canvas.clip()
+        }
+        canvas.interpolationQuality = .high
+        canvas.draw(melted, in: box)
+        canvas.restoreGState()
+    }
+
+    /// Never hand out a part that was meant to be hidden.
+    private static func fillHidden(_ box: CGRect, in canvas: CGContext) {
+        canvas.setFillColor(fill.cgColor)
+        canvas.fill(box)
+    }
+
+    /// A line of text is at most this share of the picture's height. Anything taller in a
+    /// box is a picture or an icon, which dots would not stand in for.
+    private static let tallestLine: CGFloat = 0.08
+
+    /// Hides a box drawn by hand over text: paints the whole box in the colour behind the
+    /// text, then puts a row of dots where each line was, in the line's own colour. Nothing
+    /// in the box survives, and it reads as text that was taken out, not as a smudge.
+    ///
+    /// Returns false when the box holds no text on a plain background; the caller then
+    /// pixelates it.
+    private static func dotOut(_ source: CGRect, at box: CGRect, of image: CGImage, in canvas: CGContext) -> Bool {
+        let area = source.intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height)).integral
+        guard let patch = PlainPatch(of: image, in: area) else { return false }
+        let (columns, rows) = (patch.columns, patch.rows)
+
+        // Rows that hold content, joined into bands: each band is one line of text.
+        var bands: [Range<Int>] = []
+        var start: Int?
+        for row in 0...rows {
+            let hasInk = row < rows && (0..<columns).contains { patch.distance(row * columns + $0) > PlainPatch.contentDistance }
+            if hasInk {
+                if start == nil { start = row }
+            } else if let from = start {
+                bands.append(from..<row)
+                start = nil
+            }
+        }
+        let tallest = max(CGFloat(image.height) * tallestLine, 24)
+        guard !bands.isEmpty, bands.allSatisfy({ CGFloat($0.count) <= tallest }) else { return false }
+
+        canvas.setFillColor(patch.backgroundColor.cgColor)
+        canvas.fill(box)
+        // A line cut through by the box's edge is too thin to tell its height from: it
+        // takes the height of the fullest line instead.
+        let fullHeight = CGFloat(bands.map(\.count).max() ?? 0)
+        for band in bands {
+            // The line's own colour is the one furthest from the background, and its length
+            // runs from its first to its last column with content.
+            var ink = band.lowerBound * columns, furthest = 0
+            var left = columns, right = 0
+            for row in band {
+                for column in 0..<columns {
+                    let distance = patch.distance(row * columns + column)
+                    guard distance > PlainPatch.contentDistance else { continue }
+                    left = min(left, column)
+                    right = max(right, column)
+                    if distance > furthest { (ink, furthest) = (row * columns + column, distance) }
+                }
+            }
+            let height = max(CGFloat(band.count), fullHeight * 0.6)
+            let dot = (height * 0.3).rounded()
+            let pitch = (height * 0.62).rounded()
+            guard dot >= 1, pitch >= 2 else { continue }
+            // Rows count from the top; the canvas counts from the bottom.
+            let middle = box.maxY - (CGFloat(band.lowerBound) + CGFloat(band.count) / 2) * box.height / CGFloat(rows)
+            canvas.setFillColor(patch.color(of: ink).cgColor)
+            var x = box.minX + CGFloat(left) + dot / 2
+            let end = box.minX + max(CGFloat(right), CGFloat(left) + pitch)
+            while x <= end {
+                canvas.fillEllipse(in: CGRect(x: x - dot / 2, y: middle - dot / 2, width: dot, height: dot))
+                x += pitch
+            }
+        }
+        return true
+    }
+
+    /// A hidden part is cut into about this many blocks along its shorter side. Each block is
+    /// then far bigger than a letter's strokes, so the text cannot be worked back out.
+    private static let mosaicBlocks: CGFloat = 2.5
+
+    /// A tiny picture of one part of `image`, a few blocks wide and high. Drawn back at full
+    /// size without smoothing, it gives the pixelated look. Each block is the average colour
+    /// of what it covers, shifted at random so it cannot be matched against known text.
+    private static func mosaic(of image: CGImage, in area: CGRect) -> CGImage? {
+        guard let crop = image.cropping(to: area.integral) else { return nil }
+        let block = max(min(area.width, area.height) / mosaicBlocks, 8)
+        let columns = max(Int((area.width / block).rounded(.up)), 1)
+        let rows = max(Int((area.height / block).rounded(.up)), 1)
+        var bytes = [UInt8](repeating: 0, count: columns * rows * 4)
+        return bytes.withUnsafeMutableBytes { buffer -> CGImage? in
+            guard let tiny = CGContext.rgba(columns, rows, data: buffer.baseAddress) else { return nil }
+            tiny.interpolationQuality = .high
+            tiny.draw(crop, in: CGRect(x: 0, y: 0, width: columns, height: rows))
+            for cell in 0..<(columns * rows) {
+                // Always toward the middle and by a clear amount, so the blocks show even on
+                // a blank part: a hidden box must never look as if nothing happened.
+                let light = Int(buffer[cell * 4]) + Int(buffer[cell * 4 + 1]) + Int(buffer[cell * 4 + 2]) > 382
+                let nudge = Int.random(in: 10...42) * (light ? -1 : 1)
+                for channel in 0..<3 {
+                    buffer[cell * 4 + channel] = UInt8(clamping: Int(buffer[cell * 4 + channel]) + nudge)
+                }
+                buffer[cell * 4 + 3] = 255
+            }
+            return tiny.makeImage()
+        }
+    }
+}

@@ -1,0 +1,95 @@
+import AppKit
+
+/// What sits under a captured area.
+struct CapturedWindow {
+    var appName: String?
+    var bundleID: String?
+    /// The window's title with the app's own name trimmed off the end.
+    var title: String?
+    /// True when this is the app's frontmost window, the one a browser reports its address for.
+    var isFrontWindow: Bool
+}
+
+enum WindowProbe {
+    /// An ordinary app window on screen.
+    struct AppWindow {
+        var id: CGWindowID
+        /// In global top-left-origin points.
+        var bounds: CGRect
+        var pid: pid_t
+        var ownerName: String?
+        var title: String?
+    }
+
+    /// Other apps' windows on screen, front to back.
+    static func appWindows() -> [AppWindow] {
+        let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+        guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return [] }
+        let own = ProcessInfo.processInfo.processIdentifier
+        return list.compactMap { entry in
+            // Layer 0 holds ordinary app windows; menus, the Dock and overlays sit above.
+            guard (entry[kCGWindowLayer as String] as? Int) == 0,
+                  let pid = entry[kCGWindowOwnerPID as String] as? pid_t, pid != own,
+                  ((entry[kCGWindowAlpha as String] as? Double) ?? 1) > 0,
+                  let id = entry[kCGWindowNumber as String] as? CGWindowID,
+                  let dict = entry[kCGWindowBounds as String] as? NSDictionary,
+                  let bounds = CGRect(dictionaryRepresentation: dict)
+            else { return nil }
+            return AppWindow(
+                id: id, bounds: bounds, pid: pid,
+                ownerName: entry[kCGWindowOwnerName as String] as? String,
+                title: entry[kCGWindowName as String] as? String)
+        }
+    }
+
+    /// Where a window is now, in global top-left-origin points, or nil once it has closed.
+    static func bounds(of id: CGWindowID) -> CGRect? {
+        guard let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first,
+              let bounds = info[kCGWindowBounds as String] as? NSDictionary
+        else { return nil }
+        return CGRect(dictionaryRepresentation: bounds)
+    }
+
+    /// The window a captured area belongs to: the frontmost one covering at least half of it,
+    /// or else the one covering the most. `area` is in global top-left-origin points.
+    static func window(under area: CGRect) -> CapturedWindow? {
+        let windows = appWindows()
+        func overlap(_ window: AppWindow) -> CGFloat {
+            let shared = window.bounds.intersection(area)
+            return shared.isNull ? 0 : shared.width * shared.height
+        }
+        let half = area.width * area.height / 2
+        guard let hit = windows.first(where: { overlap($0) >= half })
+                ?? windows.max(by: { overlap($0) < overlap($1) }),
+              overlap(hit) > 0
+        else { return nil }
+        return describe(hit, among: windows)
+    }
+
+    /// The window with this id, for a capture of one picked window.
+    static func window(id: CGWindowID) -> CapturedWindow? {
+        let windows = appWindows()
+        return windows.first { $0.id == id }.map { describe($0, among: windows) }
+    }
+
+    private static func describe(_ window: AppWindow, among windows: [AppWindow]) -> CapturedWindow {
+        let app = NSRunningApplication(processIdentifier: window.pid)
+        let appName = app?.localizedName ?? window.ownerName
+        return CapturedWindow(
+            appName: appName,
+            bundleID: app?.bundleIdentifier,
+            title: trimmed(window.title, appName: appName),
+            isFrontWindow: windows.first { $0.pid == window.pid }?.id == window.id)
+    }
+
+    /// Many apps end the title with their own name ("Pricing – Stripe - Google Chrome").
+    private static func trimmed(_ title: String?, appName: String?) -> String? {
+        guard var title = title?.trimmingCharacters(in: .whitespaces), !title.isEmpty else { return nil }
+        if let appName {
+            for separator in [" - ", " – ", " — "] where title.hasSuffix(separator + appName) {
+                title = String(title.dropLast(separator.count + appName.count))
+            }
+        }
+        return title.isEmpty ? nil : title
+    }
+}
