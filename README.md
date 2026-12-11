@@ -128,8 +128,10 @@ A capture goes from `AreaCapture` through `CaptureIntake` to `ShelfStore`, which
 `Tools/release.sh --publish` builds, signs and notarises the app and uploads `Snapario.dmg` as a GitHub release. The website is the static folder `site/`, served by Cloudflare Pages, with `functions/` redirecting the other host names to `snapario.com`:
 
 ```bash
-npx wrangler pages deploy site --project-name snapario --branch main
+Tools/deploy-site.py
 ```
+
+It deploys what is committed with each file's own hash in its address. `snapario.com` lets browsers keep styles, scripts and pictures for hours, so deploying `site/` with `wrangler` directly would leave returning visitors with a new page drawn in old styles.
 
 `Tools/RenderIcon.swift` draws the mark, a leaning capture (on a box in the app icon), and the logo, the name in Fredoka (`Tools/Fonts`) with the same capture as the dot of its i and the hole of each round letter. It writes the app icon, the menu bar glyph, the logo on shared captures and the website's art:
 
