@@ -8,7 +8,8 @@ import CoreText
 //     swift Tools/RenderIcon.swift
 //
 // The mark is a capture lifting out of the corner it was taken from, leaning as it flies. The
-// name is set in Bricolage Grotesque (Tools/Fonts, SIL Open Font License).
+// name is set in TikTok Sans (Tools/Fonts, SIL Open Font License), and the dot of its i is the
+// capture itself, landing.
 
 let persimmon = NSColor(srgbRed: 1.0, green: 0.33, blue: 0.14, alpha: 1)
 let ink = NSColor(srgbRed: 0.09, green: 0.07, blue: 0.07, alpha: 1)
@@ -18,6 +19,13 @@ let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingL
 
 func rounded(_ rect: CGRect, _ radius: CGFloat) -> CGPath {
     CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
+}
+
+/// A capture: a rounded square `side` across, leaning as it does in flight.
+func capture(_ center: CGPoint, _ side: CGFloat) -> CGPath {
+    var lean = CGAffineTransform(translationX: center.x, y: center.y).rotated(by: -9 * .pi / 180)
+    return CGPath(roundedRect: CGRect(x: -side / 2, y: -side / 2, width: side, height: side),
+                  cornerWidth: side * 14 / 52, cornerHeight: side * 14 / 52, transform: &lean)
 }
 
 /// The mark in one colour, filling a 1 × 1 space from side to side, y pointing up.
@@ -37,12 +45,10 @@ let mark: CGPath = {
         corner.addArc(tangent1End: through, tangent2End: to, radius: radius)
     }
     corner.closeSubpath()
-    // The capture, lifted clear of it.
-    var lean = CGAffineTransform(translationX: 54, y: 54).rotated(by: -9 * .pi / 180)
-    let capture = CGPath(roundedRect: CGRect(x: -26, y: -26, width: 52, height: 52), cornerWidth: 14, cornerHeight: 14, transform: &lean)
     let both = CGMutablePath()
     both.addPath(corner)
-    both.addPath(capture)
+    // The capture, lifted clear of it.
+    both.addPath(capture(CGPoint(x: 54, y: 54), 52))
     let box = both.boundingBoxOfPath, side = max(box.width, box.height)
     var fit = CGAffineTransform(translationX: 0.5, y: 0.5).scaledBy(x: 1 / side, y: 1 / side).translatedBy(x: -box.midX, y: -box.midY)
     return both.copy(using: &fit)!
@@ -64,11 +70,14 @@ func fill(_ canvas: CGContext, _ path: CGPath, _ color: NSColor) {
 // MARK: The name
 
 let face: CTFontDescriptor = {
-    let file = root.appendingPathComponent("Tools/Fonts/BricolageGrotesque.ttf")
-    let descriptor = (CTFontManagerCreateFontDescriptorsFromURL(file as CFURL) as! [CTFontDescriptor])[0]
-    // Bold, and cut for display sizes.
-    let bold = CTFontDescriptorCreateCopyWithVariation(descriptor, 0x77676874 as CFNumber, 700)
-    return CTFontDescriptorCreateCopyWithVariation(bold, 0x6F70737A as CFNumber, 48)
+    let file = root.appendingPathComponent("Tools/Fonts/TikTokSans.ttf")
+    var descriptor = (CTFontManagerCreateFontDescriptorsFromURL(file as CFURL) as! [CTFontDescriptor])[0]
+    // Weight, width and optical size, by their four-letter axis tags.
+    for (axis, value) in [("wght", 560.0), ("wdth", 100.0), ("opsz", 36.0)] {
+        let tag = axis.utf8.reduce(0) { $0 << 8 | Int($1) }
+        descriptor = CTFontDescriptorCreateCopyWithVariation(descriptor, tag as CFNumber, value)
+    }
+    return descriptor
 }()
 
 /// A word as one outline from its baseline at 0, set `size` tall and slightly tight, and how
@@ -76,7 +85,7 @@ let face: CTFontDescriptor = {
 func outline(_ word: String, size: CGFloat) -> (path: CGPath, width: CGFloat) {
     let font = CTFontCreateWithFontDescriptor(face, size, nil)
     let line = CTLineCreateWithAttributedString(NSAttributedString(string: word, attributes: [.font: font]))
-    let tracking = -0.012 * size
+    let tracking = -0.018 * size
     let path = CGMutablePath()
     var index = 0
     for run in CTLineGetGlyphRuns(line) as! [CTRun] {
@@ -102,16 +111,25 @@ struct Logo {
     let pieces: [(path: CGPath, color: NSColor)]
 
     init(ink: NSColor, address: Bool) {
-        let name = outline("snapario", size: 100)
+        // Set with a dotless i, where the capture takes the dot's place.
+        let name = outline("Snapar\u{131}o", size: 100)
         let domain = outline(".com", size: 100)
-        // The mark is centred on the lettering, from the baseline to the dot over the i, and a
-        // little taller, since a shape with open corners looks smaller than it is.
-        let tall = name.path.boundingBoxOfPath.maxY
+        let font = CTFontCreateWithFontDescriptor(face, 100, nil)
+        // The mark stands on the baseline, a touch taller than the capital, since a shape with
+        // open corners looks smaller than it is.
+        let capital = CTFontGetCapHeight(font)
+        var character = UniChar(("i" as Character).utf16.first!), glyph = CGGlyph()
+        CTFontGetGlyphsForCharacters(font, &character, &glyph, 1)
+        let dotted = CTFontCreatePathForGlyph(font, glyph, nil)!.boundingBoxOfPath
+        let before = outline("Snapar", size: 100).width - 0.018 * 100
+        let dot = dotted.width * 1.32
+
         let low = -name.path.boundingBoxOfPath.minY
-        let pad: CGFloat = 2, side = tall * 1.14, over = (side - tall) / 2, gap = tall * 0.28
+        let pad: CGFloat = 2, side = capital * 1.06, gap = capital * 0.34
         var baseline = CGAffineTransform(translationX: side + gap, y: low + pad)
-        var pieces = [(markPath(share: 1, side: side, origin: CGPoint(x: 0, y: low + pad - over)), persimmon)]
+        var pieces = [(markPath(share: 1, side: side, origin: CGPoint(x: 0, y: low + pad)), persimmon)]
         pieces.append((name.path.copy(using: &baseline)!, ink))
+        pieces.append((capture(CGPoint(x: side + gap + before + dotted.midX, y: low + pad + dotted.maxY - dot * 0.42), dot), persimmon))
         var end = side + gap + name.width
         if address {
             var after = CGAffineTransform(translationX: end, y: low + pad)
@@ -120,7 +138,7 @@ struct Logo {
         }
         self.pieces = pieces
         width = (end + pad).rounded(.up)
-        height = (tall + over + low + pad * 2).rounded(.up)
+        height = (max(dotted.maxY + dot * 0.2, side) + low + pad * 2).rounded(.up)
     }
 
     func draw(_ canvas: CGContext) {

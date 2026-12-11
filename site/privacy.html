@@ -1,25 +1,23 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Privacy · Snapario</title>
-<meta name="description" content="Snapario has no account, no telemetry and no analytics. The only network request it makes fetches a captured site's icon from that site.">
-<link rel="canonical" href="https://snapario.com/privacy">
-<meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#fbf7f4" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#140e0c" media="(prefers-color-scheme: dark)">
+<title>Privacy: Snapario</title>
+<meta name="description" content="Snapario has no account, no telemetry and no analytics. What it keeps, what it sends and when.">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/icon-180.png">
+<link rel="preload" href="/assets/tiktoksans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/site.css">
+<link rel="canonical" href="https://snapario.com/privacy">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Snapario">
 <meta property="og:url" content="https://snapario.com/privacy">
-<meta property="og:title" content="Privacy · Snapario">
-<meta property="og:description" content="No account, no telemetry, no analytics. Your captures stay on your Mac until you send them.">
+<meta property="og:title" content="Privacy: Snapario">
+<meta property="og:description" content="Snapario has no account, no telemetry and no analytics. What it keeps, what it sends and when.">
 <meta property="og:image" content="https://snapario.com/assets/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Snapario logo">
 <meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
@@ -30,16 +28,16 @@
     <a class="brand" href="/" aria-label="Snapario home">
       <picture>
         <source srcset="/assets/logo-on-dark.svg" media="(prefers-color-scheme: dark)">
-        <img src="/assets/logo-on-light.svg" alt="" width="146" height="28">
+        <img src="/assets/logo-on-light.svg" alt="" width="132" height="28">
       </picture>
     </a>
     <nav class="nav" aria-label="Main">
-      <a href="/#features">Features</a>
+      <a href="/#story">How it works</a>
       <a href="/#agents">Agents</a>
       <a href="/privacy" aria-current="page">Privacy</a>
-      <a href="https://github.com/ugzv/snapario">Source</a>
+      <a href="https://github.com/ugzv/snapario">GitHub</a>
     </nav>
-    <a class="btn btn-primary btn-small for-mac" href="https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg">Download</a>
+    <a class="btn btn-solid btn-small for-mac" href="https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg">Download</a>
   </div>
 </header>
 
@@ -71,18 +69,14 @@
 
 <footer class="foot">
   <div class="wrap foot-row">
-    <a class="brand brand-small" href="/" aria-label="Snapario home">
+    <a class="brand" href="/" aria-label="Snapario home">
       <picture>
         <source srcset="/assets/logo-on-dark.svg" media="(prefers-color-scheme: dark)">
-        <img src="/assets/logo-on-light.svg" alt="" width="109" height="21">
+        <img src="/assets/logo-on-light.svg" alt="" width="109" height="23">
       </picture>
     </a>
     <p>Free software under <a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a>.</p>
-    <nav class="foot-nav" aria-label="Footer">
-      <a href="/privacy" aria-current="page">Privacy</a>
-      <a href="https://github.com/ugzv/snapario">Source</a>
-      <a href="https://github.com/ugzv/snapario/releases">Releases</a>
-    </nav>
+    <p class="foot-links"><a href="/privacy">Privacy</a> <a href="https://github.com/ugzv/snapario">GitHub</a> <a href="https://github.com/ugzv/snapario/issues">Report a problem</a></p>
   </div>
 </footer>
 </body>
