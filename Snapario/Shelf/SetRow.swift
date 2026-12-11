@@ -17,6 +17,14 @@ struct SetRow: View {
     /// Reported by the row's drag surface, which sees every pointer move in the row.
     @State private var hover: RowHover = .outside
 
+    @State private var folded = Set<UUID>()
+    @State private var expanded = false
+
+    private var visible: [ShelfItem] {
+        if expanded || store.searching { return group.items }
+        return group.items.filter { !folded.contains($0.id) || store.selected.contains($0.id) || !$0.canStack }
+    }
+
     private func ringed(_ item: ShelfItem) -> Bool {
         store.selected.contains(item.id) || wholeSetTargeted || hoveredItem == item.id
     }
@@ -43,7 +51,7 @@ struct SetRow: View {
     /// enough to read, and a long burst spreads over more, smaller rows. Sets folded into
     /// Earlier pack tighter.
     private var thumbnailRows: Int {
-        let count = group.items.count
+        let count = visible.count
         if compact { return (count + 4) / 5 }
         switch count {
         case ...3: return 1
@@ -72,7 +80,7 @@ struct SetRow: View {
             } else {
                 JustifiedLayout(rows: thumbnailRows, maxHeight: compact ? 48 : thumbnailHeight, spacing: 5) {
                     // Newest first, like the sets themselves: the picture just taken is top left.
-                    ForEach(group.items.reversed()) { item in
+                    ForEach(visible.reversed()) { item in
                         ItemCell(item: item, store: store, ringed: ringed(item), lifted: hoveredItem == item.id, showsSource: mixedApps)
                             .transition(.scale(scale: 0.6).combined(with: .opacity))
                     }
@@ -118,6 +126,22 @@ struct SetRow: View {
                     .padding(.trailing, 8)
             }
         }
+        .safeAreaInset(edge: .bottom, spacing: 2) {
+            if !folded.isEmpty, !store.searching {
+                Button(expanded ? "Collapse Similar" : "Show \(folded.count) Similar",
+                       systemImage: "square.stack.3d.up") { expanded.toggle() }
+                    .buttonStyle(.plain)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.bottom, 3)
+            }
+        }
+        .task(id: group.items) {
+            let items = group.items
+            guard items.count > 1, items.contains(where: \.canStack) else { folded = []; return }
+            let similar = await Task.detached(priority: .utility) { ThumbnailCache.similar(in: items) }.value
+            if !Task.isCancelled { folded = similar }
+        }
         #if DEBUG
         // SNAPARIO_HOVER=n shows each row as if the pointer were on its nth item, or its last,
         // for scripted checks of the hover controls.
@@ -135,7 +159,9 @@ struct SetRow: View {
 
     private var header: some View {
         HStack(spacing: 5) {
-            if mixedApps {
+            if group.isPinned {
+                Image(systemName: "pin.fill").foregroundStyle(Brand.orange)
+            } else if mixedApps {
                 Image(systemName: "square.stack.fill")
                     .foregroundStyle(.secondary)
                     .frame(width: 16, height: 16)

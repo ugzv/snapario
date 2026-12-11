@@ -82,9 +82,9 @@ public extension ShelfItem {
 
     /// True when every word of `query` is in what could go out anyway. An agent searches
     /// with this, so it must not answer by words that are kept in.
-    func matches(_ query: String) -> Bool {
+    func matches(_ query: String, visibleText: String? = nil) -> Bool {
         let always = [outgoingTitle, sourceApp, sourceHost]
-        let named = keepsWordsIn ? [] : [title, url.lastPathComponent, project]
+        let named = keepsWordsIn ? [] : [title, url.lastPathComponent, project, visibleText]
         let text = (always + named).compactMap { $0 }.joined(separator: " ")
         return query.split(whereSeparator: \.isWhitespace).allSatisfy { text.localizedStandardContains($0) }
     }

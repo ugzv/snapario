@@ -11,6 +11,7 @@ final class ShelfStore {
     /// Items being dragged right now, so the shelf can dim them.
     var dragging: Set<UUID> = []
     /// A temporary selection can span sets. It never changes what an agent reads.
+    var searching = false
     var selected: [UUID] = []
     var selection: [ShelfItem] { selected.compactMap(item) }
 
@@ -20,12 +21,21 @@ final class ShelfStore {
         prepareExports(for: selection)
     }
 
+    func pin(_ group: ShelfSet) {
+        let ids = Set(group.items.map(\.id))
+        for index in items.indices where ids.contains(items[index].id) {
+            items[index].pinned = group.isPinned ? nil : true
+        }
+        save()
+    }
+
     func group(_ picked: [ShelfItem], together: Bool) {
         let ids = Set(picked.map(\.id))
         guard !ids.isEmpty, picked.allSatisfy({ $0.source.isCapture }) else { return }
         let setID = together ? UUID() : nil
         for index in items.indices where ids.contains(items[index].id) {
             items[index].setID = setID
+            if together, picked.contains(where: { $0.pinned == true }) { items[index].pinned = true }
         }
         selected = []
         save()
@@ -44,6 +54,7 @@ final class ShelfStore {
     /// Called after a new item lands on the shelf.
     @ObservationIgnored var onNewItem: (() -> Void)?
     /// Called after items were dragged out or copied.
+    @ObservationIgnored var onSearch: ((Bool) -> Void)?
     @ObservationIgnored var onPreview: ((ShelfItem) -> Void)?
     @ObservationIgnored var onUsed: (() -> Void)?
     /// Called to capture once more the place a capture on the shelf shows.
@@ -215,7 +226,7 @@ final class ShelfStore {
     }
 
     func clearUsed() {
-        remove(items.filter { $0.usedAt != nil }.map(\.id))
+        remove(items.filter { $0.usedAt != nil && $0.pinned != true }.map(\.id))
     }
 
     func clearAll() {

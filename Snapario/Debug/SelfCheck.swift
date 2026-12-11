@@ -86,6 +86,12 @@ final class SelfCheck {
             rect.fill()
             NSColor.systemIndigo.setFill()
             NSRect(x: 30, y: 30, width: rect.width / 2, height: 24).fill()
+            if !wide {
+                let legend = NSAttributedString(string: "Marigold", attributes: [
+                    .foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 44, weight: .semibold)
+                ])
+                legend.draw(at: NSPoint(x: 55, y: 120))
+            }
             return true
         }
         return image.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.representation(using: .png, properties: [:]) ?? Data()
@@ -95,6 +101,7 @@ final class SelfCheck {
         await pause(1.5)
         await shelfKeepsItsShape()
         await selectionAndCrop()
+        await searchShelf()
         await earlierLoadsAsItGoes()
         let card = Card()
         capture.onlyWindow = card.asAppWindow
@@ -156,6 +163,24 @@ final class SelfCheck {
         if preview.isVisible { preview.close() }
         if store.items.count > count { store.remove(Array(store.items.dropFirst(count)).map(\.id)) }
         await pause(0.4)
+    }
+
+    private func searchShelf() async {
+        expect(await click("search"), "search opens")
+        expect(await wait { panel.isKeyWindow && panel.firstResponder is NSTextView }, "the search field can receive keys")
+        // The tall fixture has a word drawn into its pixels but absent from its name.
+        press("m", code: 46, in: panel)
+        press("a", code: 0, in: panel)
+        press("r", code: 15, in: panel)
+        press("i", code: 34, in: panel)
+        guard let id = store.items.dropFirst().first?.id else { return }
+        expect(await wait(12) {
+            pictures.contains { $0.id == id } && !pictures.contains { $0.id == store.items.first?.id }
+        }, "search finds a word in a picture")
+        press("\u{1b}", code: Key.escape, in: panel)
+        expect(await wait { !store.searching && !panel.isKeyWindow }, "Escape ends search and releases the keyboard")
+        store.searching = false
+        await pause(0.5)
     }
 
     private func earlierLoadsAsItGoes() async {

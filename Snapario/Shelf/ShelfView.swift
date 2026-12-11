@@ -18,6 +18,10 @@ struct ShelfView: View {
     var onPointedAt: () -> Void = {}
 
     @State private var showEarlier = false
+    @State private var query = ""
+    @FocusState private var typing: Bool
+    @State private var words: [UUID: String] = [:]
+    @State private var reading = false
     /// The project the shelf is showing alone, if one was chosen.
     @State private var project: String?
 
@@ -34,7 +38,8 @@ struct ShelfView: View {
         // Re-read the clock now and then, so sets fold into Earlier as they age.
         TimelineView(.periodic(from: .now, by: 15)) { timeline in
             let sets = store.sets
-            let current = Array(sets.filter { Grouper.isCurrent($0, now: timeline.date) }.reversed())
+            let recent = sets.filter { Grouper.isCurrent($0, now: timeline.date) }.reversed()
+            let current = recent.filter(\.isPinned) + recent.filter { !$0.isPinned }
             let earlier = Array(sets.filter { !Grouper.isCurrent($0, now: timeline.date) }.reversed())
             // Clearing the last of Earlier leaves nothing there to stay on.
             let inEarlier = showEarlier && !earlier.isEmpty
@@ -42,11 +47,15 @@ struct ShelfView: View {
             // A project with nothing left on the shelf is no longer a choice.
             let chosen = projects.contains { $0.name == project } ? project : nil
             // A project's items show together, whether recent or earlier.
-            let shown = chosen.map { name in Array(sets.keeping { $0.project == name }.reversed()) }
-                ?? (inEarlier ? earlier : current)
+            let finding = store.searching && !query.isEmpty
+            let filtered = chosen.map { name in Array(sets.keeping { $0.project == name }.reversed()) }
+            let shown = finding
+                ? (filtered ?? Array(sets.reversed())).keeping { $0.matches(query, visibleText: words[$0.id]) }
+                : filtered ?? (inEarlier ? earlier : current)
 
             VStack(spacing: 0) {
                 header
+                if store.searching { searchBar }
                 if !projects.isEmpty {
                     ProjectBar(projects: projects, chosen: $project, narrow: layout.small)
                 }
@@ -59,7 +68,7 @@ struct ShelfView: View {
                                 .foregroundStyle(.secondary)
                                 .padding(.top, 4)
                         }
-                        Text(sets.isEmpty ? "The shelf is empty.\nPress ⌘3 to capture, or save a download." : "Nothing new.")
+                        Text(finding ? (reading ? "Searching pictures…" : "No matches") : sets.isEmpty ? "The shelf is empty.\nPress ⌘3 to capture, or save a download." : "Nothing new.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -84,7 +93,7 @@ struct ShelfView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .transition(.opacity)
                 }
-                if earlier.isEmpty || chosen != nil {
+                if earlier.isEmpty || chosen != nil || finding {
                     Color.clear.frame(height: shown.isEmpty ? 0 : 8)
                 } else {
                     footer(recent: current, earlier: earlier, inEarlier: inEarlier)
@@ -97,6 +106,15 @@ struct ShelfView: View {
             .glassEffect(.regular, in: .rect(cornerRadius: Self.cornerRadius))
             .fontDesign(.rounded)
             .onHover { _ in onPointedAt() }
+            .onChange(of: store.searching) {
+                store.onSearch?(store.searching)
+                if !store.searching {
+                    typing = false
+                    query = ""
+                    words = [:]
+                    reading = false
+                }
+            }
             .animation(.snappy(duration: 0.22), value: store.items)
             .animation(.snappy(duration: 0.22), value: showEarlier)
             // What just arrived is in Recent, and may be of any project, so show all of that.
@@ -145,6 +163,45 @@ struct ShelfView: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
+    private var searchBar: some View {
+        let readable = query.isEmpty ? [] : store.items.filter {
+            $0.source.isCapture && $0.kind == .image && !$0.keepsWordsIn
+        }
+        return HStack(spacing: 5) {
+            TextField("Search captures and text", text: $query)
+                .textFieldStyle(.plain)
+                .focused($typing)
+                .task {
+                    await Task.yield()
+                    if store.searching { typing = true }
+                }
+                .onExitCommand { store.searching = false }
+            if reading { ProgressView().controlSize(.small) }
+            Button("Close Search", systemImage: "xmark.circle.fill") { store.searching = false }
+                .buttonStyle(.plain)
+                .labelStyle(.iconOnly)
+        }
+        .font(.callout)
+        .padding(.horizontal, 10)
+        .frame(height: 30)
+        .background(.primary.opacity(0.06), in: .capsule)
+        .padding(.horizontal, 10)
+        .padding(.bottom, 6)
+        .task(id: readable.map(\.id)) {
+            let ids = Set(readable.map(\.id))
+            words = words.filter { ids.contains($0.key) }
+            reading = !readable.isEmpty
+            // Keep recognized text in memory only for this search. Newer pictures first.
+            for item in readable.sorted(by: { $0.createdAt > $1.createdAt }) where words[item.id] == nil {
+                if Task.isCancelled { return }
+                let text = await Task.detached(priority: .utility) { PrivateDetails.text(in: item.url) }.value
+                guard !Task.isCancelled, store.searching else { return }
+                if store.item(item.id)?.keepsWordsIn == false { words[item.id] = text ?? "" }
+            }
+            reading = false
+        }
+    }
+
     /// The exact items a drag from any selected thumbnail will take, in drag order.
     private var selectionBar: some View {
         let picked = store.selection
@@ -182,18 +239,20 @@ struct ShelfView: View {
             ShelfButton(title: "Hide Shelf", symbol: "xmark", action: onClose)
                 .checkpoint("hide")
             Spacer(minLength: 0)
+                .overlay {
+                    Capsule()
+                        .fill(.tertiary)
+                        .frame(maxWidth: 32, maxHeight: 4)
+                        .allowsHitTesting(false)
+                }
+            ShelfButton(title: "Search", symbol: "magnifyingglass") { store.searching.toggle() }
+                .checkpoint("search")
             ShelfButton(title: "Screenshot (\(Shortcut.capture.label))", symbol: "camera", action: actions.capture)
             ShelfButton(title: "Record Video (\(Shortcut.record.label))", symbol: "video", action: actions.record)
             ShelfButton(title: "More", symbol: "ellipsis", action: actions.more)
         }
         .padding(.horizontal, 10)
         .frame(height: 40)
-        .overlay {
-            Capsule()
-                .fill(.tertiary)
-                .frame(width: 32, height: 4)
-                .allowsHitTesting(false)
-        }
         .background(WindowDragArea())
     }
 

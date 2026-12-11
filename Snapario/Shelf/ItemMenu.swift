@@ -12,8 +12,13 @@ enum ItemMenu {
         menu.addItem(actionItem("Copy Details", symbol: "text.quote") {
             store.copyDetails(of: items.map { store.item($0.id) ?? $0 })
         })
-        if let first = items.first, items.allSatisfy({ $0.source.isCapture }),
-           let group = store.sets.first(where: { $0.items.contains(where: { $0.id == first.id }) }) {
+        let set = items.first.flatMap { first in store.sets.first { $0.items.contains { $0.id == first.id } } }
+        if let set {
+            menu.addItem(actionItem(set.isPinned ? "Unpin Set" : "Pin Set", symbol: set.isPinned ? "pin.slash" : "pin") {
+                store.pin(set)
+            })
+        }
+        if let group = set, items.allSatisfy({ $0.source.isCapture }) {
             if group.items.first?.setID != nil {
                 menu.addItem(actionItem("Return Set to Automatic Grouping", symbol: "rectangle.split.2x1") {
                     store.group(group.items, together: false)

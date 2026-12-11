@@ -19,6 +19,7 @@ public enum Grouper {
     /// only moments ago. Older sets, and sets used a while back, fold away so the shelf
     /// stays short.
     public static func isCurrent(_ set: ShelfSet, now: Date) -> Bool {
+        if set.isPinned { return true }
         guard now.timeIntervalSince(set.newest) <= currentWindow else { return false }
         guard set.isUsed, let lastUse = set.items.compactMap(\.usedAt).max() else { return true }
         return now.timeIntervalSince(lastUse) <= reuseWindow
@@ -59,7 +60,8 @@ public enum Grouper {
             let gap = item.createdAt.timeIntervalSince(previous.createdAt)
             closes = closingTime(closes, previous)
 
-            if item.source.isCapture != previous.source.isCapture || gap > maxGap || closes <= item.createdAt {
+            if item.source.isCapture != previous.source.isCapture || gap > maxGap || closes <= item.createdAt
+                || (previous.pinned == true) != (item.pinned == true) {
                 run = i
                 burst = false
             } else if !item.source.isCapture {
@@ -114,6 +116,26 @@ public enum Grouper {
         return a.sourceApp != b.sourceApp
     }
 
+    /// Hide only redundant thumbnails, never files. Compare each neighbour with
+    /// the visible one so gradual changes cannot disappear into the stack.
+    public static func stacked(_ items: [ShelfItem], samples: [UUID: [UInt8]]) -> Set<UUID> {
+        var kept: ShelfItem?
+        var folded = Set<UUID>()
+        for item in items.reversed() {
+            guard item.canStack, let other = kept, other.canStack, !differentSources(item, other),
+                  item.pixelWidth == other.pixelWidth, item.pixelHeight == other.pixelHeight,
+                  let a = samples[item.id], let b = samples[other.id], !a.isEmpty, a.count == b.count else {
+                kept = item
+                continue
+            }
+            var difference = 0
+            for (p, q) in zip(a, b) { difference += abs(Int(p) - Int(q)) }
+            if difference <= a.count * 2 { folded.insert(item.id) }
+            else { kept = item }
+        }
+        return folded
+    }
+
     /// True when `a` and `b` are the same capture: one from the clipboard, one saved to a
     /// folder, same pixel size, moments apart.
     public static func isSameCapture(_ a: ShelfItem, _ b: ShelfItem) -> Bool {
@@ -131,6 +153,7 @@ public enum Grouper {
     /// True when an item is old enough to clear: a day after its use, or a week after it
     /// arrived when it was never used.
     public static func isExpired(_ item: ShelfItem, now: Date) -> Bool {
+        if item.pinned == true { return false }
         guard let usedAt = item.usedAt else { return now.timeIntervalSince(item.createdAt) > unusedLifetime }
         return now.timeIntervalSince(usedAt) > usedLifetime
     }
@@ -143,7 +166,15 @@ public struct ShelfSet: Identifiable, Hashable, Sendable {
     /// The first item's id, so a set keeps its identity as it grows.
     public var id: UUID { items[0].id }
     public var isCapture: Bool { items[0].source.isCapture }
+    public var isPinned: Bool { items.contains { $0.pinned == true } }
     public var newest: Date { items[items.count - 1].createdAt }
     /// A set is used once every item in it has been used.
     public var isUsed: Bool { items.allSatisfy { $0.usedAt != nil } }
+}
+
+public extension ShelfItem {
+    var canStack: Bool {
+        source.isCapture && kind == .image && !keepsWordsIn && (markers ?? []).isEmpty
+            && pixelWidth != nil && pixelHeight != nil
+    }
 }

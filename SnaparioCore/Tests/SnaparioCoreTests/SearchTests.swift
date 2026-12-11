@@ -28,3 +28,13 @@ func search(query: String, hidden: Bool, found: Bool) {
 @Test func findsTheSiteWithoutAPageAddress() {
     #expect(capture(hidden: false, address: false).matches("github.com"))
 }
+
+@Test func localTextMatchesAcrossFieldsButNeverAfterRedaction() {
+    var item = capture(hidden: false)
+    #expect(item.matches("dia annual", visibleText: "Annual report"))
+    item.awaitingCheck = true
+    #expect(!item.matches("annual", visibleText: "Annual report"))
+    item.awaitingCheck = nil
+    item.hidden = [HiddenArea(x: 0, y: 0, width: 1, height: 1)]
+    #expect(!item.matches("annual", visibleText: "Annual report"))
+}

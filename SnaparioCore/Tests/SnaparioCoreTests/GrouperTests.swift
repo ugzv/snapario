@@ -141,3 +141,23 @@ func duplicates(name: String, a: ShelfItem, b: ShelfItem, expected: Bool) {
     b.capturedArea?.x += 40
     #expect(!Grouper.sameFrame(a,b))
 }
+
+@Test func pinKeepsUsedCapturesAndStopsNewShotsJoiningThem() {
+    var pinned = shot(0)
+    pinned.pinned = true
+    #expect(Grouper.sets(from: [pinned, shot(1)]).count == 2)
+    pinned.usedAt = start
+    let later = start.addingTimeInterval(Grouper.unusedLifetime * 2)
+    #expect(!Grouper.isExpired(pinned, now: later))
+    #expect(Grouper.isCurrent(ShelfSet(items: [pinned]), now: later))
+}
+
+@Test func visualStackKeepsDistinctOrAnnotatedShotsAndTheNewestCopy() {
+    var first = item(at: 0, size: 400)
+    let second = item(at: 1, size: 400), third = item(at: 2, size: 400)
+    let samples: [UUID: [UInt8]] = [first.id: [10, 30, 210], second.id: [11, 30, 210], third.id: [88, 42, 155]]
+    #expect(Grouper.stacked([first, second, third], samples: samples) == [first.id])
+    first.markers = [Marker(x: 0.3, y: 0.5)]
+    #expect(Grouper.stacked([first, second, third], samples: samples).isEmpty)
+    #expect(Grouper.stacked([second, third], samples: [:]).isEmpty)
+}

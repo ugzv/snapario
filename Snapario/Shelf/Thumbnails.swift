@@ -118,6 +118,16 @@ import SwiftUI
 
     /// A small, upright copy of a picture file, read without loading it at full size. A file
     /// still being written gives the part that is there; `isUnsettled` has it read again.
+    /// Compare a small, low-pass version in memory. Never read a protected original.
+    nonisolated static func similar(in items: [ShelfItem]) -> Set<UUID> {
+        var samples: [UUID: [UInt8]] = [:]
+        for item in items where item.canStack {
+            if Task.isCancelled { return [] }
+            samples[item.id] = downsampled(item.url, to: 96)?.rgbaBytes(width: 32, height: 32, quality: .high)
+        }
+        return Grouper.stacked(items, samples: samples)
+    }
+
     private nonisolated static func downsampled(_ url: URL, to pixels: Int) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
         return CGImageSourceCreateThumbnailAtIndex(source, 0, [

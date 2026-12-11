@@ -2,10 +2,11 @@ import AppKit
 import SwiftUI
 import SnaparioCore
 
-/// The floating shelf window. It never takes focus, so the app you drop into stays active.
+/// Only typing in search takes keyboard focus. A drag leaves the destination active.
 final class ShelfPanel: NSPanel {
     private let layout: ShelfLayout
     private var previewKey: HotKey?
+    private var previewTimeout: Task<Void, Never>?
     private weak var previewOwner: DragSurfaceView?
     private var previewID: UUID?
     private var preview: NSPanel?
@@ -17,9 +18,14 @@ final class ShelfPanel: NSPanel {
         if id == nil, previewOwner !== row { return }
         guard previewID != id || previewOwner !== row else { return }
         stopPointing()
-        guard let id, isShown, !isKeyWindow, NSApp.keyWindow == nil, preview?.isVisible != true else { return }
+        guard let id, isShown, !searching, !isKeyWindow, NSApp.keyWindow == nil, preview?.isVisible != true else { return }
         previewOwner = row
         previewID = id
+        // A parked pointer must not keep taking spaces from another app.
+        previewTimeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { self?.stopPointing() }
+        }
         previewKey = HotKey(.preview) { [weak self, weak row] in
             guard let self else { return }
             stopPointing()
@@ -30,6 +36,8 @@ final class ShelfPanel: NSPanel {
     }
 
     func stopPointing() {
+        previewTimeout?.cancel()
+        previewTimeout = nil
         previewKey?.cancel()
         previewKey = nil
         previewOwner = nil
@@ -162,7 +170,15 @@ final class ShelfPanel: NSPanel {
         setFrame(frame(topLeft: NSPoint(x: frame.minX, y: frame.maxY), size: frame.size), display: true)
     }
 
-    override var canBecomeKey: Bool { false }
+    private var searching = false
+    override var canBecomeKey: Bool { searching }
+
+    func focusSearch(_ active: Bool) {
+        stopPointing()
+        if !active, isKeyWindow { resignKey() }
+        searching = active
+        if active { makeKey() }
+    }
     override var canBecomeMain: Bool { false }
 
     /// The size the content last asked for.
