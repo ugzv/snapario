@@ -394,3 +394,82 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
     let above = SmartSelect.levels(at: CGPoint(x: 90, y: 100), in: boxes, window: nil)
     #expect(above[SmartSelect.likely(above)].kind == .picture)
 }
+
+@Test func borderlessHeaderStaysSeparateFromPageAndKeepsItsControls() {
+    let image = canvas { context in
+        context.setFillColor(CGColor(gray: 0.3, alpha: 1))
+        for x in [20, 200, 470, 520] {
+            for i in 0..<4 { context.fill(CGRect(x: x + i * 9, y: 17, width: 6, height: 20)) }
+        }
+        context.fill(CGRect(x: 60, y: 82, width: 170, height: 20))
+    }
+    let boxes = seen(image)
+    let header = SmartSelect.levels(at: CGPoint(x: 12, y: 6), in: boxes, window: nil)
+    #expect(header.contains { $0.rect.width == 600 && (50...60).contains($0.rect.height) })
+    let link = SmartSelect.levels(at: CGPoint(x: 208, y: 23), in: boxes, window: nil)
+    #expect(link.first.map { $0.rect.width < 80 } == true)
+}
+
+@Test func panelConnectedToHeaderCanBePickedByItsEmptyMargin() {
+    let image = canvas { context in
+        context.setFillColor(CGColor(gray: 0.1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 600, height: 40))
+        context.fill(CGRect(x: 30, y: 40, width: 150, height: 114))
+        // A decoration touching the lower corner extends the bottom rule.
+        context.fill(CGRect(x: 180, y: 154, width: 25, height: 30))
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 60, y: 80, width: 84, height: 26))
+    }
+    let boxes = seen(image)
+    #expect(boxes.contains { $0.rect.isClose(to: CGRect(x: 30, y: 40, width: 150, height: 114), within: 3) })
+}
+
+@Test func clippedCardsEndAtFloatingFooterEvenWithOpenBottomEdges() {
+    let image = canvas { context in
+        context.setFillColor(CGColor(gray: 0.45, alpha: 1))
+        for x in [32, 212, 392] {
+            context.fill(CGRect(x: x, y: 140, width: 155, height: 1))
+            for side in [x, x + 154] { context.fill(CGRect(x: side, y: 143, width: 1, height: 102)) }
+        }
+        context.setFillColor(CGColor(gray: 0.8, alpha: 1))
+        context.fill(CGRect(x: 0, y: 245, width: 600, height: 55))
+    }
+    let boxes = seen(image)
+    #expect(boxes.contains { $0.rect.isClose(to: CGRect(x: 212, y: 140, width: 155, height: 105), within: 3) })
+    #expect(!boxes.contains { $0.rect.minY >= 139 && $0.rect.minY <= 142 && $0.rect.maxY > 245 })
+}
+
+@Test func checklistKeepsEachMarkerWithItsOwnLine() throws {
+    let image = canvas { context in
+        context.setFillColor(CGColor(gray: 0.1, alpha: 1))
+        for y in [70, 96, 122] {
+            context.fillEllipse(in: CGRect(x: 30, y: y + 3, width: 9, height: 9))
+            for i in 0..<28 { context.fill(CGRect(x: 55 + i * 9, y: y, width: 6, height: 15)) }
+        }
+    }
+    let boxes = seen(image)
+    let levels = SmartSelect.levels(at: CGPoint(x: 150, y: 102), in: boxes, window: nil)
+    try #require(!levels.isEmpty)
+    let row = levels[SmartSelect.likely(levels)].rect
+    #expect(row.contains(CGPoint(x: 34, y: 103)))
+    #expect(row.maxY < 122 && row.minY > 85)
+}
+
+@Test func spaceBetweenDisplayWordsStillSelectsTheHeading() throws {
+    let image = canvas { context in
+        context.setFillColor(CGColor(gray: 0.1, alpha: 1))
+        // Draw two words in thick H-shaped strokes. A row of filled rectangles is a toolbar.
+        for start in [46, 234] {
+            for i in 0..<4 {
+                let x = start + i * 41
+                context.fill(CGRect(x: x, y: 58, width: 9, height: 55))
+                context.fill(CGRect(x: x + 26, y: 58, width: 9, height: 55))
+                context.fill(CGRect(x: x, y: 80, width: 35, height: 10))
+            }
+        }
+    }
+    let boxes = seen(image)
+    let levels = SmartSelect.levels(at: CGPoint(x: 218, y: 80), in: boxes, window: nil)
+    try #require(!levels.isEmpty)
+    #expect(levels[SmartSelect.likely(levels)].rect.isClose(to: CGRect(x: 46, y: 58, width: 346, height: 55), within: 3), "\(boxes)")
+}

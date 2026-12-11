@@ -43,6 +43,10 @@ public enum SmartSelect {
                 if area(box.rect) < area(label) * 1.25,
                    area(box.rect) * 1.25 > area(label) || !label.insetBy(dx: -3, dy: -3).contains(box.rect) { return }
             }
+            // Keep the frame of a tall banner when texture spans its height.
+            if box.kind == .content, box.rect.height > tallestBlock,
+               under.contains(where: { $0.kind == .surface && $0.rect.contains(box.rect)
+                   && $0.rect.height - box.rect.height <= 8 }) { return }
             // Underlines and the solid parts of a glyph can look like tiny controls.
             if box.kind == .surface, box.rect.height <= 24, (box.cornerRadius ?? 0) <= 5,
                under.contains(where: { $0.isDetail && $0.rect.width >= box.rect.width * 1.6
@@ -93,6 +97,8 @@ public enum SmartSelect {
         let padding: CGFloat
         if isIcon(rect) {
             padding = max(2, (20 - min(rect.width, rect.height)) / 2)
+        } else if rect.height >= 55, rect.height <= 80, rect.width > rect.height * 4 {
+            padding = min(16, rect.height / 4)
         } else if rect.height >= 55, rect.width > rect.height * 3, rect.width < 300 {
             padding = 10
         } else {
@@ -117,6 +123,9 @@ public enum SmartSelect {
     }
 
     private static func isOneThing(_ block: CGRect, around part: CGRect) -> Bool {
+        // A short centered line surrounded by other lines belongs to the paragraph.
+        if part.width >= 160, part.height <= 20, block.height <= tallestBlock, block.height >= part.height * 3,
+           abs(part.midX - block.midX) <= part.width / 2, abs(part.midY - block.midY) <= part.height { return true }
         // Once we have a column or a complete line, widening it to include
         // another column or a whole grid loses what the pointer singled out.
         if block.height > 32, block.width > part.width * 1.6, part.width >= 160 || block.height > part.height * 1.5 { return false }

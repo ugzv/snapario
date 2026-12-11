@@ -172,7 +172,8 @@ enum TextBlocks {
                         // The strip might cut off ascenders or descenders.
                         guard let top = (1...5).map({ y.lowerBound - $0 }).first(where: { $0 >= 0 && count(span, $0..<$0+1) == 0 }),
                               let end = (0...4).map({ y.upperBound + $0 }).first(where: { $0 < height && count(span, $0..<$0+1) == 0 }),
-                              let line = trimmed(Region(x: span, y: top + 1..<end)), !isRowOfThings(line) else { continue }
+                              let line = trimmed(Region(x: span, y: top + 1..<end)),
+                              line.y.count >= 55 || !isRowOfThings(line) else { continue }
                         let rect = CGRect(x: line.x.lowerBound, y: line.y.lowerBound, width: line.x.count - 1, height: line.y.count - 1)
                         unique.insert(rect)
                     }
@@ -182,6 +183,24 @@ enum TextBlocks {
             // Evenly spaced lines with a common margin include the short last line.
             let rows = unique.sorted { ($0.minY, $0.minX, $0.width, $0.height) < ($1.minY, $1.minX, $1.width, $1.height) }
             found += rows.map { ScreenBox($0, .content) }
+            // Repeated ticks or bullets at the same margin make this a list.
+            // Keep each marker with its line and leave the list a scroll away.
+            let marked = rows.compactMap { row -> CGRect? in
+                let h = Int(row.height), x = Int(row.minX)
+                guard (10...24).contains(h), row.width >= 70, x >= h else { return nil }
+                let left = Region(x: max(0, x - h * 2 - 4)..<x, y: Int(row.minY)..<Int(row.maxY) + 1)
+                guard let dot = trimmed(left), dot.x.lowerBound > left.x.lowerBound,
+                      x - dot.x.upperBound >= h / 2, dot.x.count <= h, dot.y.count <= h,
+                      min(dot.x.count, dot.y.count) >= h / 3 else { return nil }
+                return CGRect(x: CGFloat(dot.x.lowerBound), y: row.minY, width: row.maxX - CGFloat(dot.x.lowerBound), height: row.height)
+            }
+            for line in marked where marked.contains(where: {
+                abs($0.minX - line.minX) <= 2 && abs($0.height - line.height) <= 3
+                    && abs($0.midY - line.midY) > line.height && abs($0.midY - line.midY) <= line.height * 2.5
+            }) {
+                found.removeAll { $0.kind == .label && line.contains($0.rect) }
+                found.append(ScreenBox(line, .label))
+            }
             var used = Set<Int>()
             for i in rows.indices where !used.contains(i) {
                 let first = rows[i]

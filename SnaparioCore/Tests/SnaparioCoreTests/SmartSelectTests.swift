@@ -24,6 +24,12 @@ private let pickCases: [(String, [ScreenBox], CGPoint, CGRect)] = [
      CGPoint(x: 160, y: 110), CGRect(x: 80, y: 90, width: 262, height: 92)),
     ("a tiny background behind part of a heading is not a button", [surface(130, 90, 40, 16), content(50, 90, 175, 18)],
      CGPoint(x: 150, y: 95), CGRect(x: 50, y: 90, width: 175, height: 18)),
+    ("a short label does not expand across a wide navigation cell",
+     [surface(80, 0, 204, 42), content(170, 15, 24, 12)], CGPoint(x: 180, y: 20), CGRect(x: 170, y: 15, width: 24, height: 12)),
+    ("a line in the middle of a centered paragraph belongs to the paragraph",
+     [content(60, 110, 510, 100), content(204, 151, 222, 14)], CGPoint(x: 260, y: 157), CGRect(x: 60, y: 110, width: 510, height: 100)),
+    ("a tall texture fragment inside a banner takes the banner",
+     [surface(0, 60, 920, 300), content(110, 63, 809, 294), content(601, 62, 316, 296)], CGPoint(x: 880, y: 340), CGRect(x: 0, y: 60, width: 920, height: 300)),
     // Prevents: a click on a button's word taking the word alone.
     ("a label stands for its button", [card, surface(500, 330, 90, 32), content(520, 340, 50, 12)],
      CGPoint(x: 540, y: 346), CGRect(x: 500, y: 330, width: 90, height: 32)),

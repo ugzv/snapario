@@ -181,7 +181,10 @@ public enum ScreenBoxes {
         }
         let posts = rows.filter { row in !seen.contains { $0.intersects(row) && !row.contains($0) } }
         let captions = seen.flatMap { Pictures.caption(in: $0, rgba: rgba, width: pixelsWide, scale: scale) }
-        let boxes = distinct(captions + seen.map { ScreenBox($0, .picture) } + loose + apart + posts.map { ScreenBox($0, .surface) })
+        let inside = apart.filter { piece in
+            !posts.contains { $0.minY == 0 && piece.rect.minY < $0.maxY && piece.rect.maxY > $0.maxY + 10 }
+        }
+        let boxes = distinct(captions + seen.map { ScreenBox($0, .picture) } + loose + inside + posts.map { ScreenBox($0, .surface) })
         return boxes.map { box in
             guard !box.isDetail else { return box }
             // Very short strips of solid ink are often the outline of an underlined word.
@@ -436,7 +439,8 @@ public enum ScreenBoxes {
                 (light(minX + 4, midY), light(minX - 3, midY)), (light(maxX - 4, midY), light(maxX + 3, midY)),
                 (light(midX, minY + 4), light(midX, minY - 3)), (light(midX, maxY - 4), light(midX, maxY + 3)),
             ].filter { abs($0 - $1) <= 120 }.count
-            guard thin >= 2 else { continue }
+            // Upright strokes can leave two opposite gaps, as in a capital H.
+            guard thin >= (w < h ? 3 : 2) else { continue }
             // How much of its own box it runs along.
             var top = Set<Int>(), bottom = Set<Int>(), leading = Set<Int>(), trailing = Set<Int>()
             for pixel in pixels {
@@ -500,7 +504,66 @@ public enum ScreenBoxes {
                 for cornerY in [y, y + h - corner] { clear(cornerX, cornerY, corner, corner) }
             }
         }
-        return (detail, rows(between: dividers, width: width))
+        var panels = rows(between: dividers, width: width)
+        panels += openPanels(dividers, left: left, width: width, height: height)
+        if !panels.contains(where: { $0.minY == 0 }), let header = header(detail, width: width, height: height) {
+            panels.append(header)
+        }
+        return (detail, panels)
+    }
+
+    /// A borderless toolbar has an isolated first row of controls across the screen.
+    /// Use the top padding again below the row, stopping before any page content.
+    private static func header(_ detail: [Bool], width: Int, height: Int) -> CGRect? {
+        guard width >= 480, height >= 120 else { return nil }
+        func blank(_ y: Int) -> Bool { !detail[y * width..<(y + 1) * width].contains(true) }
+        guard let start = (0..<26).first(where: { !blank($0) }), start >= 6,
+              let bottom = (start + 12..<90).first(where: { y in (y..<y + 12).allSatisfy(blank) }),
+              (36...96).contains(start + bottom) else { return nil }
+        let fifth = width / 5
+        let occupied = (0..<5).filter { section in
+            (start..<bottom).contains { y in
+                let x = y * width + section * fifth
+                return detail[x..<x + fifth].contains(true)
+            }
+        }
+        guard occupied.first == 0, occupied.last == 4, occupied.count >= 3 else { return nil }
+        let end = (bottom..<bottom + start).first { !blank($0) } ?? bottom + start
+        return CGRect(x: 0, y: 0, width: width, height: end)
+    }
+
+    /// A card can run into a toolbar above it, or be cut off by a footer.
+    /// Follow both sides from the intact edge. Never extend under the footer.
+    private static func openPanels(_ dividers: [Range<Int>: [Int]], left: [Bool], width: Int, height: Int) -> [CGRect] {
+        let bars = dividers.filter { $0.key.count >= width * 4 / 5 }.values.flatMap { $0 }
+        let headers = dividers.compactMap { span, edges -> (x: Int, y: Int)? in
+            guard span.count >= width / 3, let y = edges.first(where: { (28...96).contains($0) }) else { return nil }
+            return (span.lowerBound, y)
+        }
+        var result: [CGRect] = []
+        func sides(_ x: Int, _ right: Int, from top: Int, to bottom: Int) -> Bool {
+            guard bottom - top >= 48, bottom - top <= 360 else { return false }
+            func edge(_ x: Int, _ y: Int) -> Bool {
+                let i = y * width + x
+                return left[i - 6...i + 6].contains(true)
+            }
+            return (top + 7..<bottom - 7).allSatisfy { edge(x, $0) && edge(right, $0) }
+        }
+        for (span, edges) in dividers where span.count <= width / 2 && span.lowerBound > 6 && span.upperBound < width - 6 {
+            let x = span.lowerBound
+            for edge in edges {
+                if let bar = bars.filter({ $0 > edge }).min(), sides(x, span.upperBound, from: edge, to: bar) {
+                    result.append(CGRect(x: x, y: edge, width: span.count, height: bar - edge))
+                }
+                // Follow the header's break even if an ornament continues the bottom edge.
+                for corner in headers where abs(corner.x - span.upperBound) <= span.count / 4
+                    && corner.x < width - 6 && sides(x, corner.x, from: corner.y, to: edge) {
+                    result.append(CGRect(x: x, y: corner.y, width: corner.x - x, height: edge - corner.y))
+                    result.append(CGRect(x: 0, y: 0, width: width, height: corner.y))
+                }
+            }
+        }
+        return result
     }
 
     /// A feed with no card backgrounds still has repeated dividers with the same ends.
