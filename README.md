@@ -16,7 +16,7 @@ Snapario lives in the menu bar. Click its icon to show or hide the shelf; right-
 
 The shelf opens by itself when something arrives, a fresh capture flying into it (not with Reduce Motion on), and leaves by itself: 6 seconds after you drop, paste or copy something out, or after 30 seconds if you use nothing. It stays while you point at it, drag from it or write notes, and a shelf you opened yourself waits 5 minutes instead of 30 seconds. It fades for a few seconds before leaving unused, and pointing at it brings it back. A dot on the icon means a capture still waits unused.
 
-Removing or clearing moves Snapario's own captures to the Trash. Used ones are deleted a day after use.
+Removing or clearing moves Snapario's own captures to the Trash. Used ones are deleted a day after use, and one never used goes to the Trash after a week.
 
 ## Projects
 
