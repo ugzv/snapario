@@ -102,6 +102,89 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
     #expect(!found.contains { $0.kind != .picture && photo.insetBy(dx: -40, dy: 0).intersects($0.rect) && $0.rect.width < 300 }, "\(found.map(\.rect))")
 }
 
+/// A thumbnail with smooth sky and ground used to give two different crops depending
+/// on which half the pointer was over. Only the small button has edges of its own.
+@Test func thumbnailBandsAreNotButtons() {
+    let photo = CGRect(x: 80, y: 80, width: 128, height: 96)
+    let button = CGRect(x: 130, y: 118, width: 28, height: 20)
+    let image = canvas { context in
+        grain(context, photo)
+        context.setFillColor(CGColor(gray: 0.1, alpha: 1))
+        for y in [80, 146] {
+            context.fill(CGRect(x: 84, y: y, width: 120, height: 30))
+        }
+        context.setFillColor(CGColor(gray: 0.95, alpha: 1))
+        context.fill(button)
+    }
+    let boxes = seen(image)
+    for (point, expected) in [(CGPoint(x: 100, y: 90), photo), (CGPoint(x: 100, y: 165), photo),
+                              (CGPoint(x: button.midX, y: button.midY), button)] {
+        let levels = SmartSelect.levels(at: point, in: boxes, window: nil)
+        #expect(levels[SmartSelect.likely(levels)].rect.isClose(to: expected, within: 2), "\(levels)")
+    }
+}
+
+/// Without a hover background, scrolling up from a thumbnail used to skip the post
+/// and go straight to the page. A divider in the other column must not cut the post.
+@Test func feedPostsBetweenDividersAreReachable() {
+    let image = canvas { context in
+        context.setFillColor(CGColor(gray: 0.75, alpha: 1))
+        context.fill(CGRect(x: 0, y: 29, width: 600, height: 1))
+        for y in [145, 260] {
+            context.fill(CGRect(x: 50, y: y, width: 320, height: 1))
+        }
+        context.fill(CGRect(x: 390, y: 80, width: 180, height: 1))
+        for y in [50, 165] {
+            context.fill(CGRect(x: 65, y: y, width: 140, height: 12))
+            grain(context, CGRect(x: 250, y: y, width: 96, height: 72))
+        }
+    }
+    let boxes = seen(image)
+    for y in [30, 146] {
+        let levels = SmartSelect.levels(at: CGPoint(x: 300, y: y + 50), in: boxes, window: nil)
+        let post = CGRect(x: 50, y: y, width: 320, height: 114)
+        #expect(levels[SmartSelect.likely(levels)].kind == .picture)
+        #expect(levels.dropFirst().first?.rect.isClose(to: post, within: 2) == true)
+    }
+}
+
+/// A product image next to a label used to select the entire pill or its curved end.
+@Test func largeIconInAPillIsSelectable() {
+    let pill = CGRect(x: 60, y: 80, width: 220, height: 48)
+    let image = canvas { context in
+        context.setFillColor(CGColor(gray: 0.9, alpha: 1))
+        context.addPath(CGPath(roundedRect: pill, cornerWidth: 24, cornerHeight: 24, transform: nil))
+        context.fillPath()
+        context.setFillColor(CGColor(gray: 0.3, alpha: 1))
+        context.fillEllipse(in: CGRect(x: 80, y: 87, width: 26, height: 34))
+        context.setFillColor(CGColor(gray: 0.1, alpha: 1))
+        for i in 0..<14 { context.fill(CGRect(x: 124 + i * 9, y: 98, width: 6, height: 12)) }
+    }
+    let boxes = seen(image)
+    let levels = SmartSelect.levels(at: CGPoint(x: 92, y: 105), in: boxes, window: nil)
+    #expect(levels[SmartSelect.likely(levels)].kind == .picture)
+    #expect(levels.contains { $0.rect.isClose(to: pill, within: 2) })
+    let text = SmartSelect.levels(at: CGPoint(x: 155, y: 105), in: boxes, window: nil)
+    #expect(text[SmartSelect.likely(text)].rect.isClose(to: pill, within: 2))
+}
+
+/// A tilted print should keep the whole frame even when its photo fills only the middle.
+@Test func photoKeepsItsTiltedBorder() {
+    let image = canvas { context in
+        context.saveGState()
+        context.translateBy(x: 200, y: 150)
+        context.rotate(by: 0.15)
+        context.setStrokeColor(CGColor(gray: 0.3, alpha: 1))
+        context.stroke(CGRect(x: -80, y: -80, width: 160, height: 160), width: 4)
+        context.restoreGState()
+        grain(context, CGRect(x: 140, y: 90, width: 120, height: 120))
+    }
+    let boxes = seen(image)
+    let levels = SmartSelect.levels(at: CGPoint(x: 200, y: 150), in: boxes, window: nil)
+    let frame = CGRect(x: 107, y: 57, width: 186, height: 186)
+    #expect(levels[SmartSelect.likely(levels)].rect.isClose(to: frame, within: 3), "\(levels)")
+}
+
 /// Prevents: a row of photos taken as one thing.
 @Test func photosApartAreApart() {
     let image = canvas { context in
@@ -125,6 +208,20 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
     #expect(found.contains { $0.kind == .content && $0.rect.isClose(to: CGRect(x: 100, y: 100, width: 87, height: 14), within: 3) }, "\(found.map(\.rect))")
 }
 
+/// A lightly textured background used to hide every line of text on the page.
+@Test func grainOnAPageDoesNotHideItsHeading() {
+    let title = CGRect(x: 180, y: 120, width: 220, height: 32)
+    let image = canvas { context in
+        let page = CGRect(x: 0, y: 0, width: 600, height: 300)
+        grain(context, page)
+        context.setFillColor(CGColor(gray: 1, alpha: 0.8))
+        context.fill(page)
+        context.setFillColor(CGColor(gray: 0.1, alpha: 1))
+        for i in 0..<10 { context.fill(CGRect(x: 180 + i * 22, y: 120, width: 20, height: 32)) }
+    }
+    #expect(seen(image).contains { $0.kind == .content && $0.rect.isClose(to: title, within: 3) })
+}
+
 /// Prevents: a bar of separate links taken as one line, because one button on it is taller.
 @Test func separateLinksAreSeparate() {
     let image = canvas { context in
@@ -134,4 +231,30 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
     }
     let widest = seen(image).filter { $0.kind == .content }.map(\.rect.width).max() ?? 0
     #expect(widest < 120, "widest \(widest)")
+}
+
+/// A link in prose, a title beside a muted source, and a time beside a separator
+/// should each be selectable without the rest of the line.
+@Test func inlineLabelsKeepTheirOwnBoundaries() {
+    let image = canvas { context in
+        func words(_ x: Int, _ y: Int, _ count: Int, _ colour: CGColor) {
+            context.setFillColor(colour)
+            for i in 0..<count { context.fill(CGRect(x: x + i * 8, y: y, width: 5, height: 12)) }
+        }
+        let black = CGColor(gray: 0.1, alpha: 1), muted = CGColor(gray: 0.55, alpha: 1)
+        words(40, 40, 8, black)
+        words(108, 40, 8, CGColor(srgbRed: 0.1, green: 0.3, blue: 0.85, alpha: 1))
+        words(176, 40, 10, black)
+        words(40, 90, 14, black)
+        words(156, 90, 9, muted)
+        words(40, 140, 7, muted)
+        context.fill(CGRect(x: 100, y: 138, width: 1, height: 16))
+        words(108, 140, 6, muted)
+    }
+    let boxes = seen(image)
+    for (x, y, width) in [(108, 40, 61), (40, 90, 109), (156, 90, 69), (40, 140, 53)] {
+        let rect = CGRect(x: x, y: y, width: width, height: 12)
+        let levels = SmartSelect.levels(at: CGPoint(x: rect.midX, y: rect.midY), in: boxes, window: nil)
+        #expect(levels[SmartSelect.likely(levels)].rect.isClose(to: rect, within: 2), "\(levels)")
+    }
 }

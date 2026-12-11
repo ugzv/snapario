@@ -13,8 +13,18 @@ public enum SmartSelect {
         let under = boxes
             .filter { $0.rect.contains(point) && room.contains($0.rect) }
             .sorted { area($0.rect) < area($1.rect) }
+        // Whitespace sometimes joins a link to part of the preceding word. Keep
+        // smaller words only when they fit inside the stronger visual boundary.
+        let label = under.first { $0.kind == .label }?.rect
         var levels: [ScreenBox] = under.reduce(into: []) { levels, box in
-            if let last = levels.last, area(box.rect) < area(last.rect) * 1.25 { return }
+            if box.kind == .content, let label {
+                if area(box.rect) < area(label) * 1.25,
+                   area(box.rect) * 1.25 > area(label) || !label.insetBy(dx: -3, dy: -3).contains(box.rect) { return }
+            }
+            if let last = levels.last {
+                guard area(box.rect) >= area(last.rect) * 1.25,
+                      box.rect.insetBy(dx: -3, dy: -3).contains(last.rect) else { return }
+            }
             levels.append(box)
         }
         guard let window else { return levels }
@@ -27,7 +37,7 @@ public enum SmartSelect {
     /// round it, kept inside what holds it.
     public static func cut(_ index: Int, of levels: [ScreenBox]) -> CGRect {
         let box = levels[index]
-        guard box.kind == .content else { return box.rect }
+        guard box.isDetail else { return box.rect }
         let aired = box.rect.insetBy(dx: -air, dy: -air)
         let holder = levels.dropFirst(index + 1).first { $0.kind == .surface && $0.rect.contains(box.rect) }
         return holder.map { aired.intersection($0.rect) } ?? aired
@@ -42,8 +52,16 @@ public enum SmartSelect {
     /// not a paragraph.
     private static let narrowestProse: CGFloat = 200
 
-    private static func isOneThing(_ block: CGRect) -> Bool {
-        block.height <= 48 || block.height <= tallestBlock && block.width >= narrowestProse
+    private static func isOneThing(_ block: CGRect, around part: CGRect) -> Bool {
+        // Once we have a column or a complete line, widening it to include
+        // another column or a whole grid loses what the pointer singled out.
+        if block.height > 32, block.width > part.width * 1.6 { return false }
+        // A wide strip with much taller neighbours is a toolbar. Keep its links separate,
+        // while still letting a word expand to the line it shares a baseline with.
+        if block.width > block.height * 25, block.height > part.height * 1.6, block.width > part.width * 4 {
+            return false
+        }
+        return block.height <= 48 || block.height <= tallestBlock && block.width >= narrowestProse
     }
 
     /// The level a person most likely means: the button rather than its label, the paragraph
@@ -51,21 +69,26 @@ public enum SmartSelect {
     public static func likely(_ levels: [ScreenBox]) -> Int {
         var index = 0
         // A picture in a frame of its own, such as one on a soft backdrop, is seen as the frame.
-        if levels.count > 1, levels[0].kind == .picture, levels[1].kind == .surface,
-           area(levels[1].rect) <= area(levels[0].rect) * 2 {
-            return 1
+        if levels.count > 1, levels[0].kind == .picture, levels[1].kind == .surface {
+            let photo = levels[0].rect, frame = levels[1].rect
+            if area(frame) <= area(photo) * 2, abs(frame.midX - photo.midX) <= 4, abs(frame.midY - photo.midY) <= 4 {
+                return 1
+            }
         }
-        while index + 1 < levels.count, levels[index].kind == .content {
+        while index + 1 < levels.count, levels[index].isDetail {
             let now = levels[index].rect
             // A label or an icon stands for the control around it.
             let control = (index + 1..<levels.count).last { above in
                 let rect = levels[above].rect
-                return rect.height <= 64 && area(rect) <= area(now) * 9 && rect.insetBy(dx: 3, dy: 3).contains(now)
+                return levels[above].kind == .surface && rect.height <= 64
+                    && rect.width <= max(now.width * 3, rect.height * 4)
+                    && area(rect) <= max(area(now) * 9, 40 * 40) && rect.insetBy(dx: 3, dy: 3).contains(now)
             }
             let next = levels[index + 1]
             if let control {
                 index = control
-            } else if next.kind == .content, isOneThing(next.rect) {
+            } else if levels[index].kind == .content,
+                      next.kind == .label || next.kind == .content && isOneThing(next.rect, around: now) {
                 index += 1
             } else {
                 break
@@ -108,7 +131,7 @@ public enum SmartSelect {
             var near: CGFloat?
             for box in boxes where edge.crossOverlaps(box.rect, raw, within: 24) {
                 // A surface is caught on its edge; writing with room to breathe.
-                let room = box.kind == .content ? air : 0
+                let room = box.isDetail ? air : 0
                 for found in [edge.near(box.rect) - room, edge.far(box.rect) + room] {
                     let moved = found - wanted
                     guard abs(moved) <= near.map({ abs($0 - wanted) }) ?? tolerance,
@@ -167,7 +190,7 @@ public enum SmartSelect {
 
     /// Writing small enough that half of it is no use: a word across, a line down.
     private static func isText(_ box: ScreenBox, for edge: Side) -> Bool {
-        box.kind == .content && box.rect.height <= 28 && (!edge.isVertical || box.rect.width <= 160)
+        box.isDetail && box.rect.height <= 28 && (!edge.isVertical || box.rect.width <= 160)
     }
 
     /// How many words or lines a side at `at` would run through.
@@ -198,7 +221,7 @@ public enum SmartSelect {
         // Only along a line: down a page there is always a next line to take.
         guard best.cuts > 0, edge.isVertical else { return best.at }
         let crossed = boxes.filter {
-            $0.kind == .content && $0.rect.height <= 28 && edge.crossOverlaps($0.rect, area, within: -3)
+            $0.isDetail && $0.rect.height <= 28 && edge.crossOverlaps($0.rect, area, within: -3)
                 && wanted > $0.rect.minX && wanted < $0.rect.maxX
         }
         guard let end = crossed.map({ (edge.outward > 0 ? $0.rect.maxX : $0.rect.minX) + air * edge.outward })

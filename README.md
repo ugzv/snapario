@@ -50,6 +50,8 @@ A capture none of these decides is left without a project rather than guessed. T
 
 Whatever is under the pointer lights up: a button, a paragraph of text, a list entry, a picture, a card, a panel or the whole window. Click to capture it. Scroll, or press ↑ and ↓, for something larger or smaller, down to a single line or word. This is worked out from the picture on this Mac, so it works in any app, terminals included, and needs no extra access.
 
+In a feed, point at a thumbnail to take the picture. Press ↑ to include the post when Snapario can see its edges or the dividers between posts. Changes in text colour and vertical separators help it pick out individual links and labels.
+
 Or drag. The edges of a drag catch on the edges of what is on screen and of the window, and on the spot that leaves equal space on both sides. An edge does not cut a word or a line in half when a clean place is close, and runs on to the end of lines you have mostly taken. Hold ⌘ to drag freely, and Space to move the area while you drag it.
 
 ## Freeze and mark

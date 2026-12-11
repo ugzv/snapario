@@ -27,6 +27,21 @@ private let pickCases: [(String, [ScreenBox], CGPoint, CGRect)] = [
     // Prevents: a line of small text being skipped for the card around it.
     ("a lone line is itself", [card, content(120, 150, 400, 12)],
      CGPoint(x: 200, y: 155), CGRect(x: 120, y: 150, width: 400, height: 12)),
+    ("a link does not select a whole navigation bar", [content(380, 78, 43, 11), content(89, 66, 1068, 26)],
+     CGPoint(x: 402, y: 84), CGRect(x: 380, y: 78, width: 43, height: 11)),
+    ("a digit stands for a pager button", [surface(100, 100, 32, 28), content(113, 109, 6, 10)],
+     CGPoint(x: 116, y: 114), CGRect(x: 100, y: 100, width: 32, height: 28)),
+    ("a coloured label still selects its button",
+     [surface(100, 100, 92, 32), ScreenBox(CGRect(x: 119, y: 109, width: 54, height: 14), .label)],
+     CGPoint(x: 142, y: 117), CGRect(x: 100, y: 100, width: 92, height: 32)),
+    ("a column does not expand into its neighbour", [content(20, 20, 300, 58), content(20, 20, 680, 58)],
+     CGPoint(x: 116, y: 36), CGRect(x: 20, y: 20, width: 300, height: 58)),
+    ("a link wins over a word joined to its neighbour",
+     [content(264, 90, 114, 15), ScreenBox(CGRect(x: 291, y: 90, width: 142, height: 15), .label)],
+     CGPoint(x: 365, y: 96), CGRect(x: 291, y: 90, width: 142, height: 15)),
+    ("a link wins over a similar sized fragment",
+     [content(465, 90, 254, 14), ScreenBox(CGRect(x: 445, y: 90, width: 299, height: 14), .label)],
+     CGPoint(x: 501, y: 96), CGRect(x: 445, y: 90, width: 299, height: 14)),
     // Prevents: a click on one of a list's short entries taking the whole list.
     ("a list's entry is itself", [card, content(120, 150, 90, 130), content(120, 150, 60, 14)],
      CGPoint(x: 140, y: 156), CGRect(x: 120, y: 150, width: 60, height: 14)),
@@ -36,6 +51,8 @@ private let pickCases: [(String, [ScreenBox], CGPoint, CGRect)] = [
     // Prevents: a click on a photo in a soft frame taking only the sharp part.
     ("a framed picture is the frame", [surface(100, 140, 300, 140), picture(150, 140, 200, 140)],
      CGPoint(x: 250, y: 200), CGRect(x: 100, y: 140, width: 300, height: 140)),
+    ("a large photo does not select the card and its caption", [card, picture(115, 115, 570, 210)],
+     CGPoint(x: 250, y: 200), CGRect(x: 115, y: 115, width: 570, height: 210)),
     // Prevents: a click on a card's empty space taking something inside it.
     ("empty space is the card", [card, content(120, 150, 400, 12)], CGPoint(x: 600, y: 350), card.rect),
 ]
@@ -44,6 +61,15 @@ private let pickCases: [(String, [ScreenBox], CGPoint, CGRect)] = [
 func likelyPick(name: String, boxes: [ScreenBox], point: CGPoint, expected: CGRect) {
     let levels = SmartSelect.levels(at: point, in: boxes, window: nil)
     #expect(levels[SmartSelect.likely(levels)].rect == expected, "\(name)")
+}
+
+/// Scrolling up from the top of a thumbnail must reach its card without clipping
+/// the image to a line that happens to overlap it.
+@Test func largerLevelsKeepTheWholePicture() {
+    let photo = picture(540, 130, 128, 98)
+    let header = content(120, 110, 560, 50)
+    let levels = SmartSelect.levels(at: CGPoint(x: 600, y: 150), in: [photo, header, card], window: nil)
+    #expect(levels == [photo, card])
 }
 
 /// Prevents: scrolling past the window, or stepping through boxes that look the same.

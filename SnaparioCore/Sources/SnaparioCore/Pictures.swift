@@ -13,10 +13,10 @@ enum Pictures {
 
     /// `rgba` is four bytes a pixel, rows from the top, `scale` pixels to a point. The
     /// pictures are in points.
-    static func find(rgba: [UInt8], width: Int, height: Int, scale: Int) -> [CGRect] {
+    static func find(rgba: [UInt8], width: Int, height: Int, scale: Int) -> (pictures: [CGRect], grain: [CGRect]) {
         let side = block * scale
         let columns = width / side, rows = height / side
-        guard columns > 0, rows > 0 else { return [] }
+        guard columns > 0, rows > 0 else { return ([], []) }
         return rgba.withUnsafeBufferPointer { bytes in
             func difference(_ a: Int, _ b: Int) -> Int {
                 max(abs(Int(bytes[a * 4]) - Int(bytes[b * 4])),
@@ -38,14 +38,34 @@ enum Pictures {
                     textured[row * columns + column] = across > enough && down > enough
                 }
             }
-            return regions(textured, columns: columns, rows: rows).flatMap { cells in
+            // A paper texture changes pixel by pixel but stays nearly the same colour
+            // a block away. Keep the text and controls drawn over such backgrounds.
+            func isPaper(_ rect: CGRect) -> Bool {
+                var similar = 0, total = 0
+                for y in stride(from: Int(rect.minY), to: Int(rect.maxY) - side, by: side) {
+                    for x in stride(from: Int(rect.minX), to: Int(rect.maxX) - side, by: side) {
+                        let at = y * width + x
+                        total += 1
+                        if difference(at, at + side) < 12 && difference(at, at + side * width) < 12 { similar += 1 }
+                    }
+                }
+                return total >= 100 && similar * 5 >= total * 4
+            }
+            var grain: [CGRect] = []
+            let points = CGAffineTransform(scaleX: 1 / CGFloat(scale), y: 1 / CGFloat(scale))
+            let pictures = regions(textured, columns: columns, rows: rows).flatMap { cells -> [CGRect] in
                 let rough = CGRect(x: cells.minX * side, y: cells.minY * side, width: cells.width * side, height: cells.height * side)
+                if isPaper(rough) {
+                    grain.append(rough.applying(points))
+                    return []
+                }
                 let exact = sharpened(rough, reach: side * 3 / 2, width: width, height: height) { difference($0, $1) > 4 }
                 // A gap of two points or more with nothing in it parts two pictures.
                 return parted(exact, gap: 2 * scale, width: width, height: height) { difference($0, $1) <= 2 }
             }
             .filter { $0.width >= CGFloat(32 * scale) && $0.height >= CGFloat(32 * scale) }
-            .map { $0.applying(CGAffineTransform(scaleX: 1 / CGFloat(scale), y: 1 / CGFloat(scale))).integral }
+            .map { $0.applying(points).integral }
+            return (pictures, grain)
         }
     }
 
