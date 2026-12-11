@@ -28,6 +28,7 @@ enum TextBlocks {
                 y: max(Int(inside.minY), 0)..<max(min(Int(inside.maxY), height), max(Int(inside.minY), 0))),
                 into: &found, isRoot: true)
         }
+        page.localLines(width: width, height: height, into: &found)
         return (found, icons)
     }
 
@@ -136,6 +137,61 @@ enum TextBlocks {
             return icon.maxX < CGFloat(groups[1].lowerBound) ? icon : nil
         }
 
+        /// A diagonal edge or an icon in another column can bridge all the blank
+        /// rows on a page. Find baselines locally, then read across their full width.
+        func localLines(width: Int, height: Int, into found: inout [ScreenBox]) {
+            guard width >= 48, height >= 12 else { return }
+            var bands = Set<Range<Int>>()
+            var unique = Set<CGRect>()
+            for x in Swift.stride(from: 2, to: width - 32, by: 32) {
+                let strip = Region(x: x..<x + 32, y: 1..<height)
+                for y in lines(strip) where (9...72).contains(y.count) && bands.insert(y).inserted {
+                    let band = Region(x: 1..<width, y: y)
+                    for span in joined(columns(band), under: { _, _ in max(10, y.count * 3 / 4) }) where span.count >= 40 {
+                        // Only accept a line with clear space immediately above and below it.
+                        // The strip might cut off ascenders or descenders.
+                        guard let top = (1...5).map({ y.lowerBound - $0 }).first(where: { $0 >= 0 && count(span, $0..<$0+1) == 0 }),
+                              let end = (0...4).map({ y.upperBound + $0 }).first(where: { $0 < height && count(span, $0..<$0+1) == 0 }),
+                              let line = trimmed(Region(x: span, y: top + 1..<end)), !isRowOfThings(line) else { continue }
+                        let rect = CGRect(x: line.x.lowerBound, y: line.y.lowerBound, width: line.x.count - 1, height: line.y.count - 1)
+                        unique.insert(rect)
+                    }
+                }
+            }
+
+            // Evenly spaced lines with a common margin include the short last line.
+            let rows = unique.sorted { ($0.minY, $0.minX, $0.width, $0.height) < ($1.minY, $1.minX, $1.width, $1.height) }
+            found += rows.map { ScreenBox($0, .content) }
+            var used = Set<Int>()
+            for i in rows.indices where !used.contains(i) {
+                let first = rows[i]
+                guard first.width >= 140, first.height <= 36 else { continue }
+                var block = first, last = first
+                var spacing: CGFloat?
+                var lines = 1
+                for j in rows.indices.dropFirst(i + 1) {
+                    let row = rows[j]
+                    let gap = row.midY - last.midY
+                    if gap > first.height * 2.45 + 3 { break }
+                    guard row.minY > last.maxY, abs(row.height - first.height) <= max(4, first.height / 3),
+                          abs(row.minX - first.minX) <= 8 || abs(row.midX - first.midX) <= 8 else { continue }
+                    if let spacing, abs(spacing - gap) > 4 { break }
+                    if row.maxY - first.minY > 240 { break }
+                    spacing = spacing ?? gap
+                    block = block.union(row)
+                    last = row
+                    lines += 1
+                    used.insert(j)
+                }
+                if lines >= 3, block.width >= 200 {
+                    // A shorter, overlapping run of the same lines is a partial paragraph.
+                    found.removeAll { $0.kind == .content && $0.rect.height > first.height * 2.3
+                        && block.insetBy(dx: -3, dy: -3).contains($0.rect) && $0.rect.width > block.width * 0.8 }
+                    found.append(ScreenBox(block, .content))
+                }
+            }
+        }
+
         /// Splits a region along its widest kind of gap, adding each part and reading into it.
         func read(_ region: Region, into found: inout [ScreenBox], depth: Int = 0, isRoot: Bool = false) {
             guard depth < 12, let region = trimmed(region) else { return }
@@ -160,7 +216,16 @@ enum TextBlocks {
                 let blocks = joined(lines) { last, next in
                     // By the height of one line, which a block already joined has many of.
                     let line = lines.last { $0.upperBound == last.upperBound }?.count ?? next.count
+                    if min(line, next.count) < 18, max(line, next.count) * 4 > min(line, next.count) * 5 { return 3 }
                     return max(Int(Double(min(line, next.count)) * TextBlocks.lineGap), 3)
+                }
+                // Restore a short final line where only the descenders change the gap.
+                if lines.count >= 3, blocks.count > 1, region.x.count >= 200 {
+                    let step = lines[1].lowerBound - lines[0].lowerBound
+                    if step <= lines[0].count * 2, zip(lines, lines.dropFirst()).allSatisfy({ abs($1.lowerBound - $0.lowerBound - step) <= 3 }) {
+                        add(region, to: &found)
+                        return take(lines.map { Region(x: region.x, y: $0) })
+                    }
                 }
                 // One block of close lines goes on to its lines.
                 return take((blocks.count > 1 ? blocks : lines).map { Region(x: region.x, y: $0) })
@@ -215,14 +280,34 @@ enum TextBlocks {
                     && glyphs[i + 1].lowerBound - glyph.upperBound >= 2
                     && count(glyph, line.y) >= line.y.count * 3 / 2
                 let colour = bar ? Ink.divider : ink(glyph)
-                if let last = parts.last, last.ink == colour {
+                let separate = i > 0 && glyph.lowerBound - glyphs[i - 1].upperBound >= max(6, line.y.count / 2)
+                if let last = parts.last, last.ink == colour, !separate {
                     parts[parts.count - 1].span = last.span.lowerBound..<glyph.upperBound
                 } else {
                     parts.append((colour, glyph))
                 }
             }
             let accented = parts.contains { $0.ink == .accent }
-            guard accented || parts.count > 1 else { return }
+            guard accented || parts.contains(where: { $0.ink != parts.first?.ink }) else { return }
+            // Compact metadata split by bars often contains several independent
+            // values, with a much shorter connector in between. Keep those stops.
+            if line.y.count <= 13, parts.contains(where: { $0.ink == .divider }) {
+                for part in parts where part.ink == .quiet && part.span.count >= line.y.count * 10 {
+                    let words = joined(glyphs.filter { part.span.contains($0.lowerBound) }) { _, _ in 2 }
+                    guard words.count >= 4 else { continue }
+                    var start = part.span.lowerBound
+                    for i in words.indices.dropFirst().dropLast() where words[i].count <= line.y.count * 5 / 4 {
+                        guard words[i].lowerBound - start >= line.y.count * 2,
+                              words[i-1].count >= line.y.count * 2 else { continue }
+                        add(Region(x: start..<words[i-1].upperBound, y: line.y), kind: .label, to: &found)
+                        // A narrow separate value belongs with the words that follow.
+                        start = start == part.span.lowerBound ? words[i].upperBound : words[i].lowerBound
+                    }
+                    if start != part.span.lowerBound, let last = trimmed(Region(x: start..<part.span.upperBound, y: line.y)) {
+                        add(last, kind: .label, to: &found)
+                    }
+                }
+            }
             for part in parts where part.ink != .divider && (!accented || part.ink == .accent) {
                 guard part.span.count >= 16, let label = trimmed(Region(x: part.span, y: line.y)) else { continue }
                 add(label, kind: .label, to: &found)

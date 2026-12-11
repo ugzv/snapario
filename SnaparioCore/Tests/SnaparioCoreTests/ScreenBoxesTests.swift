@@ -312,3 +312,48 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
         #expect(levels[SmartSelect.likely(levels)].rect.isClose(to: rect, within: 2), "\(levels)")
     }
 }
+
+@Test func paragraphKeepsShortLastLineAcrossWiderLeading() throws {
+    let image = canvas { context in
+        context.setFillColor(CGColor(gray: 0.1, alpha: 1))
+        for (row, length) in [36, 34, 36, 8].enumerated() {
+            for i in 0..<length { context.fill(CGRect(x: 80 + i * 8, y: 40 + row * 24, width: 5, height: 12)) }
+        }
+    }
+    let levels = SmartSelect.levels(at: CGPoint(x: 150, y: 70), in: seen(image), window: nil)
+    try #require(!levels.isEmpty)
+    #expect(levels[SmartSelect.likely(levels)].rect.isClose(to: CGRect(x: 80, y: 40, width: 285, height: 84), within: 3))
+}
+
+@Test func slantedPanelEdgeDoesNotSwallowItsLabel() {
+    let image = canvas { context in
+        context.setFillColor(CGColor(gray: 0.2, alpha: 1))
+        context.move(to: CGPoint(x: 310, y: 50))
+        context.addLine(to: CGPoint(x: 600, y: 50))
+        context.addLine(to: CGPoint(x: 600, y: 270))
+        context.addLine(to: CGPoint(x: 220, y: 270))
+        context.fillPath()
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        for i in 0..<15 { context.fill(CGRect(x: 360 + i * 9, y: 115, width: 5, height: 16)) }
+    }
+    #expect(seen(image).contains { $0.rect.isClose(to: CGRect(x: 360, y: 115, width: 131, height: 16), within: 2) })
+}
+
+@Test func illustrationStraddlingACardIsOneTarget() throws {
+    let image = canvas { context in
+        context.setFillColor(CGColor(gray: 0.9, alpha: 1))
+        context.fill(CGRect(x: 125, y: 145, width: 350, height: 155))
+        context.setFillColor(CGColor(srgbRed: 0.2, green: 0.4, blue: 0.85, alpha: 1))
+        context.fillEllipse(in: CGRect(x: 210, y: 55, width: 180, height: 180))
+        context.setFillColor(CGColor(srgbRed: 0.9, green: 0.4, blue: 0.1, alpha: 1))
+        context.fillEllipse(in: CGRect(x: 245, y: 100, width: 115, height: 100))
+        // Detail wider than the silhouette where it crosses the panel.
+        context.fill(CGRect(x: 195, y: 88, width: 210, height: 15))
+    }
+    let boxes = seen(image)
+    for y in [90, 145, 190] {
+        let levels = SmartSelect.levels(at: CGPoint(x: 300, y: y), in: boxes, window: nil)
+        try #require(!levels.isEmpty)
+        #expect(levels[SmartSelect.likely(levels)].rect.isClose(to: CGRect(x: 195, y: 55, width: 210, height: 180), within: 4))
+    }
+}

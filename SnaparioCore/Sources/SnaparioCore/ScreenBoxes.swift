@@ -141,8 +141,13 @@ public enum ScreenBoxes {
             let at = (min(max(y, 0), height - 1) * scale * pixelsWide + min(max(x, 0), width - 1) * scale) * 4
             return Int(rgba[at]) + Int(rgba[at + 1]) + Int(rgba[at + 2])
         }
+        let flats = surfaces(left: left, above: above, width: width, height: height)
+        for surface in flats {
+            if let art = artwork(on: surface.rect, left: left, above: above, width: width, height: height),
+               !pictures.contains(where: { $0.intersects(art) }) { pictures.append(art) }
+        }
         // Skip soft margins running partway into a picture and bands inside it.
-        let surfaces = (surfaces(left: left, above: above, width: width, height: height) + rings)
+        let surfaces = (flats + rings)
             .filter { surface in
                 !pictures.contains { picture in
                     straddles(surface.rect, picture) || isBackdrop(surface.rect, in: picture)
@@ -154,7 +159,13 @@ public enum ScreenBoxes {
             roots: surfaces.map(\.rect))
         // Detail that straddles the edge of a pane or a card is two things run together.
         let holders = surfaces.filter { $0.rect.width >= 80 && $0.rect.height >= 40 }
-        let whole = content.filter { piece in !holders.contains { straddles(piece.rect, $0.rect) } }
+        let whole = content.filter { piece in
+            if !holders.contains(where: { straddles(piece.rect, $0.rect) }) { return true }
+            // A foreground dialog may overlap a pane behind it. Keep the text
+            // when its margins agree with the dialog on both sides.
+            return holders.contains { $0.rect.contains(piece.rect) && piece.rect.width > $0.rect.width * 0.8
+                && abs(piece.rect.midX - $0.rect.midX) < 20 && piece.rect.height >= 48 }
+        }
         // A frame holding a picture and next to nothing else, such as a photo with a plain
         // backdrop, is seen as one picture.
         let frames = surfaces.map(\.rect).filter {
@@ -172,10 +183,48 @@ public enum ScreenBoxes {
         let boxes = distinct(seen.map { ScreenBox($0, .picture) } + loose + apart + posts.map { ScreenBox($0, .surface) })
         return boxes.map { box in
             guard !box.isDetail else { return box }
+            // Very short strips of solid ink are often the outline of an underlined word.
+            if box.kind == .surface, box.rect.height <= 18, box.rect.width > box.rect.height * 2 {
+                return ScreenBox(box.rect, .label)
+            }
             var fitted = box
             fitted.cornerRadius = cornerRadius(of: box.rect, left: left, above: above, width: width)
             return fitted
         }
+    }
+
+    /// A logo or illustration can sit across the top of a card. Trace the break
+    /// in the border in both directions before clearing that edge from the text.
+    private static func artwork(on frame: CGRect, left: [Bool], above: [Bool], width: Int, height: Int) -> CGRect? {
+        let y = Int(frame.minY), x = Int(frame.minX), end = Int(frame.maxX)
+        guard y > 32, frame.width >= 120, frame.height >= 48 else { return nil }
+        let edge = (x..<end).filter { above[y * width + $0] }
+        guard let first = edge.first, let last = edge.last, first - x < 12, end - last < 12 else { return nil }
+        // Detail inside the illustration can cross the same scan line.
+        let gaps = zip(edge, edge.dropFirst()).filter { $1 - $0 > 2 }
+        guard let start = gaps.first?.0, let stop = gaps.last?.1,
+              stop - start >= 48, start > x + 8, stop < end - 8 else { return nil }
+        let reach = stop - start
+        let span = max(x + 2, start - reach / 5)..<min(end - 2, stop + reach / 5)
+        func ink(_ row: Int) -> Bool {
+            span.contains { left[row * width + $0] || above[row * width + $0] }
+        }
+        var top = y, bottom = y
+        while top > 1, y - top < reach, ink(top - 1) { top -= 1 }
+        while bottom + 1 < height, bottom - y < reach, ink(bottom + 1) { bottom += 1 }
+        guard min(y - top, bottom - y) > reach / 4, max(y - top, bottom - y) < reach else { return nil }
+        // The illustration can be wider than its intersection with the card.
+        // Follow connected ink out to the first clear column, ignoring the border.
+        func crosses(_ column: Int) -> Bool {
+            (top...bottom).contains { row in
+                abs(row - y) > 2 && (left[row * width + column] || above[row * width + column])
+            }
+        }
+        var lo = start, hi = stop
+        while lo > x + 1, crosses(lo - 1) { lo -= 1 }
+        while hi + 1 < end, crosses(hi + 1) { hi += 1 }
+        guard hi - lo <= reach * 2 else { return nil }
+        return CGRect(x: lo, y: top, width: hi - lo, height: bottom - top)
     }
 
     /// Scan diagonally in from each corner until the first edge. On a circular
@@ -458,6 +507,9 @@ public enum ScreenBoxes {
     private static func rows(between dividers: [Range<Int>: [Int]], width: Int) -> [CGRect] {
         let headers = dividers.filter { $0.key.count >= width * 4 / 5 }
         var rows: [CGRect] = []
+        if let header = headers.values.flatMap({ $0 }).filter({ (32...84).contains($0) }).min() {
+            rows.append(CGRect(x: 0, y: 0, width: width, height: header))
+        }
         for (span, edges) in dividers {
             guard let first = edges.first, zip(edges, edges.dropFirst()).contains(where: { $1 - $0 >= 80 }) else { continue }
             var top = headers.filter { $0.key.contains(span) }.compactMap { $0.value.last { $0 < first } }.max()

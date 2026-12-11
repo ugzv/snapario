@@ -18,6 +18,12 @@ private let card = surface(100, 100, 600, 300)
 
 /// Each case: what is on screen, where the pointer is, and what a click should take.
 private let pickCases: [(String, [ScreenBox], CGPoint, CGRect)] = [
+    ("the whole toolbar does not swallow a distinct item", [content(150, 40, 85, 24), content(70, 40, 1040, 24)],
+     CGPoint(x: 180, y: 50), CGRect(x: 150, y: 40, width: 85, height: 24)),
+    ("a headline stays separate from body copy", [content(80, 90, 262, 92), content(80, 90, 270, 180)],
+     CGPoint(x: 160, y: 110), CGRect(x: 80, y: 90, width: 262, height: 92)),
+    ("a tiny background behind part of a heading is not a button", [surface(130, 90, 40, 16), content(50, 90, 175, 18)],
+     CGPoint(x: 150, y: 95), CGRect(x: 50, y: 90, width: 175, height: 18)),
     // Prevents: a click on a button's word taking the word alone.
     ("a label stands for its button", [card, surface(500, 330, 90, 32), content(520, 340, 50, 12)],
      CGPoint(x: 540, y: 346), CGRect(x: 500, y: 330, width: 90, height: 32)),

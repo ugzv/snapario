@@ -28,6 +28,10 @@ public enum SmartSelect {
                 if area(box.rect) < area(label) * 1.25,
                    area(box.rect) * 1.25 > area(label) || !label.insetBy(dx: -3, dy: -3).contains(box.rect) { return }
             }
+            // Underlines and the solid parts of a glyph can look like tiny controls.
+            if box.kind == .surface, box.rect.height <= 24, (box.cornerRadius ?? 0) <= 5,
+               under.contains(where: { $0.isDetail && $0.rect.width >= box.rect.width * 1.6
+                   && abs($0.rect.midY - box.rect.midY) <= 3 && $0.rect.height <= box.rect.height + 5 }) { return }
             if let last = levels.last {
                 guard area(box.rect) >= area(last.rect) * 1.25,
                       box.rect.insetBy(dx: -3, dy: -3).contains(last.rect) else { return }
@@ -69,7 +73,17 @@ public enum SmartSelect {
     public static func cut(_ index: Int, of levels: [ScreenBox]) -> CGRect {
         let box = levels[index]
         guard box.isDetail else { return box.rect }
-        let aired = box.rect.insetBy(dx: -air, dy: -air)
+        // Preserve the clear space around a large isolated wordmark or icon.
+        let rect = box.rect
+        let padding: CGFloat
+        if isIcon(rect) {
+            padding = max(2, (20 - min(rect.width, rect.height)) / 2)
+        } else if rect.height >= 55, rect.width > rect.height * 3, rect.width < 300 {
+            padding = 10
+        } else {
+            padding = air
+        }
+        let aired = box.rect.insetBy(dx: -padding, dy: -padding)
         let holder = levels.dropFirst(index + 1).first { $0.kind == .surface && $0.rect.contains(box.rect) }
         return holder.map { aired.intersection($0.rect) } ?? aired
     }
@@ -83,15 +97,17 @@ public enum SmartSelect {
     /// not a paragraph.
     private static let narrowestProse: CGFloat = 200
 
+    private static func isIcon(_ rect: CGRect) -> Bool {
+        (13...20).contains(rect.width) && (15...20).contains(rect.height)
+    }
+
     private static func isOneThing(_ block: CGRect, around part: CGRect) -> Bool {
         // Once we have a column or a complete line, widening it to include
         // another column or a whole grid loses what the pointer singled out.
-        if block.height > 32, block.width > part.width * 1.6 { return false }
-        // A wide strip with much taller neighbours is a toolbar. Keep its links separate,
-        // while still letting a word expand to the line it shares a baseline with.
-        if block.width > block.height * 25, block.height > part.height * 1.6, block.width > part.width * 4 {
-            return false
-        }
+        if block.height > 32, block.width > part.width * 1.6, part.width >= 160 || block.height > part.height * 1.5 { return false }
+        if block.width > part.width * 4, block.height > part.height * 1.6, block.width > 360 { return false }
+        if part.height > 48, block.height > part.height * 1.5 { return false }
+        if block.width > 500, block.width > part.width * 5, part.width >= 60, part.height >= 20 { return false }
         return block.height <= 48 || block.height <= tallestBlock && block.width >= narrowestProse
     }
 
@@ -113,12 +129,15 @@ public enum SmartSelect {
                 let rect = levels[above].rect
                 let inset: CGFloat = levels[above].cornerRadius == rect.height / 2 ? 1 : 3
                 return levels[above].kind == .surface && rect.height <= 64
+                    && (rect.height <= 44 || levels[above].cornerRadius != 0 || rect.width < rect.height * 1.4)
                     && rect.width <= max(now.width * 3, rect.height * 4)
                     && area(rect) <= max(area(now) * 9, 40 * 40) && rect.insetBy(dx: inset, dy: inset).contains(now)
             }
             let next = levels[index + 1]
             if let control {
                 index = control
+            } else if isIcon(now), next.rect.width > now.width * 6 {
+                break
             } else if levels[index].kind == .content,
                       next.kind == .label || next.kind == .content && isOneThing(next.rect, around: now) {
                 index += 1
