@@ -29,6 +29,12 @@ extension ShelfStore {
         item.title = title
         item.capturedArea = Area(x: area.minX, y: area.minY, width: area.width, height: area.height)
         item.capturedWindow = capture.windowID
+        if capture.windowID != nil {
+            item.frame = CaptureFrame(UserDefaults.standard.on(Setting.frameWindowCaptures) ? .desktop : .clean)
+        } else if var frame = capture.frame {
+            if !UserDefaults.standard.on(Setting.smartFrames) { frame.background = .clean }
+            item.frame = frame
+        }
         item.markers = marks.isEmpty ? nil : marks
         item.setID = capture.batch
 

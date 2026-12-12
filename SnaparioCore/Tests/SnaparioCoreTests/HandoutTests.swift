@@ -111,6 +111,7 @@ private func hiddenDetailsStayOutOfText(areas: Areas, origin: Origin) {
         let outgoing = [
             ("caption", item.caption ?? ""), ("outgoingTitle", item.outgoingTitle),
             ("outgoingName", item.outgoingName), ("strip", strip),
+            ("agent metadata", item.agentSource.values.joined(separator: " ")),
         ]
         for (field, text) in outgoing {
             let leaked = privateWords.filter { text.lowercased().contains($0) }

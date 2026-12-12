@@ -88,6 +88,7 @@ final class SelectionState {
         var window: Window?
         /// True when scrolling goes to something larger or smaller.
         var hasLevels = false
+        var frame: CaptureFrame?
         var correction: PickHistory.Choice?
         var learned = false
         var stepped = false

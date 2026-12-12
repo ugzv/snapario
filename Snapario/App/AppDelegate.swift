@@ -11,7 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var menuBarIcon: MenuBarIcon?
     private var clipboard: ClipboardWatcher?
     private var folders: [FolderWatcher] = []
-    private var hotKeys: [HotKey] = []
+    private(set) var hotKeys: [HotKey] = []
     private var purgeTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -140,7 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func captureAgain(_ item: ShelfItem) {
         guard let area = item.capturedArea else { return }
         capture?.repeatCapture(
-            of: CGRect(x: area.x, y: area.y, width: area.width, height: area.height), window: item.capturedWindow)
+            of: CGRect(x: area.x, y: area.y, width: area.width, height: area.height), window: item.capturedWindow, frame: item.frame)
     }
 
     /// Opens the notes editor for the newest picture on the shelf.

@@ -1,13 +1,49 @@
-import Foundation
+import AppKit
 import SnaparioCore
 
 /// The dressed-up pictures handed out in place of items' own files: hidden parts covered,
 /// notes and the context strip drawn on. They are made in the background, ahead of a drag.
 final class ShelfExports {
-    /// Whether captures get a strip saying where they came from, and whether large ones are
-    /// shrunk, as the switches in the menu say.
     static var options: Annotator.Options {
-        Annotator.Options(context: UserDefaults.standard.on(Setting.contextStrip), shrink: UserDefaults.standard.on(Setting.shrinkCaptures))
+        Annotator.Options(context: UserDefaults.standard.on(Setting.contextStrip), shrink: false,
+                          presentation: true, branding: UserDefaults.standard.on(Setting.branding))
+    }
+
+    /// Only read the isolated wallpaper layer, never a desktop screenshot. Share
+    /// one lookup across a burst and keep it in memory only.
+    private static var desktops: [CGDirectDisplayID: (time: Date, task: Task<CGImage?, Never>, image: CGImage?)] = [:]
+
+    private static func display(for item: ShelfItem) -> NSScreen? {
+        guard item.frame?.background == .desktop, item.awaitingCheck != true else { return nil }
+        #if DEBUG
+        if SelfCheck.isOn || ProcessInfo.processInfo.environment["SNAPARIO_DATA"] != nil { return nil }
+        #endif
+        guard CGPreflightScreenCaptureAccess() else { return nil }
+        guard let area = item.capturedArea else { return NSScreen.main }
+        let middle = CGPoint(x: area.x + area.width / 2, y: area.y + area.height / 2)
+        return NSScreen.screens.first { $0.frame.flippedOnMainScreen.contains(middle) }
+    }
+
+    static func presentation(for item: ShelfItem) async -> Annotator.Options {
+        var result = options
+        guard let screen = display(for: item) else { return result }
+        let id = screen.displayID
+        let now = Date()
+        desktops = desktops.filter { now.timeIntervalSince($0.value.time) < 60 }
+        if desktops[id] == nil {
+            let bounds = screen.frame.flippedOnMainScreen
+            let task = Task {
+                let shooter = ScreenShooter()
+                shooter.lookUp()
+                return await shooter.wallpaper(behind: bounds)
+            }
+            desktops[id] = (now, task, nil)
+        }
+        if let current = desktops[id] {
+            result.wallpaper = await current.task.value
+            if desktops[id]?.time == current.time { desktops[id]?.image = result.wallpaper }
+        }
+        return result
     }
 
     /// How long a replaced picture stays on disk, in seconds.
@@ -30,22 +66,24 @@ final class ShelfExports {
     func file(for item: ShelfItem) -> URL? {
         guard item.awaitingCheck != true else { return nil }
         if let done = ready[item.id], remaking[item.id] == nil { return done }
-        let made = Annotator.hasAdditions(item, Self.options)
-            ? Annotator.export(item, Self.options, into: ShelfDisk.newExportFolder(for: item.id))
-            : nil
+        var options = Self.options
+        if let screen = Self.display(for: item) { options.wallpaper = Self.desktops[screen.displayID]?.image }
+        guard Annotator.hasAdditions(item, options) else { return item.handout(finished: nil) }
+        let made = Annotator.export(item, options, into: ShelfDisk.newExportFolder(for: item.id))
         if let made { ready[item.id] = made }
-        return item.handout(finished: made)
+        return made
     }
 
     /// Makes the item's picture anew. `done` gets it, or nil when none was made, unless a
     /// newer remake or `forget` overtook this one.
     func remake(_ item: ShelfItem, done: @escaping (URL?) -> Void) {
         let id = item.id
-        let options = Self.options
         let folder = ShelfDisk.newExportFolder(for: id)
         let run = UUID()
         remaking[id] = run
         Task {
+            let options = await Self.presentation(for: item)
+            guard remaking[id] == run else { return }
             let made = await Task.detached(priority: .userInitiated) {
                 Annotator.export(item, options, into: folder)
             }.value

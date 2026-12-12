@@ -56,12 +56,12 @@ private func privacyToggle(_ example: PrivacyCase) {
     #expect(item.hidden?.all(off: false, people: true).covered.count == item.covered.count + 1)
 }
 
-/// Export, resizing and centring a saved capture must all preserve the marked pill.
+/// Export and resizing a saved capture must all preserve the marked pill.
 @Test func markedCornersScaleWithTheirBox() throws {
     let picture = CGRect(x: 20, y: 30, width: 400, height: 300)
     let pill = CGRect(x: 80, y: 90, width: 90, height: 32)
     let marker = Marker(pill, on: picture, cornerRadius: 16)
-    let saved = try JSONEncoder().encode(marker.centred(picture.size, in: CGSize(width: 600, height: 480)))
+    let saved = try JSONEncoder().encode(marker)
     let restored = try JSONDecoder().decode(Marker.self, from: saved)
     #expect(restored.cornerRadius(in: CGSize(width: 180, height: 64)) == 32)
     let plain = try JSONDecoder().decode(Marker.self, from: JSONEncoder().encode(Marker(pill, on: picture)))

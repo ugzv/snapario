@@ -31,13 +31,19 @@ struct MarkerEditor: View {
     }
 
     var body: some View {
-        canvas
-            .padding(.horizontal, 24)
-            .padding(.top, 8)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .safeAreaInset(edge: .bottom, spacing: 14) {
-                EditorBar(model: model, zoom: zoom, close: { window?.close() }).padding(.bottom, 14)
+        Group {
+            if model.styling {
+                FrameEditor(model: model, window: window)
+            } else {
+                canvas
+                    .padding(.horizontal, 24)
+                    .padding(.top, 8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .safeAreaInset(edge: .bottom, spacing: 14) {
+                        EditorBar(model: model, zoom: zoom, close: { window?.close() }).padding(.bottom, 14)
+                    }
             }
+        }
             .background(.background.secondary)
             .task {
                 image = NSImage(contentsOf: item.url)
@@ -50,7 +56,7 @@ struct MarkerEditor: View {
                 ]) { event in
                     // Every open notes window watches, and each is shown every window's
                     // events: only its own are its business.
-                    guard event.window === window else { return event }
+                    guard event.window === window, !model.styling else { return event }
                     let taken = switch event.type {
                     case .keyDown: pressed(event)
                     case .keyUp: zoom.keyUp(event)

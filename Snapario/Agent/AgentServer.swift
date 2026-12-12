@@ -46,8 +46,9 @@ enum AgentServer {
             case "tools/call" where params["name"] as? String == toolName:
                 let arguments = params["arguments"] as? [String: Any]
                 let wanted = arguments?["sets"] as? Int ?? (arguments?["find"] == nil ? 1 : maxSets)
-                let text = shelf(sets: min(max(wanted, 1), maxSets), find: arguments?["find"] as? String ?? "")
-                send(id, result: ["content": [["type": "text", "text": text]]])
+                let result = shelf(sets: min(max(wanted, 1), maxSets), find: arguments?["find"] as? String ?? "")
+                send(id, result: ["content": [["type": "text", "text": result.text]],
+                                  "structuredContent": ["items": result.items]])
             default:
                 send(id, error: ["code": -32601, "message": "Unknown method: \(method)"])
             }
@@ -81,15 +82,16 @@ enum AgentServer {
         ]
     }
 
-    /// Describes the newest sets and prepares their pictures the same way a drag would:
-    /// private parts covered, notes drawn on, shrunk to a size an agent can use.
-    private static func shelf(sets count: Int, find: String) -> String {
+    /// Keep the text response for older clients. Both responses point at the same
+    /// clean picture, with covers and numbered notes baked in.
+    private static func shelf(sets count: Int, find: String) -> (text: String, items: [[String: Any]]) {
         let items = ShelfDisk.items().filter { FileManager.default.fileExists(atPath: $0.url.path) }
         clearPictures(keeping: Set(items.map(\.id)))
         let sets = Grouper.sets(from: items).matching(find).suffix(count).reversed()
-        guard !sets.isEmpty else { return find.isEmpty ? "The shelf is empty." : "Nothing on the shelf matches \u{201C}\(find)\u{201D}." }
+        guard !sets.isEmpty else { return (find.isEmpty ? "The shelf is empty." : "Nothing on the shelf matches \u{201C}\(find)\u{201D}.", []) }
 
-        let options = ShelfExports.options
+        var entries: [[String: Any]] = []
+        let options = Annotator.Options.agent
         let rules = ShelfDisk.rules()
         let text = sets.enumerated().map { index, set in
             let age = set.newest.formatted(.relative(presentation: .named))
@@ -102,13 +104,22 @@ enum AgentServer {
             return heading + note + "\n" + ShelfStore.details(for: shared, frames: { frames(of: $0) }) { item in
                 let target = folder.appendingPathComponent(item.id.uuidString, isDirectory: true)
                 try? FileManager.default.removeItem(at: target)
-                return item.handout(finished: Annotator.export(item, options, into: target))
+                let file = item.kind == .image && (item.source.isCapture || Annotator.hasAdditions(item, options))
+                    ? Annotator.export(item, options, into: target) : item.handout(finished: nil)
+                guard let file else { return nil }
+                var entry: [String: Any] = ["file": file.path, "set": index + 1, "source": item.agentSource,
+                                            "type": item.kind.rawValue, "protected": item.keepsWordsIn]
+                entry["notes"] = (item.markers ?? []).enumerated().map { n, mark -> [String: Any] in
+                    ["number": n + 1, "text": mark.note]
+                }
+                entries.append(entry)
+                return file
             }
         }.joined(separator: "\n\n")
 
         let ids = sets.flatMap { $0.items.map(\.id.uuidString) }.joined(separator: ",")
         DistributedNotificationCenter.default().postNotificationName(fetched, object: ids, userInfo: nil, deliverImmediately: true)
-        return text
+        return (text, entries)
     }
 
     /// The key frames of a recording, written where the agent can read them.

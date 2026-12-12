@@ -17,14 +17,15 @@ final class MarkupModel {
     var tool = Tool.hide
     var crop: CGRect?
     var processing = false
+    var styling = false
     /// True once anything was changed here, so the finished picture is copied on the way out.
     private(set) var changed = false
     /// The notes and hidden parts as they were before each change, newest last.
     private var history: [Step] = []
 
-    private struct Step {
-        var markers: [Marker]
-        var hidden: [HiddenArea]
+    private enum Step {
+        case markup(markers: [Marker], hidden: [HiddenArea])
+        case frame(CaptureFrame?)
     }
 
     init(item: ShelfItem, store: ShelfStore) {
@@ -37,19 +38,30 @@ final class MarkupModel {
     var canUndo: Bool { !history.isEmpty }
 
     func save() {
-        let before = store.item(item.id).map { Step(markers: $0.markers ?? [], hidden: $0.hidden ?? []) }
+        let before = store.item(item.id).map { Step.markup(markers: $0.markers ?? [], hidden: $0.hidden ?? []) }
         guard store.setMarkup(markers: markers, hidden: hidden, for: item.id) else { return }
         changed = true
         if let before { history.append(before) }
     }
 
-    /// Takes back the last change: a note, a moved number, a hidden part, or Clear.
+    func apply(_ frame: CaptureFrame) {
+        guard let current = store.item(item.id), (current.frame ?? CaptureFrame()) != frame else { return }
+        history.append(.frame(current.frame))
+        store.update(item.id) { $0.frame = frame }
+        changed = true
+    }
+
+    /// Take back only the edited layer. Undoing a style never changes privacy covers.
     func undo() {
         guard let step = history.popLast() else { return }
         editing = nil
-        (markers, hidden) = (step.markers, step.hidden)
-        // Saved directly, so taking a step back does not count as a new step.
-        store.setMarkup(markers: markers, hidden: hidden, for: item.id)
+        switch step {
+        case .frame(let frame):
+            store.update(item.id) { $0.frame = frame }
+        case .markup(let previous, let covers):
+            (markers, hidden) = (previous, covers)
+            store.setMarkup(markers: markers, hidden: hidden, for: item.id)
+        }
     }
 
     func clear() {

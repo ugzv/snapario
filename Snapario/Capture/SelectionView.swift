@@ -151,6 +151,7 @@ final class SelectionView: NSView {
             cornerRadius: levels[index].cornerRadius,
             window: whole ? hovered.map { .init(id: $0.id, name: $0.ownerName, pid: $0.pid) } : nil,
             hasLevels: levels.count > 1,
+            frame: .selection(levels[index]),
             correction: cursor.adjusted && window != nil ? PickHistory.Choice(levels, selected: index) : nil,
             learned: preference == index, stepped: step != 0)
     }
@@ -205,7 +206,7 @@ final class SelectionView: NSView {
             return
         }
         switch pick {
-        case .area(let rect):
+        case .area(let rect, _):
             mark(pick, in: flipped(rect), clearOf: thing?.rect)
         case .window(let id, let bounds):
             mark(pick, in: local(bounds))
@@ -256,7 +257,7 @@ final class SelectionView: NSView {
             return
         }
         if state.batch.collecting {
-            state.batch.picks.toggle(screen: state.display, rect: target.rect, radius: target.cornerRadius, correction: target.correction)
+            state.batch.picks.toggle(screen: state.display, rect: target.rect, radius: target.cornerRadius, frame: target.frame, correction: target.correction)
             return
         }
         if !state.marksNext { acceptedCorrection = target.correction }
@@ -266,7 +267,7 @@ final class SelectionView: NSView {
             let around = local(hovered.bounds).intersection(bounds)
             take(.area(flipped(around)), pointingAt: .init(rect: target.rect, cornerRadius: target.cornerRadius))
         } else {
-            take(.area(flipped(target.rect)))
+            take(.area(flipped(target.rect), target.frame))
         }
     }
 

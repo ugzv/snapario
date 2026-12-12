@@ -110,8 +110,14 @@ extension ShelfStore {
         let stillOurs = clipboard.item == id && clipboard.holds
         let message = awaitingClipboard.removeValue(forKey: id)
         let asked = message != nil
-        if let made, asked || stillOurs, let current = item(id), current.awaitingCheck != true {
-            putOnClipboard(current, file: made)
+        guard let current = item(id), current.awaitingCheck != true else { return }
+        if stillOurs && clipboard.forAgent && !asked {
+            copyForAgent(id, refreshing: true)
+            return
+        }
+        let file = Annotator.hasAdditions(current, ShelfExports.options) ? made : current.handout(finished: nil)
+        if let file, asked || stillOurs {
+            putOnClipboard(current, file: file)
             if let message { show(toast: message) }
         } else if made == nil, asked {
             show(toast: "Could not draw on the picture, so it was not copied.")
@@ -127,19 +133,50 @@ extension ShelfStore {
     /// Puts the finished picture on the clipboard, since marking a picture up is nearly
     /// always followed by sending it. Waits for the picture when it is still being made.
     func copyFinishedPicture(of id: UUID, saying message: String = "Finished picture copied. Paste it with ⌘V.") {
-        guard let item = item(id), Annotator.hasAdditions(item, ShelfExports.options) else { return }
+        guard let item = item(id), item.awaitingCheck != true else { return }
+        if !Annotator.hasAdditions(item, ShelfExports.options) {
+            if let file = item.handout(finished: nil) { putOnClipboard(item, file: file) }
+            return
+        }
         awaitingClipboard[id] = message
         if !exports.isRemaking(id) { refreshExport(id) }
     }
 
+    /// For chat clients that accept a paste instead of an MCP request. A later
+    /// export refresh must not accidentally add the presentation layers back.
+    func copyForAgent(_ id: UUID, refreshing: Bool = false) {
+        guard let item = item(id), item.kind == .image, item.awaitingCheck != true else { return }
+        let board = NSPasteboard.shelf
+        // Retire the previous capture before rendering. Its in-flight refresh
+        // would otherwise win the race with this explicit clipboard request.
+        if !refreshing { awaitingClipboard[id] = nil }
+        if !refreshing || item.keepsWordsIn { board.clearContents() }
+        let revision = board.changeCount
+        let folder = ShelfDisk.newExportFolder(for: id)
+        Task {
+            let file = await Task.detached(priority: .userInitiated) {
+                Annotator.export(item, .agent, into: folder)
+            }.value
+            guard revision == board.changeCount, let current = self.item(id), current.url == item.url,
+                  current.awaitingCheck != true, current.covered == item.covered, current.keepsWordsIn == item.keepsWordsIn,
+                  current.markers == item.markers, let file else {
+                try? FileManager.default.removeItem(at: folder)
+                if !refreshing { show(toast: "Couldn’t copy the picture. Try again.") }
+                return
+            }
+            putOnClipboard(item, file: file, forAgent: true)
+            if !refreshing { show(toast: "Clean PNG copied for your agent.") }
+        }
+    }
+
     /// Puts an item on the clipboard. A paste of it counts as a use, like a drag.
-    func putOnClipboard(_ item: ShelfItem, file: URL) {
+    func putOnClipboard(_ item: ShelfItem, file: URL, forAgent: Bool = false) {
         let id = item.id
         let pasted: () -> Void = { [weak self] in
             self?.markUsed([id])
             self?.show(toast: "Pasted.")
         }
-        clipboard.put(file, of: id, onPaste: pasted)
+        clipboard.put(file, of: id, forAgent: forAgent, onPaste: pasted)
     }
 
     /// Call before quitting: the system then asks for what is on the clipboard, which is

@@ -141,3 +141,50 @@ public extension ShelfItem {
         return CGSize(width: CGFloat(pixelWidth) / scale, height: CGFloat(pixelHeight) / scale)
     }
 }
+
+/// Only the shared copy gets a frame. Its dimensions follow the picture in pixels,
+/// so a Retina capture and a repeat on a different display have the same proportions.
+public struct CaptureFrame: Codable, Hashable, Sendable {
+    public enum Background: String, Codable, CaseIterable, Sendable {
+        case clean, desktop, studio
+    }
+    public enum Padding: String, Codable, CaseIterable, Sendable {
+        case compact, regular, spacious
+    }
+
+    public var background: Background
+    public var padding = Padding.regular
+    public var shadow = true
+    /// Nil follows the sharing settings and lets small crops omit the footer.
+    public var footer: Bool?
+    public var branding: Bool?
+    private var cornerShare: CGFloat = 0
+
+    public init(_ background: Background = .clean) { self.background = background }
+
+    public static func selection(_ box: ScreenBox) -> Self {
+        let short = min(box.rect.width, box.rect.height)
+        guard box.kind == .surface, short > 0 else { return Self() }
+        var result = Self(short < 72 ? .studio : .desktop)
+        result.cornerShare = min(0.5, max(0, (box.cornerRadius ?? 0) / short))
+        return result
+    }
+
+    public func radius(shortSide: CGFloat) -> CGFloat { cornerShare * shortSide }
+
+    public func inset(shortSide: CGFloat) -> CGFloat {
+        guard background != .clean else { return 0 }
+        let multiplier: CGFloat = switch padding {
+        case .compact: 0.6
+        case .regular: 1
+        case .spacious: 1.65
+        }
+        let regular = min(shortSide * 0.24, max(shortSide * 0.065, 2.4 * sqrt(shortSide)))
+        return max(1, (regular * multiplier).rounded())
+    }
+
+    public func includesStrip(size: CGSize, height: CGFloat, enabled: Bool) -> Bool {
+        guard size.width >= 160 else { return false }
+        return footer ?? (enabled && height <= size.height * 0.4)
+    }
+}

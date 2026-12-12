@@ -115,17 +115,6 @@ public struct Marker: Identifiable, Codable, Hashable, Sendable {
         cornerFraction.map { min(0.5, max(0, $0)) * min(box.width, box.height) }
     }
 
-    /// The same mark once its picture sits in the middle of a larger one, as a window does
-    /// on its wallpaper.
-    public func centred(_ inner: CGSize, in outer: CGSize) -> Marker {
-        var moved = self
-        moved.x = ((outer.width - inner.width) / 2 + x * inner.width) / outer.width
-        moved.y = ((outer.height - inner.height) / 2 + y * inner.height) / outer.height
-        moved.width = width.map { $0 * inner.width / outer.width }
-        moved.height = height.map { $0 * inner.height / outer.height }
-        return moved
-    }
-
     public init(id: UUID = UUID(), x: Double, y: Double, note: String = "") {
         self.id = id
         self.x = x

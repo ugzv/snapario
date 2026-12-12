@@ -57,6 +57,27 @@ public extension ShelfItem {
         return parts.joined(separator: "  ·  ")
     }
 
+    /// Context for agents travels outside the pixels. A protected picture may
+    /// identify its app and site, but never its page, project or window title.
+    var agentSource: [String: String] {
+        var fields: [String: String] = [:]
+        fields["app"] = sourceApp
+        fields["site"] = sourceHost
+        if !keepsWordsIn {
+            fields["project"] = project
+            fields["title"] = title
+            if let pageURL, var page = URLComponents(string: pageURL),
+               page.scheme == "https" || page.scheme == "http" {
+                page.user = nil
+                page.password = nil
+                page.query = nil
+                page.fragment = nil
+                fields["page"] = page.string
+            }
+        }
+        return fields
+    }
+
     /// The line that introduces the item in copied text.
     var outgoingTitle: String {
         if let caption { return caption }

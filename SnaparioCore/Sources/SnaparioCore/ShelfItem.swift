@@ -61,6 +61,8 @@ public struct ShelfItem: Identifiable, Codable, Hashable, Sendable {
     public var capturedArea: Area?
     /// The window a Snapario capture picked, while that window is still open.
     public var capturedWindow: UInt32?
+    /// Presentation for exports. Legacy screenshots already contain their original framing.
+    public var frame: CaptureFrame?
     /// How long a recording runs, in seconds.
     public var duration: Double?
     /// Pixel size, used to spot the same capture arriving twice.

@@ -16,6 +16,7 @@ extension View {
 
 #if DEBUG
 import ScreenCaptureKit
+import UniformTypeIdentifiers
 
 private struct Checkpoint: NSViewRepresentable {
     let name: String
@@ -103,6 +104,7 @@ final class SelfCheck {
             checkUndo()
             checkBatch()
             checkBoard()
+            await checkFrames()
             finish()
         }
         await pause(1.5)
@@ -283,6 +285,57 @@ final class SelfCheck {
         expect(PictureBoard.render(request) == nil, "a pending privacy check blocks the whole composition")
     }
 
+    private func checkFrames() async {
+        guard var item = store.items.first, let original = try? Data(contentsOf: item.url),
+              let image = Upright.image(at: item.url) else { return expect(false, "frame fixture opens") }
+        let size = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        let model = MarkupModel(item: item, store: store)
+        var style = CaptureFrame(.studio)
+        style.footer = false
+        model.apply(style)
+        expect(ShelfDisk.items().first(where: { $0.id == item.id })?.frame == style, "framing survives a shelf reload")
+        model.undo()
+        expect(store.item(item.id)?.frame == item.frame, "Undo restores a legacy capture with no frame")
+        model.apply(style)
+        item.frame = style
+        let box = CGRect(x: 60, y: 50, width: 110, height: 48)
+        item.markers = [Marker(box, on: size, cornerRadius: 9)]
+        // A mosaic intentionally randomises its colours on every export. Use
+        // a deterministic blur over part of the coloured bar for exact alignment.
+        var cover = HiddenArea(x: 0.3, y: 0.65, width: 0.45, height: 0.3)
+        cover.blur = true
+        item.hidden = [cover]
+        let options = Annotator.Options(context: true, shrink: false, presentation: true)
+        guard let shared = Annotator.render(item, options)?.0,
+              let clean = Annotator.render(item, .agent)?.0 else { return expect(false, "frame renders") }
+        let offset = (shared.width - image.width) / 2
+        expect(offset > 0 && shared.height == image.height + 2 * offset, "sharing adds an even frame without a footer")
+        expect(clean.width == image.width && clean.height == image.height, "agent omits the background and strip")
+        let aligned = shared.cropping(to: size.offsetBy(dx: CGFloat(offset), dy: CGFloat(offset)))
+        let expected = clean.rgbaBytes(width: clean.width, height: clean.height)
+        expect(aligned?.rgbaBytes(width: clean.width, height: clean.height) == expected, "frame preserves every covered and marked pixel")
+        expect(expected != image.rgbaBytes(width: image.width, height: image.height), "covers and marks are drawn on the agent copy")
+        for type in [UTType.png, UTType.jpeg] {
+            let bytes = shared.encoded(as: type)
+            let decoded = bytes.flatMap { CGImageSourceCreateWithData($0 as CFData, nil) }
+            expect(decoded.flatMap { CGImageSourceGetType($0) as String? } == type.identifier, "Save As encodes a real \(type.identifier)")
+        }
+        let revision = NSPasteboard.shelf.changeCount
+        store.copyForAgent(item.id)
+        let copied = await wait { NSPasteboard.shelf.changeCount != revision && store.clipboard.forAgent }
+        let clipboard = NSPasteboard.shelf.data(forType: .png).flatMap(NSBitmapImageRep.init(data:))
+        expect(copied && clipboard?.pixelsWide == image.width, "Copy for Agent bypasses a saved Studio frame")
+        store.copyForAgent(item.id)
+        let newer = UUID().uuidString
+        NSPasteboard.shelf.clearContents()
+        NSPasteboard.shelf.setString(newer, forType: .string)
+        await pause(0.35)
+        expect(NSPasteboard.shelf.string(forType: .string) == newer, "delayed agent export preserves a newer clipboard copy")
+        expect((try? Data(contentsOf: item.url)) == original, "style, undo and export leave original PNG bytes unchanged")
+        item.awaitingCheck = true
+        expect(Annotator.render(item, .agent) == nil && Annotator.render(item, options) == nil, "both exports wait for privacy checks")
+    }
+
     private func checkUndo() {
         guard let image = NSBitmapImageRep(data: Self.picture(wide: true))?.cgImage else {
             return expect(false, "a fixture image can be drawn")
@@ -442,13 +495,13 @@ final class SelfCheck {
         guard await wait(until: { store.items.count > count }), let item = store.items.last else {
             return expect(false, "a marked window lands on the shelf")
         }
-        // The wallpaper around the window moves everything on it by the same amount.
         let scale = overlay.backingScaleFactor
-        let inset = (CGFloat(item.pixelWidth ?? 0) - frame.width * scale) / 2
-        expect(colour(in: item.url, at: inset + 10 * scale, inset + 10 * scale).map { $0.brightnessComponent > 0.9 } == true, "the window is as it was at the shortcut")
+        expect(colour(in: item.url, at: 10 * scale, 10 * scale).map { $0.brightnessComponent > 0.9 } == true, "the window is as it was at the shortcut")
         expect(item.markers?.first?.note == "hi", "the note typed while marking is kept")
         let sent = await copiedPicture()
         keep(sent, as: "sent-window")
+        let width = sent.flatMap { Upright.pixelSize(at: $0)?.width } ?? 0
+        let inset = (CGFloat(width) - frame.width * scale) / 2
         expect(sent.flatMap { colour(in: $0, at: inset + 60 * scale, inset + 70 * scale) }.map { $0.saturationComponent > 0.5 } == true, "its box moves with it onto the wallpaper")
         card.look.turned = false
     }

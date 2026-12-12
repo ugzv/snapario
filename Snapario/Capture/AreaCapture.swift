@@ -12,7 +12,7 @@ final class AreaCapture {
     /// What the user picked in the overlay.
     enum Pick {
         /// An area in the screen's own points, origin at its bottom left.
-        case area(NSRect)
+        case area(NSRect, CaptureFrame? = nil)
         /// One window, with its bounds in global top-left-origin points.
         case window(CGWindowID, CGRect)
     }
@@ -208,8 +208,8 @@ final class AreaCapture {
             let rect = NSRect(x: pick.rect.minX, y: height - pick.rect.maxY, width: pick.rect.width, height: pick.rect.height)
             guard let shot = frozen.cut(rect, height: height) else { NSSound.beep(); return }
             captures.append(Capture(image: shot.image, scale: shot.scale, area: Self.global(rect, on: display),
-                                    windowID: nil, marks: [], batch: batch, correction: pick.correction))
-            last = (.area(rect), display)
+                                    windowID: nil, marks: [], frame: pick.frame, batch: batch, correction: pick.correction))
+            last = (.area(rect, pick.frame), display)
         }
         finish(nil, marks: [], on: screen)
         for capture in captures {
@@ -255,7 +255,7 @@ final class AreaCapture {
             return
         }
         switch last.pick {
-        case .area(let rect): Task { await capture(area: rect, on: last.screen) }
+        case .area(let rect, let frame): Task { await capture(area: rect, on: last.screen, frame: frame) }
         case .window(let id, let bounds): Task { await capture(window: id, bounds: bounds) }
         }
     }
@@ -263,7 +263,7 @@ final class AreaCapture {
     /// Captures a place captured earlier: `area` in global top-left-origin points, and the
     /// window that was picked then, if one was. A window is followed to where it is now; one
     /// that has closed falls back to the area it filled.
-    func repeatCapture(of area: CGRect, window: CGWindowID?) {
+    func repeatCapture(of area: CGRect, window: CGWindowID?, frame: CaptureFrame?) {
         if let window, let bounds = WindowProbe.bounds(of: window), let screen = NSScreen.main {
             last = (.window(window, bounds), screen)
         } else {
@@ -272,7 +272,7 @@ final class AreaCapture {
                 NSSound.beep()
                 return
             }
-            last = (.area(rect.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)), screen)
+            last = (.area(rect.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY), frame), screen)
         }
         repeatLast()
     }
@@ -363,16 +363,16 @@ final class AreaCapture {
         // The pictures are large, so they are not held past the pick.
         self.still = Still()
         switch pick {
-        case .area(let rect) where forRecording:
+        case .area(let rect, _) where forRecording:
             prepare(area: rect, on: screen)
         case .window(let id, let bounds) where forRecording:
             prepare(window: id, bounds: bounds)
-        case .area(let rect):
-            last = (.area(rect), screen)
+        case .area(let rect, let frame):
+            last = (.area(rect, frame), screen)
             if let cut = still.screens[screen.displayID]?.cut(rect, height: screen.frame.height) {
-                deliver(cut, area: Self.global(rect, on: screen), window: nil, marks: marks, correction: correction)
+                deliver(cut, area: Self.global(rect, on: screen), window: nil, marks: marks, frame: frame, correction: correction)
             } else {
-                Task { await capture(area: rect, on: screen, marks: marks) }
+                Task { await capture(area: rect, on: screen, marks: marks, frame: frame) }
             }
         case .window(let id, let bounds):
             last = (.window(id, bounds), screen)
@@ -387,15 +387,15 @@ final class AreaCapture {
         rect.offsetBy(dx: screen.frame.minX, dy: screen.frame.minY).flippedOnMainScreen
     }
 
-    private func capture(area rect: NSRect, on screen: NSScreen, marks: [Marker] = []) async {
+    private func capture(area rect: NSRect, on screen: NSScreen, marks: [Marker] = [], frame: CaptureFrame? = nil) async {
         guard let shot = await shooter.shot(of: rect, on: screen) else { return }
-        deliver(shot, area: Self.global(rect, on: screen), window: nil, marks: marks)
+        deliver(shot, area: Self.global(rect, on: screen), window: nil, marks: marks, frame: frame)
     }
 
-    private func deliver(_ shot: Shot, area: CGRect, window: CGWindowID?, marks: [Marker], correction: PickHistory.Choice? = nil) {
+    private func deliver(_ shot: Shot, area: CGRect, window: CGWindowID?, marks: [Marker], frame: CaptureFrame? = nil, correction: PickHistory.Choice? = nil) {
         Self.log.notice("Captured \(shot.image.width)x\(shot.image.height)\(window == nil ? "" : " (window)", privacy: .public) with \(marks.count) marks")
         CaptureFlash.show(over: area)
-        onCapture(Capture(image: shot.image, scale: shot.scale, area: area, windowID: window, marks: marks, correction: correction))
+        onCapture(Capture(image: shot.image, scale: shot.scale, area: area, windowID: window, marks: marks, frame: frame, correction: correction))
     }
 
     // MARK: Recording
@@ -431,14 +431,7 @@ final class AreaCapture {
     private func capture(window id: CGWindowID, bounds: CGRect, frozen: Shot? = nil, marks: [Marker] = []) async {
         var taken = frozen
         if taken == nil { taken = await shooter.shot(ofWindow: id) }
-        guard var shot = taken else { return }
-        var marks = marks
-        if WindowFrame.isOn {
-            let bare = CGSize(width: shot.image.width, height: shot.image.height)
-            // The backdrop is fetched first, so the shutter flash still marks the window capture.
-            shot.image = WindowFrame.compose(shot.image, on: await shooter.wallpaper(behind: bounds), scale: shot.scale)
-            marks = marks.map { $0.centred(bare, in: CGSize(width: shot.image.width, height: shot.image.height)) }
-        }
+        guard let shot = taken else { return }
         deliver(shot, area: bounds, window: id, marks: marks)
     }
 }

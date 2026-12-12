@@ -49,6 +49,16 @@ struct EditorBar: View {
         }
         .fixedSize()
         .help("Snap an outline, arrow or highlight to an element")
+        Button("Style", systemImage: "photo.artframe") {
+            model.editing = nil
+            model.save()
+            model.styling = true
+        }
+        .checkpoint("style")
+        .buttonStyle(.glass)
+        .fixedSize()
+        .help("Preview backgrounds, adjust the footer or save a PNG or JPEG")
+        .disabled(model.store.item(model.item.id)?.awaitingCheck == true)
         Button("Crop", systemImage: "crop") {
             model.editing = nil
             model.tool = .crop

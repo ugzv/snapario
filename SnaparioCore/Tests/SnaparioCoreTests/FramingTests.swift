@@ -83,16 +83,6 @@ func previewCoversItsLargestCell(aspect: CGFloat, scale: CGFloat) {
     #expect(capped || pixels.height >= drawn.height * Framing.lift * scale - 1)
 }
 
-/// A box drawn on a window must still surround its target once wallpaper is put around the
-/// window.
-@Test func aMarkStaysOnItsTargetWhenItsPictureIsFramed() {
-    let box = Marker(CGRect(x: 110, y: 70, width: 40, height: 20), on: CGRect(x: 100, y: 50, width: 200, height: 100))
-    let framed = box.centred(CGSize(width: 200, height: 100), in: CGSize(width: 300, height: 200))
-    // The window now starts 50 in from the left and top, so the box starts 60 and 70 in.
-    #expect(abs(framed.x * 300 - 60) < 0.001 && abs(framed.y * 200 - 70) < 0.001)
-    #expect(abs((framed.width ?? 0) * 300 - 40) < 0.001 && abs((framed.height ?? 0) * 200 - 20) < 0.001)
-}
-
 @Test("Every row of a set gets a picture, and the rows come out about equally wide", arguments: [
     (aspects: [1, 1, 1, 1], rows: 2, expected: [2, 2]),
     (aspects: [2, 1, 1], rows: 2, expected: [1, 2]),
@@ -128,4 +118,32 @@ func rowsOfASet(aspects: [CGFloat], rows: Int, expected: [Int]) {
     #expect(delta.pixels[0] == delta.pixels[1])
     #expect(delta.pixels[4] > delta.pixels[5])
     #expect(PicturePlan.changes(before, []) == nil)
+}
+
+@Test func smartFramesPreserveMeasuredCornersAndLeavePicturesAndWritingClean() {
+    var box = ScreenBox(CGRect(x: 0, y: 0, width: 732, height: 180), .surface)
+    box.cornerRadius = 16
+    let card = CaptureFrame.selection(box)
+    #expect(card.background == .desktop)
+    #expect(card.radius(shortSide: 360) == 32)
+    box.rect.size = CGSize(width: 92, height: 32)
+    let button = CaptureFrame.selection(box)
+    #expect(button.background == .studio)
+    #expect(button.inset(shortSide: 64) < card.inset(shortSide: 360))
+    for kind in [ScreenBox.Kind.label, .content, .picture] {
+        let frame = CaptureFrame.selection(ScreenBox(box.rect, kind))
+        #expect(frame.background == .clean)
+        #expect(frame.inset(shortSide: 64) == 0)
+    }
+}
+
+@Test func automaticFooterCannotSwallowASmallCrop() {
+    var frame = CaptureFrame()
+    let small = CGSize(width: 256, height: 86)
+    #expect(!frame.includesStrip(size: small, height: 98, enabled: true))
+    #expect(frame.includesStrip(size: CGSize(width: 1464, height: 360), height: 132, enabled: true))
+    frame.footer = false
+    #expect(!frame.includesStrip(size: CGSize(width: 1464, height: 360), height: 132, enabled: true))
+    frame.footer = true
+    #expect(frame.includesStrip(size: small, height: 98, enabled: false))
 }

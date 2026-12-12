@@ -43,3 +43,24 @@ nonisolated extension CGImage {
         return CGImageDestinationFinalize(destination)
     }
 }
+
+nonisolated extension CGImage {
+    /// JPEG has no alpha. Composite transparent window corners on white.
+    func encoded(as type: UTType) -> Data? {
+        let data = NSMutableData()
+        guard type == .png || type == .jpeg,
+              let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else { return nil }
+        if type == .jpeg {
+            guard let canvas = CGContext.rgba(width, height, space: CGColorSpace(name: CGColorSpace.sRGB)) else { return nil }
+            let rect = CGRect(x: 0, y: 0, width: width, height: height)
+            canvas.setFillColor(gray: 1, alpha: 1)
+            canvas.fill(rect)
+            canvas.draw(self, in: rect)
+            guard let flat = canvas.makeImage() else { return nil }
+            CGImageDestinationAddImage(destination, flat, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+        } else {
+            CGImageDestinationAddImage(destination, self, nil)
+        }
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
+    }
+}

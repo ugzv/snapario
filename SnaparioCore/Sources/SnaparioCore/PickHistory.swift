@@ -64,17 +64,18 @@ public struct FrozenPicks {
         public let screen: UInt32
         public let rect: CGRect
         public let radius: CGFloat?
+        public let frame: CaptureFrame?
         public let correction: PickHistory.Choice?
     }
     public private(set) var items: [Pick] = []
     public init() {}
 
-    public mutating func toggle(screen: UInt32, rect: CGRect, radius: CGFloat? = nil, correction: PickHistory.Choice? = nil) {
+    public mutating func toggle(screen: UInt32, rect: CGRect, radius: CGFloat? = nil, frame: CaptureFrame? = nil, correction: PickHistory.Choice? = nil) {
         guard !rect.isEmpty, !rect.isInfinite else { return }
         if let index = items.firstIndex(where: { $0.screen == screen && $0.rect == rect }) {
             items.remove(at: index)
         } else {
-            items.append(Pick(screen: screen, rect: rect, radius: radius, correction: correction))
+            items.append(Pick(screen: screen, rect: rect, radius: radius, frame: frame, correction: correction))
         }
     }
 

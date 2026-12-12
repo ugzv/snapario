@@ -21,14 +21,14 @@ nonisolated struct CaptureStrip {
 
     /// `noteSize` is the notes' type size, so the strip reads as well as they do once shrunk. On
     /// a narrow picture the type is smaller, or the strip would be taller than the picture.
-    init(_ words: [String], appBundleID: String?, width: CGFloat, noteSize: CGFloat) {
+    init(_ words: [String], appBundleID: String?, width: CGFloat, noteSize: CGFloat, branding: Bool) {
         self.width = width
         let fontSize = min(noteSize, max(width / Self.roomForExtras, 15))
         let padding = (fontSize * 0.8).rounded()
         let gap = (fontSize * 0.2).rounded()
         let roomy = width >= noteSize * Self.roomForExtras
         let logoHeight = (fontSize * (roomy ? 1.6 : 1.3)).rounded()
-        let logo = NSImage(named: "Lockup").map {
+        let logo = (branding ? NSImage(named: "Lockup") : nil).map {
             (image: $0, size: CGSize(width: logoHeight * $0.size.width / $0.size.height, height: logoHeight))
         }
         let app = roomy ? appBundleID.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) } : nil

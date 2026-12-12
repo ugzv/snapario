@@ -47,6 +47,7 @@ enum ItemMenu {
             if item.kind == .image {
                 if item.awaitingCheck != true {
                     menu.addItem(actionItem("Quick Preview   Space", symbol: "eye") { store.onPreview?(item) })
+                    menu.addItem(actionItem("Copy for Agent", symbol: "terminal") { store.copyForAgent(item.id) })
                 }
                 menu.addItem(actionItem("Add Notes…", symbol: "square.and.pencil") {
                     MarkerEditor.open(item, store: store)

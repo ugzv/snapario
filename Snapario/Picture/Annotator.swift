@@ -2,13 +2,8 @@ import AppKit
 import ImageIO
 import SnaparioCore
 
-/// Makes the version of a picture that is handed to other apps: hidden parts covered (see
-/// `Redactor`), each marked spot drawn on it as a number with its note beside it, a strip
-/// underneath saying what it shows and where it came from (see `CaptureStrip`), and the whole
-/// thing shrunk when it is larger than an agent can use.
-///
-/// It is drawn into the picture because that is the only context sure to arrive. An agent
-/// reads the pixels; it does not read text hidden in the file, and often not the file name.
+/// All destinations use the same covers and numbered notes. Only a presentation
+/// copy can include a frame, source strip or branding.
 nonisolated enum Annotator {
     /// The usual note colour, for places that do not look at the picture, such as the dots
     /// on a shelf thumbnail.
@@ -23,6 +18,13 @@ nonisolated enum Annotator {
     struct Options: Sendable {
         var context: Bool
         var shrink: Bool
+        var presentation = false
+        var branding = true
+        var wallpaper: CGImage?
+
+        static var agent: Self {
+            Self(context: false, shrink: UserDefaults.standard.on(Setting.shrinkCaptures))
+        }
     }
 
     /// True when `export` would change this item's picture.
@@ -30,7 +32,8 @@ nonisolated enum Annotator {
         guard item.kind == .image else { return false }
         // A picture whose words are kept in is written out anew, to go under its plain name.
         return !(item.markers ?? []).isEmpty || item.keepsWordsIn
-            || (options.context && item.strip != nil)
+            || (options.presentation && (item.frame?.background ?? .clean) != .clean)
+            || (options.presentation && (item.frame?.footer ?? options.context) && item.strip != nil)
             || (options.shrink && shrinks(item))
     }
 
@@ -58,10 +61,10 @@ nonisolated enum Annotator {
         item.source.isCapture && max(item.pixelWidth ?? 0, item.pixelHeight ?? 0) > maxLongSide
     }
 
-    /// Writes the dressed-up picture into `folder` and returns its file, or nil when there is
-    /// nothing to add or the picture cannot be read.
+    /// Agent copies are always PNG, including a clean image with no additions.
     static func export(_ item: ShelfItem, _ options: Options, into folder: URL) -> URL? {
-        guard hasAdditions(item, options), let source = CGImageSourceCreateWithURL(item.url as CFURL, nil),
+        guard item.kind == .image, !options.presentation || hasAdditions(item, options),
+              let source = CGImageSourceCreateWithURL(item.url as CFURL, nil),
               let (result, density) = render(item, options) else { return nil }
         let markers = item.markers ?? []
         let stem = item.outgoingName
@@ -83,28 +86,40 @@ nonisolated enum Annotator {
     static func render(_ item: ShelfItem, _ options: Options) -> (CGImage, CGFloat)? {
         guard item.awaitingCheck != true, let image = Upright.image(at: item.url) else { return nil }
         let markers = item.markers ?? []
-        if markers.isEmpty, item.covered.isEmpty, !options.context, !options.shrink { return (image, 1) }
         let width = CGFloat(image.width), height = CGFloat(image.height)
         let layout = NoteLayout(markers: markers, image: image, width: width, height: height, scale: finishedScale(item, options))
-        let strip = (options.context ? item.strip : nil).map {
-            CaptureStrip($0, appBundleID: item.sourceBundleID, width: width, noteSize: layout.fontSize)
+        var result = image
+        if !markers.isEmpty || !item.covered.isEmpty {
+            guard let canvas = CGContext.rgba(image.width, image.height, space: image.colorSpace) else { return nil }
+            canvas.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: canvas, flipped: false)
+            defer { NSGraphicsContext.restoreGraphicsState() }
+            Redactor.hide(item.covered, of: image, in: canvas, raisedBy: 0)
+            draw(layout, on: canvas, pictureTop: height, size: CGSize(width: width, height: height))
+            guard let covered = canvas.makeImage() else { return nil }
+            result = covered
         }
-        let stripHeight = strip?.height ?? 0
-
-        guard let canvas = CGContext.rgba(Int(width), Int(height + stripHeight), space: image.colorSpace) else { return nil }
-        canvas.draw(image, in: CGRect(x: 0, y: stripHeight, width: width, height: height))
-
-        NSGraphicsContext.saveGraphicsState()
-        NSGraphicsContext.current = NSGraphicsContext(cgContext: canvas, flipped: false)
-        defer { NSGraphicsContext.restoreGraphicsState() }
-
-        Redactor.hide(item.covered, of: image, in: canvas, raisedBy: stripHeight)
-
-        draw(layout, on: canvas, pictureTop: stripHeight + height, size: CGSize(width: width, height: height))
-
-        strip?.draw(on: canvas)
-
-        guard var result = canvas.makeImage() else { return nil }
+        if options.presentation {
+            let frame = item.frame ?? CaptureFrame()
+            guard let framed = WindowFrame.compose(result, frame: frame, wallpaper: options.wallpaper) else { return nil }
+            result = framed
+            if frame.footer ?? options.context, let words = item.strip, framed.width >= 160 {
+                let size = CGSize(width: framed.width, height: framed.height)
+                let strip = CaptureStrip(words, appBundleID: item.sourceBundleID, width: size.width,
+                                         noteSize: layout.fontSize, branding: frame.branding ?? options.branding)
+                if frame.includesStrip(size: size, height: strip.height, enabled: options.context) {
+                    guard let canvas = CGContext.rgba(framed.width, framed.height + Int(strip.height)) else { return nil }
+                    canvas.draw(framed, in: CGRect(origin: CGPoint(x: 0, y: strip.height), size: size))
+                    NSGraphicsContext.saveGraphicsState()
+                    NSGraphicsContext.current = NSGraphicsContext(cgContext: canvas, flipped: false)
+                    defer { NSGraphicsContext.restoreGraphicsState() }
+                    strip.draw(on: canvas)
+                    guard let labeled = canvas.makeImage() else { return nil }
+                    result = labeled
+                }
+            }
+        }
         var density: CGFloat = 1
         let longSide = max(result.width, result.height)
         if options.shrink, shrinks(item), longSide > maxLongSide {

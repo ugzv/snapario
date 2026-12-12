@@ -14,6 +14,7 @@ struct Capture {
     var windowID: CGWindowID?
     /// The boxes drawn while capturing.
     var marks: [Marker]
+    var frame: CaptureFrame?
     var batch: UUID?
     var correction: PickHistory.Choice?
 }

@@ -32,6 +32,7 @@ final class OwnClipboard: NSObject, NSPasteboardItemDataProvider {
 
     /// The item whose picture was last put on the clipboard.
     private(set) var item: UUID?
+    private(set) var forAgent = false
     private var file: URL?
     private var onPaste: (() -> Void)?
     /// The clipboard's change count after the last write.
@@ -45,10 +46,11 @@ final class OwnClipboard: NSObject, NSPasteboardItemDataProvider {
     /// Copies the picture as both a named file and an image, so a paste gives the file where
     /// files are taken and the image elsewhere. The clipboard watcher skips anything that
     /// carries a file. Nothing happens when the picture cannot be read.
-    func put(_ file: URL, of item: UUID, onPaste: @escaping () -> Void) {
+    func put(_ file: URL, of item: UUID, forAgent: Bool = false, onPaste: @escaping () -> Void) {
         guard let png = try? Data(contentsOf: file) else { return }
         self.item = item
         self.file = file
+        self.forAgent = forAgent
         self.onPaste = onPaste
         rearmsLeft = Self.rearms
         write(file) { $0.setData(png, forType: .png) }
