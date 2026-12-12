@@ -70,6 +70,35 @@ func rowCells(name: String, shapes: [CellShape], expected: [CGSize]) {
     #expect((frames.last?.maxX ?? 0) <= 240.01, "\(name)")
 }
 
+// A full first row, and a shorter second row that leaves room on its right. Y grows down.
+private let grid = [
+    CGRect(x: 0, y: 0, width: 100, height: 50), CGRect(x: 105, y: 0, width: 95, height: 50),
+    CGRect(x: 0, y: 55, width: 80, height: 40),
+]
+
+private let pointerCases: [(String, CGPoint, Int?)] = [
+    ("on a picture", CGPoint(x: 150, y: 20), 1),
+    // Prevents: the whole set lighting up each time the pointer crosses a gap.
+    ("gap between pictures", CGPoint(x: 102, y: 20), 0),
+    ("gap between rows", CGPoint(x: 150, y: 52), 1),
+    // Prevents: the whole set lighting up beside a shorter last row.
+    ("room beside a short row", CGPoint(x: 180, y: 80), 2),
+    ("margin under the pictures", CGPoint(x: 40, y: 104), 2),
+    // The heading is where the whole set is meant.
+    ("above the pictures", CGPoint(x: 40, y: -10), nil),
+]
+
+@Test(arguments: pointerCases)
+func pointerCell(name: String, point: CGPoint, expected: Int?) {
+    #expect(Framing.cell(at: point, in: grid, yUp: false) == expected, "\(name)")
+}
+
+@Test func pointerCellWithYUpTreatsTheTopAsLargestY() {
+    let flipped = grid.map { CGRect(x: $0.minX, y: 100 - $0.maxY, width: $0.width, height: $0.height) }
+    #expect(Framing.cell(at: CGPoint(x: 40, y: 110), in: flipped, yUp: true) == nil)
+    #expect(Framing.cell(at: CGPoint(x: 180, y: 20), in: flipped, yUp: true) == 2)
+}
+
 /// Prevents: a preview with too few pixels for the cell it ends up in, the cause of blur.
 @Test(arguments: [0.05, 0.4, 1, 1.6, 2.4, 3.2, 14] as [CGFloat], [1, 2] as [CGFloat])
 func previewCoversItsLargestCell(aspect: CGFloat, scale: CGFloat) {

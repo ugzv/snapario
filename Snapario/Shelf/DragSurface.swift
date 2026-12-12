@@ -5,7 +5,7 @@ import SwiftUI
 /// What the pointer is over in a set's row.
 enum RowHover: Equatable {
     case outside
-    /// On the row but not on a picture: a drag takes the whole set.
+    /// On the heading, above the pictures: a drag takes the whole set.
     case row
     /// On one picture: a drag takes that one.
     case item(UUID)
@@ -63,8 +63,13 @@ final class DragSurfaceView: NSView, NSDraggingSource {
         return convert(cell.bounds, from: cell)
     }
 
+    /// The picture the pointer is on, or the nearest one when it is in a gap, beside a short
+    /// row or in the margin under the pictures. Only above them, on the heading, is it on no
+    /// picture, so what lights up is what a press would take.
     private func item(at point: NSPoint) -> ShelfItem? {
-        items.first { frame(of: $0)?.contains(point) == true || frame(of: $0, line: true)?.contains(point) == true }
+        // A file's whole line stands for it, and holds its small picture.
+        let placed = items.compactMap { item in (frame(of: item, line: true) ?? frame(of: item)).map { (item, $0) } }
+        return Framing.cell(at: point, in: placed.map(\.1), yUp: !isFlipped).map { placed[$0].0 }
     }
 
     #if DEBUG

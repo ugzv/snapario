@@ -101,6 +101,23 @@ public enum Framing {
         return counts
     }
 
+    /// The cell a pointer counts as being on: the one it is inside, else the nearest, as long
+    /// as it is not above the top of the pictures. So a gap, the room beside a short row and
+    /// the margin under the pictures belong to a picture, and only the heading above them
+    /// (nil) stands for the whole set. `yUp` is true where y grows upward.
+    public static func cell(at point: CGPoint, in cells: [CGRect], yUp: Bool) -> Int? {
+        guard let first = cells.first else { return nil }
+        if let inside = cells.firstIndex(where: { $0.contains(point) }) { return inside }
+        let all = cells.dropFirst().reduce(first) { $0.union($1) }
+        guard yUp ? point.y <= all.maxY : point.y >= all.minY else { return nil }
+        func distance(_ cell: CGRect) -> CGFloat {
+            hypot(max(cell.minX - point.x, 0, point.x - cell.maxX), max(cell.minY - point.y, 0, point.y - cell.maxY))
+        }
+        // Room beside a row goes to that row's pictures, not to a nearer one in the row above.
+        let level = cells.indices.filter { cells[$0].minY <= point.y && point.y <= cells[$0].maxY }
+        return (level.isEmpty ? Array(cells.indices) : level).min { distance(cells[$0]) < distance(cells[$1]) }
+    }
+
     /// Where a picture of this shape is drawn in its cell, from the cell's top left. It
     /// covers the cell, and what spills over is cut off at the right or the bottom: the top
     /// left is where a page or a line starts. A picture too small to cover the cell at its
