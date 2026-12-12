@@ -114,7 +114,8 @@ nonisolated enum Annotator {
         }
         if options.presentation {
             let frame = item.frame ?? CaptureFrame()
-            guard let plan = frame.layout(for: CGSize(width: width, height: height)) else { return nil }
+            let subject = WindowFrame(result, frame: frame)
+            guard let plan = subject.layout() else { return nil }
             let showStrip = (frame.footer ?? options.context) && plan.size.width >= 160
             var source: CaptureStrip.SourceIcon?
             if frame.background == .adaptive || (showStrip && plan.size.width >= 240) {
@@ -126,8 +127,9 @@ nonisolated enum Annotator {
             var strip: CaptureStrip?
             if showStrip, let words = item.strip {
                 let blend = options.blendStrip && frame.background != .clean && frame.background != .transparent
+                let size = NoteLayout.fontSize(width: CGFloat(subject.image.width), scale: finishedScale(item, options))
                 let candidate = CaptureStrip(words, source: source, frame: frame, width: plan.size.width,
-                                             noteSize: layout.fontSize, branding: frame.branding ?? options.branding,
+                                             noteSize: size, branding: frame.branding ?? options.branding,
                                              inset: blend ? plan.gap : nil)
                 if frame.includesStrip(size: plan.size, height: candidate.height, enabled: options.context),
                    (frame.canvas ?? .original) == .original || candidate.height < plan.size.height * 0.65 {
@@ -137,8 +139,7 @@ nonisolated enum Annotator {
             let wallpaper = frame.background == .custom ? options.asset(frame.wallpaper) : options.wallpaper
             let logo = options.asset(frame.watermark)
             guard frame.background != .custom || wallpaper != nil, frame.watermark == nil || logo != nil,
-                  let framed = WindowFrame.compose(result, frame: frame, wallpaper: wallpaper,
-                                                   logo: logo, strip: strip, source: source) else { return nil }
+                  let framed = subject.compose(wallpaper: wallpaper, logo: logo, strip: strip, source: source) else { return nil }
             result = framed
         }
         var density: CGFloat = 1

@@ -458,7 +458,7 @@ final class SelfCheck {
         var device = CaptureFrame(.transparent)
         device.device = true
         device.padding = .compact
-        if let page = WindowFrame.compose(original, frame: device, wallpaper: nil, logo: nil, strip: nil),
+        if let page = WindowFrame(original, frame: device).compose(wallpaper: nil, logo: nil, strip: nil),
            let pixels = page.rgbaBytes(width: page.width, height: page.height) {
             let bottom = ((page.height - 1) * page.width + page.width / 2) * 4
             expect(pixels[bottom + 3] <= 1, "the device shadow fades out before the canvas cuts it off")
@@ -571,7 +571,7 @@ final class SelfCheck {
         if let plan = spacious.layout(for: size) {
             let strip = CaptureStrip(["Sample", "10:13"], source: icon, frame: spacious, width: plan.size.width,
                                      noteSize: 22, branding: true, inset: plan.gap)
-            let page = WindowFrame.compose(original, frame: spacious, wallpaper: nil, logo: nil, strip: strip)
+            let page = WindowFrame(original, frame: spacious).compose(wallpaper: nil, logo: nil, strip: strip)
             let band = Int(plan.gap + strip.height)
             if let page, let bytes = page.rgbaBytes(width: page.width, height: page.height) {
                 let rows = (0..<band).filter { row in

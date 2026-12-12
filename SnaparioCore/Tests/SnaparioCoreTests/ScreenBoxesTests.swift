@@ -524,6 +524,88 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
     #expect(frame.roundedSubject(in: card(inset, radius: 12)) == nil)
 }
 
+@Test func exportClearsThePageAndClippedDividerButKeepsWhiteDetailsAndOutsideMarks() throws {
+    let bounds = CGRect(x: 24, y: 16, width: 564, height: 272)
+    func photo(radius: CGFloat, mark: Bool = false) -> CGImage {
+        canvas { context in
+            context.setFillColor(CGColor(gray: 0.9, alpha: 1))
+            context.fill(CGRect(x: 24, y: 0, width: 576, height: 2))
+            context.setFillColor(CGColor(gray: 0.3, alpha: 1))
+            context.addPath(CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil))
+            context.fillPath()
+            if mark { context.fill(CGRect(x: 4, y: 80, width: 6, height: 6)) }
+            context.setFillColor(CGColor(gray: 1, alpha: 1))
+            context.fill(CGRect(x: 120, y: 108, width: 36, height: 20))
+        }
+    }
+    for style in [CaptureFrame.Background.adaptive, .transparent] {
+        var frame = CaptureFrame(style)
+        for radius: CGFloat in [0, 12] {
+            let image = photo(radius: radius)
+            let cut = try #require(frame.exportCutout(in: image))
+            #expect(cut.rect == bounds)
+            let data = try #require(cut.image.dataProvider?.data)
+            let pixels = try #require(CFDataGetBytePtr(data))
+            #expect(pixels[3] == (radius > 0 ? 0 : 255))
+            let white = 100 * cut.image.bytesPerRow + 100 * 4
+            #expect((0..<4).allSatisfy { pixels[white + $0] == 255 })
+            #expect(frame.exportCutout(in: photo(radius: radius, mark: true)) == nil)
+            #expect(frame.selectionCutout(in: image) == nil)
+        }
+        frame.rounding = 0
+        #expect(frame.exportCutout(in: photo(radius: 12)) == nil)
+    }
+}
+
+@Test func clippedBottomAndRightEdgesDoNotLeaveSquarePageCornersOnDrop() throws {
+    let image = canvas { context in
+        context.setFillColor(CGColor(gray: 0.9, alpha: 1))
+        context.addPath(CGPath(roundedRect: CGRect(x: 0, y: 0, width: 601, height: 302),
+                               cornerWidth: 12, cornerHeight: 12, transform: nil))
+        context.fillPath()
+    }
+    let cut = try #require(CaptureFrame(.adaptive).exportCutout(in: image))
+    let data = try #require(cut.image.dataProvider?.data)
+    let pixels = try #require(CFDataGetBytePtr(data))
+    for x in [0, image.width - 1] {
+        for y in [0, image.height - 1] {
+            #expect(pixels[y * cut.image.bytesPerRow + x * 4 + 3] == 0)
+        }
+    }
+}
+
+@Test func darkPhotoDoesNotTurnItsSolidLightBorderTransparent() throws {
+    let image = canvas { context in
+        let bounds = CGRect(x: 0, y: 0, width: 600, height: 300)
+        context.setFillColor(CGColor(gray: 0.9, alpha: 1))
+        context.addPath(CGPath(roundedRect: bounds, cornerWidth: 12, cornerHeight: 12, transform: nil))
+        context.fillPath()
+        context.setFillColor(CGColor(gray: 0, alpha: 1))
+        context.addPath(CGPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), cornerWidth: 10, cornerHeight: 10, transform: nil))
+        context.fillPath()
+    }
+    let cut = try #require(CaptureFrame(.adaptive).exportCutout(in: image))
+    let data = try #require(cut.image.dataProvider?.data)
+    let pixels = try #require(CFDataGetBytePtr(data))
+    let border = cut.image.bytesPerRow + 10 * 4
+    #expect(pixels[border + 3] == 255)
+    #expect(pixels[border] == pixels[100 * 4])
+    // A drag ended one pixel early on the right and two early at the bottom.
+    let tight = try #require(image.cropping(to: CGRect(x: 0, y: 0, width: 599, height: 298)))
+    let restored = try #require(CaptureFrame(.adaptive).exportCutout(in: tight))
+    try #require(restored.image.width == image.width && restored.image.height == image.height)
+    let fixed = try #require(restored.image.dataProvider?.data)
+    let result = try #require(CFDataGetBytePtr(fixed))
+    for y in 0..<image.height {
+        let start = y * restored.image.bytesPerRow
+        #expect((0..<image.width).allSatisfy { result[start + $0 * 4 + 3] == pixels[y * cut.image.bytesPerRow + $0 * 4 + 3] })
+    }
+    for (x, y) in [(0, 100), (100, 0), (599, 100), (100, 299), (598, 100), (100, 298), (100, 297)] {
+        let i = y * restored.image.bytesPerRow + x * 4
+        #expect((0..<4).allSatisfy { result[i + $0] == pixels[i + $0] })
+    }
+}
+
 @Test func selectionRemovesPageTintFromRetinaEdgesWithoutErasingMatchingInteriorPixels() throws {
     let bounds = CGRect(x: 24, y: 40, width: 240, height: 96)
     let frame = CaptureFrame.selection(ScreenBox(bounds, .surface))

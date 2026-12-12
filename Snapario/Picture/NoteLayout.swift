@@ -45,6 +45,10 @@ nonisolated struct NoteLayout {
 
     /// The size notes are drawn at in the finished picture, in its pixels.
     private static let finishedFont: ClosedRange<CGFloat> = 22...30
+    static func fontSize(width: CGFloat, scale: CGFloat) -> CGFloat {
+        min(max(width * scale / 52, finishedFont.lowerBound), finishedFont.upperBound) / scale
+    }
+
     /// How far off a box's corner its number sits, each way, in number radii: just enough
     /// for the circle to touch the corner and stay out of the box.
     static let numberOffset: CGFloat = 0.7
@@ -58,7 +62,7 @@ nonisolated struct NoteLayout {
         self.numbered = numbered
         let view = PictureView(image)
         // Sized for the finished picture, then scaled back up to the full one.
-        fontSize = min(max(width * scale / 52, Self.finishedFont.lowerBound), Self.finishedFont.upperBound) / scale
+        fontSize = Self.fontSize(width: width, scale: scale)
         radius = (fontSize * 0.95).rounded()
         inset = CGSize(width: (fontSize * 0.6).rounded(), height: (fontSize * 0.35).rounded())
         let boxes = markers.map { marker -> CGRect? in

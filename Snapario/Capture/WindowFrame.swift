@@ -4,37 +4,46 @@ import SnaparioCore
 
 /// Decoration goes on the covered, annotated copy. Keep the saved pixels and
 /// every annotation in the original coordinate system.
-nonisolated enum WindowFrame {
+nonisolated struct WindowFrame {
     private static let ci = CIContext(options: [.cacheIntermediates: false])
 
-    static func compose(_ image: CGImage, frame: CaptureFrame, wallpaper: CGImage?,
-                        logo: CGImage?, strip: CaptureStrip?, source: CaptureStrip.SourceIcon? = nil) -> CGImage? {
+    let image: CGImage
+    private let frame: CaptureFrame
+    private let detectedRadius: CGFloat?
+
+    // Prepare the subject once, before sizing the canvas, shadow and footer.
+    init(_ original: CGImage, frame: CaptureFrame) {
+        self.frame = frame
+        if let cut = frame.exportCutout(in: original) {
+            image = cut.image
+            detectedRadius = (frame.border ?? 0) > 0 || frame.device == true ? cut.radius : 0
+        } else if frame.rounding == nil, (frame.border ?? 0) == 0,
+                  original.cropping(to: CGRect(x: 0, y: 0, width: 1, height: 1))?.rgbaBytes(width: 1, height: 1)?.last == 0 {
+            // Preserve the original alpha at window and control edges.
+            image = original
+            detectedRadius = 0
+        } else if let cutout = frame.avatarCutout(in: original) {
+            image = cutout
+            detectedRadius = 0
+        } else {
+            image = original
+            detectedRadius = nil
+        }
+    }
+
+    func layout(footer: CGFloat = 0) -> CaptureFrame.Layout? {
+        frame.layout(for: CGSize(width: image.width, height: image.height), footer: footer)
+    }
+
+    func compose(wallpaper: CGImage?, logo: CGImage?, strip: CaptureStrip?,
+                 source: CaptureStrip.SourceIcon? = nil) -> CGImage? {
         guard frame.decorated || strip != nil else { return image }
         let footer = strip?.height ?? 0
-        guard let plan = frame.layout(for: CGSize(width: image.width, height: image.height), footer: footer) else { return nil }
+        guard let plan = layout(footer: footer) else { return nil }
         let canvas = CGRect(origin: .zero, size: plan.size)
         guard let context = CGContext.rgba(Int(canvas.width), Int(canvas.height), space: CGColorSpace(name: CGColorSpace.sRGB)) else { return nil }
         context.interpolationQuality = .high
-        var rect = plan.picture
-        var picture = image
-        var detectedRadius: CGFloat?
-        // Preserve the original alpha at window and control edges. A second
-        // rounded clip would shave off the antialiased pixels.
-        if frame.rounding == nil, (frame.border ?? 0) == 0,
-           image.cropping(to: CGRect(x: 0, y: 0, width: 1, height: 1))?.rgbaBytes(width: 1, height: 1)?.last == 0 {
-            detectedRadius = 0
-        } else if let fit = frame.roundedSubject(in: image), let crop = image.cropping(to: fit.rect) {
-            // Keep the original scale and centre the card on whole pixels.
-            let scale = rect.width / CGFloat(image.width)
-            let w = fit.rect.width * scale, h = fit.rect.height * scale
-            rect = CGRect(x: floor(rect.midX - w / 2), y: floor(rect.midY - h / 2), width: w, height: h)
-            picture = crop
-            // Only a flattened image needs an extra pixel to clip off the page tint.
-            detectedRadius = min(fit.radius + 1, min(fit.rect.width, fit.rect.height) / 2) * scale
-        } else if let cutout = frame.avatarCutout(in: image) {
-            picture = cutout
-            detectedRadius = 0
-        }
+        let rect = plan.picture
         let short = min(rect.width, rect.height)
         let bezel = frame.device == true ? min(plan.gap * 0.6, short * 0.029) : 0
         // A blended footer sits in the margin under the picture, centered between the picture and the
@@ -47,20 +56,21 @@ nonisolated enum WindowFrame {
         if let strip, !strip.integrated {
             context.clip(to: content)
             context.translateBy(x: 0, y: footer)
-            background(frame, in: context, canvas: CGRect(origin: .zero, size: content.size), wallpaper: wallpaper, subject: image, source: source)
+            Self.background(frame, in: context, canvas: CGRect(origin: .zero, size: content.size), wallpaper: wallpaper, subject: image, source: source)
         } else {
-            background(frame, in: context, canvas: canvas, wallpaper: wallpaper, subject: image, source: source, footer: reserved)
+            Self.background(frame, in: context, canvas: canvas, wallpaper: wallpaper, subject: image, source: source, footer: reserved)
         }
         context.restoreGState()
         let darkInk = strip?.prepareBackground(on: context, offset: offset)
-        let radius = frame.background == .clean ? 0 : max(detectedRadius ?? frame.radius(shortSide: short, in: picture), bezel * 3)
+        let measured = detectedRadius.map { $0 * rect.width / CGFloat(image.width) }
+        let radius = frame.background == .clean ? 0 : max(measured ?? frame.radius(shortSide: short, in: image), bezel * 3)
         let path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
         context.saveGState()
         if let strip, !strip.integrated { context.clip(to: content) }
         let outer = rect.insetBy(dx: -bezel, dy: -bezel)
         let clearance = min(plan.gap - bezel, outer.minY - reserved)
         let shadow = frame.shadowStyle(shortSide: short, clearance: clearance,
-                                       backgroundLight: backgroundLight(in: context, around: outer))
+                                       backgroundLight: Self.backgroundLight(in: context, around: outer))
         if let shadow {
             // A soft cast shadow under a tighter contact shadow. Nest the layers
             // so transparent windows and cutouts are only drawn once.
@@ -85,7 +95,7 @@ nonisolated enum WindowFrame {
             context.fillPath()
         }
         if radius > 0 { context.addPath(path); context.clip() }
-        context.draw(picture, in: rect)
+        context.draw(image, in: rect)
         if frame.background != .clean, let border = frame.border, border > 0 {
             context.addPath(path)
             context.setLineWidth(border * 2)

@@ -71,17 +71,86 @@ public extension CaptureFrame {
         return context.makeImage()
     }
 
+    func exportCutout(in image: CGImage) -> (image: CGImage, rect: CGRect, radius: CGFloat)? {
+        guard let fit = subjectBounds(in: image, exporting: true),
+              let crop = image.cropping(to: fit.rect) else { return nil }
+        if fit.radius == 0 { return (crop, fit.rect, 0) }
+        guard let context = Self.copyPixels(crop), let data = context.data else { return nil }
+        let pixels = data.assumingMemoryBound(to: SIMD4<UInt8>.self)
+        let rect = CGRect(origin: .zero, size: fit.rect.size)
+        let rim = Self.rimColor(pixels, stride: crop.width, rect: rect)
+        if pixels[0].w == 255 {
+            Self.clearCorners(pixels, stride: crop.width, rect: rect, radius: fit.radius, rim: rim)
+        } else if pixels[0].w != 0 { return nil }
+        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        if fit.rect == bounds, let rim,
+           let fixed = Self.completeBorder(of: context, pixels: pixels, rim: rim, radius: fit.radius) {
+            return (fixed.image, fit.rect, fixed.radius)
+        }
+        return context.makeImage().map { ($0, fit.rect, fit.radius) }
+    }
+
+    /// A tight drag can stop partway through a thin outline. Extend only
+    /// the missing strips outside the capture, never paint over the photo.
+    private static func completeBorder(of image: CGContext, pixels: UnsafePointer<SIMD4<UInt8>>,
+                                       rim: SIMD4<UInt8>, radius: CGFloat) -> (image: CGImage, radius: CGFloat)? {
+        let w = image.width, h = image.height
+        let skip = Int(ceil(radius)) + 2
+        guard min(w, h) > 4 * skip, let space = image.colorSpace else { return nil }
+        func thickness(_ length: Int, _ offset: (Int, Int) -> Int) -> Int {
+            (0...4).first { d in
+                !(skip..<(length - skip)).allSatisfy { pixels[offset($0, d)] == rim }
+            } ?? 5
+        }
+        let top = thickness(w) { $1 * w + $0 }, bottom = thickness(w) { (h - 1 - $1) * w + $0 }
+        let left = thickness(h) { $0 * w + $1 }, right = thickness(h) { $0 * w + w - 1 - $1 }
+        let widths = [top, bottom, left, right]
+        let full = max(top, bottom)
+        guard (1...4).contains(full), max(left, right) == full,
+              widths.count(where: { $0 > 0 }) >= 3, widths.min() != full else { return nil }
+        let extraX = 2 * full - left - right, extraY = 2 * full - top - bottom
+        let width = w + extraX, height = h + extraY
+        guard let result = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                     bytesPerRow: width * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let data = result.data else { return nil }
+        let output = data.assumingMemoryBound(to: SIMD4<UInt8>.self)
+        // Mirror only the coverage of the intact corner. No photo pixels
+        // get copied into the added strips.
+        func fill(_ x: Int, _ y: Int) {
+            let dx = min(x, width - x - 1), dy = min(y, height - y - 1)
+            let sx = left == full ? dx : w - dx - 1, sy = top == full ? dy : h - dy - 1
+            let alpha = Float(pixels[sy * w + sx].w) / 255
+            output[y * width + x] = SIMD4<UInt8>((SIMD4<Float>(rim) * alpha).rounded(.toNearestOrAwayFromZero))
+        }
+        let x0 = full - left, y0 = full - top
+        for y in 0..<height {
+            if y < y0 || y >= y0 + h {
+                for x in 0..<width { fill(x, y) }
+            } else {
+                output.advanced(by: y * width + x0).update(from: pixels.advanced(by: (y - y0) * w), count: w)
+                for x in 0..<x0 { fill(x, y) }
+                for x in (x0 + w)..<width { fill(x, y) }
+            }
+        }
+        return result.makeImage().map { ($0, radius + CGFloat(extraX + extraY) / 2) }
+    }
+
+    private static func copyPixels(_ image: CGImage) -> CGContext? {
+        let w = image.width, h = image.height
+        guard let space = image.colorSpace, space.model == .rgb,
+              let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        // A crop can still have the backing store and stride of the entire display.
+        context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        return context
+    }
+
     /// A frozen screen has the page baked into the curve. Verify all four
     /// arcs before removing anything, and keep the original pixel coordinates.
     func selectionCutout(in image: CGImage) -> (image: CGImage, radius: CGFloat)? {
         let w = image.width, h = image.height
         guard background == .adaptive, rounding == nil, min(w, h) >= 16,
-              let space = image.colorSpace, space.model == .rgb,
-              let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
-                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
-              let data = context.data else { return nil }
-        // A crop can still have the backing store and stride of the entire display.
-        context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+              let context = Self.copyPixels(image), let data = context.data else { return nil }
         let pixels = data.assumingMemoryBound(to: SIMD4<UInt8>.self)
         let page = pixels[0]
         guard page.w == 255 else { return nil }
@@ -102,9 +171,31 @@ public extension CaptureFrame {
                 }
             }
         }
+        let rim = Self.rimColor(pixels, stride: w, rect: fit.rect)
+        Self.clearCorners(pixels, stride: w, rect: fit.rect, radius: fit.radius, rim: rim)
+        return context.makeImage().map { ($0, fit.radius) }
+    }
+
+    private static func rimColor(_ pixels: UnsafePointer<SIMD4<UInt8>>, stride w: Int, rect: CGRect) -> SIMD4<UInt8>? {
+        let left = Int(rect.minX), right = Int(rect.maxX)
+        let top = Int(rect.minY), bottom = Int(rect.maxY)
+        let page = pixels[top * w + left]
+        // A thin solid rim can look like a blend of the page and a dark
+        // photo. Use the rim itself as the reference when three sides agree.
+        let midX = Int(rect.midX), midY = Int(rect.midY)
+        let sides = [pixels[top * w + midX], pixels[(bottom - 1) * w + midX],
+                     pixels[midY * w + left], pixels[midY * w + right - 1]]
+        return sides.first { color in color.w == 255 && color != page && sides.count { $0 == color } >= 3 }
+    }
+
+    private static func clearCorners(_ pixels: UnsafeMutablePointer<SIMD4<UInt8>>, stride w: Int, rect: CGRect,
+                                     radius: CGFloat, rim: SIMD4<UInt8>?) {
+        let left = Int(rect.minX), right = Int(rect.maxX)
+        let top = Int(rect.minY), bottom = Int(rect.maxY)
+        let page = pixels[top * w + left]
         // Approach from the nearer side of each arc. At the top of a curve
         // many pixels in one row are blended, but only one or two per column.
-        let reach = min(Int(ceil(fit.radius)) + 2, min(right - left, bottom - top) / 2)
+        let reach = min(Int(ceil(radius)) + 2, min(right - left, bottom - top) / 2)
         for (x, dx) in [(left, 1), (right - 1, -1)] {
             for (y, dy) in [(top, w), (bottom - 1, -w)] {
                 let corner = y * w + x
@@ -114,7 +205,7 @@ public extension CaptureFrame {
                             let j = corner + d * along + i * inward
                             if pixels[j] == page { pixels[j] = .zero; continue }
                             guard pixels[j].w == 255 else { break }
-                            let next = pixels[j + dx + dy]
+                            let next = rim ?? pixels[j + dx + dy]
                             let recovered = Self.unblend(pixels[j], from: page, toward: next)
                             if recovered == pixels[j] { break }
                             pixels[j] = recovered
@@ -123,7 +214,6 @@ public extension CaptureFrame {
                 }
             }
         }
-        return context.makeImage().map { ($0, fit.radius) }
     }
 
     /// Recover coverage only when the edge is a blend of the page and its neighbour.
