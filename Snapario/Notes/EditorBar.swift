@@ -62,13 +62,13 @@ extension EditorActions {
     fileprivate var numbers: some View {
         Menu {
             Picker("Numbers", selection: Binding(get: { model.numbering ?? .auto }, set: { model.setNumbering($0 == .auto ? nil : $0) })) {
-                Text("Automatic (with several marks)").tag(Numbering.auto)
+                Text("Automatic (2 or more marks)").tag(Numbering.auto)
                 Text("Always").tag(Numbering.always)
                 Text("Never").tag(Numbering.never)
             }
             .pickerStyle(.inline)
         } label: {
-            MenuLabel(title: model.showsNumbers ? "Numbers" : "No numbers", symbol: "number.circle")
+            MenuLabel(title: model.showsNumbers ? "Numbers" : "No Numbers", symbol: "number.circle")
         }
         .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.quiet)
         .fixedSize()
@@ -195,7 +195,7 @@ struct EditorBar: View {
                     .frame(width: 20, height: 20)
                     .background(lit ? Brand.orange : Color.primary.opacity(0.1), in: .rect(cornerRadius: 6))
                 Text(shown.title).fontWeight(.semibold).foregroundStyle(Color.primary)
-                Text(shown == .note && model.markers.isEmpty ? "Click the picture to add a numbered note." : shown.hint)
+                Text(shown == .note && model.markers.isEmpty ? "Click the picture to add a note." : shown.hint)
             }
         }
         .font(.callout)
@@ -236,7 +236,7 @@ extension MarkupModel.Tool {
 
     fileprivate var hint: String {
         switch self {
-        case .note: "Click to add a note. Click a number to edit or drag it to move the mark."
+        case .note: "Click to add a note. Drag a dot or number to move a mark."
         case .mark(.arrow): "Click to place the tip or drag from tail to tip."
         case .mark(.outline): "Click the orange outline or drag to draw your own."
         case .mark(.highlight): "Click the orange preview or drag to highlight an area."

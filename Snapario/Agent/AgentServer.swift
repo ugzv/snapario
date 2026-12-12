@@ -60,8 +60,9 @@ enum AgentServer {
             "name": toolName,
             "description": """
                 Find recent screenshots, recordings and files the user refers to without attaching. \
-                Each available item includes its file path, source if known and any numbered notes. \
-                Notes appear on the picture, numbered only when the item’s \"numbered\" is true: a picture with one mark shows no number, so find that note by its coordinates. Coordinates are fractions of the picture’s width and height, \
+                Each available item includes its file path, source if known and any notes. \
+                Use note numbers when \"numbered\" is true and coordinates otherwise. \
+                Coordinates are fractions of the picture’s width and height, \
                 measured from the top left. Box dimensions use the same units. \
                 Read the list first. Open only the pictures needed for the request. \
                 For recordings, use the key frames instead of the video.
