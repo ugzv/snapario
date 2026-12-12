@@ -606,6 +606,35 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
     }
 }
 
+@Test func retinaSelectionKeepsTheEntireCardBeforeACropCanLosePhotoRows() throws {
+    let bounds = CGRect(x: 21, y: 20, width: 553, height: 254)
+    func screen(radius: CGFloat = 12, extra: Bool = false) -> CGImage {
+        canvas { context in
+            context.setFillColor(CGColor(gray: 0.9, alpha: 1))
+            context.addPath(CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil))
+            context.fillPath()
+            context.setFillColor(CGColor(gray: 0.25, alpha: 1))
+            context.addPath(CGPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), cornerWidth: radius - 2,
+                                   cornerHeight: radius - 2, transform: nil))
+            context.fillPath()
+            if extra { context.fill(CGRect(x: 16, y: 80, width: 3, height: 4)) }
+        }
+    }
+    let size = CGSize(width: 300, height: 150)
+    let exact = CGRect(x: 10.5, y: 10, width: 276.5, height: 127)
+    let image = screen()
+    // The top and both sides cut through the rim. The bottom also loses two rows of photo.
+    let tight = CGRect(x: 11, y: 11, width: 275, height: 124)
+    for candidate in [tight, exact.integral, exact.insetBy(dx: -2, dy: -2)] {
+        let card = try #require(SmartSelect.card(near: candidate, in: image, screen: size))
+        #expect(card.rect == exact)
+        #expect(abs(card.radius - 6) < 1)
+    }
+    #expect(SmartSelect.card(near: tight, in: screen(extra: true), screen: size) == nil)
+    #expect(SmartSelect.card(near: tight, in: screen(radius: 2), screen: size) == nil)
+    #expect(SmartSelect.card(near: exact.insetBy(dx: 8, dy: 5), in: image, screen: size) == nil)
+}
+
 @Test func missingOppositeBordersMatchTheWholeCardEvenWithPageOnTheOtherSides() throws {
     let bounds = CGRect(x: 12, y: 12, width: 576, height: 276)
     let page = canvas { context in

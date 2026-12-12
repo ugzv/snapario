@@ -20,6 +20,7 @@ final class SelectionView: NSView {
     /// How far above the bottom of the screen the bar goes, clear of the Dock.
     var barBottom: CGFloat = 16
     var still: NSView?
+    var frozenImage: CGImage?
     /// This screen's frame in AppKit's global space.
     var screenFrame: NSRect = .zero
 
@@ -152,7 +153,10 @@ final class SelectionView: NSView {
             return
         }
         let whole = window != nil && index == levels.count - 1
-        let rect = SmartSelect.cut(index, of: levels).intersection(bounds).integral
+        let candidate = SmartSelect.cut(index, of: levels).intersection(bounds).integral
+        let kind = levels[index].kind
+        let card = !whole && (kind == .picture || kind == .surface) ? cardBounds(near: candidate, within: window) : nil
+        let rect = card?.rect ?? candidate
         var source: FrozenPicks.Source?
         if let hovered, !state.recording {
             if whole {
@@ -166,13 +170,20 @@ final class SelectionView: NSView {
         }
         state.target = SelectionState.Target(
             rect: rect,
-            cornerRadius: levels[index].cornerRadius,
+            cornerRadius: card?.radius ?? levels[index].cornerRadius,
             window: whole ? hovered.map { .init(id: $0.id, name: $0.ownerName, pid: $0.pid) } : nil,
             source: source, sourceRect: source == nil ? nil : hovered.map { local($0.bounds) },
             hasLevels: levels.count > 1,
             frame: .selection(levels[index]),
             correction: cursor.adjusted && window != nil ? PickHistory.Choice(levels, selected: index) : nil,
             learned: preference == index, stepped: step != 0)
+    }
+
+    private func cardBounds(near rect: CGRect, within window: CGRect?) -> (rect: CGRect, radius: CGFloat)? {
+        guard !state.recording, let frozenImage,
+              let card = SmartSelect.card(near: rect, in: frozenImage, screen: bounds.size),
+              (window ?? bounds).contains(card.rect) else { return nil }
+        return card
     }
 
     /// One level larger, or smaller.
@@ -365,6 +376,12 @@ final class SelectionView: NSView {
             let window = windows.lazy.map { self.local($0.bounds) }.first { $0.contains(drag.press) }
             (area, state.guides, state.suggestion) = SmartSelect.crop(
                 from: drag.anchor, to: drag.corner, in: boxes, window: window, bounds: bounds)
+            if let card = cardBounds(near: area, within: window) {
+                state.area = card.rect
+                state.guides = []
+                state.suggestion = nil
+                return
+            }
         } else {
             (area, state.guides, state.suggestion) = (CGRect(from: drag.anchor, to: drag.corner), [], nil)
         }

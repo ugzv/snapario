@@ -47,6 +47,7 @@ final class SelectionPanel: NSPanel {
             view.layer?.contents = still
             selectionView.addSubview(view)
             selectionView.still = view
+            selectionView.frozenImage = still
         }
 
         // The drawing sits on top and lets every click through to the input view.

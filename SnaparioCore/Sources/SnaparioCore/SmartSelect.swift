@@ -20,6 +20,21 @@ public enum SmartSelect {
 
     // MARK: Pointing
 
+    /// Point-based edges can land just inside the photo. Check the original
+    /// pixels while the whole outline is still available, including half points.
+    public static func card(near area: CGRect, in image: CGImage, screen: CGSize) -> (rect: CGRect, radius: CGFloat)? {
+        guard min(screen.width, screen.height) > 0, min(area.width, area.height) >= 48 else { return nil }
+        let scale = CGAffineTransform(scaleX: CGFloat(image.width) / screen.width, y: CGFloat(image.height) / screen.height)
+        let sample = area.insetBy(dx: -4, dy: -4).applying(scale).integral
+        guard CGRect(x: 0, y: 0, width: image.width, height: image.height).contains(sample),
+              let crop = image.cropping(to: sample),
+              let fit = CaptureFrame(.adaptive).roundedSubject(in: crop),
+              fit.rect.minX > 0, fit.rect.minY > 0, fit.rect.maxX < sample.width, fit.rect.maxY < sample.height else { return nil }
+        let rect = fit.rect.offsetBy(dx: sample.minX, dy: sample.minY).applying(scale.inverted())
+        guard rect.isClose(to: area, within: 3) else { return nil }
+        return (rect, fit.radius / scale.a)
+    }
+
     /// Limit how far any edge travels, including when a window resolves to a small control.
     public static func canGlide(from a: CGRect, to b: CGRect) -> Bool {
         let reach: CGFloat = 140
