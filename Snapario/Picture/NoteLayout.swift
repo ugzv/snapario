@@ -32,6 +32,9 @@ nonisolated struct NoteLayout {
         NSColor(srgbRed: 0.84, green: 0.14, blue: 0.60, alpha: 1),
     ]
 
+    /// Whether each mark carries its number. Without one an arrow or a box stands for itself
+    /// and a bare spot gets a small pin.
+    var numbered = true
     var color: NSColor
     var fontSize: CGFloat
     var radius: CGFloat
@@ -45,11 +48,14 @@ nonisolated struct NoteLayout {
     /// How far off a box's corner its number sits, each way, in number radii: just enough
     /// for the circle to touch the corner and stay out of the box.
     static let numberOffset: CGFloat = 0.7
+    /// The pin that marks a bare spot with no number, in number radii.
+    static let pinRadius: CGFloat = 0.45
 
     /// `image` may be a small copy of the picture: it is only looked at, not drawn on.
     /// `width` and `height` are the full picture's pixels; `scale` is how much the finished
     /// picture is shrunk, 1 for not at all.
-    init(markers: [Marker], image: CGImage, width: CGFloat, height: CGFloat, scale: CGFloat) {
+    init(markers: [Marker], image: CGImage, width: CGFloat, height: CGFloat, scale: CGFloat, numbered: Bool = true) {
+        self.numbered = numbered
         let view = PictureView(image)
         // Sized for the finished picture, then scaled back up to the full one.
         fontSize = min(max(width * scale / 52, Self.finishedFont.lowerBound), Self.finishedFont.upperBound) / scale
@@ -73,7 +79,14 @@ nonisolated struct NoteLayout {
         let margin = (fontSize * 0.4).rounded()
         // A small picture gives its notes a larger share of its width, or they wrap to slivers.
         let widest = max(width * 0.42, min(width * 0.8, fontSize * 12))
-        var taken = spots.map { CGRect(x: $0.x - radius, y: $0.y - radius, width: radius * 2, height: radius * 2) }
+        // What sits on each spot: its number, a pin, or nothing when the shape speaks for itself.
+        let badges = markers.map { marker -> CGFloat in
+            if numbered { return radius }
+            return marker.width != nil || marker.arrowTail != nil ? 0 : radius * Self.pinRadius
+        }
+        var taken = zip(spots, badges).map { spot, badge in
+            CGRect(x: spot.x - max(badge, 1), y: spot.y - max(badge, 1), width: max(badge, 1) * 2, height: max(badge, 1) * 2)
+        }
         // A note keeps off the boxes too: what is inside one is what it is about.
         taken += boxes.compactMap { $0 }
 
@@ -90,7 +103,7 @@ nonisolated struct NoteLayout {
             let size = CGSize(
                 width: ceil(measured.width) + inset.width * 2,
                 height: max(ceil(measured.height) + inset.height * 2, radius * 2))
-            let reach = radius * 1.35
+            let reach = badges[index] + radius * 0.35
 
             // Try each side of the number and keep the one that covers the least: no other
             // note, and the calmest part of the picture, so text and controls stay visible.

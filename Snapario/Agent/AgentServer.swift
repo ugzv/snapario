@@ -61,7 +61,7 @@ enum AgentServer {
             "description": """
                 Find recent screenshots, recordings and files the user refers to without attaching. \
                 Each available item includes its file path, source if known and any numbered notes. \
-                Notes appear on the picture. Coordinates are fractions of the picture’s width and height, \
+                Notes appear on the picture, numbered only when the item’s \"numbered\" is true: a picture with one mark shows no number, so find that note by its coordinates. Coordinates are fractions of the picture’s width and height, \
                 measured from the top left. Box dimensions use the same units. \
                 Read the list first. Open only the pictures needed for the request. \
                 For recordings, use the key frames instead of the video.
@@ -109,6 +109,7 @@ enum AgentServer {
                 guard let file else { return nil }
                 var entry: [String: Any] = ["file": file.path, "set": index + 1, "source": item.agentSource,
                                             "type": item.kind.rawValue, "protected": item.keepsWordsIn]
+                entry["numbered"] = item.showsNumbers
                 entry["notes"] = (item.markers ?? []).enumerated().map { n, mark -> [String: Any] in
                     var note: [String: Any] = ["number": n + 1, "text": mark.note, "x": mark.x, "y": mark.y]
                     if let width = mark.width, let height = mark.height {

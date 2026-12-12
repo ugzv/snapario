@@ -55,7 +55,7 @@ nonisolated enum Annotator {
 
     /// The colour and side of each note, worked out from a small copy of the picture, for
     /// the editor to show notes the way they will be sent.
-    static func noteLayout(for markers: [Marker], on item: ShelfItem, _ options: Options) -> NoteLayout? {
+    static func noteLayout(for markers: [Marker], numbered: Bool, on item: ShelfItem, _ options: Options) -> NoteLayout? {
         guard let source = CGImageSourceCreateWithURL(item.url as CFURL, nil),
               let small = CGImageSourceCreateThumbnailAtIndex(source, 0, [
                 kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
@@ -63,7 +63,7 @@ nonisolated enum Annotator {
               ] as CFDictionary),
               let width = item.pixelWidth, let height = item.pixelHeight
         else { return nil }
-        return NoteLayout(markers: markers, image: small, width: CGFloat(width), height: CGFloat(height), scale: finishedScale(item, options))
+        return NoteLayout(markers: markers, image: small, width: CGFloat(width), height: CGFloat(height), scale: finishedScale(item, options), numbered: numbered)
     }
 
     /// Only captures are shrunk. A downloaded picture is a file to pass on as it is.
@@ -98,7 +98,8 @@ nonisolated enum Annotator {
         let options: Options = options.presentation && item.frame?.agent == true ? .agent : options
         let markers = item.markers ?? []
         let width = CGFloat(image.width), height = CGFloat(image.height)
-        let layout = NoteLayout(markers: markers, image: image, width: width, height: height, scale: finishedScale(item, options))
+        let layout = NoteLayout(markers: markers, image: image, width: width, height: height,
+                                scale: finishedScale(item, options), numbered: item.showsNumbers)
         var result = image
         if !markers.isEmpty || !item.covered.isEmpty {
             guard let canvas = CGContext.rgba(image.width, image.height, space: image.colorSpace) else { return nil }
@@ -185,13 +186,23 @@ nonisolated enum Annotator {
             let rect = onCanvas(box)
             let corner = note.cornerRadius ?? min(radius * 0.4, rect.width / 2, rect.height / 2)
             let path = CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil)
-            if note.style == .highlight {
-                canvas.addPath(path)
-                canvas.setFillColor(layout.color.withAlphaComponent(0.23).cgColor)
-                canvas.fillPath()
-            }
             if note.style == .arrow, let arrow = Marker.arrow(to: box, in: CGRect(origin: .zero, size: pictureSize), unit: radius) {
                 drawArrow(arrow)
+            }
+            if note.style == .highlight {
+                // A highlighter: it tints what is under it, so words stay sharp, and only a
+                // fine edge keeps its shape.
+                canvas.saveGState()
+                canvas.setBlendMode(.multiply)
+                canvas.addPath(path)
+                canvas.setFillColor(layout.color.withAlphaComponent(0.34).cgColor)
+                canvas.fillPath()
+                canvas.restoreGState()
+                canvas.addPath(path)
+                canvas.setStrokeColor(layout.color.withAlphaComponent(0.85).cgColor)
+                canvas.setLineWidth(max((fontSize * 0.07).rounded(), 1.5))
+                canvas.strokePath()
+                continue
             }
             for (color, width) in [(NSColor.white, line + edge * 2), (layout.color, line)] {
                 canvas.addPath(path)
@@ -213,11 +224,18 @@ nonisolated enum Annotator {
         }
         // Numbers go on last, so no label ever covers one.
         for note in layout.notes {
-            let circle = onCanvas(CGRect(x: note.center.x - radius, y: note.center.y - radius, width: radius * 2, height: radius * 2))
-            shape(CGPath(ellipseIn: circle, transform: nil))
-            let number = text("\(note.number)", NSFont.systemFont(ofSize: radius * 1.15, weight: .bold), .white)
-            let numberSize = number.size()
-            number.draw(at: CGPoint(x: circle.midX - numberSize.width / 2, y: circle.midY - numberSize.height / 2))
+            let center = onCanvas(CGRect(x: note.center.x, y: note.center.y, width: 0, height: 0)).origin
+            if layout.numbered {
+                let circle = onCanvas(CGRect(x: note.center.x - radius, y: note.center.y - radius, width: radius * 2, height: radius * 2))
+                shape(CGPath(ellipseIn: circle, transform: nil))
+                let number = text("\(note.number)", NSFont.systemFont(ofSize: radius * 1.15, weight: .bold), .white)
+                let numberSize = number.size()
+                number.draw(at: CGPoint(x: circle.midX - numberSize.width / 2, y: circle.midY - numberSize.height / 2))
+            } else if note.box == nil && note.style != .arrow {
+                // No number: a bare spot keeps a small pin, so its note still has a place.
+                let pin = radius * NoteLayout.pinRadius
+                shape(CGPath(ellipseIn: CGRect(x: center.x - pin, y: center.y - pin, width: pin * 2, height: pin * 2), transform: nil))
+            }
         }
     }
 

@@ -44,11 +44,18 @@ struct EditorPicture: View {
                 ProgressView()
             }
         }
-        .task(id: model.markers) {
-            let (current, item, options) = (model.markers, model.item, ShelfExports.options)
-            let made = await Task.detached(priority: .userInitiated) { Annotator.noteLayout(for: current, on: item, options) }.value
+        .task(id: LayoutKey(markers: model.markers, numbered: model.showsNumbers)) {
+            let (current, numbered, item, options) = (model.markers, model.showsNumbers, model.item, ShelfExports.options)
+            let made = await Task.detached(priority: .userInitiated) {
+                Annotator.noteLayout(for: current, numbered: numbered, on: item, options)
+            }.value
             if !Task.isCancelled { layout = made }
         }
+    }
+
+    private struct LayoutKey: Equatable {
+        let markers: [Marker]
+        let numbered: Bool
     }
 
     /// Everything on top of the picture, which is `size` on screen.
@@ -240,17 +247,20 @@ struct EditorPicture: View {
             .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
     }
 
-    /// A marker's number, with its note beside it.
+    /// A marker's number, with its note beside it. Without numbers it is a small handle in
+    /// the same place, to click or drag.
     private func number(_ number: Int, of marker: Marker, in size: CGSize) -> some View {
         // A box's number sits off its corner, as in the picture sent.
         let off = marker.width == nil ? 0 : 13 * NoteLayout.numberOffset
+        let numbered = model.showsNumbers
         let alignment: Alignment = switch side(of: marker) {
         case .right: .leading
         case .left: .trailing
         case .below: .top
         case .above: .bottom
         }
-        return badge(number, color: noteColor)
+        let gap: CGFloat = numbered ? 32 : 17
+        return (numbered ? AnyView(badge(number, color: noteColor)) : AnyView(handle(of: marker)))
             .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named("picture"))
                 .onChanged { model.move(marker.id, to: CGPoint(x: $0.location.x + off, y: $0.location.y + off), in: size) }
                 .onEnded { _ in model.save() })
@@ -260,14 +270,29 @@ struct EditorPicture: View {
             .overlay(alignment: alignment) {
                 note(marker, in: size)
                     .fixedSize()
-                    .alignmentGuide(.leading) { $0[.leading] - 32 }
-                    .alignmentGuide(.trailing) { $0[.trailing] + 32 }
-                    .alignmentGuide(.top) { $0[.top] - 32 }
-                    .alignmentGuide(.bottom) { $0[.bottom] + 32 }
+                    .alignmentGuide(.leading) { $0[.leading] - gap }
+                    .alignmentGuide(.trailing) { $0[.trailing] + gap }
+                    .alignmentGuide(.top) { $0[.top] - gap }
+                    .alignmentGuide(.bottom) { $0[.bottom] + gap }
             }
             .animation(.snappy(duration: 0.2), value: alignment)
             .position(x: marker.anchor.x * size.width - off, y: marker.anchor.y * size.height - off)
             .zIndex(model.editing == marker.id ? 1 : 0)
+    }
+
+    /// What stands in for a number: a solid pin where the picture sent has one, and a faint
+    /// dot on an arrow or a box, which the picture sent leaves bare, so there is still
+    /// something to grab.
+    private func handle(of marker: Marker) -> some View {
+        let spot = marker.width == nil && marker.arrowTail == nil
+        return Circle()
+            .fill(noteColor)
+            .frame(width: 13, height: 13)
+            .overlay { Circle().strokeBorder(.white, lineWidth: 2) }
+            .shadow(color: .black.opacity(spot ? 0.35 : 0), radius: 2, y: 1)
+            .opacity(spot ? 1 : 0.6)
+            .frame(width: 26, height: 26)
+            .contentShape(.circle)
     }
 
     /// A marker's note: a field while it is being typed, a label after.

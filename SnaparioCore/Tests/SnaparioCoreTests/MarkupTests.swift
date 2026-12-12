@@ -128,3 +128,12 @@ private func privacyToggle(_ example: PrivacyCase) {
         #expect(CGRect(origin: .zero, size: size).contains(path.boundingBoxOfPath))
     }
 }
+
+/// A lone mark used to carry a "1" that pointed at nothing.
+@Test(arguments: [
+    (nil as Numbering?, 0, false), (nil, 1, false), (nil, 2, true),
+    (.auto, 1, false), (.always, 1, true), (.always, 0, false), (.never, 3, false),
+])
+func numbersShowWhenTheyHelp(mode: Numbering?, marks: Int, shown: Bool) {
+    #expect(Numbering.shows(mode, markers: marks) == shown)
+}

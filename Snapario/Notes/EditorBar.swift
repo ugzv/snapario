@@ -32,6 +32,7 @@ struct EditorActions: View {
             .buttonStyle(.quiet)
             .fixedSize()
             .help("More actions")
+            if !model.markers.isEmpty { numbers }
             Spacer(minLength: 4)
             if zoom.scale > 1 {
                 Button("\(Int((zoom.scale * 100).rounded()))%") { zoom.zoom(to: 1, animated: true) }
@@ -52,6 +53,26 @@ struct EditorActions: View {
         }
         .buttonStyle(.quiet)
         .disabled(model.processing)
+    }
+}
+
+extension EditorActions {
+    /// Numbers link a mark to what is said about it elsewhere, so a lone mark needs none.
+    /// Automatic follows that; the picture can also ask for them always or never.
+    fileprivate var numbers: some View {
+        Menu {
+            Picker("Numbers", selection: Binding(get: { model.numbering ?? .auto }, set: { model.setNumbering($0 == .auto ? nil : $0) })) {
+                Text("Automatic (with several marks)").tag(Numbering.auto)
+                Text("Always").tag(Numbering.always)
+                Text("Never").tag(Numbering.never)
+            }
+            .pickerStyle(.inline)
+        } label: {
+            MenuLabel(title: model.showsNumbers ? "Numbers" : "No numbers", symbol: "number.circle")
+        }
+        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.quiet)
+        .fixedSize()
+        .help("Choose whether marks are numbered")
     }
 }
 

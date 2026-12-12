@@ -74,6 +74,22 @@ public extension [HiddenArea] {
     }
 }
 
+/// Whether the marks on a picture carry numbers. A number links a mark to what is said about it
+/// elsewhere ("1 is misaligned, 2 is fine"), so with a single mark it says nothing.
+public enum Numbering: String, Codable, CaseIterable, Sendable {
+    /// Numbers only once there are several marks.
+    case auto, always, never
+
+    /// `mode` is a picture's own choice, nil for none.
+    public static func shows(_ mode: Numbering?, markers: Int) -> Bool {
+        switch mode ?? .auto {
+        case .always: markers > 0
+        case .never: false
+        case .auto: markers > 1
+        }
+    }
+}
+
 /// A numbered spot or box on a picture, with a note about it.
 public struct Marker: Identifiable, Codable, Hashable, Sendable {
     public var id: UUID
@@ -222,15 +238,24 @@ public extension Marker {
         return arrow(tip: tip, direction: v, scale: scale, length: scale * 4)
     }
 
+    /// A barbed head on a shaft that tapers to a round tail, so it reads as one stroke rather
+    /// than a block. Drawn along the x axis from the tip, in units of `scale`, then turned to
+    /// point back along `v`. The tail never goes past `length`.
     private static func arrow(tip: CGPoint, direction v: CGVector, scale: CGFloat, length: CGFloat) -> CGPath {
+        let reach = length / scale
+        let neck = 0.36, tail = 0.17
         let path = CGMutablePath()
-        path.move(to: tip)
-        let shaft = length / scale
-        for (x, y) in [(1.6, -1.0), (1.6, -0.34), (shaft, -0.34), (shaft, 0.34), (1.6, 0.34), (1.6, 1.0)] {
-            path.addLine(to: CGPoint(x: tip.x + scale * (v.dx * x - v.dy * y),
-                                     y: tip.y + scale * (v.dy * x + v.dx * y)))
-        }
+        path.move(to: .zero)
+        path.addLine(to: CGPoint(x: 1.9, y: -1.05))
+        path.addLine(to: CGPoint(x: 1.6, y: -neck))
+        path.addLine(to: CGPoint(x: reach - tail, y: -tail))
+        path.addArc(center: CGPoint(x: reach - tail, y: 0), radius: tail, startAngle: -.pi / 2, endAngle: .pi / 2, clockwise: false)
+        path.addLine(to: CGPoint(x: 1.6, y: neck))
+        path.addLine(to: CGPoint(x: 1.9, y: 1.05))
         path.closeSubpath()
-        return path
+        var turn = CGAffineTransform(translationX: tip.x, y: tip.y)
+            .rotated(by: atan2(v.dy, v.dx))
+            .scaledBy(x: scale, y: scale)
+        return path.copy(using: &turn) ?? path
     }
 }

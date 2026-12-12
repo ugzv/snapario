@@ -101,9 +101,13 @@ struct MarkShape: View {
     var body: some View {
         if !rect.isEmpty {
             let shape = RoundedRectangle(cornerRadius: corner, style: .circular)
-            shape.fill(color.opacity(style == .highlight ? 0.23 : 0))
-                .overlay { shape.stroke(.white, lineWidth: 5) }
-                .overlay { shape.stroke(color, lineWidth: 3) }
+            // A highlight tints what is under it and keeps only a fine edge, as in the picture
+            // that is sent; an outline is a bold line with a white edge.
+            let highlighter = style == .highlight
+            shape.fill(color.opacity(highlighter ? 0.34 : 0))
+                .blendMode(highlighter ? .multiply : .normal)
+                .overlay { if !highlighter { shape.stroke(.white, lineWidth: 5) } }
+                .overlay { shape.stroke(color.opacity(highlighter ? 0.85 : 1), lineWidth: highlighter ? 1.5 : 3) }
                 .overlay {
                     if pulse { FocusPulse(radius: corner, color: color).id(rect) }
                 }

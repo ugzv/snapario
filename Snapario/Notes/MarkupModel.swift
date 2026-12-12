@@ -10,6 +10,8 @@ final class MarkupModel {
     let store: ShelfStore
     var markers: [Marker]
     var hidden: [HiddenArea]
+    /// The picture's own choice of whether marks carry numbers. Nil leaves it to the marks.
+    private(set) var numbering: Numbering?
     /// The note being typed.
     var editing: UUID?
     enum Tool: Equatable {
@@ -53,6 +55,17 @@ final class MarkupModel {
         self.store = store
         markers = item.markers ?? []
         hidden = item.hidden ?? []
+        numbering = item.numbering
+    }
+
+    /// Whether the marks carry numbers in this picture right now.
+    var showsNumbers: Bool { Numbering.shows(numbering, markers: markers.count) }
+
+    func setNumbering(_ mode: Numbering?) {
+        guard mode != numbering else { return }
+        numbering = mode
+        store.update(item.id) { $0.numbering = mode }
+        changed = true
     }
 
     var canUndo: Bool { !history.isEmpty }

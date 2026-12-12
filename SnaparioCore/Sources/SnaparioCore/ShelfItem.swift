@@ -40,6 +40,8 @@ public struct ShelfItem: Identifiable, Codable, Hashable, Sendable {
     public var pageURL: String?
     /// Numbered spots the user marked on the picture, each with a note.
     public var markers: [Marker]?
+    /// Whether the marks carry numbers. Nil leaves it to `Numbering.auto`.
+    public var numbering: Numbering?
     /// Parts of the picture covered up before it is handed out, such as an email or a key.
     /// Areas that are switched off stay on file, so showing them again and hiding them again
     /// are both one click.
@@ -73,6 +75,9 @@ public struct ShelfItem: Identifiable, Codable, Hashable, Sendable {
     public var usedAt: Date?
     /// True when the file lives in Snapario's own folder and may be deleted with the item.
     public var ownsFile: Bool
+
+    /// Whether the marks are numbered where the picture is shown and sent.
+    public var showsNumbers: Bool { Numbering.shows(numbering, markers: markers?.count ?? 0) }
 
     public init(
         id: UUID = UUID(), url: URL, kind: Kind, source: Source, createdAt: Date,
