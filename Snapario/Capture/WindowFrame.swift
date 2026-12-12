@@ -15,17 +15,6 @@ nonisolated enum WindowFrame {
         let canvas = CGRect(origin: .zero, size: plan.size)
         guard let context = CGContext.rgba(Int(canvas.width), Int(canvas.height), space: CGColorSpace(name: CGColorSpace.sRGB)) else { return nil }
         context.interpolationQuality = .high
-        let content = CGRect(x: 0, y: footer, width: canvas.width, height: canvas.height - footer)
-        context.saveGState()
-        if let strip, !strip.integrated {
-            context.clip(to: content)
-            context.translateBy(x: 0, y: footer)
-            background(frame, in: context, canvas: CGRect(origin: .zero, size: content.size), wallpaper: wallpaper, subject: image, source: source)
-        } else {
-            background(frame, in: context, canvas: canvas, wallpaper: wallpaper, subject: image, source: source, footer: footer)
-        }
-        context.restoreGState()
-        let darkInk = strip?.prepareBackground(on: context)
         var rect = plan.picture
         var picture = image
         var detectedRadius: CGFloat?
@@ -42,10 +31,25 @@ nonisolated enum WindowFrame {
         }
         let short = min(rect.width, rect.height)
         let bezel = frame.device == true ? min(plan.gap * 0.6, short * 0.029) : 0
+        // A blended footer shares the space below the visible picture with the frame inset.
+        // On fixed canvases that space also includes any extra room from fitting the picture.
+        let offset = strip?.integrated == true ? max(0, ((rect.minY - bezel - footer) / 2).rounded()) : 0
+        let reserved = footer + offset
+        let content = CGRect(x: 0, y: reserved, width: canvas.width, height: canvas.height - reserved)
+        context.saveGState()
+        if let strip, !strip.integrated {
+            context.clip(to: content)
+            context.translateBy(x: 0, y: footer)
+            background(frame, in: context, canvas: CGRect(origin: .zero, size: content.size), wallpaper: wallpaper, subject: image, source: source)
+        } else {
+            background(frame, in: context, canvas: canvas, wallpaper: wallpaper, subject: image, source: source, footer: reserved)
+        }
+        context.restoreGState()
+        let darkInk = strip?.prepareBackground(on: context, offset: offset)
         let radius = frame.background == .clean ? 0 : max(detectedRadius ?? frame.radius(shortSide: short), bezel * 3)
         let path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
         context.saveGState()
-        if strip != nil { context.clip(to: content) }
+        if let strip, !strip.integrated { context.clip(to: content) }
         if frame.shadow, plan.gap > 0 {
             context.setShadow(offset: CGSize(width: 0, height: -plan.gap * 0.18), blur: plan.gap * (frame.softness ?? 0.62),
                               color: CGColor(gray: 0, alpha: frame.shadowStrength ?? 0.42))
@@ -84,6 +88,7 @@ nonisolated enum WindowFrame {
         if let strip, let darkInk {
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+            context.translateBy(x: 0, y: offset)
             strip.draw(darkInk: darkInk)
             NSGraphicsContext.restoreGraphicsState()
         }

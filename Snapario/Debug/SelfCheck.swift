@@ -483,6 +483,27 @@ final class SelfCheck {
             } }
         }
         expect(browser != nil && website != browser && favicon == true, "cached favicon replaces the browser in exported pixels")
+        // A wide frame used to leave its full inset above the credit and only a few pixels below.
+        var spacious = CaptureFrame(.solid)
+        spacious.insetShare = 0.4
+        let size = CGSize(width: original.width, height: original.height)
+        let icon = CaptureStrip.SourceIcon(appBundleID: nil, favicon: NSImage(contentsOf: file))
+        if let plan = spacious.layout(for: size) {
+            let strip = CaptureStrip(["Sample", "10:13"], source: icon, frame: spacious, width: plan.size.width,
+                                     noteSize: 22, branding: true, inset: plan.gap)
+            let page = WindowFrame.compose(original, frame: spacious, wallpaper: nil, logo: nil, strip: strip)
+            let band = Int(plan.gap + strip.height)
+            if let page, let bytes = page.rgbaBytes(width: page.width, height: page.height) {
+                let rows = (0..<band).filter { row in
+                    (0..<page.width).contains { x in
+                        let i = ((page.height - 1 - row) * page.width + x) * 4
+                        return bytes[i] > 230 && bytes[i + 1] < 30 && bytes[i + 2] > 230
+                    }
+                }
+                let above = band - 1 - (rows.last ?? -1)
+                expect(abs(above - (rows.first ?? -1)) <= 2, "large insets keep equal space above and below the footer")
+            } else { expect(false, "spacious footer renders") }
+        }
         var small = first
         small.frame?.customSize = CGSize(width: 416, height: 202)
         if let page = Annotator.render(small, presentation)?.0, let data = page.rgbaBytes(width: page.width, height: page.height) {

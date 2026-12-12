@@ -78,7 +78,7 @@ nonisolated struct CaptureStrip {
         let bottom = inset == nil ? padding * 0.85 : max(padding, min(margin * 0.72, fontSize * 1.6))
         let top = inset.map { max(0, padding - $0) } ?? padding * 0.85
         height = (content + top + bottom).rounded()
-        let center = bottom + content / 2
+        let center = height / 2
         icon = source.map { ($0, CGRect(x: left, y: (center - side / 2).rounded(), width: side, height: side)) }
 
         // Without an icon center each line as a unit, including the credit.
@@ -100,7 +100,7 @@ nonisolated struct CaptureStrip {
 
     /// Read only the finished background. If both bright and dark details
     /// would run behind the type, fade the wallpaper toward one tone.
-    func prepareBackground(on canvas: CGContext) -> Bool {
+    func prepareBackground(on canvas: CGContext, offset: CGFloat = 0) -> Bool {
         guard integrated, let data = canvas.data else {
             canvas.setFillColor(CGColor(gray: 0.12, alpha: 1))
             canvas.fill(CGRect(x: 0, y: 0, width: width, height: height))
@@ -111,7 +111,8 @@ nonisolated struct CaptureStrip {
         }
         let bytes = data.assumingMemoryBound(to: UInt8.self)
         var low: CGFloat = 1, high: CGFloat = 0
-        for y in stride(from: canvas.height - Int(height), to: canvas.height, by: max(1, Int(height) / 40)) {
+        let end = canvas.height - Int(offset)
+        for y in stride(from: end - Int(height), to: end, by: max(1, Int(height) / 40)) {
             for x in stride(from: 0, to: canvas.width, by: max(1, canvas.width / 240)) {
                 let i = y * canvas.bytesPerRow + x * 4
                 let r = CGFloat(bytes[i]), g = CGFloat(bytes[i + 1]), b = CGFloat(bytes[i + 2])
@@ -128,8 +129,8 @@ nonisolated struct CaptureStrip {
             let tone: CGFloat = darkInk ? 1 : 0
             let colors = [CGColor(gray: tone, alpha: strength), CGColor(gray: tone, alpha: 0)]
             if let fade = CGGradient(colorsSpace: canvas.colorSpace, colors: colors as CFArray, locations: nil) {
-                canvas.drawLinearGradient(fade, start: CGPoint(x: 0, y: height),
-                                          end: CGPoint(x: 0, y: height * 2.4), options: .drawsBeforeStartLocation)
+                canvas.drawLinearGradient(fade, start: CGPoint(x: 0, y: offset + height),
+                                          end: CGPoint(x: 0, y: offset + height * 2.4), options: .drawsBeforeStartLocation)
             }
         }
         return darkInk
