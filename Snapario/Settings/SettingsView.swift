@@ -2,8 +2,10 @@ import SwiftUI
 
 extension AppDelegate {
     func showSettings() {
-        Windows.shared.show(title: "Settings", size: CGSize(width: 764, height: 664), id: "settings") { _ in
-            SettingsView(store: store, unavailable: Set(hotKeys.compactMap(\.unavailableShortcut)))
+        Windows.shared.show(title: "Settings", size: CGSize(width: 764, height: 664), id: Windows.settingsID) { _ in
+            SettingsView(store: store, unavailable: Set(hotKeys.compactMap(\.unavailableShortcut))) { [weak self] in
+                self?.updateSources()
+            }
         }
     }
 }
@@ -11,10 +13,13 @@ extension AppDelegate {
 struct SettingsView: View {
     let store: ShelfStore
     let unavailable: Set<String>
+    let updateSources: () -> Void
     @State private var page = Page.general
 
     private enum Page: String, CaseIterable {
         case general = "General"
+        case capture = "Capture"
+        case shelf = "Shelf"
         case sharing = "Sharing"
         case privacy = "Privacy"
         case shortcuts = "Shortcuts"
@@ -22,6 +27,8 @@ struct SettingsView: View {
         var icon: (symbol: String, color: Color) {
             switch self {
             case .general: ("gearshape.fill", .gray)
+            case .capture: ("viewfinder", .purple)
+            case .shelf: ("tray.full.fill", .teal)
             case .sharing: ("square.and.arrow.up.fill", Brand.orange)
             case .privacy: ("hand.raised.fill", .blue)
             case .shortcuts: ("keyboard.fill", .indigo)
@@ -69,7 +76,9 @@ struct SettingsView: View {
                     .padding(.top, 14)
                 Form {
                     switch page {
-                    case .general: GeneralSettings(store: store)
+                    case .general: GeneralSettings(store: store, updateSources: updateSources)
+                    case .capture: CaptureSettings()
+                    case .shelf: ShelfSettings(store: store)
                     case .sharing: SharingSettings(store: store)
                     case .privacy: PrivacySettings(store: store)
                     case .shortcuts: ShortcutGuide(unavailable: unavailable)
@@ -111,6 +120,13 @@ private struct ShortcutGuide: View {
             LabeledContent("Pick a window", value: "Hold Space")
             LabeledContent("Choose a larger or smaller element", value: "Scroll or ↑ ↓")
             LabeledContent("Drag without snapping", value: "Hold ⌘")
+            LabeledContent("Move an area while dragging", value: "Hold Space")
+            LabeledContent("Pick several areas", value: "⇧ Click")
+            LabeledContent("Mark a window", value: "⌥ Click")
+        }
+        Section("On the shelf") {
+            LabeledContent("Preview or edit a picture", value: "Hover and press Space")
+            LabeledContent("Select pictures to compare or combine", value: "⌘ Click")
         }
     }
 

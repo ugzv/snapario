@@ -196,3 +196,11 @@ func duplicates(name: String, a: ShelfItem, b: ShelfItem, expected: Bool) {
     item.usedAt = start
     #expect(!eligible(item))
 }
+
+/// A quiet shelf must not pop up for imported items or suppress the captures the user chose.
+@Test(arguments: [ShelfItem.Source.snapario, .clipboard, .screenshotFolder, .downloads, .dropped])
+func shelfOpensOnlyForChosenSources(_ source: ShelfItem.Source) {
+    #expect(ShelfOpening.all.shows(source))
+    #expect(ShelfOpening.snapario.shows(source) == (source == .snapario))
+    #expect(!ShelfOpening.manual.shows(source))
+}

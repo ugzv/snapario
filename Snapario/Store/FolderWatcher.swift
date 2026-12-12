@@ -55,8 +55,8 @@ final class FolderWatcher {
 }
 
 extension FolderWatcher {
-    /// Watches where screenshots and downloads arrive, and puts each on the shelf.
-    static func inbox(into store: ShelfStore) -> [FolderWatcher] {
+    /// Watches where screenshots arrive, and puts each on the shelf.
+    static func screenshots(into store: ShelfStore) -> [FolderWatcher] {
         let home = FileManager.default.homeDirectoryForCurrentUser
         // CleanShot's export folder, if it is set, otherwise the usual one.
         let cleanShot = UserDefaults(suiteName: "pl.maketheweb.cleanshotx")?.string(forKey: "exportPath")
@@ -72,7 +72,6 @@ extension FolderWatcher {
                 : FolderWatcher(folder: system, accepts: FolderWatcher.isScreenCapture) {
                     store.addFile($0, source: .screenshotFolder)
                 },
-            FolderWatcher(folder: home.appendingPathComponent("Downloads")) { store.addFile($0, source: .downloads) },
         ].compactMap { $0 }
     }
 }

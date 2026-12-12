@@ -1,5 +1,14 @@
 import Foundation
 
+/// Only controls automatic presentation. Quiet arrivals still belong on the shelf.
+public enum ShelfOpening: String, Sendable {
+    case all, snapario, manual
+
+    public func shows(_ source: ShelfItem.Source) -> Bool {
+        self == .all || (self == .snapario && source == .snapario)
+    }
+}
+
 public enum Grouper {
     /// Items further apart than this start a new set.
     public static let maxGap: TimeInterval = 120

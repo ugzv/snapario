@@ -6,7 +6,9 @@ import SwiftUI
 final class Windows: NSObject, NSWindowDelegate {
     static let shared = Windows()
     private var open: [NSWindow] = []
+    static let settingsID = "settings"
     var hasOpen: Bool { !open.isEmpty }
+    var editing: Bool { open.contains { $0.identifier?.rawValue != Self.settingsID } }
     /// The app that was in front before the first window opened. It gets the front back
     /// when the last one closes, so a paste lands where the work was.
     private var appBefore: NSRunningApplication?

@@ -14,15 +14,28 @@ Download [Snapario.dmg](https://github.com/ugzv/snapario/releases/latest/downloa
 
 Snapario lives in the menu bar. Click its icon to show or hide the shelf; right-click it for capture actions and settings. The shelf has its own buttons for a screenshot, a video and that menu, and a switch along the bottom between what is recent and what is earlier.
 
-Choose **Settings…** from either menu, or press ⌘, while a Snapario window is active. General controls startup, shelf behavior and smart selection. Sharing previews what people see when you copy or drag a screenshot. Privacy shows screen access and automatic hiding rules. Shortcuts lists the keys for capturing, recording and using the shelf. Changes take effect without a Save button.
+Choose **Settings…** from either menu or press ⌘, while a Snapario window is active. Changes save automatically.
 
-The shelf opens by itself when something arrives, a fresh capture flying into it (not with Reduce Motion on), and leaves by itself: 6 seconds after you drop, paste or copy something out, or after 30 seconds if you use nothing. It stays while you point at it, drag from it or write notes, and a shelf you opened yourself waits 5 minutes instead of 30 seconds. It fades for a few seconds before leaving unused, and pointing at it brings it back. A dot on the icon means a capture still waits unused.
+| Settings | What you can change |
+|---|---|
+| General | Open at login, collect pictures from the clipboard, watch screenshot and download folders, and name images on this Mac |
+| Capture | Learn from corrections, snap to edges, show the magnifier, feel trackpad feedback, include the pointer in video and choose when to stop recording |
+| Shelf | Choose when the shelf opens, how long it stays, where it appears and whether captures fly into it. Manage suggestions and website project rules |
+| Sharing | Preview frames and the info strip. Choose whether to shrink screenshots for agents |
+| Privacy | Check screen access, control website icon downloads and review automatic hiding rules |
+| Shortcuts | Look up shortcuts and see which ones macOS could not register |
+
+Turning off a source leaves existing items alone. Turning it back on picks up new arrivals only. Snapario still adds its own captures and anything dropped on the shelf.
+
+By default, the shelf opens when something arrives. Choose “For Snapario captures only” to collect imports quietly or “Manually” to open the shelf yourself. A dot on the icon means a capture still waits unused.
+
+The shelf hides six seconds after you drop, paste or copy something out of it. If you use nothing, the default wait is 30 seconds for an automatic opening and five minutes when you open it yourself. Pointing at the shelf, dragging from it or editing a picture keeps it open.
 
 Drag a thumbnail to take one item or the row heading to take the whole set. Three captures in 10 seconds form a set of their own, as do two captures from different apps or sites within 10 seconds. The burst includes consecutive shots up to 10 seconds apart and ends at a longer pause. Slower captures from the same project can stay together across apps for up to two minutes between shots. When the project is unknown, the site or app guides grouping. Two shots of the same view get a Before & After label. Using or editing an item closes its set. Downloads stay separate from captures.
 
 ⌘-click thumbnails across sets. The strip shows the picks in drag order. Drag a selected thumbnail, copy the picks or choose Group to keep those captures together. Right-click a capture for suggested merges, automatic grouping or Pin Set. Similar pictures can fold together. Expand them to pick one, or drag the row heading to take the whole set.
 
-For related work across apps, Snapario can suggest up to four earlier sets from the last 20 minutes. It checks for a shared project first. When Apple's on-device model is available, it can also compare titles and visible text. Protected, pinned, edited, used and manually grouped captures are excluded. Review a suggestion, adjust the picks, then drag or choose Group. Turn off “Suggest related captures” in Settings → General to stop these suggestions.
+For related work across apps, Snapario can suggest up to four earlier sets from the last 20 minutes. It checks for a shared project first. When Apple's on-device model is available, it can also compare titles and visible text. Protected, pinned, edited, used and manually grouped captures are excluded. Review a suggestion, adjust the picks, then drag or choose Group. Turn off “Suggest related captures” in Settings → Shelf to stop these suggestions.
 
 Click Compare on a Before & After pair, or ⌘-click pictures and click the split rectangle in the selection bar. With two pictures, drag the divider to compare them or use Changes to see differences in orange. Images align at the top left. The change count is measured on the comparison canvas, up to 3072 pixels on its longest side. Side by Side, Stack and Grid combine pictures with a choice of spacing and background. Save to Shelf keeps the originals and adds a PNG with notes and privacy covers applied. Combined layouts scale down together if they exceed 6144 pixels.
 
@@ -72,13 +85,13 @@ The screen freezes the moment you press ⌘3, so a tooltip, a hover state or a m
 
 Shift-click the first item or choose Multiple. Click or drag more areas on the same frozen screen or another display. Click a selected element again to remove it. Backspace undoes the last pick. Return saves the visible areas as separate pictures in one set in pick order and leaves the clipboard alone. Escape discards the batch.
 
-Scroll or use ↑ and ↓ to change what a click captures. After you accept the same correction twice on a similar layout, Snapario can start at that level in that app or on that site. A small target symbol marks a learned pick. Protected captures are skipped. The local history uses hashed source identifiers and shape categories. It holds up to 200 corrections and ignores entries older than 30 days. In Settings → General, you can pause learning or forget all saved corrections.
+Scroll or use ↑ and ↓ to change what a click captures. After you accept the same correction twice on a similar layout, Snapario can start at that level in that app or on that site. A small target symbol marks a learned pick. Protected captures are skipped. The local history uses hashed source identifiers and shape categories. It holds up to 200 corrections and ignores entries older than 30 days. In Settings → Capture, you can pause learning or forget all saved corrections.
 
 To point at something, hold ⌥ and click it: its window is taken with a box round it. Or hold ⌥ as you let go of a drag, or press Mark in the bar first. Then click a thing to box it, or drag a box, or click a bare spot, and type a note beside its number if words help. Return finishes a note, and with nothing being typed it copies, as does ⌘Return at any time. The picture is copied with the boxes numbered and the notes drawn on, so a message can say "1 is misaligned, 2 is fine". Backspace takes the last mark back and Escape drops the capture. While marking, scroll or use ↑ and ↓ to choose a larger or smaller element before clicking. Choose Outline, Arrow or Highlight to preview the mark in orange. The note editor also offers these tools. Hold ⌘ to draw freely. The exported picture keeps the shape and uses a note color that stands out against the background.
 
 ## Record the screen
 
-⌘4 picks an area, or a window with Space held, and ⌘⇧4 the whole screen. The place is outlined with a small bar beside it: press Start Recording, Return or ⌘4. While it records, the bar and the menu bar show the time, and the bar has Stop and a button that throws the recording away. There is no sound. Like ⌘3, ⌘4 then no longer reaches the app in front, such as a browser's fourth tab. Press Stop, ⌘4 or the time in the menu bar to finish; macOS's own stop button keeps the video too, and a forgotten recording stops after 2 minutes. The video is an H.264 MP4 at the screen's own pixels, so text stays sharp: about 2 MB a minute for a still screen, up to about 60 for constant scrolling. It lands on the shelf and on the clipboard. "Copy Key Frames" gives the moments where the screen changed as pictures, which is also what an agent gets.
+⌘4 picks an area, or a window with Space held, and ⌘⇧4 the whole screen. The place is outlined with a small bar beside it: press Start Recording, Return or ⌘4. While it records, the bar and the menu bar show the time, and the bar has Stop and a button that throws the recording away. There is no sound. Like ⌘3, ⌘4 then no longer reaches the app in front, such as a browser's fourth tab. Press Stop, ⌘4 or the time in the menu bar to finish; macOS's own stop button keeps the video too, and a forgotten recording stops after 2 minutes by default. In Settings → Capture, choose 30 seconds, 1 minute, 2 minutes or 5 minutes for future recordings. The video is an H.264 MP4 at the screen's own pixels, so text stays sharp: about 2 MB a minute for a still screen, up to about 60 for constant scrolling. It lands on the shelf and on the clipboard. "Copy Key Frames" gives the moments where the screen changed as pictures, which is also what an agent gets.
 
 A recording cannot be covered. One from a site or app set to be hidden is not copied by itself and is not given to agents.
 
@@ -110,7 +123,7 @@ Then say "look at my last screenshots", or point further back: "the build error 
 
 ## Privacy
 
-There is no account, no telemetry and no analytics. Pictures are read, named and searched on your Mac, with Apple's own models. The app makes one kind of network request: to show a site's icon beside a capture from it, it fetches the favicon from that site.
+There is no account, no telemetry and no analytics. Pictures are read, named and searched on your Mac, with Apple's own models. To show a website’s icon, Snapario may request its favicon and home page, then follow the icon link. Turn off “Download website icons” in Settings → Privacy to use only cached icons.
 
 ## Build from source
 

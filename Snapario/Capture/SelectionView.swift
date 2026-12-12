@@ -281,7 +281,9 @@ final class SelectionView: NSView {
     // MARK: Input
 
     /// ⌘ held lets an edge go anywhere.
-    private func snaps(_ event: NSEvent) -> Bool { !event.modifierFlags.contains(.command) }
+    private func snaps(_ event: NSEvent) -> Bool {
+        UserDefaults.standard.on(Setting.snapEdges) && !event.modifierFlags.contains(.command)
+    }
 
     private func endDrag() {
         drag = nil

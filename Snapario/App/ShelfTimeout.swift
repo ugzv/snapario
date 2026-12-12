@@ -8,7 +8,14 @@ final class ShelfTimeout {
     /// be grabbed again for a second drop.
     static let afterUse: TimeInterval = 6
     /// How long a shelf that opened by itself stays while nothing on it gets used.
-    static let unused: TimeInterval = 30
+    enum Delay: Int, CaseIterable {
+        case brief = 10, normal = 30, minute = 60, twoMinutes = 120
+    }
+
+    static var unused: TimeInterval {
+        let saved = UserDefaults.standard.integer(forKey: Setting.shelfDelay)
+        return TimeInterval((Delay(rawValue: saved) ?? .normal).rawValue)
+    }
     /// The same for a shelf the user opened: they wanted it there, so it gets much longer.
     static let askedFor: TimeInterval = 300
     /// A shelf about to leave unused fades for this long first, so it never just vanishes.
@@ -71,6 +78,6 @@ final class ShelfTimeout {
     }
 
     private var inUse: Bool {
-        panel.frame.contains(NSEvent.mouseLocation) || !store.dragging.isEmpty || panel.hasPreview || panel.isKeyWindow || Windows.shared.hasOpen
+        panel.frame.contains(NSEvent.mouseLocation) || !store.dragging.isEmpty || panel.hasPreview || panel.isKeyWindow || Windows.shared.editing
     }
 }

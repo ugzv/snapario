@@ -3,13 +3,13 @@ import SwiftUI
 
 struct GeneralSettings: View {
     let store: ShelfStore
-    @AppStorage(Setting.suggestTasks) private var suggest = true
-    @AppStorage(Setting.learnPicks) private var learn = true
+    let updateSources: () -> Void
+    @AppStorage(Setting.clipboard) private var clipboard = true
+    @AppStorage(Setting.downloads) private var downloads = true
+    @AppStorage(Setting.screenshots) private var screenshots = true
+    @AppStorage(Setting.nameImages) private var nameImages = true
     @State private var login = SMAppService.mainApp.status
     @State private var loginError: String?
-    @State private var hasPosition = ShelfPanel.hasSavedSpot
-    @State private var hasCorrections = SelectionLearning.hasCorrections
-    @State private var confirmForget = false
 
     var body: some View {
         Section("Startup") {
@@ -31,53 +31,34 @@ struct GeneralSettings: View {
             loginError = nil
         }
 
-        Section("Shelf") {
-            Toggle(isOn: $suggest) {
-                Text("Suggest related captures")
-                Text(Namer.isReady
-                     ? "Match projects, titles and visible text on this Mac. You choose what to group."
-                     : "Match recent captures by project. Text matching needs Apple Intelligence.")
+        Section {
+            Toggle(isOn: $screenshots) {
+                Text("Captures from other apps")
+                Text("Watch the macOS screenshot location and your CleanShot or Screenshots folder for new pictures and videos.")
             }
-            .onChange(of: suggest) { _, enabled in
-                if enabled { store.suggestTask() } else { store.dismissTask() }
+            Toggle(isOn: $clipboard) {
+                Text("Images copied to the clipboard")
+                Text("Save a PNG when you copy an image on its own.")
             }
-            LabeledContent {
-                Button("Reset Position") {
-                    ShelfPanel.forgetSpot()
-                    hasPosition = false
-                }
-                .disabled(!hasPosition)
-            } label: {
-                Text("Shelf position")
-                Text(hasPosition ? "Return to automatic placement on all displays next time the shelf opens." : "Automatic. Drag the shelf to remember a new position.")
+            Toggle(isOn: $downloads) {
+                Text("Downloads")
+                Text("Show new files from Downloads without moving them.")
             }
+        } header: {
+            Text("Add to the shelf automatically")
+        } footer: {
+            Text("Snapario captures and files you drop on the shelf are always added. Turning off a source leaves existing items alone.")
         }
+        .onChange(of: [screenshots, clipboard, downloads]) { updateSources() }
 
-        Section("Smart selection") {
-            Toggle(isOn: $learn) {
-                Text("Learn from my selections")
-                Text("Scroll or use the arrow keys to adjust a selection. Make the same correction twice and Snapario remembers it for similar layouts in that app or site.")
+        Section("Image titles") {
+            Toggle(isOn: $nameImages) {
+                Text("Name untitled pictures")
+                Text(Namer.isReady
+                     ? "Use Apple Intelligence on this Mac to name pictures from their visible text."
+                     : "Naming will start when Apple Intelligence is available on this Mac.")
             }
-            LabeledContent {
-                Button("Forget…") { confirmForget = true }
-                    .disabled(!hasCorrections)
-                    .alert("Forget all selection corrections?", isPresented: $confirmForget) {
-                        Button("Cancel", role: .cancel) {}
-                        Button("Forget", role: .destructive) {
-                            SelectionLearning.reset()
-                            hasCorrections = false
-                        }
-                    } message: {
-                        Text("This clears learned selections for every app and site on this Mac. Your captures stay on the shelf.")
-                    }
-            } label: {
-                Text("Saved corrections")
-                Text(hasCorrections ? "Stored only on this Mac. Turning off learning keeps them." : "No corrections saved on this Mac.")
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
-            hasPosition = ShelfPanel.hasSavedSpot
-            hasCorrections = SelectionLearning.hasCorrections
+            .onChange(of: nameImages) { if nameImages { store.nameUnnamed() } }
         }
     }
 

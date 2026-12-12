@@ -20,7 +20,8 @@ struct CaptureFlight {
     /// Takes the picture off the page. `area` is what was captured, in global top-left-origin
     /// points. Nil when there is to be no flight.
     static func lift(_ image: CGImage, scale: CGFloat, area: CGRect) -> CaptureFlight? {
-        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return nil }
+        guard Setting.shelfOpening.shows(.snapario), UserDefaults.standard.on(Setting.flight),
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return nil }
         // The picture can be larger than the area, as a window capture with wallpaper round it is.
         let size = CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
         let captured = area.flippedOnMainScreen

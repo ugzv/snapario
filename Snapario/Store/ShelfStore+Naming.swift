@@ -6,12 +6,12 @@ extension ShelfStore {
     /// Asks the on-device model what an image shows. Does nothing while the model is not ready,
     /// so `nameUnnamed` tries again later.
     func name(_ item: ShelfItem) {
-        guard item.kind == .image, item.title == nil, !naming.contains(item.id) else { return }
+        guard UserDefaults.standard.on(Setting.nameImages), item.kind == .image, item.title == nil, !naming.contains(item.id) else { return }
         naming.insert(item.id)
         Task {
             let title = await Namer.name(for: item.url, app: item.sourceApp)
             naming.remove(item.id)
-            guard let title, let current = self.item(item.id) else { return }
+            guard UserDefaults.standard.on(Setting.nameImages), let title, let current = self.item(item.id) else { return }
             let renamed = rename(current, to: title)
             update(item.id) {
                 $0.title = title
@@ -21,7 +21,7 @@ extension ShelfStore {
     }
 
     func nameUnnamed() {
-        guard Namer.isReady else { return }
+        guard UserDefaults.standard.on(Setting.nameImages), Namer.isReady else { return }
         for item in items { name(item) }
     }
 

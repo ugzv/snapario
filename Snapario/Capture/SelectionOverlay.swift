@@ -11,6 +11,7 @@ struct SelectionOverlay: View {
     let still: CGImage?
 
     @Environment(\.accessibilityReduceMotion) private var calm
+    @AppStorage(Setting.magnifier) private var magnifier = true
     @State private var shown = false
 
     private static let windowRadius: CGFloat = 12
@@ -70,7 +71,7 @@ struct SelectionOverlay: View {
                 }
             }
             SnapLines(guides: state.guides)
-            if let area = state.area, !area.isEmpty, let pointer = state.pointer, !state.recording, let still {
+            if magnifier, let area = state.area, !area.isEmpty, let pointer = state.pointer, !state.recording, let still {
                 loupe(still, area: area, pointer: pointer, in: bounds)
             }
         }
@@ -257,7 +258,7 @@ struct FocusPulse: View {
                 do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
                 ready = true
                 let now = ContinuousClock.now
-                if haptic, Self.lastTick.map({ now - $0 > .milliseconds(300) }) ?? true {
+                if haptic, UserDefaults.standard.on(Setting.haptics), Self.lastTick.map({ now - $0 > .milliseconds(300) }) ?? true {
                     Self.lastTick = now
                     NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
                 }

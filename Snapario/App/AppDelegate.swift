@@ -10,7 +10,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var timeout: ShelfTimeout?
     private var menuBarIcon: MenuBarIcon?
     private var clipboard: ClipboardWatcher?
-    private var folders: [FolderWatcher] = []
+    private var screenshotFolders: [FolderWatcher] = []
+    private var downloads: FolderWatcher?
     private(set) var hotKeys: [HotKey] = []
     private var purgeTimer: Timer?
 
@@ -38,9 +39,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.timeout = timeout
 
         // Clearing items whose file was deleted here keeps blank thumbnails off the shelf.
-        store.onNewItem = { [store] in
+        store.onNewItem = { [store] source in
             store.purge()
-            panel.show()
+            if Setting.shelfOpening.shows(source) {
+                panel.show()
+            } else {
+                panel.justCaptured = nil
+                guard panel.isShown else { return }
+            }
             // More may follow, so the wait starts over.
             timeout.hide(after: panel.openedByHand ? ShelfTimeout.askedFor : ShelfTimeout.unused)
         }
@@ -53,10 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { store.markUsed(ids, byHand: false) }
         }
 
-        if !isChecking {
-            clipboard = ClipboardWatcher(store: store)
-            folders = FolderWatcher.inbox(into: store)
-        }
+        updateSources()
         let intake = CaptureIntake(store: store, panel: panel)
         let capture = AreaCapture { intake.keep($0) }
         capture.onRecordingChange = { [weak self] in self?.menuBarIcon?.recordingChanged() }
@@ -95,6 +98,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #if DEBUG
         runScriptHooks(panel: panel, capture: capture) { [weak self] in self?.menuBarIcon?.title ?? "" }
         #endif
+    }
+
+    /// Start each watch at the current clipboard or folder contents. A change to one
+    /// source leaves pending arrivals from the other sources alone.
+    func updateSources() {
+        guard !isChecking else { return }
+        let defaults = UserDefaults.standard
+        if !defaults.on(Setting.clipboard) { clipboard = nil }
+        else if clipboard == nil { clipboard = ClipboardWatcher(store: store) }
+
+        if !defaults.on(Setting.screenshots) { screenshotFolders = [] }
+        else if screenshotFolders.isEmpty { screenshotFolders = FolderWatcher.screenshots(into: store) }
+
+        if !defaults.on(Setting.downloads) { downloads = nil }
+        else if downloads == nil {
+            let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
+            downloads = FolderWatcher(folder: folder) { [store] in store.addFile($0, source: .downloads) }
+        }
     }
 
     /// True while the click-through check runs the app, which then keeps to itself: nothing
@@ -168,6 +189,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// True when the main list holds a set that has not been used yet.
     private var hasUnusedSets: Bool {
         let now = Date()
-        return store.sets.contains { !$0.isUsed && Grouper.isCurrent($0, now: now) }
+        let opening = Setting.shelfOpening
+        return store.sets.contains { set in
+            !set.isUsed && Grouper.isCurrent(set, now: now) && set.items.contains { opening.shows($0.source) }
+        }
     }
 }

@@ -1,7 +1,26 @@
 import Foundation
+import SnaparioCore
 
-/// The names of the switches in Settings. Each is on unless turned off.
+/// Switches default to on. The other keys use the same defaults as the original app.
 nonisolated enum Setting {
+    static let clipboard = "importClipboardImages"
+    static let downloads = "importDownloads"
+    static let screenshots = "importScreenshots"
+    static let nameImages = "nameImages"
+    static let siteIcons = "downloadSiteIcons"
+    static let opening = "shelfOpening"
+    static let shelfDelay = "shelfDelay"
+    static let flight = "captureFlight"
+    static let snapEdges = "snapEdges"
+    static let magnifier = "magnifier"
+    static let haptics = "selectionHaptics"
+    static let showCursor = "recordCursor"
+    static let recordingLimit = "recordingLimit"
+
+    static var shelfOpening: ShelfOpening {
+        UserDefaults.standard.string(forKey: opening).flatMap(ShelfOpening.init(rawValue:)) ?? .all
+    }
+
     static let suggestTasks = "suggestTasks"
     static let learnPicks = "learnPicks"
     static let smartFrames = "smartFrames"

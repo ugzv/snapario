@@ -7,7 +7,14 @@ import os
 /// outside.
 final class Recorder: NSObject {
     /// A recording left running is stopped after this long.
-    static let limit: TimeInterval = 120
+    enum Limit: Int, CaseIterable {
+        case halfMinute = 30, minute = 60, twoMinutes = 120, fiveMinutes = 300
+    }
+
+    static var limit: TimeInterval {
+        let saved = UserDefaults.standard.integer(forKey: Setting.recordingLimit)
+        return TimeInterval((Limit(rawValue: saved) ?? .twoMinutes).rawValue)
+    }
 
     /// Called when the recording ends without `stop`: macOS's own stop button, a window that
     /// closed, a display that went away. What was recorded is still there to be kept.
@@ -23,7 +30,7 @@ final class Recorder: NSObject {
         config.width = Int(pixels.width)
         config.height = Int(pixels.height)
         config.minimumFrameInterval = CMTime(value: 1, timescale: 30)
-        config.showsCursor = true
+        config.showsCursor = UserDefaults.standard.on(Setting.showCursor)
 
         let settings = SCRecordingOutputConfiguration()
         settings.outputURL = file

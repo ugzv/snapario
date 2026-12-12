@@ -4,6 +4,7 @@ import SwiftUI
 /// The icon of the site or app a capture came from, or a plain symbol when that is not known.
 struct SourceIcon: View {
     let item: ShelfItem
+    @AppStorage(Setting.siteIcons) private var downloadIcons = true
 
     var body: some View {
         if item.source.isCapture, let site = item.sourceHost, let icon = Favicons.shared.images[site] {
@@ -19,10 +20,15 @@ struct SourceIcon: View {
         } else {
             appIcon
                 .frame(width: 16, height: 16)
-                .task(id: item.sourceHost) {
+                .task(id: IconRequest(host: item.sourceHost, download: downloadIcons)) {
                     if item.source.isCapture, let site = item.sourceHost { Favicons.shared.load(site) }
                 }
         }
+    }
+
+    private struct IconRequest: Equatable {
+        let host: String?
+        let download: Bool
     }
 
     @ViewBuilder private var appIcon: some View {

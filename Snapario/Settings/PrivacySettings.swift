@@ -3,6 +3,7 @@ import SwiftUI
 
 struct PrivacySettings: View {
     let store: ShelfStore
+    @AppStorage(Setting.siteIcons) private var siteIcons = true
     @State private var allowed = CGPreflightScreenCaptureAccess()
     @State private var pendingRemoval: HideRule?
 
@@ -25,6 +26,14 @@ struct PrivacySettings: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             allowed = CGPreflightScreenCaptureAccess()
+        }
+
+        Section("Websites") {
+            Toggle(isOn: $siteIcons) {
+                Text("Download website icons")
+                Text("Snapario contacts websites you capture to get their icons. Turning this off keeps icons already saved on your Mac.")
+            }
+            .onChange(of: siteIcons) { if !siteIcons { Favicons.shared.stopDownloads() } }
         }
 
         Section {
@@ -53,7 +62,7 @@ struct PrivacySettings: View {
         } header: {
             Text("Hidden Automatically")
         } footer: {
-            Text("Right-click a screenshot on the shelf and choose “Always Hide on…” to add a rule. Snapario checks matching screenshots before sharing them. Recordings can’t be covered, so Snapario keeps them from agents.")
+            Text("Right-click a screenshot on the shelf and choose “Always Hide on…” to add a rule. Snapario checks matching screenshots before sharing and withholds matching videos from agents.")
         }
         .alert("Remove this privacy rule?", isPresented: Binding(
             get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }

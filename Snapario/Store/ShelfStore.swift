@@ -54,7 +54,7 @@ final class ShelfStore {
     @ObservationIgnored private(set) var startupNotice: String?
 
     /// Called after a new item lands on the shelf.
-    @ObservationIgnored var onNewItem: (() -> Void)?
+    @ObservationIgnored var onNewItem: ((ShelfItem.Source) -> Void)?
     /// Called after items were dragged out or copied.
     @ObservationIgnored var onSearch: ((Bool) -> Void)?
     @ObservationIgnored var onPreview: ((ShelfItem) -> Void)?
@@ -145,7 +145,7 @@ final class ShelfStore {
         items.append(item)
         save()
         refreshExport(item.id)
-        onNewItem?()
+        onNewItem?(item.source)
         name(item)
         // A fresh capture is placed once its page has been read.
         if !unread.contains(item.id) { placeItems() }
