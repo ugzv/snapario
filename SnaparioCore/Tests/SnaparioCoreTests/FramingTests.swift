@@ -199,3 +199,17 @@ func rowsOfASet(aspects: [CGFloat], rows: Int, expected: [Int]) {
     #expect(!AdaptivePalette(rgba: black, side: 1).dark)
     #expect(AdaptivePalette(rgba: [0, 0, 0, 0] + blue + blue + blue, side: 2).dark)
 }
+
+@Test func adaptivePatternUsesVisibleColorAcrossHuesAndIgnoresSmallAccents() {
+    let white: [UInt8] = [255, 255, 255, 255]
+    let red: [UInt8] = [255, 0, 0, 255]
+    let blue: [UInt8] = [0, 0, 255, 255]
+    let clear: [UInt8] = [0, 0, 0, 0]
+    func pattern(_ pixels: [[UInt8]]) -> AdaptivePalette.Pattern {
+        AdaptivePalette(rgba: pixels.flatMap { $0 }, side: 10).pattern
+    }
+    #expect(pattern([red] + Array(repeating: white, count: 99)) == .dots)
+    #expect(pattern(Array(repeating: [red, blue], count: 50).flatMap { $0 }) == .contours)
+    #expect(pattern([red] + Array(repeating: clear, count: 99)) == .contours)
+    #expect(pattern(Array(repeating: clear, count: 100)) == .dots)
+}

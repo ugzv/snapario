@@ -22,7 +22,7 @@ nonisolated enum WindowFrame {
             context.translateBy(x: 0, y: footer)
             background(frame, in: context, canvas: CGRect(origin: .zero, size: content.size), wallpaper: wallpaper, subject: image)
         } else {
-            background(frame, in: context, canvas: canvas, wallpaper: wallpaper, subject: image)
+            background(frame, in: context, canvas: canvas, wallpaper: wallpaper, subject: image, footer: footer)
         }
         context.restoreGState()
         let darkInk = strip?.prepareBackground(on: context)
@@ -78,7 +78,8 @@ nonisolated enum WindowFrame {
     }
 
     /// The gallery and full renderer share the same colors, crops and curves.
-    static func background(_ frame: CaptureFrame, in context: CGContext, canvas: CGRect, wallpaper: CGImage?, subject: CGImage?) {
+    static func background(_ frame: CaptureFrame, in context: CGContext, canvas: CGRect, wallpaper: CGImage?,
+                           subject: CGImage?, footer: CGFloat = 0) {
         guard frame.background != .transparent, frame.background != .clean else { context.clear(canvas); return }
         if (frame.background == .desktop || frame.background == .custom), let wallpaper {
             if frame.background == .custom && wallpaper.alphaInfo != .none {
@@ -107,7 +108,9 @@ nonisolated enum WindowFrame {
         } else if frame.background == .adaptive {
             let side = 32
             let sample = subject?.rgbaBytes(width: side, height: side, quality: .high) ?? []
-            adaptive(AdaptivePalette(rgba: sample, side: side), in: context, canvas: canvas)
+            let palette = AdaptivePalette(rgba: sample, side: side)
+            adaptive(palette, in: context, canvas: canvas, footer: footer,
+                     strength: frame.patternStrength ?? CaptureFrame.defaultPatternStrength)
         } else if let subject {
             studio(around: subject, in: context, canvas: canvas)
         } else {
@@ -167,7 +170,8 @@ nonisolated enum WindowFrame {
     }
 
     /// A complementary gradient with a soft highlight above the picture.
-    private static func adaptive(_ palette: AdaptivePalette, in context: CGContext, canvas: CGRect) {
+    private static func adaptive(_ palette: AdaptivePalette, in context: CGContext, canvas: CGRect,
+                                 footer: CGFloat, strength: CGFloat) {
         func tint(_ offset: CGFloat, _ saturation: CGFloat, _ brightness: CGFloat) -> CGColor {
             return NSColor(hue: (palette.hue + offset + 1).truncatingRemainder(dividingBy: 1),
                            saturation: saturation, brightness: brightness, alpha: 1).cgColor
@@ -184,6 +188,63 @@ nonisolated enum WindowFrame {
         let center = CGPoint(x: 0.8, y: 1.12)
         context.drawRadialGradient(radial, startCenter: center, startRadius: 0, endCenter: center, endRadius: 0.83, options: [])
         context.restoreGState()
+        if strength > 0 {
+            let glow = palette.dark ? tint(-0.09, 0.76, 1) : tint(0.1, 0.48, 1)
+            pattern(palette, in: context, canvas: canvas, footer: footer, strength: strength, glow: glow)
+        }
+    }
+
+    /// Two opposing corners leave open space between them. Scale on the short
+    /// side so circles stay round and the spacing survives a change of aspect.
+    private static func pattern(_ palette: AdaptivePalette, in context: CGContext, canvas: CGRect,
+                                footer: CGFloat, strength: CGFloat, glow: CGColor) {
+        let side = min(canvas.width, canvas.height - footer)
+        guard side >= 96 else { return }
+        let ink: CGFloat = palette.dark ? 1 : 0
+        let light = [glow.copy(alpha: strength * 0.85), glow.copy(alpha: 0)]
+        let halo = CGGradient(colorsSpace: context.colorSpace, colors: light as CFArray, locations: nil)
+        for top in [true, false] {
+            context.saveGState()
+            defer { context.restoreGState() }
+            context.translateBy(x: top ? 0 : canvas.width, y: top ? canvas.height : footer)
+            let scale = top ? side : -side
+            context.scaleBy(x: scale, y: -scale)
+            let spot = CGPoint(x: 0, y: top ? 0.08 : 0.36)
+            if let halo {
+                context.drawRadialGradient(halo, startCenter: spot, startRadius: 0, endCenter: spot, endRadius: 0.36, options: [])
+            }
+            switch palette.pattern {
+            case .contours:
+                context.setLineWidth(max(0.0014, 0.8 / side))
+                let count = min(32, Int(side / 10))
+                let bend = 0.12 * sin(palette.hue * 2 * .pi)
+                for i in 0...count {
+                    let t = CGFloat(i) / CGFloat(count)
+                    context.move(to: CGPoint(x: -0.05, y: 0.09 + 0.64 * t))
+                    context.addCurve(to: CGPoint(x: 0.24 + 0.7 * t, y: -0.05),
+                                     control1: CGPoint(x: 0.18 + bend, y: 0.13 + 0.45 * t),
+                                     control2: CGPoint(x: 0.06 + 0.22 * t, y: -0.15 + 0.24 * t))
+                }
+                context.replacePathWithStrokedPath()
+            case .dots:
+                let step = max(0.018, 6 / side)
+                for y in stride(from: step / 2, to: 0.64, by: step) {
+                    for x in stride(from: step / 2, to: 0.64 - y, by: step) {
+                        let r = step * 0.13 * (1 - (x + y) / 0.64)
+                        context.addEllipse(in: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r))
+                    }
+                }
+            }
+            context.clip()
+            let opacity = strength * (palette.dark ? 0.65 : 0.28)
+            let aboveStrip = !top && footer > 0
+            let stops: [CGFloat] = [0, aboveStrip ? 0.12 : 0.25, 1]
+            let colors = [aboveStrip ? 0 : opacity * 0.6, opacity, 0].map { CGColor(gray: ink, alpha: $0) }
+            if let fade = CGGradient(colorsSpace: context.colorSpace, colors: colors as CFArray, locations: stops) {
+                let end = aboveStrip ? CGPoint(x: 0, y: 0.64) : CGPoint(x: 0.37, y: 0.37)
+                context.drawLinearGradient(fade, start: .zero, end: end, options: [])
+            }
+        }
     }
 
     /// Pick the dominant saturated hue from a tiny sample. Neutral interfaces

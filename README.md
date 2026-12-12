@@ -99,6 +99,8 @@ A recording cannot be covered. One from a site or app set to be hidden is not co
 
 Snapario keeps each new capture as a full-resolution PNG. Copy and drag include the current sharing style. Windows start with the desktop wallpaper. New smart selections of cards, dialogs and controls start with Adaptive. It samples the covered picture, finds a complementary hue and contrasts the brightness of the frame with the picture’s edges. Photos, text and hand-drawn areas start without a background. These defaults also apply when you pick several things from one freeze.
 
+Adaptive adds flowing lines to colorful captures and fading dots to mostly neutral ones. Under **Style → Looks**, set **Pattern** to zero for the plain gradient.
+
 In **Settings → Sharing**, choose a preset or click **Customize** for windows, cards and controls, or text, photos and areas. Each category has its own default for new captures. Automatic restores the original behavior. The preview uses a sample picture.
 
 Press Space over a thumbnail and choose **Style**. Star backgrounds you like, import an image, or pick a solid color or transparency. Studio takes its colors from the covered picture. Desktop uses only the display’s wallpaper layer and falls back to Studio when it’s unavailable. Snapario saves the wallpaper locally with the capture on first successful export. Identical images share a file. Imports are local copies too. Removing one from the gallery leaves existing designs intact. Old captures with a background already in the file keep it.

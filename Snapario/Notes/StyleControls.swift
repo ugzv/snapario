@@ -48,6 +48,9 @@ struct StyleControls: View {
                 if frame.background == .solid {
                     ColorPicker("Color", selection: solidColor, supportsOpacity: false)
                 }
+                if frame.background == .adaptive {
+                    slider("Pattern", $frame.patternStrength, fallback: CaptureFrame.defaultPatternStrength, range: 0...1)
+                }
                 if frame.background == .desktop || frame.background == .custom {
                     slider("Blur", $frame.blur, fallback: 0, range: 0...0.065)
                 }
@@ -153,7 +156,7 @@ struct StyleControls: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(title)
-                    .help(style == .adaptive ? "Choose a contrasting gradient from this picture" : title)
+                    .help(style == .adaptive ? "Choose a gradient and pattern from this picture" : title)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                     Button { library.favorite(key) } label: {
                         Image(systemName: favorite ? "star.fill" : "star").font(.system(size: 10, weight: .semibold))

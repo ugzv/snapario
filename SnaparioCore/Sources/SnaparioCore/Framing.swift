@@ -169,6 +169,8 @@ public struct CaptureFrame: Codable, Hashable, Sendable {
     public var softness: CGFloat?
     public var border: CGFloat?
     public var blur: CGFloat?
+    public var patternStrength: CGFloat?
+    public static let defaultPatternStrength: CGFloat = 0.5
     public var color: UInt32?
     public var tone: Tone?
     public var wallpaper: UUID?
