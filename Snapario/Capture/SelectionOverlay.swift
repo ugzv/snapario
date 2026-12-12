@@ -55,6 +55,20 @@ struct SelectionOverlay: View {
             if let area = state.area, area.width > 0, area.height > 0 {
                 areaFrame(area, in: bounds)
             }
+            ForEach(Array(state.batch.picks.items.enumerated()), id: \.offset) { index, pick in
+                if pick.screen == state.display {
+                    RoundedRectangle(cornerRadius: pick.radius ?? 0, style: .circular)
+                        .fill(Brand.orange.opacity(0.13))
+                        .strokeBorder(Brand.orange, lineWidth: 2)
+                        .frame(width: pick.rect.width, height: pick.rect.height)
+                        .overlay(alignment: .topLeading) {
+                            Text("\(index + 1)").font(.caption.bold()).foregroundStyle(.white)
+                                .frame(width: 22, height: 22).background(Brand.orange, in: .circle)
+                                .shadow(radius: 2)
+                        }
+                        .offset(x: pick.rect.minX, y: pick.rect.minY)
+                }
+            }
             SnapLines(guides: state.guides)
             if let area = state.area, !area.isEmpty, let pointer = state.pointer, !state.recording, let still {
                 loupe(still, area: area, pointer: pointer, in: bounds)
@@ -93,6 +107,7 @@ struct SelectionOverlay: View {
                 Text("\(Int(rect.width)) × \(Int(rect.height))")
                     .monospacedDigit()
                     .contentTransition(.numericText())
+                if target.learned { Image(systemName: "scope").foregroundStyle(Brand.orange) }
                 if target.hasLevels {
                     Image(systemName: "chevron.up.chevron.down")
                         .imageScale(.small)

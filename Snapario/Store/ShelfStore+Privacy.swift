@@ -64,14 +64,14 @@ extension ShelfStore {
     }
 
     /// Decides what a held capture needs, hides it, and only then copies it.
-    func release(_ id: UUID) {
+    func release(_ id: UUID, copy: Bool = true) {
         guard let item = item(id), item.awaitingCheck == true else { return }
         let levels = hideRules.levels(app: item.sourceBundleID, site: item.sourceHost, isBrowser: Browser.isOne(item.sourceBundleID))
         guard !levels.isEmpty else {
             // No rule after all: copied as any capture is, then searched as any is.
             update(id) { $0.awaitingCheck = nil }
             if let current = self.item(id) {
-                putOnClipboard(current, file: current.url)
+                if copy { putOnClipboard(current, file: current.url) }
                 searchForPrivate(id)
             }
             return
@@ -104,7 +104,7 @@ extension ShelfStore {
                 $0.guarded = true
                 $0.awaitingCheck = nil
             }
-            copyFinishedPicture(of: id, saying: "Hidden and copied. Paste it with ⌘V.")
+            if copy { copyFinishedPicture(of: id, saying: "Hidden and copied. Paste it with ⌘V.") }
         }
     }
 }

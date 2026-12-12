@@ -129,8 +129,10 @@ final class AreaCapture {
     }
 
     private func show(_ windows: [WindowProbe.AppWindow]) {
+        let batch = SelectionState.Batch()
         panels = NSScreen.screens.map { screen in
-            SelectionPanel(screen: screen, windows: windows, still: still.screens[screen.displayID]?.image, events: events(on: screen))
+            SelectionPanel(screen: screen, windows: windows, still: still.screens[screen.displayID]?.image,
+                           batch: batch, events: events(on: screen))
         }
         NSCursor.crosshair.push()
         choose(recording: selectingForRecording)
@@ -174,13 +176,46 @@ final class AreaCapture {
             toggleMarking: { [weak self] in self?.panels.forEach { $0.selectionView.state.markChosen.toggle() } },
             marking: { [weak self] view in self?.keepOnly(view) },
             picture: { [weak self] id in await self?.picture(ofPicked: id) },
-            done: { [weak self] pick, marks in self?.finish(pick, marks: marks, on: screen) })
+            done: { [weak self] pick, marks in self?.finish(pick, marks: marks, on: screen) },
+            collect: { [weak self] on in self?.collect(on, screen: screen) },
+            finishBatch: { [weak self] in self?.saveBatch(on: screen) })
+    }
+
+    private func collect(_ on: Bool, screen: NSScreen) {
+        guard !selectingForRecording, let batch = panels.first?.selectionView.state.batch,
+              still.screens[screen.displayID] != nil, batch.picks.items.isEmpty else { NSSound.beep(); return }
+        batch.collecting = on
+        for panel in panels {
+            panel.selectionView.state.markChosen = false
+            panel.selectionView.setWindowMode(false)
+        }
+    }
+
+    private func saveBatch(on screen: NSScreen) {
+        guard let picks = panels.first?.selectionView.state.batch.picks.items, !picks.isEmpty else { NSSound.beep(); return }
+        let batch = UUID()
+        var captures: [Capture] = []
+        for pick in picks {
+            guard let display = NSScreen.screens.first(where: { $0.displayID == pick.screen }),
+                  let frozen = still.screens[pick.screen] else { NSSound.beep(); return }
+            let height = display.frame.height
+            let rect = NSRect(x: pick.rect.minX, y: height - pick.rect.maxY, width: pick.rect.width, height: pick.rect.height)
+            guard let shot = frozen.cut(rect, height: height) else { NSSound.beep(); return }
+            captures.append(Capture(image: shot.image, scale: shot.scale, area: Self.global(rect, on: display),
+                                    windowID: nil, marks: [], batch: batch, correction: pick.correction))
+            last = (.area(rect), display)
+        }
+        finish(nil, marks: [], on: screen)
+        for capture in captures {
+            CaptureFlash.show(over: capture.area)
+            onCapture(capture)
+        }
     }
 
     /// Sets whether what is being picked will be captured or recorded.
     private func choose(recording: Bool) {
         // Marks are for a picture, and by then the pick is made.
-        guard !panels.contains(where: { $0.selectionView.state.marking != nil }) else { return }
+        guard !panels.contains(where: { $0.selectionView.state.marking != nil || $0.selectionView.state.batch.collecting }) else { return }
         selectingForRecording = recording
         panels.forEach { $0.selectionView.setRecording(recording) }
     }
@@ -311,6 +346,8 @@ final class AreaCapture {
     #endif
 
     private func finish(_ pick: Pick?, marks: [Marker], on screen: NSScreen) {
+        guard !panels.isEmpty else { return }
+        let correction = panels.first { $0.selectionView.state.display == screen.displayID }?.selectionView.acceptedCorrection
         NSCursor.pop()
         for panel in panels { panel.orderOut(nil) }
         panels = []
@@ -327,7 +364,7 @@ final class AreaCapture {
         case .area(let rect):
             last = (.area(rect), screen)
             if let cut = still.screens[screen.displayID]?.cut(rect, height: screen.frame.height) {
-                deliver(cut, area: Self.global(rect, on: screen), window: nil, marks: marks)
+                deliver(cut, area: Self.global(rect, on: screen), window: nil, marks: marks, correction: correction)
             } else {
                 Task { await capture(area: rect, on: screen, marks: marks) }
             }
@@ -349,10 +386,10 @@ final class AreaCapture {
         deliver(shot, area: Self.global(rect, on: screen), window: nil, marks: marks)
     }
 
-    private func deliver(_ shot: Shot, area: CGRect, window: CGWindowID?, marks: [Marker]) {
+    private func deliver(_ shot: Shot, area: CGRect, window: CGWindowID?, marks: [Marker], correction: PickHistory.Choice? = nil) {
         Self.log.notice("Captured \(shot.image.width)x\(shot.image.height)\(window == nil ? "" : " (window)", privacy: .public) with \(marks.count) marks")
         CaptureFlash.show(over: area)
-        onCapture(Capture(image: shot.image, scale: shot.scale, area: area, windowID: window, marks: marks))
+        onCapture(Capture(image: shot.image, scale: shot.scale, area: area, windowID: window, marks: marks, correction: correction))
     }
 
     // MARK: Recording

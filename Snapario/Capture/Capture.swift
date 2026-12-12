@@ -1,3 +1,4 @@
+import Foundation
 import CoreGraphics
 import SnaparioCore
 
@@ -13,4 +14,6 @@ struct Capture {
     var windowID: CGWindowID?
     /// The boxes drawn while capturing.
     var marks: [Marker]
+    var batch: UUID?
+    var correction: PickHistory.Choice?
 }

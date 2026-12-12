@@ -94,7 +94,7 @@ final class ShelfStore {
         for (id, wasHidden) in again { searchForPrivate(id, thenHide: wasHidden) }
         recoverRecordings()
         // A check that was cut off by quitting is made again.
-        for item in items where item.awaitingCheck == true { release(item.id) }
+        for item in items where item.awaitingCheck == true { release(item.id, copy: false) }
         // Exports are remade from the items, so stale ones never pile up.
         ShelfDisk.clearExports()
         prepareCurrentExports()

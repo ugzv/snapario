@@ -15,18 +15,22 @@ struct SelectionEvents {
     var picture: (_ window: CGWindowID) async -> CGImage?
     /// It is over, with the pick and what was marked on it, or nil when it was dropped.
     var done: (AreaCapture.Pick?, [Marker]) -> Void
+    var collect: (Bool) -> Void
+    var finishBatch: () -> Void
 }
 
 /// A clear window over one screen that takes the selection.
 final class SelectionPanel: NSPanel {
     let selectionView: SelectionView
 
-    init(screen: NSScreen, windows: [WindowProbe.AppWindow], still: CGImage?, events: SelectionEvents) {
+    init(screen: NSScreen, windows: [WindowProbe.AppWindow], still: CGImage?, batch: SelectionState.Batch, events: SelectionEvents) {
         let bounds = NSRect(origin: .zero, size: screen.frame.size)
         selectionView = SelectionView(frame: bounds)
         super.init(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         makeOverlay()
         animationBehavior = .none
+        selectionView.state.display = screen.displayID
+        selectionView.state.batch = batch
         selectionView.windows = windows
         selectionView.screenFrame = screen.frame
         selectionView.events = events
@@ -55,7 +59,7 @@ final class SelectionPanel: NSPanel {
             onScreen: { [weak selectionView] in
                 selectionView?.take(.area(NSRect(origin: .zero, size: screen.frame.size)))
             },
-            onMark: events.toggleMarking,
+            onMark: events.toggleMarking, onCollect: events.collect, onSave: events.finishBatch,
             onCancel: { events.done(nil, []) }))
         selectionView.barBottom = screen.visibleFrame.minY - screen.frame.minY + 16
         selectionView.add(bar: bar, atTop: false)

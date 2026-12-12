@@ -10,19 +10,34 @@ struct SelectionBar: View {
     let onWindowMode: (Bool) -> Void
     let onScreen: () -> Void
     let onMark: () -> Void
+    let onCollect: (Bool) -> Void
+    let onSave: () -> Void
     let onCancel: () -> Void
 
     var body: some View {
         BarGlass {
-            Choice("Screenshot", symbol: "camera", key: Shortcut.capture.label, on: !state.recording) { onKind(false) }
-            Choice("Video", symbol: "video", key: Shortcut.record.label, on: state.recording, tint: .red) { onKind(true) }
-            BarSeparator()
-            Choice("Area", symbol: "rectangle.dashed", key: "click·drag", on: !state.windowMode) { onWindowMode(false) }
-            Choice("Window", symbol: "macwindow", key: "space", on: state.windowMode) { onWindowMode(true) }
-            Choice("Screen", symbol: "inset.filled.rectangle", key: (state.recording ? Shortcut.recordScreen : .captureScreen).label, on: false, action: onScreen)
-            Choice("Mark", symbol: "pencil.and.outline", key: "⌥", on: state.marksNext, action: onMark)
-                .disabled(state.recording)
-                .opacity(state.recording ? 0.35 : 1)
+            if state.batch.collecting {
+                let count = state.batch.picks.items.count
+                Text("Click or drag to add · Click again to remove")
+                    .font(.callout.weight(.medium)).foregroundStyle(.white).padding(.horizontal, 12)
+                Choice("Undo", symbol: "arrow.uturn.backward", key: "⌫", on: false) { state.batch.picks.undo() }
+                    .disabled(count == 0)
+                Choice(count == 0 ? "Single" : "Save \(count)", symbol: "checkmark", key: "↩", on: true, tint: Brand.orange) {
+                    if count == 0 { onCollect(false) } else { onSave() }
+                }
+            } else {
+                Choice("Screenshot", symbol: "camera", key: Shortcut.capture.label, on: !state.recording) { onKind(false) }
+                Choice("Video", symbol: "video", key: Shortcut.record.label, on: state.recording, tint: .red) { onKind(true) }
+                BarSeparator()
+                Choice("Area", symbol: "rectangle.dashed", key: "click·drag", on: !state.windowMode) { onWindowMode(false) }
+                Choice("Window", symbol: "macwindow", key: "space", on: state.windowMode) { onWindowMode(true) }
+                Choice("Screen", symbol: "inset.filled.rectangle", key: (state.recording ? Shortcut.recordScreen : .captureScreen).label, on: false, action: onScreen)
+                Choice("Multiple", symbol: "square.stack", key: "⇧ click", on: false) { onCollect(true) }
+                    .disabled(state.recording)
+                Choice("Mark", symbol: "pencil.and.outline", key: "⌥", on: state.marksNext, action: onMark)
+                    .disabled(state.recording)
+                    .opacity(state.recording ? 0.35 : 1)
+            }
             BarSeparator()
             Choice("Cancel", symbol: "xmark", key: "esc", on: false, action: onCancel)
         }

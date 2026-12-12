@@ -6,6 +6,14 @@ import SnaparioCore
 /// overlay only draws. All rects and points are in the screen's points, origin at its top left.
 @Observable
 final class SelectionState {
+    var batch = Batch()
+    var display: UInt32 = 0
+
+    @Observable final class Batch {
+        var picks = FrozenPicks()
+        var collecting = false
+    }
+
     /// The area dragged out so far.
     var area: CGRect?
     /// Where the pointer is, when it is on this screen.
@@ -78,6 +86,8 @@ final class SelectionState {
         var window: Window?
         /// True when scrolling goes to something larger or smaller.
         var hasLevels = false
+        var correction: PickHistory.Choice?
+        var learned = false
         var stepped = false
     }
 

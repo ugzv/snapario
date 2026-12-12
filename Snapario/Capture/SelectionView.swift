@@ -29,6 +29,9 @@ final class SelectionView: NSView {
     /// The window a click would take part of, or all of.
     private var hovered: WindowProbe.AppWindow?
     private var cursor = SmartSelect.Cursor()
+    private var requestedScopes = Set<pid_t>()
+    private var scopes: [pid_t: String] = [:]
+    var acceptedCorrection: PickHistory.Choice?
     private var scrolled: CGFloat = 0
     /// The pick being marked, once made, and what is marked on it.
     private var picked: AreaCapture.Pick?
@@ -125,7 +128,20 @@ final class SelectionView: NSView {
         let levels = state.windowMode
             ? window.map { [ScreenBox($0, .surface)] } ?? []
             : SmartSelect.levels(at: point, in: boxes, window: window)
-        guard let index = cursor.index(in: levels, step: step) else {
+        var preference: Int?
+        if !state.recording, !state.windowMode, let hovered, hovered.isOrdinary,
+           windows.first(where: { $0.pid == hovered.pid && $0.isOrdinary })?.id == hovered.id {
+            let pid = hovered.pid
+            if requestedScopes.insert(pid).inserted {
+                Task { [weak self] in
+                    guard let self, let key = await SelectionLearning.scope(for: pid) else { return }
+                    scopes[pid] = key
+                    if !cursor.adjusted { updateHover() }
+                }
+            }
+            preference = SelectionLearning.preferred(levels, source: scopes[pid])
+        }
+        guard let index = cursor.index(in: levels, step: step, preferred: preference) else {
             state.target = nil
             return
         }
@@ -134,7 +150,9 @@ final class SelectionView: NSView {
             rect: SmartSelect.cut(index, of: levels).intersection(bounds).integral,
             cornerRadius: levels[index].cornerRadius,
             window: whole ? hovered.map { .init(id: $0.id, name: $0.ownerName, pid: $0.pid) } : nil,
-            hasLevels: levels.count > 1, stepped: step != 0)
+            hasLevels: levels.count > 1,
+            correction: cursor.adjusted && window != nil ? PickHistory.Choice(levels, selected: index) : nil,
+            learned: preference == index, stepped: step != 0)
     }
 
     /// One level larger, or smaller.
@@ -233,9 +251,14 @@ final class SelectionView: NSView {
     /// the window around it is taken, with a box round the thing and its note ready to type.
     private func click() {
         guard let target = state.target else {
-            events?.done(nil, [])
+            if !state.batch.collecting { events?.done(nil, []) }
             return
         }
+        if state.batch.collecting {
+            state.batch.picks.toggle(screen: state.display, rect: target.rect, radius: target.cornerRadius, correction: target.correction)
+            return
+        }
+        if !state.marksNext { acceptedCorrection = target.correction }
         if let id = target.window?.id, let hovered, hovered.id == id, hovered.isOrdinary {
             take(.window(id, hovered.bounds))
         } else if state.marksNext, target.window == nil, let hovered {
@@ -271,6 +294,11 @@ final class SelectionView: NSView {
             marking?.pressed(at: place(of: event), snapping: snaps(event))
             return
         }
+        if event.modifierFlags.contains(.shift), !state.recording, !state.batch.collecting {
+            events?.collect(true)
+            guard state.batch.collecting else { return }
+        }
+        if state.batch.collecting && still == nil { NSSound.beep(); return }
         // A script's click has had no move before it.
         pointerMoved(to: place(of: event))
         if state.windowMode {
@@ -324,6 +352,14 @@ final class SelectionView: NSView {
         drag = nil
         movingFrom = nil
         state.guides = []
+        if state.batch.collecting {
+            if area.width >= Self.minSide, area.height >= Self.minSide {
+                state.batch.picks.toggle(screen: state.display, rect: area)
+            }
+            endDrag()
+            pointerMoved(to: place(of: event))
+            return
+        }
         // A drag back to almost nothing is no pick, and nothing to mark.
         if area.width >= Self.minSide, area.height >= Self.minSide {
             take(.area(flipped(area)))
@@ -351,6 +387,11 @@ final class SelectionView: NSView {
     override func keyDown(with event: NSEvent) {
         if event.keyCode == Key.escape {
             events?.done(nil, [])
+        } else if state.batch.collecting && Key.returns.contains(event.keyCode) {
+            events?.finishBatch()
+        } else if state.batch.collecting && (event.keyCode == Key.backspace ||
+            (event.modifierFlags.contains(.command) && event.charactersIgnoringModifiers == "z")) {
+            state.batch.picks.undo()
         } else if state.marking != nil {
             let undoes = event.keyCode == Key.backspace
                 || event.modifierFlags.contains(.command) && event.charactersIgnoringModifiers == "z"

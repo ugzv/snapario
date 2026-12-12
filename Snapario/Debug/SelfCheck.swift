@@ -99,7 +99,9 @@ final class SelfCheck {
 
     func run() async {
         if ProcessInfo.processInfo.environment["SNAPARIO_CHECK"] == "store" {
+            store.onNewItem = nil
             checkUndo()
+            checkBatch()
             finish()
         }
         await pause(1.5)
@@ -200,6 +202,28 @@ final class SelfCheck {
     }
 
     /// Runs on the same disposable shelf without needing a visible screen.
+    private func checkBatch() {
+        guard let image = NSBitmapImageRep(data: Self.picture(wide: true))?.cgImage else {
+            return expect(false, "batch fixture renders")
+        }
+        let board = NSPasteboard.shelf.changeCount
+        let shot = Shot(image: image, scale: 1)
+        let batch = UUID()
+        var ids: [UUID] = []
+        for x in [30, 180] {
+            let frame = CGRect(x: x, y: 30, width: 100, height: 42)
+            guard let part = shot.cut(frame, height: CGFloat(image.height)),
+                  let id = store.addCapture(Capture(image: part.image, scale: 1, area: frame, windowID: nil,
+                                                    marks: [], batch: batch), window: nil, hold: false) else {
+                return expect(false, "batch crop succeeds")
+            }
+            ids.append(id)
+        }
+        let set = store.sets.first { $0.items.first?.setID == batch }
+        expect(set?.items.map(\.id) == ids, "one freeze keeps separate files in click order")
+        expect(NSPasteboard.shelf.changeCount == board, "collecting a batch preserves the clipboard")
+    }
+
     private func checkUndo() {
         guard let image = NSBitmapImageRep(data: Self.picture(wide: true))?.cgImage else {
             return expect(false, "a fixture image can be drawn")

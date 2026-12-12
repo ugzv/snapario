@@ -1,3 +1,4 @@
+import Foundation
 import CoreGraphics
 import Testing
 @testable import SnaparioCore
@@ -182,4 +183,39 @@ func cropping(name: String, boxes: [ScreenBox], from: CGPoint, to: CGPoint, expe
     let interior = try #require(SmartSelect.loupe(area, pointer: CGPoint(x: 124, y: 29), screen: screen, pixels: pixels, radius: 12))
     #expect(interior.crop == CGRect(x: 216, y: 36, width: 48, height: 48))
     #expect(interior.offset == .zero)
+}
+
+@Test func correctionsStayLocalAndNeverExpandIntoTheWindow() throws {
+    let line = content(16, 20, 244, 18)
+    let paragraph = content(16, 20, 266, 96)
+    let levels = [line, paragraph, surface(0, 0, 700, 500)]
+    var history = PickHistory()
+    let smaller = try #require(PickHistory.Choice(levels, selected: 0))
+    let source = "scope A"
+    history.learn(smaller, source: source)
+    #expect(history.preferred(levels, source: source) == nil)
+    history.learn(smaller, source: source)
+    let restored = try JSONDecoder().decode(PickHistory.self, from: JSONEncoder().encode(history))
+    #expect(restored.preferred(levels, source: source) == 0)
+    #expect(restored.preferred(levels, source: "scope B") == nil)
+    #expect(restored.preferred([paragraph, levels[2]], source: source) == nil)
+    #expect(restored.preferred([picture(16, 20, 244, 18), paragraph, levels[2]], source: source) == nil)
+    #expect(PickHistory.Choice(levels, selected: 2) == nil)
+    #expect(history.preferred(levels, source: source, now: Date().addingTimeInterval(PickHistory.lifetime + 1)) == nil)
+    history.learn(try #require(PickHistory.Choice(levels, selected: 1)), source: source)
+    #expect(history.preferred(levels, source: source) == nil)
+}
+
+@Test func changingScreenOrUndoingAPickKeepsBatchOrder() {
+    var picks = FrozenPicks()
+    let rect = CGRect(x: 0, y: 1, width: 120, height: 110)
+    picks.toggle(screen: 1, rect: rect)
+    picks.toggle(screen: 2, rect: rect)
+    picks.toggle(screen: 1, rect: rect)
+    #expect(picks.items.map(\.screen) == [2])
+    picks.toggle(screen: 2, rect: .zero)
+    picks.toggle(screen: 1, rect: rect)
+    #expect(picks.items.map(\.screen) == [2, 1])
+    picks.undo()
+    #expect(picks.items.map(\.screen) == [2])
 }

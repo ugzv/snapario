@@ -72,12 +72,12 @@ public enum SmartSelect {
 
         public init() {}
 
-        public mutating func index(in levels: [ScreenBox], step: Int = 0) -> Int? {
+        public mutating func index(in levels: [ScreenBox], step: Int = 0, preferred: Int? = nil) -> Int? {
             guard !levels.isEmpty else {
                 self = Cursor()
                 return nil
             }
-            let first = SmartSelect.likely(levels)
+            let first = preferred.flatMap { levels.indices.contains($0) ? $0 : nil } ?? SmartSelect.likely(levels)
             let nextBase = levels[first].rect
             let current = base == nextBase ? levels.firstIndex { $0.rect == chosen } ?? first : first
             let index = min(max(current + step, 0), levels.count - 1)

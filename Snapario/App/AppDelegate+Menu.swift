@@ -73,6 +73,8 @@ extension AppDelegate {
         }
         menu.items = [
             .sectionHeader(title: "Captures"),
+            switchItem("Learn Smart Selection", Setting.learnPicks, symbol: "scope", subtitle: "Use repeated corrections on this Mac"),
+            actionItem("Forget Selection Corrections", symbol: "arrow.counterclockwise") { SelectionLearning.reset() },
             switchItem("Wallpaper Behind Windows", Setting.frameWindowCaptures, symbol: "photo.on.rectangle"),
             // These two change pictures on their way out, so flipping one remakes them.
             switchItem("Info Strip Under Captures", Setting.contextStrip, symbol: "text.below.photo", subtitle: "Title, page and project, for whoever you paste to") { [store] in store.refreshAllExports() },

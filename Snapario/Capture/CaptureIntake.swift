@@ -22,12 +22,14 @@ struct CaptureIntake {
         let flight = CaptureFlight.lift(taken.image, scale: taken.scale, area: taken.area)
         let id = store.addCapture(taken, window: window, hold: held)
         flight?.land(on: id, store: store, panel: panel)
-        guard let id else { return }
-        store.offerUndo(id)
+        guard let id else { return store.show(toast: "Could not save this screenshot.") }
+        if taken.batch == nil { store.offerUndo(id) }
+        let correction = taken.correction, automaticCopy = taken.batch == nil
         Task {
             await readPage(of: window, into: id)
             // Now that the site is known, or cannot be.
-            if held { store.release(id) }
+            if held { store.release(id, copy: automaticCopy) }
+            if let correction, let item = store.item(id) { SelectionLearning.learn(correction, from: item) }
             await store.placeCaptured(id, windowTitle: window?.title)
         }
     }

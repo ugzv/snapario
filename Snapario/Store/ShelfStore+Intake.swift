@@ -31,8 +31,13 @@ extension ShelfStore {
         item.capturedArea = Area(x: area.minX, y: area.minY, width: area.width, height: area.height)
         item.capturedWindow = capture.windowID
         item.markers = marks.isEmpty ? nil : marks
+        item.setID = capture.batch
 
-        if hold {
+        if capture.batch != nil {
+            // A batch goes to the shelf together. Do not overwrite the clipboard
+            // once per item, including when a deferred privacy check finishes.
+            if hold { item.awaitingCheck = true }
+        } else if hold {
             // Nothing is copied until it has been checked, and what was copied before must
             // not be pasted in its place.
             item.awaitingCheck = true
