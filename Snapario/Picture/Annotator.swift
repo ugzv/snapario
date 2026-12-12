@@ -100,7 +100,7 @@ nonisolated enum Annotator {
 
         Redactor.hide(item.covered, of: image, in: canvas, raisedBy: stripHeight)
 
-        draw(layout, on: canvas, pictureTop: stripHeight + height)
+        draw(layout, on: canvas, pictureTop: stripHeight + height, size: CGSize(width: width, height: height))
 
         strip?.draw(on: canvas)
 
@@ -116,7 +116,7 @@ nonisolated enum Annotator {
     }
 
     /// Draws the numbered notes. `pictureTop` is the picture's top edge on the canvas.
-    private static func draw(_ layout: NoteLayout, on canvas: CGContext, pictureTop: CGFloat) {
+    private static func draw(_ layout: NoteLayout, on canvas: CGContext, pictureTop: CGFloat, size pictureSize: CGSize) {
         let fontSize = layout.fontSize, radius = layout.radius
         // A white edge and a shadow set every note apart from whatever is behind it.
         let edge = max((fontSize * 0.09).rounded(), 2)
@@ -143,6 +143,15 @@ nonisolated enum Annotator {
             let rect = onCanvas(box)
             let corner = note.cornerRadius ?? min(radius * 0.4, rect.width / 2, rect.height / 2)
             let path = CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil)
+            if note.style == .highlight {
+                canvas.addPath(path)
+                canvas.setFillColor(layout.color.withAlphaComponent(0.23).cgColor)
+                canvas.fillPath()
+            }
+            if note.style == .arrow, let arrow = Marker.arrow(to: box, in: CGRect(origin: .zero, size: pictureSize), unit: radius) {
+                var flip = CGAffineTransform(translationX: 0, y: pictureTop).scaledBy(x: 1, y: -1)
+                if let pointed = arrow.copy(using: &flip) { shape(pointed) }
+            }
             for (color, width) in [(NSColor.white, line + edge * 2), (layout.color, line)] {
                 canvas.addPath(path)
                 canvas.setStrokeColor(color.cgColor)

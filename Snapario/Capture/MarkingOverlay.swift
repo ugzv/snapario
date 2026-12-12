@@ -38,11 +38,14 @@ struct MarkingOverlay: View {
                     .offset(x: hover.rect.minX, y: hover.rect.minY)
                     .modifier(FocusMotion(rect: hover.rect, stepped: marking.stepped))
             }
-            if let draft = marking.draft { box(draft) }
+            if let draft = marking.draft {
+                MarkShape(rect: draft, bounds: rect, style: marking.style, color: red, unit: radius)
+            }
             SnapLines(guides: marking.guides)
 
             ForEach(Array(marking.marks.enumerated()), id: \.offset) { index, mark in
-                box(mark.rect, corner: mark.cornerRadius ?? 4)
+                MarkShape(rect: mark.rect, bounds: rect, style: mark.style, color: red, unit: radius,
+                          corner: mark.cornerRadius ?? 4)
                 // The number sits where the finished picture will have it.
                 let centre = marking.numberCentre(of: mark.rect)
                 Text("\(index + 1)")
@@ -63,21 +66,55 @@ struct MarkingOverlay: View {
         .animation(calm ? nil : .spring(response: 0.28, dampingFraction: 0.62), value: marking.marks.count)
     }
 
-    @ViewBuilder private func box(_ mark: CGRect, corner: CGFloat = 4) -> some View {
-        if mark.width > 0, mark.height > 0 {
-            RoundedRectangle(cornerRadius: corner, style: .circular)
-                .stroke(.white, lineWidth: 5)
-                .overlay { RoundedRectangle(cornerRadius: corner, style: .circular).stroke(red, lineWidth: 3) }
-                .frame(width: mark.width, height: mark.height)
-                .offset(x: mark.minX, y: mark.minY)
-        }
-    }
-
     private func note(_ text: String, at place: (right: Bool, centre: CGPoint)) -> some View {
         Text(text)
             .lineLimit(1)
             .noteBubble(red)
             .frame(width: 280, alignment: place.right ? .leading : .trailing)
             .position(x: place.centre.x + (place.right ? 140 : -140), y: place.centre.y)
+    }
+}
+
+extension Marker.Style {
+    var title: String {
+        switch self {
+        case .outline: "Outline"
+        case .arrow: "Arrow"
+        case .highlight: "Highlight"
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .outline: "rectangle.dashed"
+        case .arrow: "arrow.up.right"
+        case .highlight: "highlighter"
+        }
+    }
+}
+
+/// A common preview for annotation during a freeze and in the notes editor.
+struct MarkShape: View {
+    var rect: CGRect
+    var bounds: CGRect
+    var style: Marker.Style
+    var color: Color
+    var unit: CGFloat
+    var corner: CGFloat = 4
+
+    var body: some View {
+        if !rect.isEmpty {
+            let shape = RoundedRectangle(cornerRadius: corner, style: .circular)
+            shape.fill(color.opacity(style == .highlight ? 0.23 : 0))
+                .overlay { shape.stroke(.white, lineWidth: 5) }
+                .overlay { shape.stroke(color, lineWidth: 3) }
+                .frame(width: rect.width, height: rect.height)
+                .offset(x: rect.minX, y: rect.minY)
+                .allowsHitTesting(false)
+            if style == .arrow, let path = Marker.arrow(to: rect, in: bounds, unit: unit) {
+                Path(path).fill(color).overlay { Path(path).stroke(.white, lineWidth: 1.5) }
+                    .allowsHitTesting(false)
+            }
+        }
     }
 }

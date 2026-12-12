@@ -242,6 +242,7 @@ final class SelectionView: NSView {
         guard let picked, let marking = state.marking else { return }
         events?.done(picked, marking.marks.map { mark in
             var marker = Marker(mark.rect, on: marking.rect, cornerRadius: mark.cornerRadius)
+            marker.style = mark.style
             marker.note = mark.note.trimmingCharacters(in: .whitespacesAndNewlines)
             return marker
         })

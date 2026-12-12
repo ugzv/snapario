@@ -1,4 +1,5 @@
 import AppKit
+import SnaparioCore
 import SwiftUI
 
 /// The choices while picking what to capture: a picture or a video, of an area, a window or
@@ -53,10 +54,14 @@ struct MarkingBar: View {
 
     var body: some View {
         BarGlass {
-            Text("Click or drag, then type")
-                .font(.callout.weight(.medium))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 12)
+            ForEach(Marker.Style.allCases, id: \.self) { style in
+                Choice(style.title, symbol: style.icon, key: "", on: state.marking?.style == style, tint: Brand.orange) {
+                    state.marking?.style = style
+                    if let index = state.marking?.editing {
+                        state.marking?.marks[index].style = style
+                    }
+                }
+            }
             BarSeparator()
             Choice("Undo", symbol: "arrow.uturn.backward", key: "⌫", on: false, action: onUndo)
                 .disabled(state.marking?.marks.isEmpty != false)

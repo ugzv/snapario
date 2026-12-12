@@ -45,6 +45,7 @@ final class SelectionState {
         var picture: CGImage?
         /// Boxes drawn so far, and spots clicked, which have no size.
         var marks: [Mark] = []
+        var style: Marker.Style = .outline
         var draft: CGRect?
         var guides: [SmartSelect.Guide] = []
         /// What a click would put a box round.
@@ -77,6 +78,7 @@ final class SelectionState {
         var rect: CGRect
         var cornerRadius: CGFloat?
         var note = ""
+        var style: Marker.Style = .outline
     }
 
     struct Target: Equatable {

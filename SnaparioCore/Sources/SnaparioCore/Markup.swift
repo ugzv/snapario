@@ -87,6 +87,11 @@ public struct Marker: Identifiable, Codable, Hashable, Sendable {
     /// Corner radius as a fraction of the box's shorter side. Older marks
     /// and freehand boxes use the renderer's default.
     private var cornerFraction: Double?
+    public enum Style: String, Codable, CaseIterable, Sendable {
+        case outline, arrow, highlight
+    }
+    /// Absent on old files and plain numbered points.
+    public var style: Style?
     public var note: String
     /// The side of the number the note was dragged to. Nil lets Snapario pick the side
     /// that covers the least.
@@ -147,5 +152,43 @@ public extension Marker {
             result.y = (y - crop.minY) / crop.height
         }
         return result
+    }
+}
+
+public extension Marker {
+    /// A large background is not a target until the user steps up to it.
+    static func target(at point: CGPoint, in boxes: [ScreenBox], picture: CGRect) -> ScreenBox? {
+        let levels = SmartSelect.levels(at: point, in: boxes, window: nil)
+        guard !levels.isEmpty else { return nil }
+        let index = SmartSelect.likely(levels)
+        var target = levels[index]
+        target.rect = SmartSelect.cut(index, of: levels).intersection(picture)
+        guard !target.rect.isEmpty, target.rect.width * target.rect.height < picture.width * picture.height * 0.35 else { return nil }
+        return target
+    }
+
+    /// The point touches the middle of an edge, clear of the rounded corners.
+    /// Draw on the side with the most room and shrink before crossing a boundary.
+    static func arrow(to box: CGRect, in bounds: CGRect, unit: CGFloat) -> CGPath? {
+        guard bounds.contains(box), !box.isEmpty else { return nil }
+        let edges: [(CGPoint, CGVector, CGFloat)] = [
+            (CGPoint(x: box.minX, y: box.midY), CGVector(dx: -1, dy: 0), box.minX - bounds.minX),
+            (CGPoint(x: box.maxX, y: box.midY), CGVector(dx: 1, dy: 0), bounds.maxX - box.maxX),
+            (CGPoint(x: box.midX, y: box.minY), CGVector(dx: 0, dy: -1), box.minY - bounds.minY),
+            (CGPoint(x: box.midX, y: box.maxY), CGVector(dx: 0, dy: 1), bounds.maxY - box.maxY)
+        ]
+        guard let (tip, v, room) = edges.max(by: { $0.2 < $1.2 }) else { return nil }
+        let clearance = v.dx == 0 ? min(tip.x - bounds.minX, bounds.maxX - tip.x)
+                                  : min(tip.y - bounds.minY, bounds.maxY - tip.y)
+        let scale = min(unit, (room - 1) / 4, clearance)
+        guard scale >= 2 else { return nil }
+        let path = CGMutablePath()
+        path.move(to: tip)
+        for (x, y) in [(1.6, -1.0), (1.6, -0.34), (4.0, -0.34), (4.0, 0.34), (1.6, 0.34), (1.6, 1.0)] {
+            path.addLine(to: CGPoint(x: tip.x + scale * (v.dx * x - v.dy * y),
+                                     y: tip.y + scale * (v.dy * x + v.dx * y)))
+        }
+        path.closeSubpath()
+        return path
     }
 }

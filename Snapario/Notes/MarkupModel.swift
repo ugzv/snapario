@@ -12,7 +12,8 @@ final class MarkupModel {
     var hidden: [HiddenArea]
     /// The note being typed.
     var editing: UUID?
-    enum Tool { case hide, blur, crop }
+    enum Tool { case hide, blur, crop, mark }
+    var style = Marker.Style.outline
     var tool = Tool.hide
     var crop: CGRect?
     var processing = false
@@ -63,14 +64,29 @@ final class MarkupModel {
 
     /// A click on the bare picture. While a note with text is being typed it only finishes
     /// that note, so clicking away never leaves a stray number. Otherwise it drops a new one.
-    func click(at point: CGPoint, in size: CGSize) {
+    func click(at point: CGPoint, in size: CGSize, target: ScreenBox? = nil) {
         if let id = editing, markers.contains(where: { $0.id == id && !$0.note.isEmpty }) {
             editing = nil
+            return
+        }
+        if let target, tool == .mark {
+            addBox(target.rect, corner: target.cornerRadius, in: size)
             return
         }
         let marker = Marker(x: point.x / size.width, y: point.y / size.height)
         markers.append(marker)
         editing = marker.id
+    }
+
+    func addBox(_ rect: CGRect, corner: CGFloat?, in size: CGSize) {
+        let bounds = CGRect(origin: .zero, size: size)
+        let cut = rect.intersection(bounds)
+        guard !cut.isEmpty else { return }
+        var marker = Marker(cut, on: bounds, cornerRadius: corner)
+        marker.style = style
+        markers.append(marker)
+        editing = marker.id
+        save()
     }
 
     func remove(_ marker: Marker) {

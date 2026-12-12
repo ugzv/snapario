@@ -53,7 +53,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
             edit(index)
             return
         }
-        moved(to: point)
+        if snapping { moved(to: point) } else { state.marking?.hover = nil }
         guard state.marking?.rect.contains(point) == true else { return }
         press = point
     }
@@ -105,6 +105,8 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     func add(_ mark: SelectionState.Mark) {
         cursor = SmartSelect.Cursor()
         pointer = nil
+        var mark = mark
+        mark.style = state.marking?.style ?? .outline
         state.marking?.marks.append(mark)
         state.marking?.hover = nil
         if let count = state.marking?.marks.count { edit(count - 1) }

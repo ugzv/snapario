@@ -82,3 +82,21 @@ private func privacyToggle(_ example: PrivacyCase) {
     #expect(clipped.note == mark.note)
     #expect(mark.cropped(to: .zero) == nil)
 }
+
+@Test func snappedArrowStaysOnThePillAfterSaveAndCrop() throws {
+    let frame = CGRect(x: 0, y: 0, width: 400, height: 200)
+    let target = CGRect(x: 250, y: 20, width: 120, height: 40)
+    var pill = ScreenBox(target, .surface)
+    pill.cornerRadius = target.height / 2
+    let snap = try #require(Marker.target(at: CGPoint(x: 322, y: 35), in: [pill, ScreenBox(frame, .surface)], picture: frame))
+    var marker = Marker(snap.rect, on: frame, cornerRadius: snap.cornerRadius)
+    marker.style = .arrow
+    let saved = try JSONDecoder().decode(Marker.self, from: JSONEncoder().encode(marker))
+    let copy = try #require(saved.cropped(to: CGRect(x: 0.5, y: 0, width: 0.5, height: 0.5)))
+    #expect(copy.style == .arrow)
+    #expect(copy.cornerRadius(in: target.size) == target.height / 2)
+    let arrow = try #require(Marker.arrow(to: target, in: frame, unit: 12))
+    #expect(frame.contains(arrow.boundingBoxOfPath))
+    #expect(arrow.boundingBoxOfPath.maxX == target.minX)
+    #expect(Marker.target(at: CGPoint(x: 2, y: 4), in: [ScreenBox(frame, .surface)], picture: frame) == nil)
+}

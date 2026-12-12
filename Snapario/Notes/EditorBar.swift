@@ -31,6 +31,24 @@ struct EditorBar: View {
     }
 
     @ViewBuilder private var tools: some View {
+        Menu {
+            Button("Point and Hide", systemImage: "pin") { model.tool = .hide }
+            ForEach(Marker.Style.allCases, id: \.self) { style in
+                Button(style.title, systemImage: style.icon) {
+                    model.tool = .mark
+                    model.style = style
+                    if let i = model.markers.firstIndex(where: { $0.id == model.editing && $0.width != nil }) {
+                        model.markers[i].style = style
+                        model.save()
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: model.tool == .mark ? model.style.icon : "pencil.and.outline")
+                .foregroundStyle(model.tool == .mark ? Brand.orange : Color.primary)
+        }
+        .fixedSize()
+        .help("Snap an outline, arrow or highlight to an element")
         Button("Crop", systemImage: "crop") {
             model.editing = nil
             model.tool = .crop
@@ -99,6 +117,7 @@ struct EditorBar: View {
     private var status: String {
         if let toast = model.store.toast { return toast }
         if model.processing { return "Working…" }
+        if model.tool == .mark { return "Click a target or drag. Hold ⌘ for a free box." }
         if model.tool == .blur { return "Drag to blur. Click to add a note." }
         let covered = model.hidden.covered.count
         if model.markers.isEmpty && covered == 0 { return "Click to add a note. Drag to hide a part." }

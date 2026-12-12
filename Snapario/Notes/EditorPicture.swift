@@ -11,6 +11,8 @@ struct EditorPicture: View {
 
     /// The box being drawn, in the picture's own points.
     @State private var draft: CGRect?
+    @State private var targets: [ScreenBox] = []
+    @State private var hover: ScreenBox?
     /// The picture with its hidden parts covered.
     @State private var covered: NSImage?
     /// The hidden parts that `covered` already shows.
@@ -53,8 +55,27 @@ struct EditorPicture: View {
         ZStack(alignment: .topLeading) {
             Color.clear
                 .contentShape(.rect)
-                .onTapGesture { model.click(at: $0, in: size) }
-            if let draft, model.tool != .crop {
+                .onTapGesture { point in
+                    model.click(at: point, in: size, target: target(at: point, size: size))
+                    hover = nil
+                }
+                .onContinuousHover { phase in
+                    if case .active(let point) = phase { hover = target(at: point, size: size) }
+                    else { hover = nil }
+                }
+                .task(id: model.tool == .mark ? size : .zero) {
+                    targets = []
+                    hover = nil
+                    guard model.tool == .mark, size.width > 0, size.height > 0 else { return }
+                    let url = model.item.url
+                    let found = await Task.detached(priority: .userInitiated) { Self.findTargets(url, in: size) }.value
+                    if !Task.isCancelled { targets = found }
+                }
+            if model.tool == .mark, let rect = draft ?? hover?.rect {
+                MarkShape(rect: rect, bounds: CGRect(origin: .zero, size: size), style: model.style,
+                          color: Brand.orange, unit: 13, corner: draft == nil ? hover?.cornerRadius ?? 4 : 4)
+                    .opacity(0.8)
+            } else if let draft, model.tool != .crop {
                 RoundedRectangle(cornerRadius: 4)
                     .fill(.gray.opacity(0.45))
                     .strokeBorder(.white.opacity(0.7), lineWidth: 1)
@@ -74,12 +95,9 @@ struct EditorPicture: View {
                 let width = (marker.width ?? 0) * size.width
                 let height = (marker.height ?? 0) * size.height
                 let corner = marker.cornerRadius(in: CGSize(width: width, height: height)) ?? 4
-                let shape = RoundedRectangle(cornerRadius: corner, style: .circular)
-                shape.stroke(.white, lineWidth: 4)
-                    .overlay { shape.stroke(noteColor, lineWidth: 2.5) }
-                    .frame(width: width, height: height)
-                    .offset(x: marker.x * size.width, y: marker.y * size.height)
-                    .allowsHitTesting(false)
+                MarkShape(rect: CGRect(x: marker.x * size.width, y: marker.y * size.height, width: width, height: height),
+                          bounds: CGRect(origin: .zero, size: size), style: marker.style ?? .outline,
+                          color: noteColor, unit: 13, corner: corner)
             }
             ForEach(Array(model.markers.enumerated()), id: \.element.id) { index, marker in
                 number(index + 1, of: marker, in: size)
@@ -88,10 +106,22 @@ struct EditorPicture: View {
         // On the whole layer, so a box can start anywhere, also on a part that is already
         // hidden. Numbers and notes keep their own drags.
         .gesture(DragGesture(minimumDistance: 6)
-            .onChanged { draft = CGRect(from: $0.startLocation, to: $0.location) }
+            .onChanged { drag in
+                if model.tool == .mark, !NSEvent.modifierFlags.contains(.command) {
+                    draft = SmartSelect.crop(from: drag.startLocation, to: drag.location, in: targets,
+                                             window: CGRect(origin: .zero, size: size)).rect
+                } else {
+                    draft = CGRect(from: drag.startLocation, to: drag.location)
+                }
+            }
             .onEnded { _ in
-                if model.tool != .crop, let draft { model.cover(draft, in: size) }
+                if model.tool == .mark, let draft {
+                    let matched = targets.first { $0.rect.insetBy(dx: -2, dy: -2).contains(draft)
+                        && draft.insetBy(dx: -2, dy: -2).contains($0.rect) }
+                    model.addBox(draft, corner: matched?.cornerRadius, in: size)
+                } else if model.tool != .crop, let draft { model.cover(draft, in: size) }
                 draft = nil
+                hover = nil
             })
         .overlay {
             if model.tool == .crop {
@@ -117,6 +147,24 @@ struct EditorPicture: View {
             }
         }
         .coordinateSpace(.named("picture"))
+    }
+
+    private func target(at point: CGPoint, size: CGSize) -> ScreenBox? {
+        guard model.tool == .mark, !NSEvent.modifierFlags.contains(.command) else { return nil }
+        return Marker.target(at: point, in: targets, picture: CGRect(origin: .zero, size: size))
+    }
+
+    nonisolated private static func findTargets(_ url: URL, in size: CGSize) -> [ScreenBox] {
+        guard let image = Upright.image(at: url) else { return [] }
+        let factor = min(1, 1800 / CGFloat(max(image.width, image.height)))
+        let scan = CGSize(width: CGFloat(image.width) * factor, height: CGFloat(image.height) * factor)
+        let transform = CGAffineTransform(scaleX: size.width / scan.width, y: size.height / scan.height)
+        return ScreenBoxes.find(in: image, size: scan).map { box in
+            var scaled = box
+            scaled.rect = box.rect.applying(transform)
+            scaled.cornerRadius = box.cornerRadius.map { $0 * min(transform.a, transform.d) }
+            return scaled
+        }
     }
 
     @ViewBuilder private func hiddenPart(_ area: HiddenArea) -> some View {
