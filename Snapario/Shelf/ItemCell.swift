@@ -60,7 +60,7 @@ struct ItemCell: View {
                 // Only a changed picture is marked: one that hides nothing needs no sign.
                 if !item.covered.isEmpty && !lifted {
                     CornerMark { Image(systemName: "eye.slash.fill") }
-                        .help("Private details are hidden in the picture that is sent")
+                        .help("Hidden areas stay covered when you share this picture")
                 }
             }
             .overlay {
@@ -70,7 +70,7 @@ struct ItemCell: View {
                         .controlSize(.small)
                         .padding(5)
                         .background(.thinMaterial, in: .circle)
-                        .help("Checking for what to hide")
+                        .help("Checking for private details")
                 }
             }
             .overlay(alignment: .bottomLeading) {
@@ -136,7 +136,7 @@ struct ItemCell: View {
                         .frame(minWidth: 110, alignment: .trailing)
                         CornerMark { Image(systemName: "checkmark") }
                     }
-                    .help("Already pasted or dragged out")
+                    .help("Used in a copy, paste, drag or agent request")
                 }
             }
             .overlay {

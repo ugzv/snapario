@@ -14,7 +14,7 @@ struct FrameEditor: View {
     @State private var image: CGImage?
     @State private var fallback = false
     @State private var saving = false
-    @State private var failure = false
+    @State private var failure: String?
     @State private var subject: StyleSubject = .other
     @State private var compactInspector = false
 
@@ -28,7 +28,7 @@ struct FrameEditor: View {
 
     static func open(_ items: [ShelfItem], store: ShelfStore) {
         guard let first = items.first else { return }
-        let title = items.count == 1 ? "Style" : "Style \(items.count) pictures"
+        let title = items.count == 1 ? "Style & Export" : "Style \(items.count) Pictures"
         let model = MarkupModel(item: first, store: store)
         Windows.shared.show(title: title, size: CGSize(width: 1010, height: 696)) { window in
             FrameEditor(model: model, window: window, selection: items.map(\.id))
@@ -56,15 +56,15 @@ struct FrameEditor: View {
             HStack(spacing: 16) {
                 VStack(spacing: 12) {
                     HStack(spacing: 6) {
-                        Button("Try Next Style", systemImage: "sparkles") {
+                        Button("Preview Next Style", systemImage: "sparkles") {
                             draft = StyleSuggestions.next(subject, current: draft)
                         }
                         .help("Preview a different background and frame")
                         if !matchesRecommendation(recommendation) {
-                            Button("Use \(suggested)", systemImage: "wand.and.stars") {
+                            Button("Preview \(suggested)", systemImage: "wand.and.stars") {
                                 draft = recommendation
                             }
-                            .help("Use the suggested style for this picture")
+                            .help("Preview the suggested style")
                             .transition(.opacity)
                         }
                         Spacer()
@@ -125,10 +125,13 @@ struct FrameEditor: View {
                         Button("Cancel") { close() }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
                         Button(ids.count == 1 ? "Apply Style" : "Apply to All") {
                             if standalone {
-                                guard model.store.applyStyle(draft, to: ids) else { failure = true; return }
+                                guard model.store.applyStyle(draft, to: ids) else {
+                                    failure = "Couldn’t apply the style. Select the pictures again on the shelf."
+                                    return
+                                }
                             } else if draft != saved {
                                 model.apply(draft)
-                                model.store.show(toast: "Style applied. You’ll see it when you copy or export.")
+                                model.store.show(toast: "Style applied to the shared copy.")
                             }
                             close()
                         }
@@ -161,9 +164,9 @@ struct FrameEditor: View {
             fallback = draft.background == .desktop && options.wallpaper == nil
             rendered = item
         }
-        .alert("Couldn’t save the picture", isPresented: $failure) {
+        .alert(failure ?? "", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK") {}
-        } message: { Text("Check the selection and choose a location outside the Snapario library.") }
+        }
     }
 
     private func matchesRecommendation(_ recommendation: CaptureFrame) -> Bool {
@@ -173,8 +176,8 @@ struct FrameEditor: View {
     }
 
     private var previewName: String {
-        if draft.agent == true { return "Agent PNG" }
-        if draft.background == .desktop && fallback { return "Studio (Desktop unavailable)" }
+        if draft.agent == true { return "Agent copy" }
+        if draft.background == .desktop && fallback { return "Studio (wallpaper unavailable)" }
         return draft.background.rawValue.capitalized
     }
 
@@ -182,7 +185,7 @@ struct FrameEditor: View {
         switch subject {
         case .code: "Developer"
         case .product: "Product"
-        case .mobileScreen: "Device frame"
+        case .mobileScreen: "Device Frame"
         case .errorMessage: "Documentation"
         case .other: "Adaptive"
         }
@@ -208,11 +211,21 @@ struct FrameEditor: View {
                 let library = ShelfDisk.folder.resolvingSymlinksInPath().standardizedFileURL
                 guard !destination.path.hasPrefix(library.path + "/"),
                       !model.store.items.contains(where: { $0.url.resolvingSymlinksInPath().standardizedFileURL == destination })
-                else { failure = true; return }
+                else {
+                    failure = "Choose a new file outside the Snapario library."
+                    return
+                }
                 let data = await Task.detached(priority: .userInitiated) { image.encoded(as: type) }.value
-                guard let data, snapshot == request else { failure = true; return }
+                guard snapshot == request else {
+                    failure = "The picture changed. Check the preview and save again."
+                    return
+                }
+                guard let data else {
+                    failure = "Couldn’t create the picture. Try another format."
+                    return
+                }
                 do { try data.write(to: url, options: .atomic) }
-                catch { failure = true }
+                catch { failure = "Couldn’t save the picture. \(error.localizedDescription)" }
             }
         }
     }

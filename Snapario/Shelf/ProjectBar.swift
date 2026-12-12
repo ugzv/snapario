@@ -49,7 +49,7 @@ struct ProjectBar: View {
             .contentShape(.capsule)
         }
         .buttonStyle(.plain)
-        .help(on ? "Show everything again" : "Show only what is from \(name)")
+        .help(on ? "Show all projects" : "Show only \(name)")
         .accessibilityAddTraits(on ? .isSelected : [])
         .checkpoint("project \(name)")
         .id(name)

@@ -49,24 +49,24 @@ struct PictureBoardView: View {
                 RoundedRectangle(cornerRadius: 16).fill(.black.opacity(0.13))
                 if current == nil {
                     ContentUnavailableView("Pictures unavailable", systemImage: "photo.badge.exclamationmark",
-                                           description: Text("Check that all pictures are still on the shelf and ready."))
+                                           description: Text("Wait for privacy checks to finish. If you removed a picture, select the remaining ones again."))
                 } else if rendered != current {
                     ProgressView()
                 } else if let result {
                     preview(result).padding(18)
                 } else {
-                    ContentUnavailableView("Couldn't read a picture", systemImage: "photo")
+                    ContentUnavailableView("Couldn’t read a picture", systemImage: "photo")
                 }
             }
             HStack(spacing: 12) {
                 if mode == .wipe {
-                    Text("Reveal before")
-                    Slider(value: $divider, in: 0...1).frame(maxWidth: 300).accessibilityLabel("Reveal before")
+                    Text("Show first picture")
+                    Slider(value: $divider, in: 0...1).frame(maxWidth: 300).accessibilityLabel("Show first picture")
                     Text(divider, format: .percent.precision(.fractionLength(0))).monospacedDigit()
                 } else if mode == .changes {
                     Image(systemName: "square.fill").foregroundStyle(Brand.orange)
                     if rendered == current, let count = result?.changes {
-                        Text(count == 0 ? "No visible changes" : "\(count.formatted()) changed pixels")
+                        Text(count == 0 ? "No visible changes" : count == 1 ? "1 pixel changed" : "\(count.formatted()) pixels changed")
                     }
                 } else {
                     Picker("Spacing", selection: $gap) {
@@ -104,7 +104,7 @@ struct PictureBoardView: View {
             result = value
             rendered = current
         }
-        .alert("Couldn't save this picture", isPresented: $failed) {
+        .alert("Couldn’t save this picture", isPresented: $failed) {
             Button("OK") {}
         } message: { Text("Check that the originals are still available and try again.") }
     }

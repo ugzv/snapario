@@ -194,7 +194,7 @@ final class ShelfStore {
         let subject: StyleSubject = ids.count > 1 ? .product : StyleSuggestions.local(item)
         let frame = StyleSuggestions.next(subject, current: item.frame)
         if applyStyle(frame, to: ids) {
-            show(toast: "\(frame.background.rawValue.capitalized) background applied · Click again to change")
+            show(toast: "\(frame.background.rawValue.capitalized) style applied.")
         }
     }
 
@@ -317,7 +317,8 @@ final class ShelfStore {
     func show(toast message: String) {
         toast = message
         Task {
-            try? await Task.sleep(for: .seconds(2.5))
+            // Leave time to read messages that wrap on a narrow shelf.
+            try? await Task.sleep(for: .seconds(message.count > 40 ? 5 : 2.5))
             if toast == message { toast = nil }
         }
     }

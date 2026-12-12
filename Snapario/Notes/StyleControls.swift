@@ -38,7 +38,7 @@ struct StyleControls: View {
                 .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.quiet)
                 .fixedSize()
                 Spacer()
-                Button("Save preset", systemImage: "plus") { name = ""; naming = true }
+                Button("Save Preset…", systemImage: "plus") { name = ""; naming = true }
                     .buttonStyle(.subtle)
                     .disabled(frame.canvas == .custom && frame.layout(for: CGSize(width: 1, height: 1)) == nil)
             }
@@ -60,9 +60,9 @@ struct StyleControls: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if frame.agent == true {
-                        Label("Agent · Clean PNG with the agent size setting", systemImage: "terminal")
+                        Label("Change the size limit for agent copies in Settings → Sharing.", systemImage: "terminal")
                             .font(.callout).foregroundStyle(.secondary)
-                        Button("Customize as a clean picture") { frame.agent = nil }.buttonStyle(.quiet)
+                        Button("Switch to Clean") { frame.agent = nil }.buttonStyle(.quiet)
                     }
                     if section == "Background" { gallery }
                     else if section == "Frame" { geometry.disabled(frame.agent == true) }
@@ -129,7 +129,7 @@ struct StyleControls: View {
                 .buttonStyle(.subtle)
         }
         if favoritesOnly && library.favorites.isEmpty {
-            Text("Use the star on a background to keep it here.").foregroundStyle(.secondary)
+            Text("Click the star on a background to add it here.").foregroundStyle(.secondary)
         }
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: 3), spacing: 8) {
             ForEach(library.assets.filter { !$0.logo }) { asset in
@@ -148,7 +148,7 @@ struct StyleControls: View {
         if !favoritesOnly || favorite {
             StyleTile(
                 title: asset?.name ?? style.rawValue.capitalized,
-                help: style == .adaptive ? "Choose a gradient and pattern from this picture" : nil,
+                help: style == .adaptive ? "Use colors from this picture for the gradient and pattern" : nil,
                 selected: style == frame.background && asset?.id == frame.wallpaper && frame.agent != true,
                 favorite: favorite,
                 choose: { choose(style, id: asset?.id) },
@@ -193,7 +193,7 @@ struct StyleControls: View {
             }.pickerStyle(.segmented)
         }
         if frame.background == .clean {
-            Text("Choose a background or Transparent to adjust the frame.").foregroundStyle(.secondary)
+            Text("Switch from Clean to another background to adjust the frame.").foregroundStyle(.secondary)
         } else {
             Divider()
             slider("Padding", $frame.insetShare, fallback: 0.1, range: 0...0.5)
@@ -238,9 +238,9 @@ struct StyleControls: View {
             ForEach(library.assets.filter(\.logo)) { logo in Text(logo.name).tag(Optional(logo.id)) }
         }
         HStack {
-            Button("Import logo…") { pickFile(logo: true) }
+            Button("Import Logo…") { pickFile(logo: true) }
             if let logo = library.assets.first(where: { $0.logo && $0.id == frame.watermark }) {
-                Button("Remove from library") { frame.watermark = nil; library.removeAsset(logo) }
+                Button("Remove from Library") { frame.watermark = nil; library.removeAsset(logo) }
             }
         }
         .buttonStyle(.quiet)

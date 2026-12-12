@@ -115,7 +115,7 @@ struct SetRow: View {
         .overlay(alignment: .topTrailing) {
             if showsClear {
                 Button("Clear") { store.remove(group.items.map(\.id)) }
-                    .help("Remove all \(group.items.count) from the shelf")
+                    .help(group.items.removalSummary ?? "Remove this set from the shelf")
                     .buttonStyle(.plain)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.secondary)
@@ -206,10 +206,10 @@ struct SetRow: View {
         let pointed = listsByName ? nil : items.first { $0.id == hoveredItem }
         if let one = pointed ?? (items.count == 1 ? items[0] : nil) {
             if let title = one.title { return title }
-            if items.count == 2, Grouper.sameFrame(items[0], items[1]) { return "Before & After" }
-        if !group.isCapture { return one.url.lastPathComponent }
+            if !group.isCapture { return one.url.lastPathComponent }
             return one.kind == .video ? "Recording" : "Screenshot"
         }
+        if items.count == 2, Grouper.sameFrame(items[0], items[1]) { return "Before & After" }
         if !group.isCapture { return "\(items.count) files" }
         let kinds = Set(items.map(\.kind))
         let noun = kinds == [.image] ? "screenshots" : kinds == [.video] ? "recordings" : "captures"

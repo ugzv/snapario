@@ -10,8 +10,8 @@ enum ItemMenu {
             store.copy(items)
         })
         if !items.isEmpty, items.allSatisfy({ $0.kind == .image && $0.awaitingCheck != true }) {
-            menu.addItem(actionItem("Beautify · Next Style", symbol: "sparkles") { store.beautify(items.map(\.id)) })
-            menu.addItem(actionItem(items.count == 1 ? "Style…" : "Style Set…", symbol: "photo.artframe") {
+            menu.addItem(actionItem("Apply Next Style", symbol: "sparkles") { store.beautify(items.map(\.id)) })
+            menu.addItem(actionItem(items.count == 1 ? "Style & Export…" : "Style Set…", symbol: "photo.artframe") {
                 FrameEditor.open(items, store: store)
             })
         }
@@ -36,13 +36,13 @@ enum ItemMenu {
         }
         if let group = set, items.allSatisfy({ $0.source.isCapture }) {
             if group.items.first?.setID != nil {
-                menu.addItem(actionItem("Return Set to Automatic Grouping", symbol: "rectangle.split.2x1") {
+                menu.addItem(actionItem("Group Automatically", symbol: "rectangle.split.2x1") {
                     store.group(group.items, together: false)
                 })
             }
             if let earlier = store.sets.last(where: { Grouper.suggestsMerge($0.items, with: group.items) }) {
                 let name = earlier.items.last?.sourceHost ?? earlier.items.last?.sourceApp ?? "earlier set"
-                menu.addItem(actionItem("Merge Set with \(name) (\(earlier.items.count) earlier)", symbol: "square.stack.3d.up") {
+                menu.addItem(actionItem("Merge with \(name) (\(earlier.items.count))", symbol: "square.stack.3d.up") {
                     store.group(earlier.items + group.items, together: true)
                 })
             }
@@ -52,7 +52,7 @@ enum ItemMenu {
             menu.addItem(.separator())
             if item.kind == .image {
                 if item.awaitingCheck != true {
-                    menu.addItem(actionItem("Quick Preview   Space", symbol: "eye") { store.onPreview?(item) })
+                    menu.addItem(actionItem("Quick Preview", symbol: "eye", shortcut: .preview) { store.onPreview?(item) })
                     menu.addItem(actionItem("Copy for Agent", symbol: "terminal") { store.copyForAgent(item.id) })
                 }
                 menu.addItem(actionItem("Edit Picture…", symbol: "square.and.pencil") {
@@ -78,11 +78,11 @@ enum ItemMenu {
             if item.source == .snapario, item.kind == .image, let origin = HideRule.source(of: item) {
                 menu.addItem(hideAlways(on: origin.source, named: origin.name, from: item, store: store))
             }
-            menu.addItem(actionItem("Open", symbol: "arrow.up.forward.app") {
+            menu.addItem(actionItem(item.kind == .image ? "Open Original" : "Open", symbol: "arrow.up.forward.app", subtitle: item.keepsWordsIn ? "Opens without privacy covers" : nil) {
                 NSWorkspace.shared.open(item.url)
             })
         }
-        menu.addItem(actionItem("Show in Finder", symbol: "folder") {
+        menu.addItem(actionItem("Show in Finder", symbol: "folder", subtitle: items.contains(where: \.keepsWordsIn) ? "Shows original files without privacy covers" : nil) {
             NSWorkspace.shared.activateFileViewerSelecting(items.map(\.url))
         })
         menu.addItem(.separator())
@@ -136,7 +136,7 @@ enum ItemMenu {
         let parent = NSMenuItem(title: "Always Hide on \(name)", action: nil, keyEquivalent: "")
         parent.show(symbol: "eye.slash.circle")
         parent.submenu = NSMenu()
-        for (title, level) in [("Private Details", HideRule.Levels.details), ("Other People's Names", .people)] {
+        for (title, level) in [("Private Details", HideRule.Levels.details), ("Other People’s Names", .people)] {
             parent.submenu?.addItem(actionItem(title, isOn: on.contains(level)) {
                 store.setRule(level, on: !on.contains(level), for: source, named: name, applyingTo: item.id)
             })
@@ -153,7 +153,7 @@ struct PrivacyToggle {
 
     /// With `people`, the second level: other people's names.
     init(people: Bool = false, hiding: Bool) {
-        title = "\(hiding ? "Show" : "Hide") \(people ? "Other People's Names" : "Private Details")"
+        title = "\(hiding ? "Show" : "Hide") \(people ? "Other People’s Names" : "Private Details")"
         symbol = people ? (hiding ? "person" : "person.slash") : (hiding ? "eye" : "eye.slash")
     }
 }

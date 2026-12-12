@@ -59,24 +59,23 @@ enum AgentServer {
         [
             "name": toolName,
             "description": """
-                The newest screenshots and files on the user's Snapario shelf, for when they point at \
-                something they captured without attaching it. Lists each item with the app and page it \
-                shows or where it came from, its file path, and the user's numbered notes, which say \
-                what to look at and are drawn on the picture at that spot. Note x and y are fractions from the top left. Boxes also \
-                have fractional width and height. A recording comes with still \
-                frames of the moments where the screen changed: read those, not the video. Read the \
-                list first, then open only the pictures the request needs.
+                Find recent screenshots, recordings and files the user refers to without attaching. \
+                Each available item includes its file path, source if known and any numbered notes. \
+                Notes appear on the picture. Coordinates are fractions of the picture’s width and height, \
+                measured from the top left. Box dimensions use the same units. \
+                Read the list first. Open only the pictures needed for the request. \
+                For recordings, use the key frames instead of the video.
                 """,
             "inputSchema": [
                 "type": "object",
                 "properties": [
                     "sets": [
                         "type": "integer", "minimum": 1, "maximum": maxSets,
-                        "description": "How many of the newest sets to return. A set is a group of items captured together. Default 1, or all it can when searching.",
+                        "description": "Number of recent sets to return. Defaults to 1, or \(maxSets) when searching.",
                     ],
                     "find": [
                         "type": "string",
-                        "description": "Words to look for further back than the newest sets: a project (its folder's name), an app, a site, part of a page address or title. Only items matching all of them are returned.",
+                        "description": "Search the shelf by project folder, app, site, title or filename. Each item must match every word.",
                     ],
                 ],
             ],
@@ -101,7 +100,7 @@ enum AgentServer {
                 !rules.withholds(item, isBrowser: Browser.isOne(item.sourceBundleID))
             }
             let kept = set.items.count - shared.count
-            let note = kept == 0 ? "" : "\n\(kept) recording\(kept == 1 ? "" : "s") held back: from a place set to be hidden, and video cannot be covered."
+            let note = kept == 0 ? "" : "\n\(kept) recording\(kept == 1 ? "" : "s") withheld by privacy rules. Snapario can’t hide details in video."
             return heading + note + "\n" + ShelfStore.details(for: shared, frames: { frames(of: $0) }) { item in
                 let target = folder.appendingPathComponent(item.id.uuidString, isDirectory: true)
                 try? FileManager.default.removeItem(at: target)

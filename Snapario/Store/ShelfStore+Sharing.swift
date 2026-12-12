@@ -12,8 +12,8 @@ extension ShelfStore {
     /// Puts the files on the clipboard, the non-drag way to use a set.
     func copy(_ picked: [ShelfItem]) {
         let files = picked.compactMap { item in fileURL(for: item).map { (id: item.id, url: $0) } }
-        if files.count < picked.count { show(toast: "Some are still being checked or covered, so not everything was copied.") }
-        guard !files.isEmpty else { return }
+        guard !files.isEmpty else { return show(toast: "Nothing copied. Try again when ready.") }
+        if files.count < picked.count { show(toast: "Copied \(files.count) of \(picked.count). The rest aren’t ready.") }
         let pasteboard = NSPasteboard.shelf
         pasteboard.clearContents()
         pasteboard.writeObjects(files.map { $0.url as NSURL })
@@ -27,7 +27,7 @@ extension ShelfStore {
         if current.contains(where: { ($0.markers ?? []).contains { !$0.note.isEmpty } }) {
             NSPasteboard.shelf.clearContents()
             NSPasteboard.shelf.setString(Self.details(for: current), forType: .string)
-            show(toast: "Notes copied. Paste them with ⌘V.")
+            show(toast: "Notes copied. Press ⌘V to paste them.")
         }
         markUsed(picked.map(\.id))
     }
@@ -46,7 +46,7 @@ extension ShelfStore {
     ) -> String {
         picked.enumerated().map { index, item in
             var lines = ["\(index + 1). " + item.outgoingTitle]
-            if let file { lines.append("   File: " + (file(item)?.path ?? "held back, it is not yet safe to hand out")) }
+            if let file { lines.append("   File: " + (file(item)?.path ?? "unavailable for sharing")) }
             // For the agent, which may be working in that very folder.
             if file != nil, let project = item.project, !item.keepsWordsIn,
                project.lowercased() != item.sourceHost?.lowercased() { lines.append("   Project: \(project)") }
@@ -63,16 +63,16 @@ extension ShelfStore {
     /// Puts the moments of a recording on the clipboard as pictures.
     func copyKeyFrames(of id: UUID) {
         guard let item = item(id), item.kind == .video else { return }
-        show(toast: "Picking out the key frames…")
+        show(toast: "Finding key frames…")
         Task {
             let folder = ShelfDisk.newExportFolder(for: id)
             let frames = await KeyFrames.write(of: item.url, into: folder)
-            guard !frames.isEmpty else { return show(toast: "Could not read this recording.") }
+            guard !frames.isEmpty else { return show(toast: "Couldn’t extract key frames.") }
             let pasteboard = NSPasteboard.shelf
             pasteboard.clearContents()
             pasteboard.writeObjects(frames.map { $0.file as NSURL })
             markUsed([id])
-            show(toast: "\(frames.count) frames copied. Paste them with ⌘V.")
+            show(toast: frames.count == 1 ? "1 key frame copied." : "\(frames.count) key frames copied.")
         }
     }
 
@@ -124,11 +124,11 @@ extension ShelfStore {
             putOnClipboard(current, file: file)
             if let message { show(toast: message) }
         } else if made == nil, asked {
-            show(toast: "Could not draw on the picture, so it was not copied.")
+            show(toast: "Couldn’t copy the edited picture.")
         } else if made == nil, stillOurs, item(id)?.keepsWordsIn == true {
             // What is on the clipboard still shows what was just hidden.
             NSPasteboard.shelf.clearContents()
-            show(toast: "Could not cover the hidden parts, so the clipboard was emptied.")
+            show(toast: "Couldn’t hide private details. Clipboard cleared.")
         }
     }
 
@@ -136,7 +136,7 @@ extension ShelfStore {
 
     /// Puts the finished picture on the clipboard, since marking a picture up is nearly
     /// always followed by sending it. Waits for the picture when it is still being made.
-    func copyFinishedPicture(of id: UUID, saying message: String = "Finished picture copied. Paste it with ⌘V.") {
+    func copyFinishedPicture(of id: UUID, saying message: String = "Picture copied.") {
         guard let item = item(id), item.awaitingCheck != true else { return }
         if !Annotator.hasAdditions(item, ShelfExports.options) {
             if let file = item.handout(finished: nil) { putOnClipboard(item, file: file) }
@@ -169,7 +169,7 @@ extension ShelfStore {
                 return
             }
             putOnClipboard(item, file: file, forAgent: true)
-            if !refreshing { show(toast: "Clean PNG copied for your agent.") }
+            if !refreshing { show(toast: "PNG copied for your agent.") }
         }
     }
 
@@ -178,7 +178,6 @@ extension ShelfStore {
         let id = item.id
         let pasted: () -> Void = { [weak self] in
             self?.markUsed([id])
-            self?.show(toast: "Pasted.")
         }
         clipboard.put(file, of: id, forAgent: forAgent, onPaste: pasted)
     }

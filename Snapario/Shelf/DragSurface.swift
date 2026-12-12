@@ -30,8 +30,8 @@ struct DragSurface: NSViewRepresentable {
         view.store = store
         view.onHover = onHover
         view.toolTip = items.count > 1
-            ? "Drag a picture to take one. Drag anywhere else to take all \(items.count)."
-            : "Drag into any app. ⌘-click to select several."
+            ? "Drag an item on its own or drag the heading for all \(items.count)."
+            : "Drag to another app. ⌘-click to select multiple items."
     }
 }
 

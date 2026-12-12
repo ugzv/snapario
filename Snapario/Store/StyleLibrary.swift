@@ -109,7 +109,7 @@ final class StyleLibrary {
             guard let image = Self.thumbnail(file, limit: logo ? 1024 : 4096) else { return nil as UUID? }
             return Self.keep(image, in: target)
         }.value
-        guard let result else { error = "Choose a readable picture."; return nil }
+        guard let result else { error = "Couldn’t import this picture. Try another image."; return nil }
         if !assets.contains(where: { $0.id == result && $0.logo == logo }) {
             change { $0.assets.append(Asset(id: result, name: file.deletingPathExtension().lastPathComponent, logo: logo)) }
         }

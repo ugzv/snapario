@@ -16,19 +16,18 @@ extension ShelfStore {
                 $0.guarded = nil
                 $0.stampMarkup()
             }
-            show(toast: people ? "Showing names again." : "Showing everything again.")
+            show(toast: people ? "Names revealed." : "Private details revealed.")
         case .hide:
             update(id) {
                 $0.hidden = $0.hidden?.all(off: false, people: people)
                 $0.stampMarkup()
             }
             let count = (item.hidden ?? []).level(people: people).count
-            let noun = people ? "name" : "private detail"
-            show(toast: count == 1 ? "1 \(noun) hidden." : "\(count) \(noun)s hidden.")
+            show(toast: count == 1 ? "1 area hidden." : "\(count) areas hidden.")
         case .search:
             searchForPrivate(id, people: people, thenHide: true)
         case .nothing:
-            show(toast: people ? "No other names found." : "Nothing private found.")
+            show(toast: people ? "No other names found." : "No private details detected.")
         }
     }
 
@@ -47,7 +46,7 @@ extension ShelfStore {
                 ? await PrivateDetails.findPeople(in: url)
                 : await Task.detached(priority: thenHide ? .userInitiated : .utility) { PrivateDetails.find(in: url) }.value
             guard let found, let current = self.item(id) else {
-                if thenHide { show(toast: "Could not read this picture, so nothing was hidden.") }
+                if thenHide { show(toast: "Couldn’t check the picture. Nothing new was hidden.") }
                 return
             }
             let known = current.hidden ?? []
@@ -90,7 +89,7 @@ extension ShelfStore {
             guard let current = self.item(id) else { return }
             // Not checked is not clean: it stays held, and is checked again at the next launch.
             guard read else {
-                show(toast: "Could not check this picture, so it was not copied.")
+                show(toast: "Privacy check failed. Quit and reopen Snapario to retry.")
                 return
             }
             let known = current.hidden ?? []
@@ -104,7 +103,7 @@ extension ShelfStore {
                 $0.guarded = true
                 $0.awaitingCheck = nil
             }
-            if copy { copyFinishedPicture(of: id, saying: "Hidden and copied. Paste it with ⌘V.") }
+            if copy { copyFinishedPicture(of: id, saying: "Screenshot checked and copied.") }
         }
     }
 }

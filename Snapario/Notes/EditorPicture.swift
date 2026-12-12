@@ -218,7 +218,7 @@ struct EditorPicture: View {
                 .clipShape(.rect(cornerRadius: 3))
                 .contentShape(.rect)
                 .onTapGesture { model.show(area) }
-                .help("Click to show this part again")
+                .help("Click to reveal this area")
                 .allowsHitTesting(model.tool == (area.blur == true ? .blur : .hide))
         }
     }
@@ -274,7 +274,7 @@ struct EditorPicture: View {
     @ViewBuilder private func note(_ marker: Marker, in size: CGSize) -> some View {
         if model.editing == marker.id {
             HStack(spacing: 6) {
-                TextField("", text: model.text(of: marker.id), prompt: Text("What is off here?").foregroundStyle(.white.opacity(0.65)), axis: .vertical)
+                TextField("", text: model.text(of: marker.id), prompt: Text("Add a note").foregroundStyle(.white.opacity(0.65)), axis: .vertical)
                     .textFieldStyle(.plain)
                     .lineLimit(1...4)
                     .frame(width: 210)
@@ -297,12 +297,12 @@ struct EditorPicture: View {
                 .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named("picture"))
                     .onChanged { model.pull(marker.id, toward: $0.location, in: size) }
                     .onEnded { _ in model.save() })
-                .help("Click to edit. Drag to move it to another side of its number.")
+                .help("Click to edit. Drag to reposition the note.")
         } else if marking {
             // A number alone says nothing, so it offers its note. Seen here, never in the
             // picture that is sent.
             Button { model.editing = marker.id } label: {
-                Label("Add note", systemImage: "plus")
+                Label("Add Note", systemImage: "plus")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(noteColor)
                     .padding(.horizontal, 8).padding(.vertical, 4)
@@ -311,7 +311,6 @@ struct EditorPicture: View {
                     .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
             }
             .buttonStyle(.plain)
-            .help("Say what is off here")
         }
     }
 

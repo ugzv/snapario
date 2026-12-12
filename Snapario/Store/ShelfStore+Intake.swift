@@ -71,9 +71,9 @@ extension ShelfStore {
         if !hideRules.mightCover(app: item.sourceBundleID, isBrowser: Browser.isOne(item.sourceBundleID)) {
             NSPasteboard.shelf.clearContents()
             NSPasteboard.shelf.writeObjects([recording.file as NSURL])
-            show(toast: "Video saved and copied.")
+            show(toast: "Recording saved and copied.")
         } else {
-            show(toast: "Video saved. It cannot be covered, so it was not copied.")
+            show(toast: "Recording saved. A privacy rule blocked automatic copying.")
         }
         unread.insert(item.id)
         add(item)
@@ -82,7 +82,7 @@ extension ShelfStore {
 
     /// Says that a recording came to nothing.
     func reportLostRecording() {
-        show(toast: "Nothing was recorded.")
+        show(toast: "Couldn’t save the recording.")
     }
 
     /// Brings back recordings in the captures folder that the list has no record of, from a

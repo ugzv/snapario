@@ -259,7 +259,7 @@ extension MarkupModel {
             copy.markers = current.markers?.compactMap { $0.cropped(to: region) }
             store.add(copy)
             endCrop()
-            store.show(toast: "Crop saved to the shelf. Original kept.")
+            store.show(toast: "Cropped copy saved to the shelf.")
         }
     }
 

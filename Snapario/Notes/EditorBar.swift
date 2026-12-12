@@ -19,9 +19,9 @@ struct EditorActions: View {
                 let blocked = item?.keepsWordsIn != false || !model.hidden.covered.isEmpty
                 Button("Copy Text", systemImage: "text.viewfinder", action: model.copyText)
                     .disabled(blocked)
-                    .help(blocked ? "Text copying is off for protected pictures" : "Copy text from the picture")
+                    .help(blocked ? "Protected pictures can’t be copied as text" : "Copy text from the picture")
                 Divider()
-                Button(model.hidden.covered.isEmpty ? "Remove All Marks" : "Remove Marks and Reveal All Hidden Areas",
+                Button(model.hidden.covered.isEmpty ? "Remove All Marks" : "Remove All Marks and Reveal Hidden Areas",
                        systemImage: "trash", role: .destructive, action: model.clear)
                     .disabled(model.markers.isEmpty && model.hidden.covered.isEmpty)
             } label: {
@@ -44,7 +44,7 @@ struct EditorActions: View {
                 model.styling = true
             }
             .checkpoint("style")
-            .help("Preview the shared picture, change the background or save a PNG or JPEG")
+            .help("Preview the shared copy or save a PNG or JPEG")
             .disabled(pending)
             Button(model.changed && !pending ? "Copy & Close" : "Done", action: close)
                 .keyboardShortcut(.return, modifiers: .command)
@@ -186,8 +186,8 @@ struct EditorBar: View {
 
     /// A sentence that replaces the tool's own while something else is going on.
     private var message: String? {
-        if model.processing { return "Working…" }
-        if model.editing != nil { return "Type a note. Press Return to finish." }
+        if model.processing { return model.tool == .crop ? "Saving cropped copy…" : "Reading text…" }
+        if model.editing != nil { return "Press Return to finish the note." }
         return model.store.toast
     }
 }
@@ -215,13 +215,13 @@ extension MarkupModel.Tool {
 
     fileprivate var hint: String {
         switch self {
-        case .note: "Click to add a note. Click a number to edit it, or drag it to move the mark."
-        case .mark(.arrow): "Click where it should point, or drag from tail to tip."
-        case .mark(.outline): "Click an orange outline to keep it, or drag to draw your own."
-        case .mark(.highlight): "Click an orange preview to highlight it, or drag across an area."
+        case .note: "Click to add a note. Click a number to edit or drag it to move the mark."
+        case .mark(.arrow): "Click to place the tip or drag from tail to tip."
+        case .mark(.outline): "Click the orange outline or drag to draw your own."
+        case .mark(.highlight): "Click the orange preview or drag to highlight an area."
         case .hide: "Drag to hide an area. Click a hidden area to reveal it."
         case .blur: "Drag to blur an area. Click a blurred area to reveal it."
-        case .crop: "Drag over the part to keep. The original stays on the shelf."
+        case .crop: "Drag to select what to keep. The original stays on the shelf."
         }
     }
 }

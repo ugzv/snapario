@@ -82,7 +82,7 @@ public extension ShelfItem {
         func add(_ part: String?) {
             if let part, !part.isEmpty, seen.insert(part.lowercased()).inserted { about.append(part) }
         }
-        if !covered.isEmpty { add("private parts covered or replaced") }
+        if !covered.isEmpty { add("Private details hidden") }
         add(page)
         add(sourceApp)
         if !keepsWordsIn, let project, project.lowercased() != sourceHost?.lowercased() { add(project) }

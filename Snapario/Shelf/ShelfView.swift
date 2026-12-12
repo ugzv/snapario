@@ -90,7 +90,7 @@ struct ShelfView: View {
                                 .foregroundStyle(.secondary)
                                 .padding(.top, 4)
                         }
-                        Text(finding ? (reading ? "Searching pictures…" : "No matches") : sets.isEmpty ? "The shelf is empty.\nPress ⌘3 to capture, or save a download." : "Nothing new.")
+                        Text(finding ? (reading ? "Searching pictures…" : "No matches") : sets.isEmpty ? "Press \(Shortcut.capture.label) for a screenshot\nor drop a file here." : "No recent items.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -190,7 +190,7 @@ struct ShelfView: View {
             $0.source.isCapture && $0.kind == .image && !$0.keepsWordsIn
         }
         return HStack(spacing: 5) {
-            TextField("Search captures and text", text: $query)
+            TextField("Search files and screenshot text", text: $query)
                 .textFieldStyle(.plain)
                 .focused($typing)
                 .task {
@@ -249,7 +249,7 @@ struct ShelfView: View {
                     PictureBoardView.open(picked, store: store, compare: picked.count == 2)
                 }
                 .labelStyle(.iconOnly)
-                .help("Compare or combine selected pictures")
+                .help(picked.count == 2 ? "Compare or combine pictures" : "Combine pictures")
             }
             if picked.count > 1, picked.allSatisfy({ $0.source.isCapture }) {
                 Button("Group") { store.group(picked, together: true) }
@@ -279,7 +279,7 @@ struct ShelfView: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .help("Click or swipe left here to move the last screenshot to the Trash")
+                .help("Move the last screenshot to the Trash. Click or swipe left.")
                 .checkpoint("undoCapture")
                 .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { drag in
                     if drag.translation.width < -28, abs(drag.translation.height) < 20 { store.undoCapture(id) }
@@ -325,7 +325,7 @@ struct ShelfView: View {
                     .padding(.horizontal, 10)
                     .frame(height: 24)
                     .background(.primary.opacity(0.06), in: .capsule)
-                    .help("Remove what has already been used")
+                    .help("Clear used items across both tabs. Pinned sets stay.")
             }
         }
         .font(.callout.weight(.medium))

@@ -42,7 +42,7 @@ struct ItemControls: View {
     }
 
     private var remove: Action {
-        Action(title: "Remove from Shelf", symbol: "xmark", width: ControlButton.height) { store.remove([item.id]) }
+        Action(title: item.ownsFile ? "Move to Trash" : "Remove from Shelf", symbol: "xmark", width: ControlButton.height) { store.remove([item.id]) }
     }
 
     private var actions: [Action] {
@@ -60,7 +60,7 @@ struct ItemControls: View {
             },
         ]
         if item.kind == .image, item.awaitingCheck != true {
-            list.insert(Action(title: "Beautify · Apply the next background and frame", symbol: "sparkles") { store.beautify([item.id]) }, at: 0)
+            list.insert(Action(title: "Apply Next Style", symbol: "sparkles") { store.beautify([item.id]) }, at: 0)
         }
         // Only captures that remember where they were taken can be taken again.
         if item.capturedArea != nil {
