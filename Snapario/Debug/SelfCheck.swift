@@ -700,18 +700,38 @@ final class SelfCheck {
             await playRecording(item)
         }
 
+        // A live highlight used to be a hole through to the app below. Posting a
+        // click straight to the picker bypasses the window server's hit testing.
+        guard let live = await openSelection() as? SelectionPanel else { return }
+        expect(await click("Video"), "Video can be selected from screenshot mode")
+        let cardFrame = card.frame(in: live)
+        let text = NSPoint(x: cardFrame.midX, y: cardFrame.midY + 25)
+        live.selectionView.pointerMoved(to: CGPoint(x: text.x, y: live.frame.height - text.y))
+        await pause(0.2)
+        expect(live.selectionView.state.target?.window == nil && live.selectionView.state.target != nil,
+               "the test points at text inside the window")
+        let top = NSWindow.windowNumber(at: live.convertPoint(toScreen: text), belowWindowWithWindowNumber: 0)
+        expect(top == live.windowNumber, "a highlighted detail receives clicks instead of the app below")
+        await drag(in: live, from: text, to: text)
+        guard let ready = NSApp.keyWindow as? RecordingBar, let session = capture.session else {
+            return expect(false, "clicking a detail gives the recording controls keyboard focus")
+        }
+        let picked = session.area.flippedOnMainScreen
+        expect(ready.frame.contains(NSPoint(x: picked.midX, y: picked.midY)), "Start appears on the selection")
+        press("\u{1B}", code: Key.escape, in: ready)
+        guard await wait(until: { capture.session == nil }) else { return expect(false, "Escape clears the selected detail") }
+
         count = store.items.count
         guard let picker = await openSelection() as? SelectionPanel else { return }
         expect(await click("Video") && picker.selectionView.state.recording, "the capture bar switches to video")
         expect(await click("Window"), "window mode can be picked")
         let frame = card.frame(in: picker)
-        mouse(.mouseMoved, at: NSPoint(x: frame.midX, y: frame.midY), in: picker)
-        await pause(0.3)
-        await snapshot("video-window")
+        // A real mouse move can replace a posted one while the check is running.
+        picker.selectionView.pointerMoved(to: CGPoint(x: frame.midX, y: picker.frame.height - frame.midY))
         press("\r", code: 36, in: picker)
         await pause(0.5)
         expect(capture.session?.area == card.bounds, "Return confirms the highlighted window")
-        guard let bar = NSApp.windows.first(where: { $0 is RecordingBar && $0.isVisible }) else {
+        guard let bar = NSApp.keyWindow as? RecordingBar else {
             return expect(false, "a window pick shows the recording controls")
         }
         press("\r", code: 36, in: bar)

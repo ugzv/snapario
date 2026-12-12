@@ -28,6 +28,9 @@ final class SelectionPanel: NSPanel {
         selectionView = SelectionView(frame: bounds)
         super.init(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         makeOverlay()
+        // macOS sends clicks through fully transparent pixels. Keep the live
+        // cutout clickable when Video hides the frozen screenshot.
+        backgroundColor = NSColor.black.withAlphaComponent(0.01)
         animationBehavior = .none
         selectionView.state.display = screen.displayID
         selectionView.state.batch = batch

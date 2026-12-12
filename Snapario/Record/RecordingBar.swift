@@ -38,15 +38,20 @@ final class RecordingBar: NSPanel {
         }
     }
 
-    /// Below the place, or above it, or else just inside its bottom edge.
+    /// Start on the selection. Move the timer and Stop out of the way once recording.
     private func place(_ size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
         let middle = CGPoint(x: area.midX, y: area.midY)
         guard let screen = NSScreen.screens.first(where: { $0.frame.contains(middle) }) ?? NSScreen.main else { return }
         let room = screen.visibleFrame
-        let below = area.minY - Self.gap - size.height
-        let above = area.maxY + Self.gap
-        let y = below >= room.minY ? below : above + size.height <= room.maxY ? above : max(area.minY, room.minY) + 16
+        let y: CGFloat
+        if session.phase == .ready {
+            y = min(max(area.midY - size.height / 2, room.minY), room.maxY - size.height)
+        } else {
+            let below = area.minY - Self.gap - size.height
+            let above = area.maxY + Self.gap
+            y = below >= room.minY ? below : above + size.height <= room.maxY ? above : max(area.minY, room.minY) + 16
+        }
         let x = min(max(area.midX - size.width / 2, room.minX), room.maxX - size.width)
         setFrame(NSRect(x: x, y: y, width: size.width, height: size.height), display: true)
     }

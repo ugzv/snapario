@@ -37,7 +37,7 @@ struct SelectionBar: View {
                     VStack(spacing: 4) {
                         Text(state.windowMode ? "Click a window" : "Click or drag an area")
                             .font(.callout.weight(.semibold))
-                        Text("Then press ↩ to start")
+                        Text("Then click Start or press ↩")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
