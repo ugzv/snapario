@@ -17,7 +17,7 @@ nonisolated struct CaptureStrip {
     /// True when the logo sits at the right of the words, not under them.
     private let logoBeside: Bool
     private let gap: CGFloat
-    private let textHeight: CGFloat
+    private let blockHeight: CGFloat
     let height: CGFloat
 
     /// `noteSize` is the notes' type size, so the strip reads as well as they do once shrunk. On
@@ -30,7 +30,8 @@ nonisolated struct CaptureStrip {
         let margin = max(padding, min(inset ?? 0, width * 0.065)).rounded()
         let gap = (fontSize * 0.2).rounded()
         let roomy = width >= Self.roomForExtras
-        let logoHeight = (roomy ? min(fontSize * 1.6, width * 0.036) : fontSize * 1.2).rounded()
+        // Keep the signature at the scale of the source text, even when stacked.
+        let logoHeight = min(fontSize, max(11, width * 0.02)).rounded()
         let logo = (branding ? NSImage(named: "Lockup") : nil).map {
             (image: $0, size: CGSize(width: logoHeight * $0.size.width / $0.size.height, height: logoHeight))
         }
@@ -50,9 +51,10 @@ nonisolated struct CaptureStrip {
             let size = CGSize(width: textWidth, height: ceil(font.ascender - font.descender + font.leading))
             return (words: words, font: font, size: size)
         }
-        textHeight = lines.reduce(0) { $0 + $1.size.height } + gap * CGFloat(lines.count - 1)
+        let textHeight = lines.reduce(0) { $0 + $1.size.height } + gap * CGFloat(lines.count - 1)
         let below = roomy ? 0 : logo.map { $0.size.height + padding * 0.6 } ?? 0
-        let content = max(textHeight + below, icon?.side ?? 0)
+        blockHeight = textHeight + below
+        let content = max(blockHeight, icon?.side ?? 0)
         let bottom = inset == nil ? padding * 0.85 : max(padding, min(margin * 0.72, fontSize * 1.6))
         let top = inset.map { max(0, padding - $0) } ?? padding * 0.85
         height = (content + top + bottom).rounded()
@@ -118,14 +120,13 @@ nonisolated struct CaptureStrip {
             left += icon.side + padding
         }
         // The words, with the logo under them on a narrow picture, centred as one block.
-        let below = logoBeside ? 0 : logo.map { $0.size.height + padding * 0.6 } ?? 0
-        var top = center + (textHeight + below) / 2
+        var top = center + blockHeight / 2
         if let logo {
             let spot = logoBeside
                 ? CGPoint(x: width - margin - logo.size.width, y: center - logo.size.height / 2)
-                : CGPoint(x: left, y: top - textHeight - below)
+                : CGPoint(x: left, y: center - blockHeight / 2)
             let wordmark = darkInk ? NSImage(named: "LockupDarkInk") : logo.image
-            wordmark?.draw(in: CGRect(origin: spot, size: logo.size))
+            wordmark?.draw(in: CGRect(origin: spot, size: logo.size), from: .zero, operation: .sourceOver, fraction: 0.86)
         }
         for (index, line) in lines.enumerated() {
             top -= line.size.height
