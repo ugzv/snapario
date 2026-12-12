@@ -53,6 +53,8 @@ struct CaptureSettings: View {
                     Text(Duration.seconds(choice.rawValue).formatted(.units(allowed: [.minutes, .seconds], width: .wide))).tag(choice)
                 }
             }
+            // Orange marks what is on; a menu's value stays in neutral ink.
+            .tint(.secondary)
         }
     }
 }

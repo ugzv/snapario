@@ -17,12 +17,14 @@ struct ShelfSettings: View {
                 Text("For Snapario captures only").tag(ShelfOpening.snapario)
                 Text("Manually").tag(ShelfOpening.manual)
             }
+            .tint(.secondary)
             if opening != .manual {
                 Picker("Hide if unused after", selection: $delay) {
                     ForEach(ShelfTimeout.Delay.allCases, id: \.self) { choice in
                         Text(Duration.seconds(choice.rawValue).formatted(.units(allowed: [.minutes, .seconds], width: .wide))).tag(choice)
                     }
                 }
+                .tint(.secondary)
                 Toggle(isOn: $flight) {
                     Text("Animate captures into the shelf")
                     if reduceMotion { Text("Paused while Reduce Motion is on.") }

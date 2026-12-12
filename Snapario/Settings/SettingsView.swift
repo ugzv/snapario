@@ -24,14 +24,14 @@ struct SettingsView: View {
         case privacy = "Privacy"
         case shortcuts = "Shortcuts"
 
-        var icon: (symbol: String, color: Color) {
+        var symbol: String {
             switch self {
-            case .general: ("gearshape.fill", .gray)
-            case .capture: ("viewfinder", .purple)
-            case .shelf: ("tray.full.fill", .teal)
-            case .sharing: ("square.and.arrow.up.fill", Brand.orange)
-            case .privacy: ("hand.raised.fill", .blue)
-            case .shortcuts: ("keyboard.fill", .indigo)
+            case .general: "gearshape"
+            case .capture: "viewfinder"
+            case .shelf: "tray.full"
+            case .sharing: "square.and.arrow.up"
+            case .privacy: "hand.raised"
+            case .shortcuts: "keyboard"
             }
         }
     }
@@ -48,22 +48,16 @@ struct SettingsView: View {
                         }
                     }
                 }
-                .padding(.leading, 14)
-                .padding(.top, 14)
-                List(Page.allCases, id: \.self, selection: $page) { item in
-                    HStack(spacing: 9) {
-                        Image(systemName: item.icon.symbol)
-                            .font(.system(size: 13, weight: .medium))
-                            .foregroundStyle(.white)
-                            .frame(width: 25, height: 25)
-                            .background(item.icon.color.gradient, in: .rect(cornerRadius: 6))
-                        Text(item.rawValue)
+                .padding(.leading, 18)
+                .padding(.top, 16)
+                .padding(.bottom, 6)
+                VStack(spacing: 2) {
+                    ForEach(Page.allCases, id: \.self) { item in
+                        SidebarRow(title: item.rawValue, symbol: item.symbol, selected: page == item) { page = item }
                     }
-                    .padding(.vertical, 3)
                 }
-                .listStyle(.sidebar)
-                .tint(Brand.orange)
-                .scrollContentBackground(.hidden)
+                .padding(.horizontal, 10)
+                Spacer(minLength: 0)
             }
             .frame(width: 180)
             .background(.regularMaterial)
@@ -92,6 +86,37 @@ struct SettingsView: View {
             .background(Color(nsColor: .textBackgroundColor))
         }
         .frame(minWidth: 690, minHeight: 450)
+    }
+}
+
+/// A sidebar entry. The page you are on gets an orange mark, so orange means "here".
+private struct SidebarRow: View {
+    let title: String
+    let symbol: String
+    let selected: Bool
+    let action: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(selected ? Color.white : Color.secondary)
+                    .frame(width: 24, height: 24)
+                    .background(selected ? Brand.orange : Color.primary.opacity(0.07), in: .rect(cornerRadius: 7))
+                Text(title).fontWeight(selected ? .semibold : .regular)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(selected ? Color.primary.opacity(0.08) : hovering ? Color.primary.opacity(0.04) : Color.clear,
+                        in: .rect(cornerRadius: 9))
+            .contentShape(.rect(cornerRadius: 9))
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
