@@ -10,11 +10,12 @@ struct EditorActions: View {
     var body: some View {
         let item = model.store.item(model.item.id)
         let pending = item?.awaitingCheck == true
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Button("Undo", systemImage: "arrow.uturn.backward", action: model.undo)
+                .labelStyle(.iconOnly)
                 .disabled(!model.canUndo)
                 .help("Undo the last change (⌘Z)")
-            Menu("More", systemImage: "ellipsis.circle") {
+            Menu {
                 let blocked = item?.keepsWordsIn != false || !model.hidden.covered.isEmpty
                 Button("Copy Text", systemImage: "text.viewfinder", action: model.copyText)
                     .disabled(blocked)
@@ -23,15 +24,21 @@ struct EditorActions: View {
                 Button(model.hidden.covered.isEmpty ? "Remove All Marks" : "Remove Marks and Reveal All Hidden Areas",
                        systemImage: "trash", role: .destructive, action: model.clear)
                     .disabled(model.markers.isEmpty && model.hidden.covered.isEmpty)
+            } label: {
+                Image(systemName: "ellipsis")
             }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.quiet)
             .fixedSize()
+            .help("More actions")
             Spacer(minLength: 4)
             if zoom.scale > 1 {
                 Button("\(Int((zoom.scale * 100).rounded()))%") { zoom.zoom(to: 1, animated: true) }
                     .monospacedDigit()
                     .help("Fit the whole picture (⌘0)")
             }
-            Button("Style & Export", systemImage: "photo.artframe") {
+            Button("Style & Export", systemImage: "paintpalette") {
                 model.editing = nil
                 model.save()
                 model.styling = true
@@ -41,10 +48,9 @@ struct EditorActions: View {
             .disabled(pending)
             Button(model.changed && !pending ? "Copy & Close" : "Done", action: close)
                 .keyboardShortcut(.return, modifiers: .command)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.brand)
         }
-        .buttonStyle(.bordered)
-        .tint(Brand.orange)
+        .buttonStyle(.quiet)
         .disabled(model.processing)
     }
 }
@@ -64,10 +70,11 @@ struct EditorBar: View {
                 if model.tool == .crop {
                     Button("Cancel", action: model.endCrop)
                         .keyboardShortcut(.cancelAction)
+                        .buttonStyle(.quiet)
                     Button("Save Cropped Copy", action: model.saveCrop)
                         .checkpoint("saveCrop")
                         .disabled(model.crop == nil)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.brand)
                 } else {
                     tool("Note", "pin", .note)
                     ForEach([Marker.Style.arrow, .outline, .highlight], id: \.self) { style in
@@ -83,19 +90,18 @@ struct EditorBar: View {
                         .disabled(model.store.item(model.item.id)?.awaitingCheck == true)
                 }
             }
-            .padding(6)
-            .background(.regularMaterial, in: .rect(cornerRadius: 18))
-            .overlay { RoundedRectangle(cornerRadius: 18).strokeBorder(.primary.opacity(0.1)) }
+            .padding(4)
+            .background(.regularMaterial, in: .rect(cornerRadius: 16))
+            .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.primary.opacity(0.08)) }
             .shadow(color: .black.opacity(0.08), radius: 5, y: 2)
         }
         .frame(maxWidth: 660)
         .padding(.horizontal, 12)
         .disabled(model.processing)
-        .tint(Brand.orange)
     }
 
     private var separator: some View {
-        Divider().frame(height: 30).padding(.horizontal, 3)
+        Divider().frame(height: 24).padding(.horizontal, 4)
     }
 
     private func tool(_ title: String, _ symbol: String, _ tool: MarkupModel.Tool) -> some View {
@@ -105,12 +111,9 @@ struct EditorBar: View {
             model.tool = tool
         } label: {
             icon(title, symbol)
-                .foregroundStyle(Color.primary)
-                .background(selected ? Brand.orange.opacity(0.18) : Color.primary.opacity(hovering == tool ? 0.06 : 0),
+                .foregroundStyle(selected ? Brand.orange : Color.primary)
+                .background(selected ? Brand.orange.opacity(0.13) : Color.primary.opacity(hovering == tool ? 0.06 : 0),
                             in: .rect(cornerRadius: 12))
-                .overlay {
-                    if selected { RoundedRectangle(cornerRadius: 12).strokeBorder(Brand.orange, lineWidth: 1.5) }
-                }
         }
         .buttonStyle(.plain)
         .onHover { inside in hovering = inside ? tool : nil }
@@ -118,14 +121,17 @@ struct EditorBar: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private func icon(_ title: String, _ symbol: String) -> some View {
+    private func icon(_ title: String, _ symbol: String, menu: Bool = false) -> some View {
         VStack(spacing: 4) {
             Image(systemName: symbol)
                 .symbolRenderingMode(.monochrome)
                 .font(.system(size: 16, weight: .medium)).frame(height: 19)
-            Text(title).font(.caption.weight(.medium)).lineLimit(1)
+            HStack(spacing: 2) {
+                Text(title).font(.caption.weight(.medium)).lineLimit(1)
+                if menu { Image(systemName: "chevron.down").font(.system(size: 6, weight: .bold)).opacity(0.6) }
+            }
         }
-        .frame(maxWidth: .infinity, minHeight: 48)
+        .frame(minWidth: 58, maxWidth: 70, minHeight: 46)
         .contentShape(.rect)
     }
 
@@ -138,16 +144,12 @@ struct EditorBar: View {
                 Button(action.title, systemImage: action.symbol) { model.toggleHiding(people: people) }
             }
         } label: {
-            icon("Privacy", count > 0 ? "eye.slash.fill" : "eye.slash")
+            icon("Privacy", count > 0 ? "eye.slash.fill" : "eye.slash", menu: true)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
         .menuIndicator(.hidden)
-        .overlay(alignment: .bottomTrailing) {
-            Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
-                .padding(.bottom, 10).allowsHitTesting(false)
-        }
         .overlay(alignment: .topTrailing) {
             if count > 0 {
                 Text("\(count)").font(.caption2.bold()).monospacedDigit()

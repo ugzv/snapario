@@ -19,7 +19,7 @@ struct StyleControls: View {
     var body: some View {
         VStack(spacing: 12) {
             HStack {
-                Menu("Presets", systemImage: "square.stack.3d.up") {
+                Menu {
                     ForEach(CaptureFrame.Preset.allCases, id: \.self) { preset in
                         Button(preset.rawValue.capitalized) { frame = preset.frame.applying(to: frame) }
                     }
@@ -34,10 +34,12 @@ struct StyleControls: View {
                         }
                     }
                 }
+                label: { MenuLabel(title: "Presets", symbol: "square.stack.3d.up") }
+                .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.quiet)
                 .fixedSize()
                 Spacer()
                 Button("Save preset", systemImage: "plus") { name = ""; naming = true }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(.subtle)
                     .disabled(frame.canvas == .custom && frame.layout(for: CGSize(width: 1, height: 1)) == nil)
             }
             Picker("Controls", selection: $section) {
@@ -60,7 +62,7 @@ struct StyleControls: View {
                     if frame.agent == true {
                         Label("Agent · Clean PNG with the agent size setting", systemImage: "terminal")
                             .font(.callout).foregroundStyle(.secondary)
-                        Button("Customize as a clean picture") { frame.agent = nil }
+                        Button("Customize as a clean picture") { frame.agent = nil }.buttonStyle(.quiet)
                     }
                     if section == "Background" { gallery }
                     else if section == "Frame" { geometry.disabled(frame.agent == true) }
@@ -115,15 +117,16 @@ struct StyleControls: View {
 
     @ViewBuilder private var gallery: some View {
         HStack {
-            Text(favoritesOnly ? "Favorites" : "All backgrounds").font(.headline)
+            Text(favoritesOnly ? "Favorites" : "Backgrounds").font(.headline)
             Spacer()
             Button { favoritesOnly.toggle() } label: {
                 Image(systemName: favoritesOnly ? "star.fill" : "star")
+                    .foregroundStyle(favoritesOnly ? Brand.orange : Color.secondary)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.subtle)
             .help(favoritesOnly ? "Show all backgrounds" : "Show favorites")
             Button("Import…", systemImage: "plus") { pickFile(logo: false) }
-                .buttonStyle(.borderless)
+                .buttonStyle(.subtle)
         }
         if favoritesOnly && library.favorites.isEmpty {
             Text("Use the star on a background to keep it here.").foregroundStyle(.secondary)
@@ -142,32 +145,16 @@ struct StyleControls: View {
     @ViewBuilder private func tile(_ style: CaptureFrame.Background, asset: StyleLibrary.Asset? = nil) -> some View {
         let key = asset?.id.uuidString ?? style.rawValue
         let favorite = library.favorites.contains(key)
-        let title = asset?.name ?? style.rawValue.capitalized
         if !favoritesOnly || favorite {
-            let selected = style == frame.background && asset?.id == frame.wallpaper && frame.agent != true
-            ZStack(alignment: .topTrailing) {
-                Button { choose(style, id: asset?.id) } label: {
-                    VStack(spacing: 5) {
-                        BackgroundSwatch(style: style, asset: asset?.id, color: frame.color)
-                            .frame(maxWidth: .infinity).frame(height: 46)
-                            .clipShape(.rect(cornerRadius: 9))
-                            .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(.primary.opacity(0.12)) }
-                            .overlay { if selected { RoundedRectangle(cornerRadius: 11).inset(by: -2).stroke(Brand.orange, lineWidth: 2) } }
-                        Text(title).font(.caption).lineLimit(1).foregroundStyle(selected ? Brand.orange : Color.secondary)
-                    }
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(title)
-                .help(style == .adaptive ? "Choose a gradient and pattern from this picture" : title)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                Button { library.favorite(key) } label: {
-                    Image(systemName: favorite ? "star.fill" : "star").font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(favorite ? .yellow : .white).frame(width: 19, height: 19)
-                        .background(.black.opacity(0.38), in: .circle)
-                }
-                .buttonStyle(.plain).padding(3)
-                .help(favorite ? "Remove from favorites" : "Add to favorites")
+            StyleTile(
+                title: asset?.name ?? style.rawValue.capitalized,
+                help: style == .adaptive ? "Choose a gradient and pattern from this picture" : nil,
+                selected: style == frame.background && asset?.id == frame.wallpaper && frame.agent != true,
+                favorite: favorite,
+                choose: { choose(style, id: asset?.id) },
+                toggleFavorite: { library.favorite(key) }
+            ) {
+                BackgroundSwatch(style: style, asset: asset?.id, color: frame.color)
             }
         }
     }
@@ -256,6 +243,7 @@ struct StyleControls: View {
                 Button("Remove from library") { frame.watermark = nil; library.removeAsset(logo) }
             }
         }
+        .buttonStyle(.quiet)
         if frame.watermark != nil {
             Picker("Position", selection: value($frame.position, default: .bottomRight)) {
                 ForEach(CaptureFrame.Position.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -283,6 +271,51 @@ struct StyleControls: View {
             }
             Slider(value: value(binding, default: fallback), in: range).accessibilityLabel(label)
         }
+    }
+}
+
+/// A background to pick. The favorite star shows only when the pointer is over the tile or the
+/// background is already a favorite, so twelve stars do not compete with the pictures.
+private struct StyleTile<Swatch: View>: View {
+    let title: String
+    let help: String?
+    let selected: Bool
+    let favorite: Bool
+    let choose: () -> Void
+    let toggleFavorite: () -> Void
+    @ViewBuilder let swatch: Swatch
+    @State private var hovering = false
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Button(action: choose) {
+                VStack(spacing: 5) {
+                    swatch
+                        .frame(maxWidth: .infinity).frame(height: 46)
+                        .clipShape(.rect(cornerRadius: 9))
+                        .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(.primary.opacity(0.1)) }
+                        .overlay { if selected { RoundedRectangle(cornerRadius: 11).inset(by: -2.5).stroke(Brand.orange, lineWidth: 2) } }
+                    Text(title).font(.caption).lineLimit(1)
+                        .fontWeight(selected ? .semibold : .regular)
+                        .foregroundStyle(selected ? Color.primary : Color.secondary)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+            .help(help ?? title)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            if hovering || favorite {
+                Button(action: toggleFavorite) {
+                    Image(systemName: favorite ? "star.fill" : "star").font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(favorite ? .yellow : .white).frame(width: 19, height: 19)
+                        .background(.black.opacity(0.38), in: .circle)
+                }
+                .buttonStyle(.plain).padding(3)
+                .help(favorite ? "Remove from favorites" : "Add to favorites")
+            }
+        }
+        .onHover { hovering = $0 }
     }
 }
 

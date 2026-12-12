@@ -55,28 +55,34 @@ struct FrameEditor: View {
             let compact = room.size.width < 800
             HStack(spacing: 16) {
                 VStack(spacing: 12) {
-                    HStack {
+                    HStack(spacing: 6) {
                         Button("Try Next Style", systemImage: "sparkles") {
                             draft = StyleSuggestions.next(subject, current: draft)
                         }
                         .help("Preview a different background and frame")
-                        Button("Use \(suggested)", systemImage: "wand.and.stars") {
-                            draft = recommendation
+                        if !matchesRecommendation(recommendation) {
+                            Button("Use \(suggested)", systemImage: "wand.and.stars") {
+                                draft = recommendation
+                            }
+                            .help("Use the suggested style for this picture")
+                            .transition(.opacity)
                         }
-                        .buttonStyle(.borderless)
-                        .disabled(matchesRecommendation(recommendation))
-                        .help("Use the suggested style for this picture")
                         Spacer()
-                        Button("Revert") { draft = saved }
-                            .disabled(draft == saved)
-                            .help("Restore the starting style")
+                        if draft != saved {
+                            Button("Revert") { draft = saved }
+                                .buttonStyle(.subtle)
+                                .help("Restore the starting style")
+                                .transition(.opacity)
+                        }
                         if compact {
                             Button("Customize…", systemImage: "slider.horizontal.3") { compactInspector = true }
                                 .popover(isPresented: $compactInspector) { inspector.frame(height: 476) }
                         }
                     }
+                    .buttonStyle(.quiet)
+                    .animation(.easeOut(duration: 0.15), value: draft == saved)
                     ZStack {
-                        RoundedRectangle(cornerRadius: 16).fill(.black.opacity(0.08))
+                        RoundedRectangle(cornerRadius: 16).fill(.primary.opacity(0.05))
                         if item == nil {
                             Text("Picture unavailable")
                         } else if let image, rendered?.id == item?.id, rendered?.covered == item?.covered {
@@ -85,7 +91,7 @@ struct FrameEditor: View {
                             ProgressView()
                         } else { Text("Check the canvas size and any imported images.") }
                     }
-                    HStack {
+                    HStack(spacing: 8) {
                         if ids.count > 1 {
                             Button("Previous", systemImage: "chevron.left") { index -= 1 }
                                 .labelStyle(.iconOnly).disabled(index == 0)
@@ -93,24 +99,30 @@ struct FrameEditor: View {
                             Button("Next", systemImage: "chevron.right") { index += 1 }
                                 .labelStyle(.iconOnly).disabled(index == ids.count - 1)
                         }
-                        Text(previewName)
-                            .font(.callout.weight(.medium))
                         Spacer()
-                        if ready, let image {
-                            Text("\(image.width) × \(image.height) px")
-                                .font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                        } else if item != nil && rendered != item {
-                            Text("Updating preview…").foregroundStyle(.secondary)
+                        Group {
+                            if ready, let image {
+                                Text("\(previewName) · \(image.width) × \(image.height) px")
+                            } else if item != nil && rendered != item {
+                                Text("Updating preview…")
+                            } else {
+                                Text(previewName)
+                            }
                         }
-                    }.frame(height: 24)
+                        .font(.callout).monospacedDigit().foregroundStyle(.secondary)
+                        Spacer()
+                    }
+                    .buttonStyle(.quiet)
+                    .frame(height: 28)
                     HStack {
-                        Menu("Save As…", systemImage: "square.and.arrow.down") {
+                        Menu {
                             Button("PNG · Lossless") { save(as: .png) }
                             Button("JPEG · Compressed") { save(as: .jpeg) }
-                        }.fixedSize().disabled(!ready)
+                        } label: { MenuLabel(title: "Save As…", symbol: "square.and.arrow.down") }
+                        .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.quiet).fixedSize().disabled(!ready)
                         .help("Save the preview to a file without changing the shelf")
                         Spacer()
-                        Button("Cancel") { close() }.keyboardShortcut(.cancelAction)
+                        Button("Cancel") { close() }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
                         Button(ids.count == 1 ? "Apply Style" : "Apply to All") {
                             if standalone {
                                 guard model.store.applyStyle(draft, to: ids) else { failure = true; return }
@@ -122,7 +134,7 @@ struct FrameEditor: View {
                         }
                         .checkpoint("applyStyle")
                         .keyboardShortcut(.defaultAction)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.brand)
                         .disabled(!ready)
                     }
                 }
