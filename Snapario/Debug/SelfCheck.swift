@@ -436,6 +436,11 @@ final class SelfCheck {
         first.pageURL = "https://example.test/"
         presentation.blendStrip = true
         let browser = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
+        var noStrip = first
+        noStrip.frame?.background = .adaptive
+        noStrip.frame?.footer = false
+        noStrip.sourceBundleID = nil
+        let plain = Annotator.render(noStrip, presentation)?.0.rgbaBytes(width: 96, height: 60)
         let icons = Self.folder.appendingPathComponent("Favicons")
         try? FileManager.default.createDirectory(at: icons, withIntermediateDirectories: true)
         let file = icons.appendingPathComponent("example.test")
@@ -452,6 +457,8 @@ final class SelfCheck {
             } }
         }
         expect(browser != nil && website != browser && favicon == true, "cached favicon replaces the browser in exported pixels")
+        let branded = Annotator.render(noStrip, presentation)?.0.rgbaBytes(width: 96, height: 60)
+        expect(plain != nil && branded != nil && plain != branded, "Adaptive uses the favicon even with the strip hidden")
         try? Data().write(to: file)
         let corrupt = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
         expect(corrupt == browser, "a broken favicon falls back to the browser")

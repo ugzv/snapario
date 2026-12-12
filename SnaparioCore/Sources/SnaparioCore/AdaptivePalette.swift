@@ -3,13 +3,30 @@ import Foundation
 /// A small, premultiplied RGBA sample of the covered picture. The edges
 /// matter most for lightness, while a colored accent anywhere can set the hue.
 public struct AdaptivePalette: Sendable {
-    public enum Pattern: Sendable { case dots, contours }
+    public enum Pattern: Sendable { case folds, contours }
 
     public let hue: CGFloat
+    public let iconHue: CGFloat?
     public let dark: Bool
     public let pattern: Pattern
 
-    public init(rgba: [UInt8], side: Int) {
+    public init(rgba: [UInt8], side: Int, icon: [UInt8] = []) {
+        let picture = Self.sample(rgba, side: side)
+        dark = picture.dark
+        pattern = picture.colorful ? .contours : .folds
+        // A mostly neutral page borrows its site's own hue. A colorful
+        // picture keeps its complementary surround, even with a site icon.
+        iconHue = icon.isEmpty ? nil : Self.sample(icon, side: side).hue
+        if !picture.colorful, let brand = iconHue {
+            hue = brand
+        } else if let accent = picture.hue {
+            hue = (accent + 0.5).truncatingRemainder(dividingBy: 1)
+        } else {
+            hue = dark ? 0.645 : 0.065
+        }
+    }
+
+    private static func sample(_ rgba: [UInt8], side: Int) -> (hue: CGFloat?, dark: Bool, colorful: Bool) {
         var votes = [CGFloat](repeating: 0, count: 36)
         var brightness: CGFloat = 0
         var weight: CGFloat = 0
@@ -37,15 +54,8 @@ public struct AdaptivePalette: Sendable {
             let bin = Int(((sector + 6) * CGFloat(votes.count) / 6).rounded()) % votes.count
             votes[bin] += chroma * chroma / alpha
         }
-        dark = weight == 0 || brightness >= weight * 0.52
-        // A small accent can set the hue. Only broad areas of color get flowing lines.
-        pattern = votes.reduce(0, +) > area * 0.01 ? .contours : .dots
         let strongest = votes.indices.max { votes[$0] < votes[$1] } ?? 0
-        if votes[strongest] > area * 0.004 {
-            hue = (CGFloat(strongest) / CGFloat(votes.count) + 0.5).truncatingRemainder(dividingBy: 1)
-        } else {
-            // Neutral pages get indigo. Dark terminals get a warm apricot.
-            hue = dark ? 0.645 : 0.065
-        }
+        let hue = votes[strongest] > area * 0.004 ? CGFloat(strongest) / CGFloat(votes.count) : nil
+        return (hue, weight == 0 || brightness >= weight * 0.52, votes.reduce(0, +) > area * 0.01)
     }
 }

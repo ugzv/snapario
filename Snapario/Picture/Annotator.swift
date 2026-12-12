@@ -113,13 +113,18 @@ nonisolated enum Annotator {
         if options.presentation {
             let frame = item.frame ?? CaptureFrame()
             guard let plan = frame.layout(for: CGSize(width: width, height: height)) else { return nil }
-            var strip: CaptureStrip?
-            if frame.footer ?? options.context, let words = item.strip, plan.size.width >= 160 {
-                let blend = options.blendStrip && frame.background != .clean && frame.background != .transparent
+            let showStrip = (frame.footer ?? options.context) && plan.size.width >= 160
+            var source: CaptureStrip.SourceIcon?
+            if frame.background == .adaptive || (showStrip && plan.size.width >= 240) {
                 let favicon = options.favicons.flatMap { folder in
                     item.sourceHost.flatMap { Favicons.file($0, in: folder) }
                 }
-                let candidate = CaptureStrip(words, appBundleID: item.sourceBundleID, favicon: favicon, width: plan.size.width,
+                source = CaptureStrip.SourceIcon(appBundleID: item.sourceBundleID, favicon: favicon)
+            }
+            var strip: CaptureStrip?
+            if showStrip, let words = item.strip {
+                let blend = options.blendStrip && frame.background != .clean && frame.background != .transparent
+                let candidate = CaptureStrip(words, source: source, frame: frame, width: plan.size.width,
                                              noteSize: layout.fontSize, branding: frame.branding ?? options.branding,
                                              inset: blend ? plan.gap : nil)
                 if frame.includesStrip(size: plan.size, height: candidate.height, enabled: options.context),
@@ -131,7 +136,7 @@ nonisolated enum Annotator {
             let logo = options.asset(frame.watermark)
             guard frame.background != .custom || wallpaper != nil, frame.watermark == nil || logo != nil,
                   let framed = WindowFrame.compose(result, frame: frame, wallpaper: wallpaper,
-                                                   logo: logo, strip: strip) else { return nil }
+                                                   logo: logo, strip: strip, source: source) else { return nil }
             result = framed
         }
         var density: CGFloat = 1

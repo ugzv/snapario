@@ -208,8 +208,31 @@ func rowsOfASet(aspects: [CGFloat], rows: Int, expected: [Int]) {
     func pattern(_ pixels: [[UInt8]]) -> AdaptivePalette.Pattern {
         AdaptivePalette(rgba: pixels.flatMap { $0 }, side: 10).pattern
     }
-    #expect(pattern([red] + Array(repeating: white, count: 99)) == .dots)
+    #expect(pattern([red] + Array(repeating: white, count: 99)) == .folds)
     #expect(pattern(Array(repeating: [red, blue], count: 50).flatMap { $0 }) == .contours)
     #expect(pattern([red] + Array(repeating: clear, count: 99)) == .contours)
-    #expect(pattern(Array(repeating: clear, count: 100)) == .dots)
+    #expect(pattern(Array(repeating: clear, count: 100)) == .folds)
+}
+
+@Test func adaptiveUsesIconColorForNeutralPagesWithoutChangingEdgeContrast() {
+    let white = [UInt8](repeating: 255, count: 16)
+    let red = [UInt8](arrayLiteral: 255, 0, 0, 255)
+    let blue = [UInt8](arrayLiteral: 0, 0, 255, 255)
+    let page = AdaptivePalette(rgba: white, side: 2, icon: red)
+    #expect(page.hue == 0 && page.dark)
+    #expect(AdaptivePalette(rgba: white, side: 2, icon: blue).hue != page.hue)
+    #expect(AdaptivePalette(rgba: white, side: 2, icon: white).hue == AdaptivePalette(rgba: white, side: 2).hue)
+    #expect(AdaptivePalette(rgba: blue, side: 1, icon: red).hue == AdaptivePalette(rgba: blue, side: 1).hue)
+}
+
+@Test func adaptiveFooterKeepsLongSourcesReadableAndShortOnesNearTheSignature() {
+    let frame = CaptureFrame(.adaptive)
+    let compact = frame.footerLayout(available: 1200, source: 200, signature: 120, gap: 48)
+    #expect(compact.beside && compact.inset > 0)
+    let full = frame.footerLayout(available: 512, source: 330, signature: 100, gap: 32)
+    #expect(full.beside && full.inset == 0)
+    let tight = frame.footerLayout(available: 400, source: 330, signature: 100, gap: 32)
+    #expect(!tight.beside && tight.inset == 0)
+    let hidden = frame.footerLayout(available: 400, source: 380, signature: 0, gap: 32)
+    #expect(hidden.beside && hidden.inset == 0)
 }

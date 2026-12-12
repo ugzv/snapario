@@ -8,7 +8,7 @@ nonisolated enum WindowFrame {
     private static let ci = CIContext(options: [.cacheIntermediates: false])
 
     static func compose(_ image: CGImage, frame: CaptureFrame, wallpaper: CGImage?,
-                        logo: CGImage?, strip: CaptureStrip?) -> CGImage? {
+                        logo: CGImage?, strip: CaptureStrip?, source: CaptureStrip.SourceIcon? = nil) -> CGImage? {
         guard frame.decorated || strip != nil else { return image }
         let footer = strip?.height ?? 0
         guard let plan = frame.layout(for: CGSize(width: image.width, height: image.height), footer: footer) else { return nil }
@@ -20,9 +20,9 @@ nonisolated enum WindowFrame {
         if let strip, !strip.integrated {
             context.clip(to: content)
             context.translateBy(x: 0, y: footer)
-            background(frame, in: context, canvas: CGRect(origin: .zero, size: content.size), wallpaper: wallpaper, subject: image)
+            background(frame, in: context, canvas: CGRect(origin: .zero, size: content.size), wallpaper: wallpaper, subject: image, source: source)
         } else {
-            background(frame, in: context, canvas: canvas, wallpaper: wallpaper, subject: image, footer: footer)
+            background(frame, in: context, canvas: canvas, wallpaper: wallpaper, subject: image, source: source, footer: footer)
         }
         context.restoreGState()
         let darkInk = strip?.prepareBackground(on: context)
@@ -92,7 +92,7 @@ nonisolated enum WindowFrame {
 
     /// The gallery and full renderer share the same colors, crops and curves.
     static func background(_ frame: CaptureFrame, in context: CGContext, canvas: CGRect, wallpaper: CGImage?,
-                           subject: CGImage?, footer: CGFloat = 0) {
+                           subject: CGImage?, source: CaptureStrip.SourceIcon? = nil, footer: CGFloat = 0) {
         guard frame.background != .transparent, frame.background != .clean else { context.clear(canvas); return }
         if (frame.background == .desktop || frame.background == .custom), let wallpaper {
             if frame.background == .custom && wallpaper.alphaInfo != .none {
@@ -121,7 +121,8 @@ nonisolated enum WindowFrame {
         } else if frame.background == .adaptive {
             let side = 32
             let sample = subject?.rgbaBytes(width: side, height: side, quality: .high) ?? []
-            let palette = AdaptivePalette(rgba: sample, side: side)
+            let icon = source?.image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+            let palette = AdaptivePalette(rgba: sample, side: side, icon: icon?.rgbaBytes(width: side, height: side, quality: .high) ?? [])
             adaptive(palette, in: context, canvas: canvas, footer: footer,
                      strength: frame.patternStrength ?? CaptureFrame.defaultPatternStrength)
         } else if let subject {
@@ -182,83 +183,94 @@ nonisolated enum WindowFrame {
         }
     }
 
-    /// A complementary gradient with a soft highlight above the picture.
+    /// Two soft ridges of light. Render the smooth color field at low resolution
+    /// and add grain at export resolution so it stays fine on large captures.
     private static func adaptive(_ palette: AdaptivePalette, in context: CGContext, canvas: CGRect,
                                  footer: CGFloat, strength: CGFloat) {
-        func tint(_ offset: CGFloat, _ saturation: CGFloat, _ brightness: CGFloat) -> CGColor {
-            return NSColor(hue: (palette.hue + offset + 1).truncatingRemainder(dividingBy: 1),
-                           saturation: saturation, brightness: brightness, alpha: 1).cgColor
+        let dark = palette.dark
+        let hue = canvas.width < 240 ? palette.iconHue ?? palette.hue : palette.hue
+        let accent = palette.iconHue ?? hue
+        let fine = palette.pattern == .contours
+        func tint(_ hue: CGFloat, _ saturation: CGFloat, _ brightness: CGFloat) -> CGColor {
+            NSColor(hue: (hue + 1).truncatingRemainder(dividingBy: 1), saturation: saturation,
+                    brightness: brightness, alpha: 1).cgColor
         }
-        let stops = palette.dark
-            ? [tint(-0.06, 0.64, 0.53), tint(0, 0.62, 0.36), tint(0.065, 0.49, 0.24)]
-            : [tint(0.035, 0.19, 1), tint(-0.018, 0.34, 1), tint(-0.085, 0.29, 0.97)]
-        gradient(stops, context, canvas)
-        let light = palette.dark ? tint(0.09, 0.77, 0.81) : tint(-0.095, 0.51, 1)
-        guard let start = light.copy(alpha: 0.78), let end = light.copy(alpha: 0),
-              let radial = CGGradient(colorsSpace: context.colorSpace, colors: [start, end] as CFArray, locations: nil) else { return }
+        func offset(_ h: CGFloat) -> CGFloat { h > 0.8 || h < 0.32 ? -0.07 : 0.07 }
+        let shift = offset(hue)
+        let shade = dark ? tint(hue + shift * 1.4, 0.65, 0.17) : tint(hue, 0.08, 1)
+        let base = dark ? tint(hue + shift, 0.78, 0.47) : tint(hue + shift, 0.29, 0.99)
+        let primary = tint(hue, dark ? 0.89 : 0.48, 0.97)
+        gradient([primary, base, shade], context, canvas)
+        guard strength > 0 else { return }
+
+        // A shared shadow joins the picture and icon hues without mixing
+        // opposite colors into a muddy middle.
+        let side = 256
+        guard let ramp = CGContext.rgba(side, 2, space: context.colorSpace),
+              let field = CGContext.rgba(side, side, space: context.colorSpace),
+              let colors = ramp.data?.assumingMemoryBound(to: UInt32.self),
+              let pixels = field.data?.assumingMemoryBound(to: UInt32.self) else { return }
+        for (row, key) in [accent, hue].enumerated() {
+            let drift = offset(key)
+            let stops = dark
+                ? [shade, tint(key + drift, 0.83, 0.52), tint(key, 0.91, 0.96),
+                   tint(key - drift * 0.58, 0.68, 1), tint(key - drift, 0.27, 1)]
+                : [shade, tint(key + drift, 0.15, 1), tint(key, 0.38, 1),
+                   tint(key - drift * 0.65, 0.56, 1), tint(key - drift, 0.78, 0.93)]
+            guard let band = CGGradient(colorsSpace: context.colorSpace, colors: stops as CFArray, locations: nil) else { return }
+            ramp.saveGState()
+            ramp.clip(to: CGRect(x: 0, y: row, width: side, height: 1))
+            ramp.drawLinearGradient(band, start: .zero, end: CGPoint(x: side, y: 0), options: [])
+            ramp.restoreGState()
+        }
+        let phase = Double(accent) * 2 * .pi
+        let power = Double(min(1, strength))
+        let detail = min(1, Double(min(canvas.width, canvas.height)) / 500)
+        let content = 1 - Double(footer / canvas.height)
+        for row in 0..<side {
+            let y = Double(row) / Double(side - 1) / content
+            let bend = 0.12 * sin(6 * y + phase)
+            let fade = min(1, max(0.08, (1.04 - y) * 3))
+            for column in 0..<side {
+                let x = Double(column) / Double(side - 1)
+                let wave = 0.1 * sin(7 * x + phase)
+                let a = abs(x + y + wave - 0.42)
+                let b = abs(x + 0.82 * y + bend - 1.41)
+                let distance = min(a, b)
+                let falloff = distance * (fine ? 6.0 : 7.5)
+                let glow = (0.50 + 0.35 * power) / (1 + falloff * falloff)
+                let ripple = 0.06 * sin(20 * distance + phase) + 0.06 * cos(10 * x - 5 * y)
+                let contours = fine ? 0.06 * detail * power * sin(distance * 148) : 0
+                let light = (0.1 + glow + ripple + contours) * min(1, abs(a - b) * 3) * fade
+                let index = Int(min(1, max(0, light)) * Double(side - 1))
+                pixels[row * field.bytesPerRow / 4 + column] = colors[(a < b ? 0 : ramp.bytesPerRow / 4) + index]
+            }
+        }
+        guard let image = field.makeImage() else { return }
         context.saveGState()
-        context.scaleBy(x: canvas.width, y: canvas.height)
-        let center = CGPoint(x: 0.8, y: 1.12)
-        context.drawRadialGradient(radial, startCenter: center, startRadius: 0, endCenter: center, endRadius: 0.83, options: [])
-        context.restoreGState()
-        if strength > 0 {
-            let glow = palette.dark ? tint(-0.09, 0.76, 1) : tint(0.1, 0.48, 1)
-            pattern(palette, in: context, canvas: canvas, footer: footer, strength: strength, glow: glow)
+        context.setAlpha(min(1, strength * 2))
+        context.draw(image, in: canvas)
+        if let grain {
+            context.setBlendMode(.overlay)
+            context.setAlpha(0.19 * strength)
+            context.draw(grain, in: CGRect(x: 0, y: 0, width: grain.width, height: grain.height), byTiling: true)
         }
+        context.restoreGState()
     }
 
-    /// Two opposing corners leave open space between them. Scale on the short
-    /// side so circles stay round and the spacing survives a change of aspect.
-    private static func pattern(_ palette: AdaptivePalette, in context: CGContext, canvas: CGRect,
-                                footer: CGFloat, strength: CGFloat, glow: CGColor) {
-        let side = min(canvas.width, canvas.height - footer)
-        guard side >= 96 else { return }
-        let ink: CGFloat = palette.dark ? 1 : 0
-        let light = [glow.copy(alpha: strength * 0.85), glow.copy(alpha: 0)]
-        let halo = CGGradient(colorsSpace: context.colorSpace, colors: light as CFArray, locations: nil)
-        for top in [true, false] {
-            context.saveGState()
-            defer { context.restoreGState() }
-            context.translateBy(x: top ? 0 : canvas.width, y: top ? canvas.height : footer)
-            let scale = top ? side : -side
-            context.scaleBy(x: scale, y: -scale)
-            let spot = CGPoint(x: 0, y: top ? 0.08 : 0.36)
-            if let halo {
-                context.drawRadialGradient(halo, startCenter: spot, startRadius: 0, endCenter: spot, endRadius: 0.36, options: [])
-            }
-            switch palette.pattern {
-            case .contours:
-                context.setLineWidth(max(0.0014, 0.8 / side))
-                let count = min(32, Int(side / 10))
-                let bend = 0.12 * sin(palette.hue * 2 * .pi)
-                for i in 0...count {
-                    let t = CGFloat(i) / CGFloat(count)
-                    context.move(to: CGPoint(x: -0.05, y: 0.09 + 0.64 * t))
-                    context.addCurve(to: CGPoint(x: 0.24 + 0.7 * t, y: -0.05),
-                                     control1: CGPoint(x: 0.18 + bend, y: 0.13 + 0.45 * t),
-                                     control2: CGPoint(x: 0.06 + 0.22 * t, y: -0.15 + 0.24 * t))
-                }
-                context.replacePathWithStrokedPath()
-            case .dots:
-                let step = max(0.018, 6 / side)
-                for y in stride(from: step / 2, to: 0.64, by: step) {
-                    for x in stride(from: step / 2, to: 0.64 - y, by: step) {
-                        let r = step * 0.13 * (1 - (x + y) / 0.64)
-                        context.addEllipse(in: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r))
-                    }
-                }
-            }
-            context.clip()
-            let opacity = strength * (palette.dark ? 0.65 : 0.28)
-            let aboveStrip = !top && footer > 0
-            let stops: [CGFloat] = [0, aboveStrip ? 0.12 : 0.25, 1]
-            let colors = [aboveStrip ? 0 : opacity * 0.6, opacity, 0].map { CGColor(gray: ink, alpha: $0) }
-            if let fade = CGGradient(colorsSpace: context.colorSpace, colors: colors as CFArray, locations: stops) {
-                let end = aboveStrip ? CGPoint(x: 0, y: 0.64) : CGPoint(x: 0.37, y: 0.37)
-                context.drawLinearGradient(fade, start: .zero, end: end, options: [])
-            }
+    /// One repeatable tile keeps previews and exports identical.
+    private static let grain: CGImage? = {
+        let n = 256
+        guard let tile = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n,
+                                   space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue),
+              let bytes = tile.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        var state: UInt32 = 1
+        for i in 0..<(n * n) {
+            state = state &* 1664525 &+ 1013904223
+            bytes[i] = UInt8(state >> 24)
         }
-    }
+        return tile.makeImage()
+    }()
 
     /// Pick the dominant saturated hue from a tiny sample. Neutral interfaces
     /// get a warm gradient. Use the covered picture even for this sample.

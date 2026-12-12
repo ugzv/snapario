@@ -99,7 +99,9 @@ A recording cannot be covered. One from a site or app set to be hidden is not co
 
 Snapario keeps each new capture as a full-resolution PNG. Copy and drag include the current sharing style. Windows start with the desktop wallpaper. New smart selections of cards, dialogs and controls start with Adaptive. It samples the covered picture, finds a complementary hue and contrasts the brightness of the frame with the picture’s edges. Photos, text and hand-drawn areas start without a background. These defaults also apply when you pick several things from one freeze.
 
-Adaptive adds flowing lines to colorful captures and fading dots to mostly neutral ones. Under **Style → Looks**, set **Pattern** to zero for the plain gradient.
+Adaptive uses the cached site icon or app icon to color the background, even with the info strip off. Neutral pages borrow the icon’s color. Colorful pictures keep a complementary hue with the icon color as an accent. Under **Style → Looks**, set **Pattern** to zero for a plain gradient.
+
+On Adaptive backgrounds, short source details and the signature sit together in the center. Longer details use the full width. The signature moves below them when there isn’t room beside them. Site icons keep their transparent edges.
 
 In **Settings → Sharing**, choose a preset or click **Customize** for windows, cards and controls, or text, photos and areas. Each category has its own default for new captures. Automatic restores the original behavior. The preview uses a sample picture.
 

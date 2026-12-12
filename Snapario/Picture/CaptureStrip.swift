@@ -1,10 +1,24 @@
 import AppKit
+import SnaparioCore
 
 /// Source details and branding share a framed picture’s background. A clean
 /// or transparent capture can still use the separate dark strip.
 nonisolated struct CaptureStrip {
-    /// Below this width the signature goes under the words.
-    private static let roomForExtras: CGFloat = 340
+    /// Resolve once for both the strip and Adaptive, even on crops too small for a strip.
+    nonisolated struct SourceIcon {
+        let image: NSImage
+        let site: Bool
+
+        init?(appBundleID: String?, favicon: URL?) {
+            if let favicon, let icon = NSImage(contentsOf: favicon), icon.isValid {
+                image = icon
+                site = true
+            } else if let app = appBundleID.flatMap({ NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }) {
+                image = NSWorkspace.shared.icon(forFile: app.path)
+                site = false
+            } else { return nil }
+        }
+    }
 
     let integrated: Bool
     private let width: CGFloat
@@ -22,14 +36,13 @@ nonisolated struct CaptureStrip {
 
     /// `noteSize` is the notes' type size, so the strip reads as well as they do once shrunk. On
     /// a narrow picture the type is smaller, or the strip would be taller than the picture.
-    init(_ words: [String], appBundleID: String?, favicon: URL?, width: CGFloat, noteSize: CGFloat, branding: Bool, inset: CGFloat?) {
+    init(_ words: [String], source: SourceIcon?, frame: CaptureFrame, width: CGFloat, noteSize: CGFloat, branding: Bool, inset: CGFloat?) {
         integrated = inset != nil
         self.width = width
         let fontSize = min(noteSize, max(width / 34, 15))
         let padding = (fontSize * 0.8).rounded()
         let margin = max(padding, min(inset ?? 0, width * 0.065)).rounded()
         let gap = (fontSize * 0.2).rounded()
-        let roomy = width >= Self.roomForExtras
         // Keep the signature at the scale of the source text, even when stacked.
         let logoHeight = min(fontSize, max(11, width * 0.02)).rounded()
         let logo = (branding ? NSImage(named: "Lockup") : nil).map {
@@ -37,35 +50,38 @@ nonisolated struct CaptureStrip {
         }
         let side = (fontSize * 2.2).rounded()
         let icon: (image: NSImage, side: CGFloat, site: Bool)?
-        if width >= 240, let favicon, let image = NSImage(contentsOf: favicon), image.isValid {
-            icon = (image, side, true)
-        } else if width >= 240, let app = appBundleID.flatMap({ NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }) {
-            icon = (NSWorkspace.shared.icon(forFile: app.path), side, false)
-        } else { icon = nil }
-        let beside = roomy ? logo.map { $0.size.width + padding } ?? 0 : 0
-        let textWidth = width - margin * 2 - (icon == nil ? 0 : side + padding) - beside
-
-        let lines = words.enumerated().map { index, words in
-            let font = index == 0 ? NSFont.systemFont(ofSize: fontSize * 0.9, weight: .semibold)
-                                  : NSFont.systemFont(ofSize: fontSize * 0.76)
+        if width >= 240, let source { icon = (source.image, side, source.site) }
+        else { icon = nil }
+        let fonts = words.indices.map { index in
+            index == 0 ? NSFont.systemFont(ofSize: fontSize * 0.9, weight: .semibold)
+                       : NSFont.systemFont(ofSize: fontSize * 0.76)
+        }
+        let longest = zip(words, fonts).map { ceil(($0 as NSString).size(withAttributes: [.font: $1]).width) }.max() ?? 0
+        let iconWidth = icon == nil ? 0 : side + padding
+        let available = width - margin * 2
+        let layout = frame.footerLayout(available: available, source: iconWidth + longest,
+                                        signature: logo?.size.width ?? 0, gap: padding * 2)
+        let beside = layout.beside ? logo.map { $0.size.width + padding } ?? 0 : 0
+        let textWidth = available - layout.inset * 2 - iconWidth - beside
+        let lines = zip(words, fonts).map { words, font in
             let size = CGSize(width: textWidth, height: ceil(font.ascender - font.descender + font.leading))
             return (words: words, font: font, size: size)
         }
         let textHeight = lines.reduce(0) { $0 + $1.size.height } + gap * CGFloat(lines.count - 1)
-        let below = roomy ? 0 : logo.map { $0.size.height + padding * 0.6 } ?? 0
+        let below = layout.beside ? 0 : logo.map { $0.size.height + padding * 0.6 } ?? 0
         blockHeight = textHeight + below
         let content = max(blockHeight, icon?.side ?? 0)
         let bottom = inset == nil ? padding * 0.85 : max(padding, min(margin * 0.72, fontSize * 1.6))
         let top = inset.map { max(0, padding - $0) } ?? padding * 0.85
         height = (content + top + bottom).rounded()
         center = bottom + content / 2
-        self.margin = margin
+        self.margin = margin + layout.inset
         self.padding = padding
         self.gap = gap
         self.icon = icon
         self.lines = lines
         self.logo = logo
-        logoBeside = roomy
+        logoBeside = layout.beside
     }
 
     /// Read only the finished background. If both bright and dark details
@@ -109,14 +125,18 @@ nonisolated struct CaptureStrip {
         let ink = darkInk ? NSColor(white: 0.07, alpha: 1) : .white
         var left = margin
         if let icon {
-            var rect = CGRect(x: left, y: center - icon.side / 2, width: icon.side, height: icon.side)
+            let rect = CGRect(x: left, y: center - icon.side / 2, width: icon.side, height: icon.side)
+            NSGraphicsContext.saveGraphicsState()
             if icon.site {
-                let radius = icon.side * 0.22
-                NSColor.white.setFill()
-                NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
-                rect = rect.insetBy(dx: icon.side * 0.1, dy: icon.side * 0.1)
+                // Follow the icon's own alpha, including any transparent corners.
+                let shadow = NSShadow()
+                shadow.shadowColor = ink.withAlphaComponent(0.38)
+                shadow.shadowBlurRadius = icon.side * 0.12
+                shadow.shadowOffset = .zero
+                shadow.set()
             }
             icon.image.draw(in: rect)
+            NSGraphicsContext.restoreGraphicsState()
             left += icon.side + padding
         }
         // The words, with the logo under them on a narrow picture, centred as one block.
