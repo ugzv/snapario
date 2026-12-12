@@ -20,6 +20,10 @@ Drag a thumbnail to take one item or the row heading to take the whole set. Thre
 
 ⌘-click thumbnails across sets. The strip shows the picks in drag order. Drag a selected thumbnail, copy the picks or choose Group to keep those captures together. Right-click a capture for suggested merges, automatic grouping or Pin Set. Similar pictures can fold together. Expand them to pick one, or drag the row heading to take the whole set.
 
+For related work across apps, Snapario can suggest up to four earlier sets from the last 20 minutes. It checks for a shared project first. When Apple's on-device model is available, it can also compare titles and visible text. Protected, pinned, edited, used and manually grouped captures are excluded. Review a suggestion, adjust the picks, then drag or choose Group. Switch off Suggest Related Captures in the menu to stop these suggestions.
+
+Click Compare on a Before & After pair, or ⌘-click pictures and click the split rectangle in the selection bar. With two pictures, drag the divider to compare them or use Changes to see differences in orange. Images align at the top left. The change count is measured on the comparison canvas, up to 3072 pixels on its longest side. Side by Side, Stack and Grid combine pictures with a choice of spacing and background. Save to Shelf keeps the originals and adds a PNG with notes and privacy covers applied. Combined layouts scale down together if they exceed 6144 pixels.
+
 Hover over a picture and press Space within three seconds, or right-click and choose Quick Preview. Add notes, drag to blur, copy text or use Save Crop to keep a cropped copy alongside the original. Press Space to close the preview.
 
 Use the magnifying glass to search across Recent and Earlier. Snapario reads text from capture images on this Mac while you search. It skips protected images and discards the text when search closes.
@@ -64,7 +68,11 @@ During a screenshot drag a magnifier follows the snapped corner. The edges of a 
 
 The screen freezes the moment you press ⌘3, so a tooltip, a hover state or a moment of motion is still there when you pick it. A video is picked on the live screen.
 
-To point at something, hold ⌥ and click it: its window is taken with a box round it. Or hold ⌥ as you let go of a drag, or press Mark in the bar first. Then click a thing to box it, or drag a box, or click a bare spot, and type a note beside its number if words help. Return finishes a note, and with nothing being typed it copies, as does ⌘Return at any time. The picture is copied with the boxes numbered and the notes drawn on, so a message can say "1 is misaligned, 2 is fine". Backspace takes the last mark back and Escape drops the capture. While marking, scroll or use ↑ and ↓ to choose a larger or smaller element before clicking. A mark made by clicking keeps the element’s outline in the notes window and on the exported picture.
+Shift-click the first item or choose Multiple. Click or drag more areas on the same frozen screen or another display. Click a selected element again to remove it. Backspace undoes the last pick. Return saves the visible areas as separate pictures in one set in pick order and leaves the clipboard alone. Escape discards the batch.
+
+Scroll or use ↑ and ↓ to change what a click captures. After you accept the same correction twice on a similar layout, Snapario can start at that level in that app or on that site. A small target symbol marks a learned pick. Protected captures are skipped. The local history uses hashed source identifiers and shape categories. It holds up to 200 corrections and ignores entries older than 30 days. Use Learn Smart Selection or Forget Selection Corrections in the menu to switch this off or reset it.
+
+To point at something, hold ⌥ and click it: its window is taken with a box round it. Or hold ⌥ as you let go of a drag, or press Mark in the bar first. Then click a thing to box it, or drag a box, or click a bare spot, and type a note beside its number if words help. Return finishes a note, and with nothing being typed it copies, as does ⌘Return at any time. The picture is copied with the boxes numbered and the notes drawn on, so a message can say "1 is misaligned, 2 is fine". Backspace takes the last mark back and Escape drops the capture. While marking, scroll or use ↑ and ↓ to choose a larger or smaller element before clicking. Choose Outline, Arrow or Highlight to preview the mark in orange. The note editor also offers these tools. Hold ⌘ to draw freely. The exported picture keeps the shape and uses a note color that stands out against the background.
 
 ## Record the screen
 
@@ -116,7 +124,7 @@ swift test --package-path SnaparioCore
 Tools/check.sh
 ```
 
-The second clicks through a debug build on a made-up shelf. It needs an unlocked screen and takes the keyboard while it runs. To check Undo without using the display, run the debug executable with `SNAPARIO_CHECK=store`. Both checks use a private clipboard and a disposable shelf. Run them one at a time.
+The second clicks through a debug build on a made-up shelf. It needs an unlocked screen and takes the keyboard while it runs. To check Undo, frozen picks, markup and comparison without using the display, run the debug executable with `SNAPARIO_CHECK=store`. Both checks use a private clipboard and a disposable shelf. Run them one at a time.
 
 ## Layout
 
