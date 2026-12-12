@@ -215,6 +215,33 @@ final class SelfCheck {
         expect(!pictures.isEmpty && pictures.count < 30, "a long list loads only what is in view (\(pictures.count) of \(Self.olderCount + 2) loaded)")
         expect(picturesInsideGlass, "the long list's pictures are inside the shelf")
         expect(eachPictureCanBePickedUp, "each picture in the long list can be dragged by itself")
+        expect(dragSurfaces.allSatisfy { row in
+            let areas = row.trackingAreas.filter { $0.options.contains(.mouseMoved) }
+            return !areas.isEmpty && areas.allSatisfy { area in
+                let tracked = area.options.contains(.inVisibleRect) ? row.visibleRect : area.rect
+                return tracked.isEmpty || row.bounds.contains(tracked)
+            }
+        }, "scrolling cannot leave one row tracking the pointer over another")
+
+        let rows = dragSurfaces.filter { !$0.visibleRect.isEmpty }
+        func point(at row: DragSurfaceView) {
+            let rect = row.visibleRect
+            row.updateHover(at: row.convert(NSPoint(x: rect.midX, y: rect.midY), to: nil))
+        }
+        if let first = rows.first, let last = rows.last, first !== last {
+            point(at: first)
+            expect(first.hover != .outside, "the pointer highlights a row before scrolling")
+            panel.scrolling = true
+            point(at: last)
+            expect(rows.allSatisfy { $0.hover == .outside }, "passing rows stay unhighlighted while scrolling")
+            panel.scrolling = false
+            point(at: first)
+            point(at: last)
+            expect(rows.filter { $0.hover != .outside } == [last], "only the latest row keeps hover after scrolling")
+            panel.hoveredRow = nil
+        } else {
+            expect(false, "two rows are visible for the scroll check")
+        }
 
         // Grouping older single-file rows with recent pictures replaces their lines with a grid.
         let picked = Array(store.items.sorted { $0.createdAt > $1.createdAt }.prefix(6))
@@ -1063,13 +1090,17 @@ final class SelfCheck {
     /// The thumbnails the shelf has built, one for each item.
     private var pictures: [CellMarker.MarkerView] { CellMarker.views(in: panel) }
 
-    /// Every picture in a row on the shelf is known to that row, so a drag or the pointer
-    /// finds the one picture and not the whole set.
-    private var eachPictureCanBePickedUp: Bool {
+    private var dragSurfaces: [DragSurfaceView] {
         func rows(in view: NSView) -> [DragSurfaceView] {
             ((view as? DragSurfaceView).map { [$0] } ?? []) + view.subviews.flatMap(rows)
         }
-        let items = panel.contentView.map(rows)?.flatMap(\.items) ?? []
+        return panel.contentView.map(rows) ?? []
+    }
+
+    /// Every picture in a row on the shelf is known to that row, so a drag or the pointer
+    /// finds the one picture and not the whole set.
+    private var eachPictureCanBePickedUp: Bool {
+        let items = dragSurfaces.flatMap(\.items)
         return !items.isEmpty && items.allSatisfy { CellMarker.view(of: $0.id, in: panel) != nil }
     }
 

@@ -8,30 +8,44 @@ final class ShelfPanel: NSPanel {
     private let layout: ShelfLayout
     private var previewKey: HotKey?
     private var previewTimeout: Task<Void, Never>?
-    private weak var previewOwner: DragSurfaceView?
     private var previewID: UUID?
     private var preview: NSPanel?
     var onHide: (() -> Void)?
 
+    weak var hoveredRow: DragSurfaceView? {
+        didSet {
+            if oldValue !== hoveredRow { oldValue?.clearHover() }
+        }
+    }
+
+    /// A heading can slide past the pointer and stop on a picture in the same row.
+    /// No mouse move or row boundary crossing tells us where the scroll ended.
+    var scrolling = false {
+        didSet {
+            guard scrolling != oldValue else { return }
+            if scrolling { hoveredRow?.clearHover() }
+            else { hoveredRow?.updateHover(at: mouseLocationOutsideOfEventStream) }
+        }
+    }
+
     /// Bind Space only while the pointer is over a picture. The shelf must
     /// leave keyboard focus with the destination app during an ordinary drag.
-    func point(at id: UUID?, in row: DragSurfaceView) {
-        if id == nil, previewOwner !== row { return }
-        guard previewID != id || previewOwner !== row else { return }
+    func point(at item: ShelfItem?) {
+        let id = item?.kind == .image && item?.awaitingCheck != true ? item?.id : nil
+        guard previewID != id else { return }
         stopPointing()
         guard let id, isShown, !searching, !isKeyWindow, NSApp.keyWindow == nil, preview?.isVisible != true else { return }
-        previewOwner = row
         previewID = id
         // A parked pointer must not keep taking spaces from another app.
         previewTimeout = Task { [weak self] in
             try? await Task.sleep(for: .seconds(3))
             if !Task.isCancelled { self?.stopPointing() }
         }
-        previewKey = HotKey(.preview) { [weak self, weak row] in
+        previewKey = HotKey(.preview) { [weak self] in
             guard let self else { return }
             stopPointing()
-            guard isShown, let row, row.window === self, let store = row.store,
-                  let item = store.item(id), row.pointedImage == id else { return }
+            guard isShown, let row = hoveredRow, row.window === self, let store = row.store,
+                  let item = store.item(id), row.pointedItemID == id else { return }
             showPreview(item, store: store)
         }
     }
@@ -41,7 +55,6 @@ final class ShelfPanel: NSPanel {
         previewTimeout = nil
         previewKey?.cancel()
         previewKey = nil
-        previewOwner = nil
         previewID = nil
     }
 
@@ -292,6 +305,8 @@ final class ShelfPanel: NSPanel {
 
     func hide() {
         guard isShown else { return }
+        hoveredRow = nil
+        scrolling = false
         stopPointing()
         preview?.close()
         preview = nil

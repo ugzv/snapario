@@ -23,7 +23,15 @@ struct DragSurface: NSViewRepresentable {
     let store: ShelfStore
     let onHover: (RowHover) -> Void
 
-    func makeNSView(context: Context) -> DragSurfaceView { DragSurfaceView() }
+    func makeNSView(context: Context) -> DragSurfaceView {
+        let view = DragSurfaceView()
+        // Without clipping, every row's visibleRect can span the whole scroll view.
+        // Let AppKit move one tracking area with the row, preserving enter/exit pairs.
+        view.clipsToBounds = true
+        view.addTrackingArea(NSTrackingArea(
+            rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: view))
+        return view
+    }
 
     func updateNSView(_ view: DragSurfaceView, context: Context) {
         view.items = items
@@ -43,7 +51,7 @@ final class DragSurfaceView: NSView, NSDraggingSource {
     private var mouseDownEvent: NSEvent?
     /// What the current press would drag: one picture, or the whole set.
     private var pressed: [ShelfItem] = []
-    private var hover: RowHover = .outside
+    private(set) var hover: RowHover = .outside
 
     private static let cornerRadius: CGFloat = 7
     private static let fallbackSize: CGFloat = 52
@@ -81,43 +89,46 @@ final class DragSurfaceView: NSView, NSDraggingSource {
 
     // MARK: Hover
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(
-            rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
-    }
-
     private func setHover(_ new: RowHover) {
         guard new != hover else { return }
         hover = new
         onHover?(new)
     }
 
-    private func updateHover(with event: NSEvent) {
-        (window as? ShelfPanel)?.point(at: pointedImage, in: self)
-        let point = convert(event.locationInWindow, from: nil)
-        guard bounds.contains(point) else { return setHover(.outside) }
-        setHover(item(at: point).map { .item($0.id) } ?? .row)
+    func clearHover() {
+        (window as? ShelfPanel)?.stopPointing()
+        setHover(.outside)
     }
 
-    var pointedImage: UUID? {
-        guard let window, let hit = item(at: convert(window.mouseLocationOutsideOfEventStream, from: nil)),
-              hit.kind == .image, hit.awaitingCheck != true else { return nil }
-        return hit.id
+    func updateHover(at location: NSPoint) {
+        guard let panel = window as? ShelfPanel, panel.isShown else { return }
+        let point = convert(location, from: nil)
+        guard visibleRect.contains(point) else { return leaveRow() }
+        panel.hoveredRow = self
+        guard !panel.scrolling else { return }
+        let hit = item(at: point)
+        panel.point(at: hit)
+        setHover(hit.map { .item($0.id) } ?? .row)
+    }
+
+    var pointedItemID: UUID? {
+        guard let window else { return nil }
+        let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        return visibleRect.contains(point) ? item(at: point)?.id : nil
+    }
+
+    private func leaveRow() {
+        if let panel = window as? ShelfPanel, panel.hoveredRow === self { panel.hoveredRow = nil }
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow == nil { (window as? ShelfPanel)?.point(at: nil, in: self) }
+        if newWindow == nil { leaveRow() }
         super.viewWillMove(toWindow: newWindow)
     }
 
-    override func mouseEntered(with event: NSEvent) { updateHover(with: event) }
-    override func mouseMoved(with event: NSEvent) { updateHover(with: event) }
-    override func mouseExited(with event: NSEvent) {
-        (window as? ShelfPanel)?.point(at: nil, in: self)
-        setHover(.outside)
-    }
+    override func mouseEntered(with event: NSEvent) { updateHover(at: event.locationInWindow) }
+    override func mouseMoved(with event: NSEvent) { updateHover(at: event.locationInWindow) }
+    override func mouseExited(with event: NSEvent) { leaveRow() }
 
     // MARK: Press and drag
 

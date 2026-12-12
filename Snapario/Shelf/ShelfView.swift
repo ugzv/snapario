@@ -16,6 +16,7 @@ struct ShelfView: View {
     let onClose: () -> Void
     /// Called when the pointer comes onto the shelf.
     var onPointedAt: () -> Void = {}
+    var onScrolling: (Bool) -> Void
 
     /// Counts what has arrived, so a new item brings the list back to its top.
     @State private var arrivals = 0
@@ -173,6 +174,8 @@ struct ShelfView: View {
             .padding(.horizontal, 8)
         }
         .scrollIndicators(.never)
+        .onScrollPhaseChange { _, phase in onScrolling(phase != .idle) }
+        .onDisappear { onScrolling(false) }
         .frame(height: long ? layout.listHeight : nil)
         .frame(maxHeight: layout.listHeight)
         .fixedSize(horizontal: false, vertical: true)

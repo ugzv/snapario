@@ -28,6 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             more: { [weak self] in self?.menuFromShelf() })
         let view = ShelfView(store: store, layout: layout, actions: actions) { [weak self] in self?.panel?.hide() } onPointedAt: { [weak self] in
             self?.timeout?.restart()
+        } onScrolling: { [weak self] in
+            self?.panel?.scrolling = $0
         }
         let panel = ShelfPanel(rootView: view, layout: layout)
         self.panel = panel
