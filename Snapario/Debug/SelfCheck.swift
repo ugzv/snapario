@@ -399,6 +399,14 @@ final class SelfCheck {
         first.frame?.shadow = false
         let alpha = Annotator.render(first, ShelfExports.options)?.0.rgbaBytes(width: 100, height: 100)
         expect(alpha?[3] == 0 && alpha?[(50 * 100 + 50) * 4 + 3] == 255, "transparent padding keeps the subject opaque")
+        var device = CaptureFrame(.transparent)
+        device.device = true
+        device.padding = .compact
+        if let page = WindowFrame.compose(original, frame: device, wallpaper: nil, logo: nil, strip: nil),
+           let pixels = page.rgbaBytes(width: page.width, height: page.height) {
+            let bottom = ((page.height - 1) * page.width + page.width / 2) * 4
+            expect(pixels[bottom + 3] <= 1, "the device shadow fades out before the canvas cuts it off")
+        } else { expect(false, "device frame renders") }
         first.frame = CaptureFrame(.solid)
         first.frame?.color = 0xfff8ef
         first.frame?.footer = true

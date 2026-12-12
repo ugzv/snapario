@@ -214,8 +214,8 @@ struct StyleControls: View {
             Toggle("Device frame", isOn: value($frame.device, default: false))
             Toggle("Shadow", isOn: $frame.shadow)
             if frame.shadow {
-                slider("Strength", $frame.shadowStrength, fallback: 0.42, range: 0...1)
-                slider("Softness", $frame.softness, fallback: 0.62, range: 0...1.5)
+                slider("Strength", $frame.shadowStrength, fallback: CaptureFrame.defaultShadowStrength, range: 0...1)
+                slider("Softness", $frame.softness, fallback: CaptureFrame.defaultSoftness, range: 0...1.5)
             }
         }
     }

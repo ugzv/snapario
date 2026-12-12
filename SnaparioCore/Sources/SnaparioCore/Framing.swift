@@ -252,6 +252,20 @@ public struct CaptureFrame: Codable, Hashable, Sendable {
         return max(1, (regular * multiplier).rounded())
     }
 
+    public static let defaultShadowStrength: CGFloat = 0.28
+    public static let defaultSoftness: CGFloat = 0.56
+
+    /// Leave room for the shadow to fade before the footer or canvas edge.
+    /// Extra padding shouldn't lift a small control further off the page.
+    public func shadowStyle(shortSide: CGFloat, clearance: CGFloat, backgroundLight: @autoclosure () -> CGFloat)
+        -> (strength: CGFloat, blur: CGFloat, drop: CGFloat)? {
+        guard shadow, background != .clean, clearance > 0 else { return nil }
+        let span = min(clearance, shortSide * 0.1)
+        let strength = shadowStrength ?? (Self.defaultShadowStrength + (0.5 - backgroundLight()) * 0.16)
+        guard strength > 0 else { return nil }
+        return (strength, span * (softness ?? Self.defaultSoftness), span * 0.12)
+    }
+
     /// The credit shares the time's line. Drop it together with its separator
     /// if it would shorten the metadata. The title still has the full width.
     public func footerLayout(available: CGFloat, title: CGFloat, details: CGFloat, credit: CGFloat) -> (showCredit: Bool, inset: CGFloat) {

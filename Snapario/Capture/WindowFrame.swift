@@ -50,15 +50,30 @@ nonisolated enum WindowFrame {
         let path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
         context.saveGState()
         if let strip, !strip.integrated { context.clip(to: content) }
-        if frame.shadow, plan.gap > 0 {
-            context.setShadow(offset: CGSize(width: 0, height: -plan.gap * 0.18), blur: plan.gap * (frame.softness ?? 0.62),
-                              color: CGColor(gray: 0, alpha: frame.shadowStrength ?? 0.42))
+        let outer = rect.insetBy(dx: -bezel, dy: -bezel)
+        let clearance = min(plan.gap - bezel, outer.minY - reserved)
+        let shadow = frame.shadowStyle(shortSide: short, clearance: clearance,
+                                       backgroundLight: backgroundLight(in: context, around: outer))
+        if let shadow {
+            // A soft cast shadow under a tighter contact shadow. Nest the layers
+            // so transparent windows and cutouts are only drawn once.
+            let cast = shadow.blur > 0 ? shadow.strength * 0.7 : shadow.strength
+            context.setShadow(offset: CGSize(width: 0, height: -shadow.drop), blur: shadow.blur,
+                              color: CGColor(gray: 0, alpha: cast))
+            if shadow.blur > 0 {
+                context.beginTransparencyLayer(auxiliaryInfo: nil)
+                // Together the two layers reach the chosen strength where they overlap.
+                let contact = (shadow.strength - cast) / (1 - cast)
+                context.setShadow(offset: CGSize(width: 0, height: -shadow.drop * 0.2), blur: shadow.blur * 0.2,
+                                  color: CGColor(gray: 0, alpha: contact))
+            }
         }
-        // Give the shadow the same silhouette as the rounded crop or transparent window.
-        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        // Clip and combine the bezel, picture and border before casting their shadow.
+        let grouped = shadow != nil && (radius > 0 || bezel > 0 || (frame.border ?? 0) > 0)
+        if grouped { context.beginTransparencyLayer(auxiliaryInfo: nil) }
         if bezel > 0 {
             context.setFillColor(CGColor(gray: 0.09, alpha: 1))
-            context.addPath(CGPath(roundedRect: rect.insetBy(dx: -bezel, dy: -bezel),
+            context.addPath(CGPath(roundedRect: outer,
                                    cornerWidth: radius + bezel, cornerHeight: radius + bezel, transform: nil))
             context.fillPath()
         }
@@ -70,7 +85,8 @@ nonisolated enum WindowFrame {
             context.setStrokeColor(CGColor(gray: frame.tone == .light ? 0 : 1, alpha: 0.5))
             context.strokePath()
         }
-        context.endTransparencyLayer()
+        if grouped { context.endTransparencyLayer() }
+        if let shadow, shadow.blur > 0 { context.endTransparencyLayer() }
         context.restoreGState()
         if let logo {
             context.saveGState()
@@ -93,6 +109,27 @@ nonisolated enum WindowFrame {
             NSGraphicsContext.restoreGraphicsState()
         }
         return context.makeImage()
+    }
+
+    /// Sample the finished backdrop where the shadow falls. Give the lower edge
+    /// twice the weight of either side. Transparent exports have no known backdrop.
+    private static func backgroundLight(in context: CGContext, around rect: CGRect) -> CGFloat {
+        guard let data = context.data else { return 0.5 }
+        let bytes = data.assumingMemoryBound(to: UInt8.self)
+        func light(_ x: CGFloat, _ y: CGFloat) -> CGFloat {
+            let row = context.height - 1 - min(context.height - 1, max(0, Int(y)))
+            let i = row * context.bytesPerRow + min(context.width - 1, max(0, Int(x))) * 4
+            let r = CGFloat(bytes[i]), g = CGFloat(bytes[i + 1]), b = CGFloat(bytes[i + 2])
+            return (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.5 * (255 - CGFloat(bytes[i + 3]))) / 255
+        }
+        let count = 24
+        var total: CGFloat = 0
+        for i in 0..<count {
+            let t = (CGFloat(i) + 0.5) / CGFloat(count)
+            let y = rect.minY + t * rect.height
+            total += light(rect.minX, y) + light(rect.maxX, y) + 2 * light(rect.minX + t * rect.width, rect.minY)
+        }
+        return total / CGFloat(4 * count)
     }
 
     /// The gallery and full renderer share the same colors, crops and curves.

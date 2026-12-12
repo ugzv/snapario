@@ -137,6 +137,32 @@ func rowsOfASet(aspects: [CGFloat], rows: Int, expected: [Int]) {
     }
 }
 
+@Test func extraPaddingStopsEnlargingTheShadowOnSmallControls() throws {
+    let frame = CaptureFrame(.adaptive)
+    let small = try #require(frame.shadowStyle(shortSide: 64, clearance: 16, backgroundLight: 1))
+    let wide = try #require(frame.shadowStyle(shortSide: 64, clearance: 32, backgroundLight: 1))
+    let tight = try #require(frame.shadowStyle(shortSide: 64, clearance: 4, backgroundLight: 1))
+    #expect(wide.blur == small.blur && wide.drop == small.drop)
+    #expect(tight.blur < small.blur && tight.drop < small.drop)
+}
+
+@Test func backgroundBrightnessOnlyChangesAutomaticShadowStrength() throws {
+    var frame = CaptureFrame(.solid)
+    func strength(_ light: CGFloat) -> CGFloat? {
+        frame.shadowStyle(shortSide: 400, clearance: 36, backgroundLight: light)?.strength
+    }
+    let light = try #require(strength(1))
+    let dark = try #require(strength(0))
+    #expect(light < dark)
+    frame.shadowStrength = dark
+    #expect(strength(1) == dark)
+    frame.shadowStrength = 0
+    #expect(strength(0) == nil)
+    frame.shadowStrength = nil
+    frame.shadow = false
+    #expect(strength(0) == nil)
+}
+
 @Test func automaticFooterCannotSwallowASmallCrop() {
     var frame = CaptureFrame()
     let small = CGSize(width: 256, height: 86)
