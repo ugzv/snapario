@@ -22,9 +22,6 @@ nonisolated struct WindowFrame {
             // Preserve the original alpha at window and control edges.
             image = original
             detectedRadius = 0
-        } else if let cutout = frame.avatarCutout(in: original) {
-            image = cutout
-            detectedRadius = 0
         } else {
             image = original
             detectedRadius = nil

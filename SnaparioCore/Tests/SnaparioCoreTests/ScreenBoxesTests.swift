@@ -749,6 +749,72 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
     }
 }
 
+@Test func softShadowDoesNotBecomeAnOpaqueHaloAroundAPaleControl() throws {
+    let bounds = CGRect(x: 24, y: 26, width: 260, height: 128)
+    func badge(dark: Bool, extra: Bool = false) -> CGImage {
+        canvas { context in
+            let paper: CGFloat = dark ? 0 : 1
+            context.setFillColor(gray: paper, alpha: 1)
+            context.fill(CGRect(x: 0, y: 0, width: 600, height: 300))
+            context.saveGState()
+            context.setShadow(offset: CGSize(width: 0, height: 4), blur: 12, color: CGColor(gray: 1 - paper, alpha: 0.1))
+            context.setFillColor(gray: dark ? 0.1 : 0.9, alpha: 1)
+            context.addPath(CGPath(roundedRect: bounds, cornerWidth: 32, cornerHeight: 32, transform: nil))
+            context.fillPath()
+            context.restoreGState()
+            // The bottom of a blurred outline can fade over two extra rows.
+            for (row, shade) in [0.92, 0.94].enumerated() {
+                context.setFillColor(gray: dark ? 1 - shade : shade, alpha: 1)
+                context.fill(CGRect(x: 56, y: 154 + row, width: 196, height: 1))
+            }
+            context.setFillColor(gray: paper, alpha: 1)
+            context.addPath(CGPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), cornerWidth: 30, cornerHeight: 30, transform: nil))
+            context.fillPath()
+            context.setFillColor(gray: 1 - paper, alpha: 1)
+            context.fill(CGRect(x: 130, y: 65, width: 12, height: 55))
+            if extra { context.fill(CGRect(x: 5, y: 65, width: 6, height: 10)) }
+        }.cropping(to: CGRect(x: 0, y: 0, width: 306, height: 180))!
+    }
+    for dark in [false, true] {
+        let frame = CaptureFrame(.adaptive)
+        let source = badge(dark: dark)
+        let cut = try #require(frame.exportCutout(in: source))
+        #expect(cut.rect == bounds)
+        let selection = try #require(frame.selectionCutout(in: source))
+        let saved = try #require(frame.exportCutout(in: selection.image))
+        #expect(saved.rect == cut.rect)
+        #expect(CFEqual(saved.image.dataProvider?.data, cut.image.dataProvider?.data))
+        let data = try #require(selection.image.dataProvider?.data)
+        let bytes = try #require(CFDataGetBytePtr(data))
+        func pixel(_ x: Int, _ y: Int) -> UnsafePointer<UInt8> {
+            bytes + y * selection.image.bytesPerRow + x * 4
+        }
+        #expect(pixel(18, 90)[3] == 0 && pixel(130, 160)[3] == 0)
+        #expect(pixel(70, 90)[3] == 255 && pixel(70, 90)[0] == (dark ? 0 : 255))
+        #expect(pixel(135, 90)[3] == 255 && pixel(135, 90)[0] == (dark ? 255 : 0))
+        #expect((25..<54).count { y in (22..<54).contains { x in (1...254).contains(pixel(x, y)[3]) } } > 15)
+        #expect(frame.exportCutout(in: badge(dark: dark, extra: true)) == nil)
+        #expect(CaptureFrame().exportCutout(in: source) == nil)
+    }
+}
+
+@Test func softShadowFollowsARecessInsteadOfCoveringItWithPagePixels() throws {
+    let image = canvas { context in
+        context.setShadow(offset: CGSize(width: 0, height: 4), blur: 12, color: CGColor(gray: 0, alpha: 0.1))
+        context.setFillColor(gray: 0.25, alpha: 1)
+        context.addRects([CGRect(x: 24, y: 26, width: 180, height: 128),
+                          CGRect(x: 204, y: 26, width: 80, height: 54)])
+        context.fillPath()
+    }.cropping(to: CGRect(x: 0, y: 0, width: 306, height: 180))!
+    let selection = try #require(CaptureFrame(.adaptive).selectionCutout(in: image))
+    let data = try #require(selection.image.dataProvider?.data)
+    let bytes = try #require(CFDataGetBytePtr(data))
+    func alpha(_ x: Int, _ y: Int) -> UInt8 { bytes[y * selection.image.bytesPerRow + x * 4 + 3] }
+    #expect(alpha(240, 60) == 255)
+    #expect(alpha(240, 110) == 0)
+    #expect((1...254).contains(alpha(204, 110)))
+}
+
 @Test func avatarCutoutKeepsTheBadgeAndEnclosedPageColors() throws {
     let frame = CaptureFrame(.adaptive)
     func avatar(square: Bool) -> CGImage {

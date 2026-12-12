@@ -304,12 +304,17 @@ public struct CaptureFrame: Codable, Hashable, Sendable {
             // Only skip entirely blank margins. Keep any mark outside the card.
             func column(_ x: Int) -> Bool { (y0..<y1).contains { pixel(x, $0) != page } }
             func row(_ y: Int) -> Bool { (x0..<x1).contains { pixel($0, y) != page } }
-            let limit = exporting ? 8 : 16
+            // A saved selection already has its matte. Trim only empty pixels,
+            // even when a soft shadow originally needed a wider margin.
+            let masked = exporting && page == .zero && (border ?? 0) == 0 && device != true
+                && [.premultipliedFirst, .premultipliedLast, .first, .last].contains(image.alphaInfo)
+            let limit = masked ? 2 : exporting ? 8 : 16
             guard let left = (x0...w / limit).first(where: column),
                   let right = ((w - x1)...w / limit).first(where: { column(w - 1 - $0) }),
                   let top = (y0...h / limit).first(where: row),
                   let bottom = ((h - y1)...h / limit).first(where: { row(h - 1 - $0) }) else { return nil }
             let rect = CGRect(x: left, y: top, width: w - left - right, height: h - top - bottom)
+            if masked && min(left, top, right, bottom) > 0 { return [(rect, 0)] }
             // Split a mosaic along uninterrupted page gutters. Every piece
             // must have its own outline, so a mark between cards stops cleanup.
             var cards: [Card] = []
