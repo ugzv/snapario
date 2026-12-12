@@ -18,13 +18,19 @@ nonisolated enum WindowFrame {
         var rect = plan.picture
         var picture = image
         var detectedRadius: CGFloat?
-        if let fit = frame.roundedSubject(in: image), let crop = image.cropping(to: fit.rect) {
+        // Preserve the original alpha at window and control edges. A second
+        // rounded clip would shave off the antialiased pixels.
+        if frame.rounding == nil, (frame.border ?? 0) == 0,
+           image.cropping(to: CGRect(x: 0, y: 0, width: 1, height: 1))?.rgbaBytes(width: 1, height: 1)?.last == 0 {
+            detectedRadius = 0
+        } else if let fit = frame.roundedSubject(in: image), let crop = image.cropping(to: fit.rect) {
             // Keep the original scale and centre the card on whole pixels.
             let scale = rect.width / CGFloat(image.width)
             let w = fit.rect.width * scale, h = fit.rect.height * scale
             rect = CGRect(x: floor(rect.midX - w / 2), y: floor(rect.midY - h / 2), width: w, height: h)
             picture = crop
-            detectedRadius = fit.radius * scale
+            // Only a flattened image needs an extra pixel to clip off the page tint.
+            detectedRadius = min(fit.radius + 1, min(fit.rect.width, fit.rect.height) / 2) * scale
         } else if let cutout = frame.avatarCutout(in: image) {
             picture = cutout
             detectedRadius = 0

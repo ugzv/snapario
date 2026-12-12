@@ -9,6 +9,8 @@ import SwiftUI
 struct SelectionOverlay: View {
     let state: SelectionState
     let still: CGImage?
+    let picture: (CGWindowID) async -> Shot?
+    @State private var preview: (target: SelectionState.Target, shot: Shot)?
 
     @Environment(\.accessibilityReduceMotion) private var calm
     @AppStorage(Setting.magnifier) private var magnifier = true
@@ -36,12 +38,27 @@ struct SelectionOverlay: View {
     private func picking(in bounds: CGRect) -> some View {
         let target = state.target
         let cutout = target?.rect ?? state.area
-        let radius = target.map { $0.cornerRadius ?? ($0.window == nil ? Self.thingRadius : Self.windowRadius) } ?? 0
+        let requested = target?.source == nil ? nil : target
+        let shot = requested == preview?.target ? preview?.shot : nil
+        let radius = shot?.cornerRadius ?? target.map {
+            $0.cornerRadius ?? ($0.window == nil ? Self.thingRadius : Self.windowRadius)
+        } ?? 0
+        let focus = !state.recording && target != nil
 
         return ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
-                Dim(cutout: cutout ?? .zero, radius: radius)
-                    .fill(.black.opacity(state.windowMode ? 0.38 : 0.3), style: FillStyle(eoFill: true))
+                Dim(cutout: shot == nil ? (cutout ?? .zero) : .zero, radius: radius)
+                    .fill(.black.opacity(focus ? (target?.window == nil ? 0.48 : 0.66) : 0.3), style: FillStyle(eoFill: true))
+                    .animation(calm ? nil : .easeOut(duration: 0.14), value: focus)
+                if let shot, let target {
+                    let rect = target.rect
+                    Image(decorative: shot.image, scale: shot.scale)
+                        .resizable()
+                        .frame(width: rect.width, height: rect.height)
+                        .shadow(color: .black.opacity(0.35), radius: 12, y: 4)
+                        .offset(x: rect.minX, y: rect.minY)
+                        .transition(.opacity.animation(calm ? nil : .easeOut(duration: 0.12)))
+                }
                 if let target {
                     highlight(target, radius: radius, in: bounds)
                 }
@@ -50,7 +67,7 @@ struct SelectionOverlay: View {
 
             // Keep the drag guides off the content once an element is in focus.
             if !state.windowMode, !state.overBar, state.area == nil,
-               target == nil || target?.window != nil, let pointer = state.pointer {
+               target == nil || (state.recording && target?.window != nil), let pointer = state.pointer {
                 guides(at: pointer, in: bounds, labelled: target == nil)
             }
             if let area = state.area, area.width > 0, area.height > 0 {
@@ -77,6 +94,17 @@ struct SelectionOverlay: View {
             if magnifier, let area = state.area, !area.isEmpty, let pointer = state.pointer, !state.recording, let still {
                 loupe(still, area: area, pointer: pointer, in: bounds)
             }
+        }
+        .task(id: requested) {
+            preview = nil
+            guard let requested, let source = requested.source, let window = requested.sourceRect else { return }
+            // Don't fetch a window for every control crossed on the way.
+            if !state.windowMode {
+                do { try await Task.sleep(for: .milliseconds(110)) } catch { return }
+            }
+            guard let shot = await picture(source.id), !Task.isCancelled,
+                  let portion = shot.portion(requested.rect, of: window) else { return }
+            preview = (requested, requested.window == nil ? portion.isolated(requested.frame) : portion)
         }
     }
 

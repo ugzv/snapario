@@ -117,20 +117,26 @@ final class SelfCheck {
             await recordingLands(card)
             finish()
         }
-        await shelfKeepsItsShape()
-        await selectionAndCrop()
-        await searchShelf()
-        await longListLoadsAsItGoes()
+        let isolationOnly = ProcessInfo.processInfo.environment["SNAPARIO_CHECK"] == "isolation"
+        if !isolationOnly {
+            await shelfKeepsItsShape()
+            await selectionAndCrop()
+            await searchShelf()
+            await longListLoadsAsItGoes()
+        }
+        await isolation()
         let card = Card()
         capture.onlyWindow = card.asAppWindow
-        await captureLands(card)
-        await recordingLands(card)
+        if !isolationOnly {
+            await captureLands(card)
+            await recordingLands(card)
+        }
         await selectionBarCancels()
         await clickTakesWhatIsUnderIt(card)
         await markButtonMarksAndEscapeDrops(card)
         await markedAreaKeepsTheMoment(card)
         await markedWindowStaysOnTarget(card)
-        await hideButtonHides()
+        if !isolationOnly { await hideButtonHides() }
         card.window.orderOut(nil)
         finish()
     }
@@ -813,6 +819,104 @@ final class SelfCheck {
         await snapshot("selecting")
         expect(await click("Cancel"), "the selection bar is on screen and Cancel can be clicked")
         expect(await wait { !capture.isSelecting }, "Cancel closes the selection")
+    }
+
+    /// Only these two test windows enter the frozen screen. A drag must keep the
+    /// pink overlap, while a window click must reveal the white card below it.
+    private func isolation() async {
+        let card = Card()
+        card.window.contentView = NSHostingView(rootView:
+            RoundedRectangle(cornerRadius: 18, style: .circular).fill(.indigo)
+                .frame(width: 180, height: 72).frame(width: 520, height: 220).background(.white))
+        capture.onlyWindow = card.asAppWindow
+        let overlap = NSWindow(contentRect: NSRect(x: card.window.frame.minX + 30, y: card.window.frame.minY + 40,
+                                                  width: 90, height: 130), styleMask: .borderless, backing: .buffered, defer: false)
+        overlap.backgroundColor = .systemPink
+        overlap.level = .floating
+        overlap.orderFrontRegardless()
+        capture.testOverlap = CGWindowID(overlap.windowNumber)
+        defer { overlap.orderOut(nil); card.window.orderOut(nil); capture.testOverlap = nil }
+        await pause(0.5)
+        guard let overlay = await openSelection() else { return }
+        let rect = card.frame(in: overlay)
+        let point = CGPoint(x: rect.midX, y: rect.midY)
+        let scale = overlay.backingScaleFactor
+        let count = store.items.count
+        mouse(.mouseMoved, at: point, in: overlay)
+        await pause(0.35)
+        await snapshot("element")
+        await drag(in: overlay, from: point, to: point)
+        guard await wait(until: { store.items.count == count + 1 }), let item = store.items.last else {
+            return expect(false, "the rounded control lands on the shelf")
+        }
+        keep(item.url, as: "control")
+        keep(await copiedFile(), as: "copied-control")
+        expect(abs(CGFloat(item.pixelWidth ?? 0) - 180 * scale) <= 3 * scale &&
+               colour(in: item.url, at: 0, 0)?.alphaComponent == 0 &&
+               colour(in: item.url, at: 90 * scale, 36 * scale)?.alphaComponent == 1,
+               "a clicked control keeps its centre and loses the page in its corners")
+        guard let batch = await openSelection() else { return }
+        let start = CGPoint(x: rect.minX + 4, y: rect.minY + 4)
+        let end = CGPoint(x: rect.maxX - 4, y: rect.maxY - 4)
+        await drag(in: batch, from: start, to: end, with: [.shift, .command])
+        press(" ", code: Key.space, in: batch)
+        await pause(0.15)
+        mouse(.mouseMoved, at: point, in: batch)
+        await pause(0.4)
+        await snapshot("window")
+        await drag(in: batch, from: point, to: point)
+        press("\r", code: 36, in: batch)
+        guard await wait(until: { store.items.count == count + 3 }) else {
+            return expect(false, "the area and window land together")
+        }
+        let area = store.items[count + 1], whole = store.items[count + 2]
+        keep(area.url, as: "drag")
+        keep(whole.url, as: "whole")
+        expect(area.capturedWindow == nil && colour(in: area.url, at: 60 * scale, 90 * scale).map { $0.saturationComponent > 0.6 } == true,
+               "manual drag keeps the overlapping window")
+        expect(whole.capturedWindow == card.id && colour(in: whole.url, at: 60 * scale, 90 * scale).map { $0.saturationComponent < 0.1 } == true,
+               "batch window capture excludes the overlap and keeps the window for repeat")
+
+        guard let marked = await openSelection() else { return }
+        await drag(in: marked, from: point, to: point, with: .option)
+        guard await wait(until: { capture.isMarking }) else { return expect(false, "Option-click enters marking") }
+        await snapshot("isolated-mark")
+        expect(await click("Copy"), "a marked element can be copied")
+        guard await wait(until: { store.items.count == count + 4 }), let saved = store.items.last else {
+            return expect(false, "marked element reaches the shelf")
+        }
+        expect(saved.capturedWindow == card.id && saved.markers?.count == 1 &&
+               colour(in: saved.url, at: 60 * scale, 90 * scale).map { $0.saturationComponent < 0.1 } == true,
+               "marking a control keeps its window and excludes the overlap")
+
+        overlap.setFrameOrigin(CGPoint(x: card.window.frame.minX + 104, y: card.window.frame.midY - 14))
+        await pause(0.3)
+        guard let partlyCovered = await openSelection() else { return }
+        let pointer = CGPoint(x: point.x, y: partlyCovered.frame.height - point.y)
+        (partlyCovered as? SelectionPanel)?.selectionView.pointerMoved(to: pointer)
+        await pause(0.35)
+        await snapshot("covered-control")
+        await drag(in: partlyCovered, from: point, to: point)
+        guard await wait(until: { store.items.count == count + 5 }), let control = store.items.last else {
+            return expect(false, "partly covered control reaches the shelf")
+        }
+        keep(control.url, as: "uncovered")
+        expect(colour(in: control.url, at: 0, 0)?.alphaComponent == 0 &&
+               abs(CGFloat(control.pixelWidth ?? 0) - 180 * scale) <= 3 * scale &&
+               colour(in: control.url, at: 12 * scale, 36 * scale).map { $0.blueComponent > $0.redComponent } == true,
+               "a partly covered control comes from its own window")
+        overlap.orderOut(nil)
+        capture.testOverlap = nil
+        var popup = card.asAppWindow
+        popup.isOrdinary = false
+        capture.onlyWindow = popup
+        guard let floating = await openSelection() else { return }
+        press(" ", code: Key.space, in: floating)
+        await pause(0.2)
+        card.window.orderOut(nil)
+        await drag(in: floating, from: point, to: point)
+        expect(await wait { store.items.count == count + 6 && store.items.last?.capturedWindow == card.id },
+               "a popup dismissed after the freeze can still be taken by itself")
     }
 
     private func clickTakesWhatIsUnderIt(_ card: Card) async {

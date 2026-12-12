@@ -275,7 +275,7 @@ public struct CaptureFrame: Codable, Hashable, Sendable {
                           follows({ pixel(x + i * dx, y + $0 * dy) }) else { return nil }
                 }
             }
-            return (rect, min(CGFloat(half), radius + 1))
+            return (rect, min(CGFloat(half), radius))
         }
     }
 

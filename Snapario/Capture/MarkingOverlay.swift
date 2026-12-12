@@ -14,7 +14,7 @@ struct MarkingOverlay: View {
         let radius = SelectionState.Marking.numberRadius
 
         ZStack(alignment: .topLeading) {
-            Dim(cutout: rect, radius: 0).fill(.black.opacity(0.45), style: FillStyle(eoFill: true))
+            Dim(cutout: marking.picture == nil ? rect : .zero, radius: 0).fill(.black.opacity(marking.picture == nil ? 0.45 : 0.66), style: FillStyle(eoFill: true))
             if let picture = marking.picture {
                 Image(decorative: picture, scale: 1)
                     .resizable()

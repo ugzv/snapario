@@ -78,7 +78,7 @@ enum WindowProbe {
 
     /// The window with this id, for a capture of one picked window.
     static func window(id: CGWindowID) -> CapturedWindow? {
-        let windows = appWindows()
+        let windows = appWindows(popups: true)
         return windows.first { $0.id == id }.map { describe($0, among: windows) }
     }
 
@@ -89,7 +89,7 @@ enum WindowProbe {
             appName: appName,
             bundleID: app?.bundleIdentifier,
             title: trimmed(window.title, appName: appName),
-            isFrontWindow: windows.first { $0.pid == window.pid }?.id == window.id)
+            isFrontWindow: windows.first { $0.pid == window.pid && $0.isOrdinary }?.id == window.id)
     }
 
     /// Many apps end the title with their own name ("Pricing – Stripe - Google Chrome").

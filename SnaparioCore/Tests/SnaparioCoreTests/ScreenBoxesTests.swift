@@ -524,6 +524,37 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
     #expect(frame.roundedSubject(in: card(inset, radius: 12)) == nil)
 }
 
+@Test func selectionRemovesPageTintFromRetinaEdgesWithoutErasingMatchingInteriorPixels() throws {
+    let bounds = CGRect(x: 24, y: 40, width: 240, height: 96)
+    let frame = CaptureFrame.selection(ScreenBox(bounds, .surface))
+    func pick(radius: CGFloat, badge: Bool = false) -> CGImage {
+        canvas { context in
+            context.setFillColor(CGColor(gray: 0.2, alpha: 1))
+            context.addPath(CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil))
+            context.fillPath()
+            if badge { context.fill(CGRect(x: bounds.minX, y: bounds.minY, width: 6, height: 6)) }
+            context.setFillColor(CGColor(gray: 1, alpha: 1))
+            context.fill(CGRect(x: bounds.midX, y: bounds.midY, width: 8, height: 8))
+        }.cropping(to: bounds)!
+    }
+    let (cut, radius) = try #require(frame.selectionCutout(in: pick(radius: 24)))
+    #expect(abs(radius - 24) <= 2)
+    let data = try #require(cut.dataProvider?.data)
+    let pixels = try #require(CFDataGetBytePtr(data))
+    func alpha(_ x: Int, _ y: Int) -> UInt8 { pixels[y * cut.bytesPerRow + x * 4 + 3] }
+    #expect(alpha(0, 0) == 0 && alpha(239, 95) == 0)
+    #expect(alpha(124, 52) == 255)
+    let edge = try #require((0..<24).first { (1...254).contains(alpha($0, 6)) })
+    #expect(pixels[6 * cut.bytesPerRow + edge * 4] < alpha(edge, 6) / 2)
+    // Along a near-horizontal arc, one row can contain many blended pixels.
+    for x in 0..<24 where alpha(x, 0) > 10 {
+        #expect(pixels[x * 4] < alpha(x, 0) / 2)
+    }
+    #expect(frame.selectionCutout(in: pick(radius: 0)) == nil)
+    #expect(frame.selectionCutout(in: pick(radius: 24, badge: true)) == nil)
+    #expect(CaptureFrame().selectionCutout(in: pick(radius: 24)) == nil)
+}
+
 @Test func automaticRoundingOnlyClipsEmptyCornersAndRespectsSquareOverrides() {
     let plain = canvas { _ in }
     var frame = CaptureFrame(.adaptive)

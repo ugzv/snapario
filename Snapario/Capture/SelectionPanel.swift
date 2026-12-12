@@ -11,8 +11,8 @@ struct SelectionEvents {
     var toggleMarking: () -> Void
     /// This screen's pick is now being marked.
     var marking: (SelectionView) -> Void
-    /// The picture of a picked window, to mark on.
-    var picture: (_ window: CGWindowID) async -> CGImage?
+    /// The same isolated window for hover, marking and capture.
+    var picture: (_ window: CGWindowID) async -> Shot?
     /// It is over, with the pick and what was marked on it, or nil when it was dropped.
     var done: (AreaCapture.Pick?, [Marker]) -> Void
     var collect: (Bool) -> Void
@@ -50,7 +50,7 @@ final class SelectionPanel: NSPanel {
         }
 
         // The drawing sits on top and lets every click through to the input view.
-        let drawing = PassthroughHostingView(rootView: SelectionOverlay(state: selectionView.state, still: still))
+        let drawing = PassthroughHostingView(rootView: SelectionOverlay(state: selectionView.state, still: still, picture: events.picture))
         drawing.frame = bounds
         drawing.autoresizingMask = [.width, .height]
         drawing.safeAreaRegions = []

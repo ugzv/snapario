@@ -1,11 +1,28 @@
 import AppKit
 import os
+import SnaparioCore
 @preconcurrency import ScreenCaptureKit
 
 /// A picture of a screen or a window, and its pixels to a point.
 struct Shot {
     var image: CGImage
     var scale: CGFloat
+    var cornerRadius: CGFloat?
+
+    /// A window shot may come from a different display density. Never
+    /// stretch a changed window to fit an old selection.
+    func portion(_ area: CGRect, of window: CGRect) -> Shot? {
+        guard window.contains(area),
+              abs(window.width * scale - CGFloat(image.width)) <= 1,
+              abs(window.height * scale - CGFloat(image.height)) <= 1 else { return nil }
+        let rect = CGRect(x: area.minX - window.minX, y: window.maxY - area.maxY, width: area.width, height: area.height)
+        return cut(rect, height: window.height)
+    }
+
+    func isolated(_ frame: CaptureFrame?) -> Shot {
+        guard let cut = frame?.selectionCutout(in: image) else { return self }
+        return Shot(image: cut.image, scale: scale, cornerRadius: cut.radius / scale)
+    }
 
     /// The part of a picture of a whole screen inside `rect`, in that screen's points from
     /// its bottom left. `height` is the screen's.
@@ -27,6 +44,7 @@ final class ScreenShooter {
     /// The one window the click-through check lets the overlay see and freeze, so no picture
     /// it makes ever holds anything of yours.
     var onlyWindow: WindowProbe.AppWindow?
+    var testOverlap: CGWindowID?
     #endif
 
     /// Starts the look-up of what is on screen, so it is done by the time a picture needs it.
@@ -109,7 +127,7 @@ final class ScreenShooter {
         var filter = SCContentFilter(display: display, excludingApplications: own, exceptingWindows: [])
         #if DEBUG
         if let onlyWindow {
-            filter = SCContentFilter(display: display, including: content.windows.filter { $0.windowID == onlyWindow.id })
+            filter = SCContentFilter(display: display, including: content.windows.filter { $0.windowID == onlyWindow.id || $0.windowID == testOverlap })
         }
         #endif
         let config = SCStreamConfiguration()

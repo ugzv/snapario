@@ -88,6 +88,8 @@ final class SelectionState {
         var cornerRadius: CGFloat?
         /// The window this is, when it is a whole one.
         var window: Window?
+        var source: FrozenPicks.Source?
+        var sourceRect: CGRect?
         /// True when scrolling goes to something larger or smaller.
         var hasLevels = false
         var frame: CaptureFrame?

@@ -86,6 +86,7 @@ final class SelectionView: NSView {
     func setRecording(_ recording: Bool) {
         state.recording = recording
         still?.isHidden = recording
+        updateHover()
         placeBar()
     }
 
@@ -151,10 +152,23 @@ final class SelectionView: NSView {
             return
         }
         let whole = window != nil && index == levels.count - 1
+        let rect = SmartSelect.cut(index, of: levels).intersection(bounds).integral
+        var source: FrozenPicks.Source?
+        if let hovered, !state.recording {
+            if whole {
+                source = .window(hovered.id)
+            } else if !hovered.isOrdinary || windows.prefix(while: { $0.id != hovered.id }).contains(where: {
+                local($0.bounds).intersects(rect)
+            }) {
+                // Keep the frozen screen for unobstructed content, including transient hover states.
+                source = .element(hovered.id)
+            }
+        }
         state.target = SelectionState.Target(
-            rect: SmartSelect.cut(index, of: levels).intersection(bounds).integral,
+            rect: rect,
             cornerRadius: levels[index].cornerRadius,
             window: whole ? hovered.map { .init(id: $0.id, name: $0.ownerName, pid: $0.pid) } : nil,
+            source: source, sourceRect: source == nil ? nil : hovered.map { local($0.bounds) },
             hasLevels: levels.count > 1,
             frame: .selection(levels[index]),
             correction: cursor.adjusted && window != nil ? PickHistory.Choice(levels, selected: index) : nil,
@@ -211,12 +225,12 @@ final class SelectionView: NSView {
             return
         }
         switch pick {
-        case .area(let rect, _):
+        case .area(let rect, _, _):
             mark(pick, in: flipped(rect), clearOf: thing?.rect)
         case .window(let id, let bounds):
-            mark(pick, in: local(bounds))
+            mark(pick, in: local(bounds), clearOf: thing?.rect)
             Task {
-                guard let picture = await events?.picture(id), let rect = state.marking?.rect else { return }
+                guard let picture = await events?.picture(id)?.image, let rect = state.marking?.rect else { return }
                 state.marking?.picture = picture
                 // Its own things, without whatever was in front of it.
                 let found = await Task.detached(priority: .userInitiated) { ScreenBoxes.find(in: picture, size: rect.size) }.value
@@ -263,17 +277,20 @@ final class SelectionView: NSView {
             return
         }
         if state.batch.collecting {
-            state.batch.picks.toggle(screen: state.display, rect: target.rect, radius: target.cornerRadius, frame: target.frame, correction: target.correction)
+            state.batch.picks.toggle(screen: state.display, rect: target.rect, radius: target.cornerRadius,
+                                     frame: target.frame, source: target.source, correction: target.correction)
+            if let id = target.source?.id, state.batch.picks.items.contains(where: { $0.source?.id == id }) {
+                Task { [events] in _ = await events?.picture(id) }
+            }
             return
         }
         if !state.marksNext { acceptedCorrection = target.correction }
-        if let id = target.window?.id, let hovered, hovered.id == id, hovered.isOrdinary {
+        if let id = target.window?.id, let hovered, hovered.id == id, hovered.isOrdinary || !state.recording {
             take(.window(id, hovered.bounds))
-        } else if state.marksNext, target.window == nil, let hovered {
-            let around = local(hovered.bounds).intersection(bounds)
-            take(.area(flipped(around)), pointingAt: .init(rect: target.rect, cornerRadius: target.cornerRadius))
+        } else if state.marksNext, let hovered {
+            take(.window(hovered.id, hovered.bounds), pointingAt: .init(rect: target.rect, cornerRadius: target.cornerRadius))
         } else {
-            take(.area(flipped(target.rect), target.frame))
+            take(.area(flipped(target.rect), target.frame, target.source?.id))
         }
     }
 
