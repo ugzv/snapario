@@ -31,7 +31,8 @@ struct MarkerEditor: View {
     }
 
     var body: some View {
-        Group {
+        // Keep the key monitor and copy-on-close attached while changing modes.
+        VStack(spacing: 0) {
             if model.styling {
                 FrameEditor(model: model, window: window)
             } else {
@@ -39,55 +40,62 @@ struct MarkerEditor: View {
                     .padding(.horizontal, 24)
                     .padding(.top, 8)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .safeAreaInset(edge: .bottom, spacing: 14) {
-                        EditorBar(model: model, zoom: zoom, close: { window?.close() }).padding(.bottom, 14)
+                    .safeAreaInset(edge: .top, spacing: 4) {
+                        if model.tool != .crop {
+                            EditorActions(model: model, zoom: zoom, close: { window?.close() })
+                                .padding(.horizontal, 16).padding(.top, 6)
+                        }
+                    }
+                    .safeAreaInset(edge: .bottom, spacing: 12) {
+                        EditorBar(model: model).padding(.bottom, 12)
                     }
             }
         }
-            .background(.background.secondary)
-            .task {
-                image = NSImage(contentsOf: item.url)
-                zoom.picture = image?.size ?? .zero
-            }
-            .onAppear {
-                keys = NSEvent.addLocalMonitorForEvents(matching: [
-                    .keyDown, .keyUp, .scrollWheel, .magnify, .smartMagnify,
-                    .otherMouseDown, .otherMouseDragged, .otherMouseUp,
-                ]) { event in
-                    // Every open notes window watches, and each is shown every window's
-                    // events: only its own are its business.
-                    guard event.window === window, !model.styling else { return event }
-                    let taken = switch event.type {
-                    case .keyDown: pressed(event)
-                    case .keyUp: zoom.keyUp(event)
-                    case .otherMouseDown, .otherMouseDragged, .otherMouseUp: zoom.wheelButton(event)
-                    default: zoom.scrolled(event)
-                    }
-                    return taken ? nil : event
+        .background(.background.secondary)
+        .task {
+            image = NSImage(contentsOf: item.url)
+            zoom.picture = image?.size ?? .zero
+        }
+        .onAppear {
+            keys = NSEvent.addLocalMonitorForEvents(matching: [
+                .keyDown, .keyUp, .scrollWheel, .magnify, .smartMagnify,
+                .otherMouseDown, .otherMouseDragged, .otherMouseUp,
+            ]) { event in
+                // Every open notes window watches, and each is shown every window's
+                // events: only its own are its business.
+                guard event.window === window, !model.styling else { return event }
+                let taken = switch event.type {
+                case .keyDown: pressed(event)
+                case .keyUp: zoom.keyUp(event)
+                case .otherMouseDown, .otherMouseDragged, .otherMouseUp: zoom.wheelButton(event)
+                default: zoom.scrolled(event)
                 }
+                return taken ? nil : event
             }
-            .onChange(of: model.editing) { _, id in
-                model.save()
-                // The field only exists after this update, so focus it on the next turn.
-                DispatchQueue.main.async { focused = id }
-            }
-            .onChange(of: model.hidden) { model.save() }
-            // The shelf can hide and show details too, while this window is open.
-            .onChange(of: store.item(item.id)?.hidden) { _, saved in
-                if saved ?? [] != model.hidden { model.hidden = saved ?? [] }
-            }
-            .onChange(of: store.item(item.id) == nil) { if store.item(item.id) == nil { window?.close() } }
-            .onDisappear {
-                keys.map(NSEvent.removeMonitor)
-                model.save()
-                if model.changed { store.copyFinishedPicture(of: item.id) }
-            }
+        }
+        .onChange(of: model.editing) { _, id in
+            model.save()
+            // The field only exists after this update, so focus it on the next turn.
+            DispatchQueue.main.async { focused = id }
+        }
+        .onChange(of: model.hidden) { model.save() }
+        // The shelf can hide and show details too, while this window is open.
+        .onChange(of: store.item(item.id)?.hidden) { _, saved in
+            if saved ?? [] != model.hidden { model.hidden = saved ?? [] }
+        }
+        .onChange(of: store.item(item.id) == nil) { if store.item(item.id) == nil { window?.close() } }
+        .onDisappear {
+            keys.map(NSEvent.removeMonitor)
+            model.save()
+            if model.changed { store.copyFinishedPicture(of: item.id) }
+        }
     }
 
     /// True when the key was taken.
     private func pressed(_ event: NSEvent) -> Bool {
         // While a note is being typed the keys are the field's, but for those that end it.
         guard model.editing == nil else { return model.endNote(on: event.keyCode) }
+        if model.tool == .crop, event.keyCode == Key.escape { return false }
         if preview, event.keyCode == Key.escape || event.keyCode == Key.space && zoom.scale == 1 {
             if !event.isARepeat { window?.close() }
             return true

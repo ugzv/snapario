@@ -10,7 +10,7 @@ enum ItemMenu {
             store.copy(items)
         })
         if !items.isEmpty, items.allSatisfy({ $0.kind == .image && $0.awaitingCheck != true }) {
-            menu.addItem(actionItem("Beautify", symbol: "sparkles") { store.beautify(items.map(\.id)) })
+            menu.addItem(actionItem("Beautify · Next Style", symbol: "sparkles") { store.beautify(items.map(\.id)) })
             menu.addItem(actionItem(items.count == 1 ? "Style…" : "Style Set…", symbol: "photo.artframe") {
                 FrameEditor.open(items, store: store)
             })
@@ -55,7 +55,7 @@ enum ItemMenu {
                     menu.addItem(actionItem("Quick Preview   Space", symbol: "eye") { store.onPreview?(item) })
                     menu.addItem(actionItem("Copy for Agent", symbol: "terminal") { store.copyForAgent(item.id) })
                 }
-                menu.addItem(actionItem("Add Notes…", symbol: "square.and.pencil") {
+                menu.addItem(actionItem("Edit Picture…", symbol: "square.and.pencil") {
                     MarkerEditor.open(item, store: store)
                 })
                 for people in [false, true] {

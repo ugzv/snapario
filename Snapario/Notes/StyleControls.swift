@@ -7,7 +7,7 @@ struct StyleControls: View {
     @Binding var frame: CaptureFrame
     var footer = true
     private let library = StyleLibrary.shared
-    @State private var section = "Looks"
+    @State private var section = "Background"
     @State private var name = ""
     @State private var naming = false
     @State private var importing = false
@@ -41,10 +41,10 @@ struct StyleControls: View {
                     .disabled(frame.canvas == .custom && frame.layout(for: CGSize(width: 1, height: 1)) == nil)
             }
             Picker("Controls", selection: $section) {
-                ForEach(["Looks", "Frame", "Brand"], id: \.self) { Text($0) }
+                ForEach(["Background", "Frame", "Brand"], id: \.self) { Text($0) }
             }
             .labelsHidden().pickerStyle(.segmented)
-            if section == "Looks" && frame.agent != true {
+            if section == "Background" && frame.agent != true {
                 if frame.background == .solid {
                     ColorPicker("Color", selection: solidColor, supportsOpacity: false)
                 }
@@ -62,7 +62,7 @@ struct StyleControls: View {
                             .font(.callout).foregroundStyle(.secondary)
                         Button("Customize as a clean picture") { frame.agent = nil }
                     }
-                    if section == "Looks" { gallery }
+                    if section == "Background" { gallery }
                     else if section == "Frame" { geometry.disabled(frame.agent == true) }
                     else { branding.disabled(frame.agent == true) }
                 }
@@ -115,7 +115,7 @@ struct StyleControls: View {
 
     @ViewBuilder private var gallery: some View {
         HStack {
-            Text("Background").font(.headline)
+            Text(favoritesOnly ? "Favorites" : "All backgrounds").font(.headline)
             Spacer()
             Button { favoritesOnly.toggle() } label: {
                 Image(systemName: favoritesOnly ? "star.fill" : "star")
@@ -145,28 +145,29 @@ struct StyleControls: View {
         let title = asset?.name ?? style.rawValue.capitalized
         if !favoritesOnly || favorite {
             let selected = style == frame.background && asset?.id == frame.wallpaper && frame.agent != true
-            VStack(spacing: 5) {
-                ZStack(alignment: .topTrailing) {
-                    Button { choose(style, id: asset?.id) } label: {
+            ZStack(alignment: .topTrailing) {
+                Button { choose(style, id: asset?.id) } label: {
+                    VStack(spacing: 5) {
                         BackgroundSwatch(style: style, asset: asset?.id, color: frame.color)
                             .frame(maxWidth: .infinity).frame(height: 46)
                             .clipShape(.rect(cornerRadius: 9))
                             .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(.primary.opacity(0.12)) }
                             .overlay { if selected { RoundedRectangle(cornerRadius: 11).inset(by: -2).stroke(Brand.orange, lineWidth: 2) } }
+                        Text(title).font(.caption).lineLimit(1).foregroundStyle(selected ? Brand.orange : Color.secondary)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(title)
-                    .help(style == .adaptive ? "Choose a gradient and pattern from this picture" : title)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                    Button { library.favorite(key) } label: {
-                        Image(systemName: favorite ? "star.fill" : "star").font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(favorite ? .yellow : .white).frame(width: 19, height: 19)
-                            .background(.black.opacity(0.38), in: .circle)
-                    }
-                    .buttonStyle(.plain).padding(3)
-                    .help(favorite ? "Remove from favorites" : "Add to favorites")
+                    .contentShape(.rect)
                 }
-                Text(title).font(.caption).lineLimit(1).foregroundStyle(selected ? Brand.orange : Color.secondary)
+                .buttonStyle(.plain)
+                .accessibilityLabel(title)
+                .help(style == .adaptive ? "Choose a gradient and pattern from this picture" : title)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                Button { library.favorite(key) } label: {
+                    Image(systemName: favorite ? "star.fill" : "star").font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(favorite ? .yellow : .white).frame(width: 19, height: 19)
+                        .background(.black.opacity(0.38), in: .circle)
+                }
+                .buttonStyle(.plain).padding(3)
+                .help(favorite ? "Remove from favorites" : "Add to favorites")
             }
         }
     }

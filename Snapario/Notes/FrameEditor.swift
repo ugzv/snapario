@@ -48,23 +48,28 @@ struct FrameEditor: View {
 
     var body: some View {
         let item = request
+        let saved = model.store.item(ids[0])?.frame ?? CaptureFrame()
+        let recommendation = StyleSuggestions.design(subject, current: draft, variation: 0)
         let ready = rendered == item && item != nil && image != nil
         GeometryReader { room in
-            let compact = room.size.width < 700
+            let compact = room.size.width < 800
             HStack(spacing: 16) {
                 VStack(spacing: 12) {
                     HStack {
-                        Button("Beautify", systemImage: "sparkles") {
-                            draft = StyleSuggestions.design(subject, current: draft, variation: (draft.variation ?? -1) + 1)
+                        Button("Try Next Style", systemImage: "sparkles") {
+                            draft = StyleSuggestions.next(subject, current: draft)
                         }
-                        .help("Try another look")
-                        if !compact {
-                            Button(suggested, systemImage: "wand.and.stars") {
-                                draft = StyleSuggestions.design(subject, current: draft, variation: 0)
-                            }.buttonStyle(.borderless)
+                        .help("Preview a different background and frame")
+                        Button("Use \(suggested)", systemImage: "wand.and.stars") {
+                            draft = recommendation
                         }
+                        .buttonStyle(.borderless)
+                        .disabled(matchesRecommendation(recommendation))
+                        .help("Use the suggested style for this picture")
                         Spacer()
-                        Button("Reset") { draft = model.store.item(ids[0])?.frame ?? CaptureFrame() }
+                        Button("Revert") { draft = saved }
+                            .disabled(draft == saved)
+                            .help("Restore the starting style")
                         if compact {
                             Button("Customize…", systemImage: "slider.horizontal.3") { compactInspector = true }
                                 .popover(isPresented: $compactInspector) { inspector.frame(height: 476) }
@@ -88,10 +93,14 @@ struct FrameEditor: View {
                             Button("Next", systemImage: "chevron.right") { index += 1 }
                                 .labelStyle(.iconOnly).disabled(index == ids.count - 1)
                         }
+                        Text(previewName)
+                            .font(.callout.weight(.medium))
                         Spacer()
                         if ready, let image {
-                            Text("\(image.width) × \(image.height) px" + (fallback ? " · Using Studio fallback" : ""))
+                            Text("\(image.width) × \(image.height) px")
                                 .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                        } else if item != nil && rendered != item {
+                            Text("Updating preview…").foregroundStyle(.secondary)
                         }
                     }.frame(height: 24)
                     HStack {
@@ -99,17 +108,21 @@ struct FrameEditor: View {
                             Button("PNG · Lossless") { save(as: .png) }
                             Button("JPEG · Compressed") { save(as: .jpeg) }
                         }.fixedSize().disabled(!ready)
+                        .help("Save the preview to a file without changing the shelf")
                         Spacer()
                         Button("Cancel") { close() }.keyboardShortcut(.cancelAction)
-                        Button(ids.count == 1 ? "Apply" : "Apply to All") {
+                        Button(ids.count == 1 ? "Apply Style" : "Apply to All") {
                             if standalone {
                                 guard model.store.applyStyle(draft, to: ids) else { failure = true; return }
-                            } else { model.apply(draft) }
+                            } else if draft != saved {
+                                model.apply(draft)
+                                model.store.show(toast: "Style applied. You’ll see it when you copy or export.")
+                            }
                             close()
                         }
                         .checkpoint("applyStyle")
                         .keyboardShortcut(.defaultAction)
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.borderedProminent)
                         .disabled(!ready)
                     }
                 }
@@ -139,6 +152,18 @@ struct FrameEditor: View {
         .alert("Couldn’t save the picture", isPresented: $failure) {
             Button("OK") {}
         } message: { Text("Check the selection and choose a location outside the Snapario library.") }
+    }
+
+    private func matchesRecommendation(_ recommendation: CaptureFrame) -> Bool {
+        var current = draft
+        current.variation = recommendation.variation
+        return current == recommendation
+    }
+
+    private var previewName: String {
+        if draft.agent == true { return "Agent PNG" }
+        if draft.background == .desktop && fallback { return "Studio (Desktop unavailable)" }
+        return draft.background.rawValue.capitalized
     }
 
     private var suggested: String {

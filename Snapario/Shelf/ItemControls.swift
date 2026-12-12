@@ -54,13 +54,13 @@ struct ItemControls: View {
         }
         let privacy = PrivacyToggle(hiding: item.privacyStep == .show)
         var list = [
-            Action(title: "Add Notes", symbol: "pencil") { MarkerEditor.open(store.item(item.id) ?? item, store: store) },
+            Action(title: "Edit Picture", symbol: "pencil") { MarkerEditor.open(store.item(item.id) ?? item, store: store) },
             Action(title: privacy.title, symbol: privacy.symbol, dimmed: item.privacyStep == .nothing) {
                 store.togglePrivateDetails(in: item.id)
             },
         ]
         if item.kind == .image, item.awaitingCheck != true {
-            list.insert(Action(title: "Beautify", symbol: "sparkles") { store.beautify([item.id]) }, at: 0)
+            list.insert(Action(title: "Beautify · Apply the next background and frame", symbol: "sparkles") { store.beautify([item.id]) }, at: 0)
         }
         // Only captures that remember where they were taken can be taken again.
         if item.capturedArea != nil {
