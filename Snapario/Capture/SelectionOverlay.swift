@@ -153,9 +153,15 @@ struct SelectionOverlay: View {
                 .shadow(color: .black.opacity(0.45), radius: 1.5)
                 .frame(width: area.width, height: area.height)
                 .offset(x: area.minX, y: area.minY)
-            Corners(length: min(14, area.width / 3, area.height / 3))
-                .stroke(.white, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+            let corners = Corners(length: min(14, area.width / 3, area.height / 3))
+            let stroke = StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)
+            corners.stroke(.white, style: stroke)
                 .shadow(color: .black.opacity(0.35), radius: 2)
+                .overlay {
+                    if !calm, state.guides.count(where: { $0.spacing?.snapped == true }) == 2 {
+                        CornerSettle(corners: corners, stroke: stroke)
+                    }
+                }
                 .frame(width: area.width, height: area.height)
                 .offset(x: area.minX, y: area.minY)
 
@@ -291,7 +297,7 @@ struct SnapLines: View {
 
     var body: some View {
         if !guides.isEmpty {
-            Canvas { context, size in
+            Canvas { context, _ in
                 for guide in guides {
                     func point(_ along: CGFloat, _ across: CGFloat) -> CGPoint {
                         guide.vertical ? CGPoint(x: along, y: across) : CGPoint(x: across, y: along)
@@ -316,16 +322,6 @@ struct SnapLines: View {
                         }
                         context.stroke(ruler, with: .color(.white.opacity(0.9)), lineWidth: 3)
                         context.stroke(ruler, with: .color(Brand.orange), lineWidth: 1.5)
-
-                        guard spacing.snapped else { continue }
-                        let label = Text("\(Int(spacing.gap.rounded()))")
-                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                            .foregroundStyle(.white)
-                        let centre = point((end + inner) / 2, mid + (guide.vertical ? -17 : 24))
-                        let badge = CGRect(x: min(max(centre.x - 15, 2), size.width - 32),
-                                           y: min(max(centre.y - 9, 2), size.height - 20), width: 30, height: 18)
-                        context.fill(Path(roundedRect: badge, cornerRadius: 5), with: .color(.black.opacity(0.85)))
-                        context.draw(label, at: CGPoint(x: badge.midX, y: badge.midY))
                     }
                 }
             }
@@ -350,6 +346,21 @@ struct Dim: Shape {
         var path = Path(rect)
         path.addRoundedRect(in: cutout, cornerSize: CGSize(width: radius, height: radius), style: .circular)
         return path
+    }
+}
+
+/// The orange tips close in once. The actual capture frame stays still.
+private struct CornerSettle: View {
+    let corners: Corners
+    let stroke: StrokeStyle
+    @State private var settled = false
+
+    var body: some View {
+        corners.stroke(Brand.orange, style: stroke)
+            .padding(settled ? 0 : -5)
+            .opacity(settled ? 0 : 1)
+            .onAppear { withAnimation(.easeOut(duration: 0.26)) { settled = true } }
+            .transition(.identity)
     }
 }
 
