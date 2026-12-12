@@ -119,6 +119,24 @@ public struct Marker: Identifiable, Codable, Hashable, Sendable {
 
     public enum Side: String, Codable, CaseIterable, Sendable {
         case right, left, below, above
+
+        /// Where a note `bubble` wide and high goes beside a number at `center`, `reach` off
+        /// it, so that it stays inside `room`, the picture on screen. `preferred` wins when it
+        /// fits; with none fitting, it stays. The first side that fits is taken in the order
+        /// right, left, below, above.
+        public static func fitting(_ bubble: CGSize, beside center: CGPoint, reach: CGFloat,
+                                   in room: CGSize, preferring preferred: Side) -> Side {
+            let bounds = CGRect(origin: .zero, size: room).insetBy(dx: -4, dy: -4)
+            func rect(_ side: Side) -> CGRect {
+                switch side {
+                case .right: CGRect(x: center.x + reach, y: center.y - bubble.height / 2, width: bubble.width, height: bubble.height)
+                case .left: CGRect(x: center.x - reach - bubble.width, y: center.y - bubble.height / 2, width: bubble.width, height: bubble.height)
+                case .below: CGRect(x: center.x - bubble.width / 2, y: center.y + reach, width: bubble.width, height: bubble.height)
+                case .above: CGRect(x: center.x - bubble.width / 2, y: center.y - reach - bubble.height, width: bubble.width, height: bubble.height)
+                }
+            }
+            return ([preferred] + allCases).first { bounds.contains(rect($0)) } ?? preferred
+        }
     }
 
     /// A mark made while capturing: a box around something, or a spot when `mark` has no

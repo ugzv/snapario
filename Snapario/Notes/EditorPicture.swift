@@ -258,13 +258,13 @@ struct EditorPicture: View {
         // A box's number sits off its corner, as in the picture sent.
         let off = marker.width == nil ? 0 : 13 * NoteLayout.numberOffset
         let numbered = model.showsNumbers
-        let alignment: Alignment = switch side(of: marker) {
+        let alignment: Alignment = switch side(of: marker, in: size) {
         case .right: .leading
         case .left: .trailing
         case .below: .top
         case .above: .bottom
         }
-        let gap: CGFloat = numbered ? 32 : 17
+        let gap = numbered ? Self.numberedGap : Self.handleGap
         return (numbered ? AnyView(badge(number, color: noteColor)) : AnyView(handle(of: marker)))
             .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named("picture"))
                 .onChanged { model.move(marker.id, to: CGPoint(x: $0.location.x + off, y: $0.location.y + off), in: size) }
@@ -346,14 +346,34 @@ struct EditorPicture: View {
 
     private var noteColor: Color { Color(nsColor: layout?.color ?? Annotator.markerColor) }
 
-    /// Which side of its number a note sits on. Until the picture has been looked at, right,
-    /// or left when the number is near the right edge.
-    private func side(of marker: Marker) -> NoteLayout.Side {
+    /// Which side of its number a note sits on. A side the user dragged it to stays. Otherwise
+    /// the side the picture sent uses, or, until the picture has been looked at, right, or left
+    /// near the right edge. Either gives way to a side where the note, as large as it is on
+    /// screen, stays inside the picture instead of running off it.
+    private func side(of marker: Marker, in size: CGSize) -> NoteLayout.Side {
         if let chosen = marker.side { return chosen }
+        var preferred: NoteLayout.Side = marker.anchor.x > 0.62 ? .left : .right
         if let index = model.markers.firstIndex(where: { $0.id == marker.id }), let note = layout?.notes[safe: index], note.label != nil {
-            return note.side
+            preferred = note.side
         }
-        return marker.anchor.x > 0.62 ? .left : .right
+        let off = marker.width == nil ? 0 : 13 * NoteLayout.numberOffset
+        let center = CGPoint(x: marker.anchor.x * size.width - off, y: marker.anchor.y * size.height - off)
+        // The note starts `gap` from the middle of a 26-point number or handle, less its radius.
+        let reach = (model.showsNumbers ? Self.numberedGap : Self.handleGap) - 13
+        return Marker.Side.fitting(bubbleSize(of: marker), beside: center, reach: reach, in: size, preferring: preferred)
+    }
+
+    private static let numberedGap: CGFloat = 32
+    private static let handleGap: CGFloat = 17
+
+    /// How much room a marker's note takes on screen: the field while it is typed, the words
+    /// once written, or the Add Note chip.
+    private func bubbleSize(of marker: Marker) -> CGSize {
+        if model.editing == marker.id { return CGSize(width: 256, height: 40) }
+        let words = marker.note.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { return CGSize(width: 120, height: 26) }
+        let measured = Annotator.size(Annotator.text(words, .systemFont(ofSize: 12, weight: .semibold), .white), width: 240)
+        return CGSize(width: measured.width + 20, height: measured.height + 12)
     }
 }
 

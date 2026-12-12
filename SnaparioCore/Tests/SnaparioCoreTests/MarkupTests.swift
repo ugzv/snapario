@@ -162,3 +162,21 @@ func numbersShowWhenTheyHelp(mode: Numbering?, marks: Int, shown: Bool) {
     under.style = .highlight
     #expect(Marker.hit(at: CGPoint(x: 110, y: 100), in: size, among: [under, arrow], reach: 12)?.id == arrow.id)
 }
+
+/// A note being typed near the picture's right edge ran off it, and out of a snug window.
+@Test func aNoteGoesWhereItFitsOnScreen() {
+    let room = CGSize(width: 500, height: 300)
+    let bubble = CGSize(width: 256, height: 40)
+    func side(_ x: CGFloat, _ y: CGFloat, _ preferred: Marker.Side) -> Marker.Side {
+        .fitting(bubble, beside: CGPoint(x: x, y: y), reach: 19, in: room, preferring: preferred)
+    }
+    #expect(side(100, 150, .right) == .right)
+    // The preferred side runs off the right edge: take the one with room.
+    #expect(side(400, 150, .right) == .left)
+    #expect(side(80, 150, .left) == .right)
+    // Room on neither side, but a note centered above or below fits.
+    #expect(side(250, 150, .right) == .below)
+    // Too narrow for any side: stay as asked.
+    #expect(Marker.Side.fitting(CGSize(width: 600, height: 40), beside: CGPoint(x: 250, y: 150), reach: 19,
+                                in: room, preferring: .left) == .left)
+}
