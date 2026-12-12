@@ -220,20 +220,22 @@ struct ShelfView: View {
     /// The exact items a drag from any selected thumbnail will take, in drag order.
     private var selectionBar: some View {
         let picked = store.selection
-        return HStack(spacing: 6) {
-            ScrollView(.horizontal) {
-                HStack(spacing: 3) {
-                    ForEach(picked) { item in
-                        Button { store.toggleSelection(item.id) } label: {
-                            DragPreview(item: item).id(item)
-                        }
-                        .buttonStyle(.plain)
-                        .help("Remove from selection")
+        let strip = ScrollView(.horizontal) {
+            HStack(spacing: 3) {
+                ForEach(picked) { item in
+                    Button { store.toggleSelection(item.id) } label: {
+                        DragPreview(item: item).id(item)
                     }
+                    .buttonStyle(.plain)
+                    .help("Remove from selection")
                 }
             }
-            .scrollIndicators(.hidden)
-            Text("\(picked.count)").monospacedDigit()
+        }
+        .scrollIndicators(.hidden)
+        let count = Text("\(picked.count)").monospacedDigit()
+        let deselect = Button("Deselect All", systemImage: "xmark") { store.selected = [] }
+            .labelStyle(.iconOnly)
+        let actions = HStack(spacing: 6) {
             if PictureBoard.available(picked) {
                 Button("Style Selection", systemImage: "paintpalette") { FrameEditor.open(picked, store: store) }
                     .labelStyle(.iconOnly)
@@ -248,13 +250,23 @@ struct ShelfView: View {
                 Button("Group") { store.group(picked, together: true) }
             }
             Button("Copy") { store.copy(picked) }
-            Button("Deselect All", systemImage: "xmark") { store.selected = [] }
-                .labelStyle(.iconOnly)
+        }
+        return Group {
+            if layout.small {
+                // Too narrow for the pictures and every button on one line: the buttons get their own.
+                VStack(spacing: 6) {
+                    HStack(spacing: 6) { strip; count; deselect }
+                    HStack(spacing: 6) { actions; Spacer(minLength: 0) }
+                }
+                .padding(.vertical, 6)
+            } else {
+                HStack(spacing: 6) { strip; count; actions; deselect }
+                    .frame(height: 40)
+            }
         }
         .font(.caption.weight(.medium))
         .controlSize(.small)
         .padding(.horizontal, 12)
-        .frame(height: 40)
     }
 
     /// The strip along the top: close on the left, the grabber that moves the shelf, and on
