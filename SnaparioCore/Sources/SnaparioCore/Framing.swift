@@ -253,10 +253,12 @@ public struct CaptureFrame: Codable, Hashable, Sendable {
     /// A screen crop can include the page behind a rounded photo. Measure the
     /// covered copy at pixel resolution, including any extra row or column.
     public func roundedSubject(in image: CGImage) -> (rect: CGRect, radius: CGFloat)? {
-        subjectBounds(in: image, exporting: false)
+        subjectBounds(in: image, exporting: false)?.first
     }
 
-    func subjectBounds(in image: CGImage, exporting: Bool) -> (rect: CGRect, radius: CGFloat)? {
+    typealias Card = (rect: CGRect, radius: CGFloat)
+
+    func subjectBounds(in image: CGImage, exporting: Bool) -> [Card]? {
         let w = image.width, h = image.height, stride = image.bytesPerRow
         guard background == .adaptive || (exporting && background == .transparent),
               rounding == nil, min(w, h) >= 16,
@@ -307,38 +309,69 @@ public struct CaptureFrame: Codable, Hashable, Sendable {
                   let top = (y0...h / limit).first(where: row),
                   let bottom = ((h - y1)...h / limit).first(where: { row(h - 1 - $0) }) else { return nil }
             let rect = CGRect(x: left, y: top, width: w - left - right, height: h - top - bottom)
-            let corners = [(left, top, 1, 1), (w - right - 1, top, -1, 1),
-                           (left, h - bottom - 1, 1, -1), (w - right - 1, h - bottom - 1, -1, -1)]
-            // The diagonal meets a circle at (1 - 1/√2) times its radius.
-            let half = Int(min(rect.width, rect.height)) / 2
-            // A square photo must have an unbroken outline inside the page.
-            if exporting, min(left, right, top, bottom) > 0,
-               (left..<(w - right)).allSatisfy({ pixel($0, top) != page && pixel($0, h - bottom - 1) != page }),
-               (top..<(h - bottom)).allSatisfy({ pixel(left, $0) != page && pixel(w - right - 1, $0) != page }) {
-                return (rect, 0)
-            }
-            // A tight capture can shave a pixel or two off one side.
-            let samples = corners.prefix(exporting ? 4 : 1)
-            let diagonals = samples.compactMap { x, y, dx, dy in
-                (0..<half).first { pixel(x + $0 * dx, y + $0 * dy) != page }
-            }
-            guard diagonals.count == samples.count, let d = diagonals.min(), d >= 2 else { return nil }
-            let mean = CGFloat(diagonals.reduce(0, +)) / CGFloat(diagonals.count)
-            let radius = (mean + 0.5) / (1 - 1 / CGFloat(2).squareRoot())
-            guard radius <= CGFloat(half) + 2 else { return nil }
-            // Trace both halves of each arc. The first non-page pixel on
-            // every scan line must be within two pixels of the same circle.
-            for (x, y, dx, dy) in corners {
-                for i in 0...d {
-                    func follows(_ at: (Int) -> Pixel) -> Bool {
-                        guard let j = (0...Int(radius)).first(where: { at($0) != page }) else { return false }
-                        return abs(hypot(radius - CGFloat(i) - 0.5, radius - CGFloat(j) - 0.5) - radius) <= 2
-                    }
-                    guard follows({ pixel(x + $0 * dx, y + i * dy) }),
-                          follows({ pixel(x + i * dx, y + $0 * dy) }) else { return nil }
+            // Split a mosaic along uninterrupted page gutters. Every piece
+            // must have its own outline, so a mark between cards stops cleanup.
+            var cards: [Card] = []
+            func split(_ xs: Range<Int>, _ ys: Range<Int>) -> Bool {
+                func occupied(_ x: Int) -> Bool { ys.contains { pixel(x, $0) != page } }
+                func filled(_ y: Int) -> Bool { xs.contains { pixel($0, y) != page } }
+                guard let x0 = xs.first(where: occupied), let x1 = xs.last(where: occupied),
+                      let y0 = ys.first(where: filled), let y1 = ys.last(where: filled),
+                      x1 - x0 >= 39, y1 - y0 >= 39, cards.count < 16 else { return false }
+                let x = x0..<(x1 + 1), y = y0..<(y1 + 1)
+                if let gap = x.first(where: { !occupied($0) }) {
+                    return split(x0..<gap, y) && split((gap + 1)..<x.upperBound, y)
                 }
+                if let gap = y.first(where: { !filled($0) }) {
+                    return split(x, y0..<gap) && split(x, (gap + 1)..<y.upperBound)
+                }
+                let box = CGRect(x: x0, y: y0, width: x.count, height: y.count)
+                guard let card = measure(box), card.radius > 0 else { return false }
+                cards.append(card)
+                return true
             }
-            return (rect, min(CGFloat(half), radius))
+            if exporting, (border ?? 0) == 0, device != true,
+               split(left..<(w - right), top..<(h - bottom)), cards.count > 1 {
+                return cards
+            }
+            return measure(rect).map { [$0] }
+
+            func measure(_ rect: CGRect) -> Card? {
+                let left = Int(rect.minX), top = Int(rect.minY)
+                let right = w - Int(rect.maxX), bottom = h - Int(rect.maxY)
+                let corners = [(left, top, 1, 1), (w - right - 1, top, -1, 1),
+                               (left, h - bottom - 1, 1, -1), (w - right - 1, h - bottom - 1, -1, -1)]
+                // The diagonal meets a circle at (1 - 1/√2) times its radius.
+                let half = Int(min(rect.width, rect.height)) / 2
+                // A square photo must have an unbroken outline inside the page.
+                if exporting, min(left, right, top, bottom) > 0,
+                   (left..<(w - right)).allSatisfy({ pixel($0, top) != page && pixel($0, h - bottom - 1) != page }),
+                   (top..<(h - bottom)).allSatisfy({ pixel(left, $0) != page && pixel(w - right - 1, $0) != page }) {
+                    return (rect, 0)
+                }
+                // A tight capture can shave a pixel or two off one side.
+                let samples = corners.prefix(exporting ? 4 : 1)
+                let diagonals = samples.compactMap { x, y, dx, dy in
+                    (0..<half).first { pixel(x + $0 * dx, y + $0 * dy) != page }
+                }
+                guard diagonals.count == samples.count, let d = diagonals.min(), d >= 2 else { return nil }
+                let mean = CGFloat(diagonals.reduce(0, +)) / CGFloat(diagonals.count)
+                let radius = (mean + 0.5) / (1 - 1 / CGFloat(2).squareRoot())
+                guard radius <= CGFloat(half) + 2 else { return nil }
+                // Trace both halves of each arc. The first non-page pixel on
+                // every scan line must be within two pixels of the same circle.
+                for (x, y, dx, dy) in corners {
+                    for i in 0...d {
+                        func follows(_ at: (Int) -> Pixel) -> Bool {
+                            guard let j = (0...Int(radius)).first(where: { at($0) != page }) else { return false }
+                            return abs(hypot(radius - CGFloat(i) - 0.5, radius - CGFloat(j) - 0.5) - radius) <= 2
+                        }
+                        guard follows({ pixel(x + $0 * dx, y + i * dy) }),
+                              follows({ pixel(x + i * dx, y + $0 * dy) }) else { return nil }
+                    }
+                }
+                return (rect, min(CGFloat(half), radius))
+            }
         }
     }
 

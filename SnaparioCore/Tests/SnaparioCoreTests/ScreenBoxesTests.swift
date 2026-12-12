@@ -606,6 +606,62 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
     }
 }
 
+@Test func missingOppositeBordersMatchTheWholeCardEvenWithPageOnTheOtherSides() throws {
+    let bounds = CGRect(x: 12, y: 12, width: 576, height: 276)
+    let page = canvas { context in
+        context.setFillColor(CGColor(gray: 0.9, alpha: 1))
+        context.addPath(CGPath(roundedRect: bounds, cornerWidth: 12, cornerHeight: 12, transform: nil))
+        context.fillPath()
+        // Pale photo pixels can look exactly like a blend of the rim and page.
+        context.setFillColor(CGColor(gray: 0.97, alpha: 1))
+        context.addPath(CGPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), cornerWidth: 10, cornerHeight: 10, transform: nil))
+        context.fillPath()
+    }
+    let frame = CaptureFrame(.adaptive)
+    let whole = try #require(frame.exportCutout(in: page))
+    let expected = try #require(whole.image.dataProvider?.data)
+    let bytes = try #require(CFDataGetBytePtr(expected))
+    for crop in [bounds.insetBy(dx: -1, dy: 2), bounds.insetBy(dx: 2, dy: -1)] {
+        let tight = try #require(page.cropping(to: crop))
+        let cut = try #require(frame.exportCutout(in: tight))
+        try #require(cut.image.width == whole.image.width && cut.image.height == whole.image.height)
+        let data = try #require(cut.image.dataProvider?.data)
+        let pixels = try #require(CFDataGetBytePtr(data))
+        for y in 0..<cut.image.height {
+            let row = UnsafeBufferPointer(start: pixels + y * cut.image.bytesPerRow, count: cut.image.width * 4)
+            let reference = UnsafeBufferPointer(start: bytes + y * whole.image.bytesPerRow, count: row.count)
+            #expect(row.elementsEqual(reference))
+        }
+    }
+}
+
+@Test func adaptiveGridClearsOnlyThePageBetweenCardsAndKeepsWhiteText() throws {
+    func grid(mark: Bool) -> CGImage {
+        canvas { context in
+            context.setFillColor(CGColor(gray: 0.25, alpha: 1))
+            for rect in [CGRect(x: 12, y: 12, width: 280, height: 276),
+                         CGRect(x: 304, y: 12, width: 284, height: 132),
+                         CGRect(x: 304, y: 156, width: 136, height: 130),
+                         CGRect(x: 452, y: 156, width: 136, height: 130)] {
+                context.addPath(CGPath(roundedRect: rect, cornerWidth: 12, cornerHeight: 12, transform: nil))
+                context.fillPath()
+            }
+            if mark { context.fill(CGRect(x: 296, y: 100, width: 3, height: 5)) }
+            context.setFillColor(CGColor(gray: 1, alpha: 1))
+            context.fill(CGRect(x: 60, y: 36, width: 40, height: 8))
+        }
+    }
+    let frame = CaptureFrame(.adaptive)
+    let cut = try #require(frame.exportCutout(in: grid(mark: false)))
+    #expect(cut.rect == CGRect(x: 12, y: 12, width: 576, height: 276))
+    let data = try #require(cut.image.dataProvider?.data)
+    let pixels = try #require(CFDataGetBytePtr(data))
+    func alpha(_ x: Int, _ y: Int) -> UInt8 { pixels[(y - 12) * cut.image.bytesPerRow + (x - 12) * 4 + 3] }
+    #expect(alpha(298, 70) == 0 && alpha(410, 150) == 0 && alpha(446, 200) == 0)
+    #expect(alpha(70, 40) == 255 && alpha(310, 80) == 255 && alpha(490, 260) == 255)
+    #expect(frame.exportCutout(in: grid(mark: true)) == nil)
+}
+
 @Test func selectionRemovesPageTintFromRetinaEdgesWithoutErasingMatchingInteriorPixels() throws {
     let bounds = CGRect(x: 24, y: 40, width: 240, height: 96)
     let frame = CaptureFrame.selection(ScreenBox(bounds, .surface))
