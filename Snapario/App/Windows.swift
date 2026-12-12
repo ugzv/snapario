@@ -11,10 +11,16 @@ final class Windows: NSObject, NSWindowDelegate {
     /// when the last one closes, so a paste lands where the work was.
     private var appBefore: NSRunningApplication?
 
-    func show(title: String, subtitle: String? = nil, size: NSSize, @ViewBuilder content: (NSWindow) -> some View) {
+    func show(title: String, subtitle: String? = nil, size: NSSize, id: String? = nil, @ViewBuilder content: (NSWindow) -> some View) {
+        if let id, let window = open.first(where: { $0.identifier?.rawValue == id }) {
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+            return
+        }
         let window = NSWindow(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        if let id { window.identifier = NSUserInterfaceItemIdentifier(id) }
         window.title = title
         window.subtitle = subtitle ?? ""
         // The content runs to the top edge, so the window reads as one surface.

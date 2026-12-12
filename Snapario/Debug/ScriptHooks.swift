@@ -57,8 +57,8 @@ extension AppDelegate {
         // settings, for checking their looks.
         if let which = environment["SNAPARIO_MENU"] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [self] in
-                let whole = menu()
-                let shown = which == "settings" ? settingsItem().submenu ?? whole : whole
+                if which == "settings" { return showSettings() }
+                let shown = menu()
                 // The open menu holds the run loop, so the timer must run while it does.
                 RunLoop.main.add(Timer(timeInterval: 2.5, target: shown, selector: #selector(NSMenu.cancelTracking), userInfo: nil, repeats: false), forMode: .common)
                 shown.popUp(positioning: nil, at: NSPoint(x: 500, y: 900), in: nil)

@@ -20,7 +20,8 @@ struct Shortcut {
     static let toggleShelf = Shortcut(keyCode: kVK_ANSI_S, key: "s", modifiers: [.control, .option])
     static let copyLatest = Shortcut(keyCode: kVK_ANSI_C, key: "c", modifiers: [.control, .option])
     static let preview = Shortcut(keyCode: kVK_Space, key: " ", modifiers: [])
-    /// The menu's own, not registered with the system.
+    /// Local menu shortcuts.
+    static let settings = Shortcut(keyCode: kVK_ANSI_Comma, key: ",", modifiers: .command)
     static let quit = Shortcut(keyCode: kVK_ANSI_Q, key: "q", modifiers: .command)
 
     /// As macOS writes it, such as "⇧⌘3".
@@ -43,6 +44,7 @@ final class HotKey {
     private static var nextID: UInt32 = 0
     private let id: UInt32
     private var ref: EventHotKeyRef?
+    private(set) var unavailableShortcut: String?
 
     init(_ shortcut: Shortcut, action: @escaping () -> Void) {
         Self.nextID &+= 1
@@ -56,6 +58,7 @@ final class HotKey {
         let hotKeyID = EventHotKeyID(signature: 0x534D_4258 /* "SMBX" */, id: id)
         let status = RegisterEventHotKey(UInt32(shortcut.keyCode), UInt32(shortcut.carbonModifiers), hotKeyID, GetApplicationEventTarget(), 0, &ref)
         if status != noErr {
+            unavailableShortcut = shortcut.label
             Logger.snapario("hotkey").error("Shortcut with key code \(shortcut.keyCode) could not be registered: \(status)")
         }
     }

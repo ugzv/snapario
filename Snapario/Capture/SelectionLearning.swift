@@ -7,6 +7,7 @@ enum SelectionLearning {
     private static var history = UserDefaults.standard.data(forKey: key)
         .flatMap { try? JSONDecoder().decode(PickHistory.self, from: $0) } ?? PickHistory()
 
+    static var hasCorrections: Bool { !history.isEmpty }
     static var active: Bool { UserDefaults.standard.on(Setting.learnPicks) }
     static func reset() {
         history = PickHistory()

@@ -101,6 +101,10 @@ final class ShelfPanel: NSPanel {
         return CGPoint(x: pair[0], y: pair[1])
     }
 
+    static var hasSavedSpot: Bool {
+        UserDefaults.standard.dictionary(forKey: spotsKey)?.isEmpty == false
+    }
+
     static func forgetSpot() {
         UserDefaults.standard.removeObject(forKey: spotsKey)
     }

@@ -13,15 +13,17 @@ enum Main {
     }
 }
 
-/// Snapario shows itself through the menu bar icon and the shelf, which the delegate sets up.
-/// The one scene is there for the standard main menu: while the notes window is open, that
-/// menu is what makes copy, paste and close work.
+/// AppKit manages the windows. The scene provides the standard Mac menu commands.
 struct SnaparioApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var app
 
     var body: some Scene {
         Settings { EmptyView() }
-            // There is no settings window to open: the settings are in the icon's menu.
-            .commands { CommandGroup(replacing: .appSettings) {} }
+            .commands {
+                CommandGroup(replacing: .appSettings) {
+                    Button("Settings…") { app.showSettings() }
+                        .keyboardShortcut(",", modifiers: .command)
+                }
+            }
     }
 }
