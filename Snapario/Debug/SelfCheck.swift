@@ -479,7 +479,9 @@ final class SelfCheck {
             func inlineCredit(_ signed: [UInt8]?, _ plain: [UInt8]?) -> Bool {
                 guard let signed, let plain else { return false }
                 var added = CGRect.null, source = CGRect.null, orange = CGRect.null
-                for y in 510..<600 {
+                // The footer starts under the picture, wherever the canvas puts it.
+                let below = (300..<600).first { plain[($0 * 960 + 480) * 4] == plain[0] } ?? 510
+                for y in below..<600 {
                     let row = y * 960 * 4
                     for x in 0..<960 {
                         let i = row + x * 4
@@ -551,13 +553,13 @@ final class SelfCheck {
         }
         let website = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
         let favicon = website.map { bytes in
-            (510..<600).contains { y in (0..<140).contains { x in
+            (300..<600).contains { y in (0..<140).contains { x in
                 let i = (y * 960 + x) * 4
                 return bytes[i] > 230 && bytes[i + 1] < 30 && bytes[i + 2] > 230
             } }
         }
         expect(browser != nil && website != browser && favicon == true, "cached favicon replaces the browser in exported pixels")
-        // A wide frame used to leave its full inset above the credit and only a few pixels below.
+        // The footer sits close under the picture and leaves the frame's own margin below it.
         var spacious = CaptureFrame(.solid)
         spacious.insetShare = 0.4
         let size = CGSize(width: original.width, height: original.height)
@@ -574,8 +576,7 @@ final class SelfCheck {
                         return bytes[i] > 230 && bytes[i + 1] < 30 && bytes[i + 2] > 230
                     }
                 }
-                let above = band - 1 - (rows.last ?? -1)
-                expect(abs(above - (rows.first ?? -1)) <= 2, "large insets keep equal space above and below the footer")
+                expect(abs((rows.first ?? -1) - Int(plan.gap)) <= 2, "the footer leaves the same margin below as the picture has above")
             } else { expect(false, "spacious footer renders") }
         }
         var small = first

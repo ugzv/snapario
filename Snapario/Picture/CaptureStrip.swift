@@ -36,6 +36,8 @@ nonisolated struct CaptureStrip {
     private let lines: [(words: String, font: NSFont, rect: CGRect)]
     private let credit: CGRect?
     let height: CGFloat
+    /// Room above the text, between the picture and the footer's first line.
+    let lead: CGFloat
 
     /// `noteSize` is the notes' type size, so the strip reads as well as they do once shrunk. On
     /// a narrow picture the type is smaller, or the strip would be taller than the picture.
@@ -75,10 +77,13 @@ nonisolated struct CaptureStrip {
         let detailHeight = ceil(detailFont.ascender - detailFont.descender + detailFont.leading)
         let textHeight = titleHeight + gap + detailHeight
         let content = max(textHeight, source == nil ? 0 : side)
-        let bottom = inset == nil ? padding * 0.85 : max(padding, min(margin * 0.72, fontSize * 1.6))
-        let top = inset.map { max(0, padding - $0) } ?? padding * 0.85
+        // On a framed picture the frame inset is the bottom margin, as wide as the other three sides.
+        // The strip only holds the gap that keeps the text close under the picture.
+        let bottom = inset == nil ? padding * 0.85 : 0
+        let top = inset.map { max(0, padding - $0) + max(padding, min(margin * 0.72, fontSize * 1.6)) } ?? padding * 0.85
+        lead = top
         height = (content + top + bottom).rounded()
-        let center = height / 2
+        let center = bottom + content / 2
         icon = source.map { ($0, CGRect(x: left, y: (center - side / 2).rounded(), width: side, height: side)) }
 
         // Without an icon center each line as a unit, including the credit.
