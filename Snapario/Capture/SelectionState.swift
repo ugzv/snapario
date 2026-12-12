@@ -26,6 +26,8 @@ final class SelectionState {
     var windowMode = false
     /// What a click would take: the thing under the pointer, or in window mode its window.
     var target: Target?
+    /// A possible end for the drag, separate from the area that will be saved.
+    var suggestion: CGPoint?
     /// Where an edge being dragged has caught.
     var guides: [SmartSelect.Guide] = []
     /// True while the Mark button is on, or ⌥ is held: what is picked next is marked first.

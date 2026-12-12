@@ -55,6 +55,9 @@ struct SelectionOverlay: View {
             }
             if let area = state.area, area.width > 0, area.height > 0 {
                 areaFrame(area, in: bounds)
+                if let end = state.suggestion {
+                    suggestedCorner(end, area: area)
+                }
             }
             ForEach(Array(state.batch.picks.items.enumerated()), id: \.offset) { index, pick in
                 if pick.screen == state.display {
@@ -128,6 +131,20 @@ struct SelectionOverlay: View {
     }
 
     // MARK: A drag
+
+    /// One quiet corner on the dimmed screen, without a second selection outline.
+    private func suggestedCorner(_ end: CGPoint, area: CGRect) -> some View {
+        let dx: CGFloat = end.x > area.midX ? -1 : 1
+        let dy: CGFloat = end.y > area.midY ? -1 : 1
+        let corner = Path { path in
+            path.move(to: CGPoint(x: end.x + 23 * dx, y: end.y))
+            path.addLine(to: end)
+            path.addLine(to: CGPoint(x: end.x, y: end.y + 23 * dy))
+        }
+        return corner.stroke(.white.opacity(0.85), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+            .overlay { corner.stroke(Brand.orange, style: StrokeStyle(lineWidth: 2, lineCap: .round)) }
+            .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+    }
 
     private func areaFrame(_ area: CGRect, in bounds: CGRect) -> some View {
         ZStack(alignment: .topLeading) {
@@ -268,22 +285,49 @@ struct FocusPulse: View {
     }
 }
 
-/// A line along each edge a drag has caught on.
+/// A dashed line previews a match. Both gaps stay marked once the edge catches.
 struct SnapLines: View {
     let guides: [SmartSelect.Guide]
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            ForEach(Array(guides.enumerated()), id: \.offset) { _, guide in
-                // A little past the corners, so it reads as a line caught and not a side.
-                let length = guide.to - guide.from + 36
-                Rectangle()
-                    .fill(Brand.orange)
-                    .shadow(color: Brand.orange.opacity(0.8), radius: 4)
-                    .frame(width: guide.vertical ? 1.5 : length, height: guide.vertical ? length : 1.5)
-                    .offset(
-                        x: guide.vertical ? guide.at - 0.75 : guide.from - 18,
-                        y: guide.vertical ? guide.from - 18 : guide.at - 0.75)
+        if !guides.isEmpty {
+            Canvas { context, size in
+                for guide in guides {
+                    func point(_ along: CGFloat, _ across: CGFloat) -> CGPoint {
+                        guide.vertical ? CGPoint(x: along, y: across) : CGPoint(x: across, y: along)
+                    }
+                    let preview = guide.spacing?.snapped == false
+                    var line = Path()
+                    line.move(to: point(guide.at, guide.from - 18))
+                    line.addLine(to: point(guide.at, guide.to + 18))
+                    context.stroke(line, with: .color(Brand.orange),
+                                   style: StrokeStyle(lineWidth: 1.5, dash: preview ? [5, 4] : []))
+
+                    guard let spacing = guide.spacing else { continue }
+                    let mid = (guide.from + guide.to) / 2
+                    for end in [spacing.opposite, guide.at] {
+                        let inner = end + (end == min(spacing.opposite, guide.at) ? spacing.gap : -spacing.gap)
+                        var ruler = Path()
+                        ruler.move(to: point(end, mid))
+                        ruler.addLine(to: point(inner, mid))
+                        for tick in [end, inner] {
+                            ruler.move(to: point(tick, mid - 4))
+                            ruler.addLine(to: point(tick, mid + 4))
+                        }
+                        context.stroke(ruler, with: .color(.white.opacity(0.9)), lineWidth: 3)
+                        context.stroke(ruler, with: .color(Brand.orange), lineWidth: 1.5)
+
+                        guard spacing.snapped else { continue }
+                        let label = Text("\(Int(spacing.gap.rounded()))")
+                            .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                            .foregroundStyle(.white)
+                        let centre = point((end + inner) / 2, mid + (guide.vertical ? -17 : 24))
+                        let badge = CGRect(x: min(max(centre.x - 15, 2), size.width - 32),
+                                           y: min(max(centre.y - 9, 2), size.height - 20), width: 30, height: 18)
+                        context.fill(Path(roundedRect: badge, cornerRadius: 5), with: .color(.black.opacity(0.85)))
+                        context.draw(label, at: CGPoint(x: badge.midX, y: badge.midY))
+                    }
+                }
             }
         }
     }

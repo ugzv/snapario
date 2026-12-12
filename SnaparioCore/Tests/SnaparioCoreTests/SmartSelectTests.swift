@@ -125,6 +125,9 @@ private func lines(wordsAt x: CGFloat) -> [ScreenBox] {
     [word(100, 100, 500), word(100, 120, 500), word(x - 10, 100), word(x + 34, 100), word(x + 10, 120)]
 }
 
+private let video = [picture(106, 84, 522, 293), picture(106, 389, 36, 36),
+                     content(150, 393, 425, 42), content(150, 438, 255, 14)]
+
 /// Each case: what is on screen, the corners dragged, and the area meant.
 private let cropCases: [(String, [ScreenBox], CGPoint, CGPoint, CGRect)] = [
     // Prevents: a crop a few points off the edges it was meant for.
@@ -133,6 +136,12 @@ private let cropCases: [(String, [ScreenBox], CGPoint, CGPoint, CGRect)] = [
     ("leaves open space alone", [card], CGPoint(x: 40, y: 40), CGPoint(x: 730, y: 430), CGRect(x: 40, y: 40, width: 690, height: 390)),
     // Prevents: a lopsided crop round a thing.
     ("matches the margin on the other side", [card], CGPoint(x: 80, y: 70), CGPoint(x: 724, y: 427), CGRect(x: 80, y: 70, width: 640, height: 360)),
+    ("balances a thumbnail and its caption without stripping the starting gap", video,
+     CGPoint(x: 100, y: 70), CGPoint(x: 638, y: 476), CGRect(x: 100, y: 70, width: 534, height: 396)),
+    ("matches both margins when dragging up and left", video,
+     CGPoint(x: 634, y: 466), CGPoint(x: 96, y: 60), CGRect(x: 100, y: 70, width: 534, height: 396)),
+    ("never matches a margin through a neighbouring word", [card, word(712, 200)],
+     CGPoint(x: 80, y: 70), CGPoint(x: 708, y: 430), CGRect(x: 80, y: 70, width: 626, height: 360)),
     // Prevents: a word sliced in two by the side that crosses it.
     ("takes the whole word", [word(300, 100)], CGPoint(x: 80, y: 80), CGPoint(x: 322, y: 140), CGRect(x: 80, y: 80, width: 266, height: 60)),
     // Prevents: an edge caught on one line's word running through the line below.
@@ -156,6 +165,45 @@ private let cropCases: [(String, [ScreenBox], CGPoint, CGPoint, CGRect)] = [
 @Test(arguments: cropCases)
 func cropping(name: String, boxes: [ScreenBox], from: CGPoint, to: CGPoint, expected: CGRect) {
     #expect(SmartSelect.crop(from: from, to: to, in: boxes, window: window).rect == expected, "\(name)")
+}
+
+@Test func equalMarginsShowGuidesBeforeSnappingAndAtExactAlignment() {
+    let start = CGPoint(x: 80, y: 70)
+    for x: CGFloat in [736, 720] {
+        let result = SmartSelect.crop(from: start, to: CGPoint(x: x, y: 430), in: [card], window: window)
+        #expect(result.rect == CGRect(from: start, to: CGPoint(x: x, y: 430)))
+        #expect(result.guides.contains { $0.vertical && $0.at == 720 && $0.spacing?.snapped == (x == 720) })
+        #expect(result.guides.contains { !$0.vertical && $0.at == 430 && $0.spacing?.gap == 30 })
+    }
+}
+
+@Test func predictedCornerDoesNotTakeOverTheDragOrFollowItToAnotherCard() {
+    let start = CGPoint(x: 80, y: 70)
+    let early = CGPoint(x: 120, y: 132)
+    let result = SmartSelect.crop(from: start, to: early, in: [card], window: window, bounds: window)
+    #expect(result.suggestion == CGPoint(x: 720, y: 430))
+    #expect(result.rect == CGRect(from: start, to: early))
+    #expect(result.guides.isEmpty)
+    let reverse = SmartSelect.crop(from: CGPoint(x: 720, y: 430), to: CGPoint(x: 640, y: 340),
+                                   in: [card], window: window, bounds: window)
+    #expect(reverse.suggestion == start)
+    for point in [CGPoint(x: 770, y: 350), CGPoint(x: 40, y: 30)] {
+        #expect(SmartSelect.crop(from: start, to: point, in: [card], window: window, bounds: window).suggestion == nil)
+    }
+}
+
+@Test func extendingPastAThumbnailSuggestsItsCaptionButNotTheNextRow() {
+    let start = CGPoint(x: 100, y: 78)
+    let boxes = video + [picture(106, 470, 522, 293)]
+    let early = SmartSelect.crop(from: start, to: CGPoint(x: 175, y: 115), in: boxes, window: window, bounds: window)
+    #expect(early.suggestion == CGPoint(x: 634, y: 383))
+    #expect(early.rect.origin == start)
+    let below = SmartSelect.crop(from: start, to: CGPoint(x: 510, y: 401), in: boxes, window: window, bounds: window)
+    #expect(below.suggestion == CGPoint(x: 634, y: 458))
+    // A taller top gap would put the mirrored corner inside the avatar row.
+    let full = SmartSelect.crop(from: CGPoint(x: 100, y: 70), to: CGPoint(x: 175, y: 115),
+                                in: boxes, window: window, bounds: window)
+    #expect(full.suggestion == CGPoint(x: 634, y: 466))
 }
 
 /// When another level arrives between hover and click the mark must stay on the

@@ -41,7 +41,7 @@ struct CaptureSettings: View {
         Section("While dragging") {
             Toggle(isOn: $snap) {
                 Text("Snap to edges")
-                Text("Align capture areas and marks with nearby edges. Hold ⌘ to drag freely.")
+                Text("Follow the orange corner to match margins, or snap to nearby edges. Hold ⌘ to drag freely.")
             }
             Toggle("Show a magnifier for screenshots", isOn: $magnifier)
         }

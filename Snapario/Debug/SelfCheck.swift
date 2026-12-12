@@ -227,14 +227,15 @@ final class SelfCheck {
             marking: { _ in }, picture: { _ in nil }, done: { _, _ in },
             collect: { collection.collecting = $0 }, finishBatch: { chosen = collection.picks.items.map(\.rect) })
         // Direct delivery to an offscreen view leaves the user's keyboard and mouse alone.
+        func event(_ type: NSEvent.EventType, _ point: CGPoint, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: CGPoint(x: point.x, y: bounds.height - point.y),
+                modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
         for (index, frame) in frames.enumerated() {
-            func event(_ type: NSEvent.EventType) -> NSEvent {
-                NSEvent.mouseEvent(with: type, location: CGPoint(x: frame.midX, y: bounds.height - frame.midY),
-                    modifierFlags: index == 0 ? .shift : [], timestamp: 0, windowNumber: window.windowNumber,
-                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
-            }
-            view.mouseDown(with: event(.leftMouseDown))
-            view.mouseUp(with: event(.leftMouseUp))
+            let point = CGPoint(x: frame.midX, y: frame.midY)
+            view.mouseDown(with: event(.leftMouseDown, point, index == 0 ? .shift : []))
+            view.mouseUp(with: event(.leftMouseUp, point, index == 0 ? .shift : []))
         }
         view.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
             windowNumber: window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
@@ -250,6 +251,19 @@ final class SelfCheck {
         }
         let set = store.sets.first { $0.items.first?.setID == batch }
         expect(set?.items.map(\.id) == ids, "one freeze keeps separate files in click order")
+        // A fast drag can stop before the frozen picture has been analysed.
+        view.boxes = []
+        let start = CGPoint(x: 18, y: 18), end = CGPoint(x: 148, y: 90)
+        let balanced = frames[0].insetBy(dx: -12, dy: -12)
+        view.mouseDown(with: event(.leftMouseDown, start))
+        view.mouseDragged(with: event(.leftMouseDragged, end))
+        view.boxes = frames.map { ScreenBox($0, .surface) }
+        expect(view.state.area == balanced && view.state.guides.count == 2, "late detection balances a still drag")
+        view.flagsChanged(with: event(.leftMouseDragged, end, .command))
+        expect(view.state.guides.isEmpty && view.state.area == CGRect(from: start, to: end), "Command releases both gaps")
+        view.flagsChanged(with: event(.leftMouseDragged, end))
+        view.mouseUp(with: event(.leftMouseUp, end))
+        expect(collection.picks.items.last?.rect == balanced && view.state.guides.isEmpty, "release keeps the snapped crop")
         expect(NSPasteboard.shelf.changeCount == board, "collecting a batch preserves the clipboard")
     }
 

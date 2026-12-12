@@ -12,7 +12,9 @@ final class SelectionView: NSView {
     /// What was seen on this screen's frozen picture, in the overlay's points. It arrives a
     /// moment after the overlay opens.
     var boxes: [ScreenBox] = [] {
-        didSet { updateHover() }
+        didSet {
+            if drag != nil, state.area != nil { updateDrag() } else { updateHover() }
+        }
     }
     var bar: NSView?
     /// How far above the bottom of the screen the bar goes, clear of the Dock.
@@ -23,7 +25,7 @@ final class SelectionView: NSView {
 
     /// A drag: where the button went down, the first corner (which Space moves) and where the
     /// pointer last was.
-    private var drag: (press: CGPoint, anchor: CGPoint, corner: CGPoint)?
+    private var drag: (press: CGPoint, anchor: CGPoint, corner: CGPoint, snapping: Bool)?
     /// While Space moves a drag, where the pointer last was.
     private var movingFrom: CGPoint?
     /// The window a click would take part of, or all of.
@@ -225,6 +227,7 @@ final class SelectionView: NSView {
         picked = pick
         state.target = nil
         state.guides = []
+        state.suggestion = nil
         state.marking = SelectionState.Marking(rect: rect)
         marking = SelectionMarking(
             state: state, view: self, boxes: boxes.filter { rect.insetBy(dx: -3, dy: -3).contains($0.rect) },
@@ -290,6 +293,7 @@ final class SelectionView: NSView {
         movingFrom = nil
         state.area = nil
         state.guides = []
+        state.suggestion = nil
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -310,7 +314,7 @@ final class SelectionView: NSView {
             return
         }
         let point = place(of: event)
-        drag = (point, point, point)
+        drag = (point, point, point, snaps(event))
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -321,23 +325,30 @@ final class SelectionView: NSView {
         guard var drag else { return }
         let point = place(of: event)
         if state.area == nil, hypot(point.x - drag.press.x, point.y - drag.press.y) < Self.minSide { return }
-        var area: CGRect
         if let last = movingFrom {
             drag.anchor = CGPoint(x: drag.anchor.x + point.x - last.x, y: drag.anchor.y + point.y - last.y)
             movingFrom = point
         }
         drag.corner = point
-        if movingFrom == nil, snaps(event) {
-            let window = windows.map { local($0.bounds) }.first { $0.contains(drag.press) }
-            (area, state.guides) = SmartSelect.crop(from: drag.anchor, to: drag.corner, in: boxes, window: window)
-        } else {
-            (area, state.guides) = (CGRect(from: drag.anchor, to: drag.corner), [])
-        }
+        drag.snapping = snaps(event)
         self.drag = drag
-        state.area = area.intersection(bounds).integral
         state.target = nil
         state.pointer = point
+        updateDrag()
         placeBar()
+    }
+
+    private func updateDrag() {
+        guard let drag else { return }
+        let area: CGRect
+        if movingFrom == nil, drag.snapping {
+            let window = windows.lazy.map { self.local($0.bounds) }.first { $0.contains(drag.press) }
+            (area, state.guides, state.suggestion) = SmartSelect.crop(
+                from: drag.anchor, to: drag.corner, in: boxes, window: window, bounds: bounds)
+        } else {
+            (area, state.guides, state.suggestion) = (CGRect(from: drag.anchor, to: drag.corner), [], nil)
+        }
+        state.area = area.intersection(bounds).integral
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -356,6 +367,7 @@ final class SelectionView: NSView {
         drag = nil
         movingFrom = nil
         state.guides = []
+        state.suggestion = nil
         if state.batch.collecting {
             if area.width >= Self.minSide, area.height >= Self.minSide {
                 state.batch.picks.toggle(screen: state.display, rect: area)
@@ -378,6 +390,11 @@ final class SelectionView: NSView {
 
     override func flagsChanged(with event: NSEvent) {
         state.optionHeld = event.modifierFlags.contains(.option)
+        guard state.area != nil, let drag else { return }
+        let snapping = snaps(event)
+        guard drag.snapping != snapping else { return }
+        self.drag?.snapping = snapping
+        updateDrag()
     }
 
     /// ⌘↩ copies at once, also while a note is being typed.

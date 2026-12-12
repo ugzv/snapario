@@ -188,6 +188,14 @@ public enum SmartSelect {
         public var at: CGFloat
         public var from: CGFloat
         public var to: CGFloat
+        /// A matching pair of gaps. A preview shows where the moving edge would catch.
+        public var spacing: Spacing?
+
+        public struct Spacing: Equatable, Sendable {
+            public let opposite: CGFloat
+            public let gap: CGFloat
+            public let snapped: Bool
+        }
     }
 
     /// What the two corners of a drag were meant to span. A side catches on the edge of the
@@ -195,11 +203,12 @@ public enum SmartSelect {
     /// clean place is close by. The side being dragged also stops where it leaves the same
     /// space around what is held as the other side does.
     public static func crop(
-        from anchor: CGPoint, to point: CGPoint, in boxes: [ScreenBox], window: CGRect?, tolerance: CGFloat = 6
-    ) -> (rect: CGRect, guides: [Guide]) {
+        from anchor: CGPoint, to point: CGPoint, in boxes: [ScreenBox], window: CGRect?, tolerance: CGFloat = 6,
+        bounds: CGRect? = nil
+    ) -> (rect: CGRect, guides: [Guide], suggestion: CGPoint?) {
         let raw = CGRect(from: anchor, to: point)
         var guides: [Guide] = []
-        func side(_ edge: Side, held: CGRect) -> CGFloat {
+        func side(_ edge: Side) -> CGFloat {
             let wanted = edge.of(raw)
             let cuts = { (at: CGFloat) in cutCount(at, edge, across: raw, boxes) }
             // The window first: a few points past it, or short of it, was meant for its edge.
@@ -222,27 +231,105 @@ public enum SmartSelect {
                 }
             }
             if let near { return near }
-            let moving = edge.isVertical ? wanted == point.x : wanted == point.y
-            if moving, let even = even(wanted, edge, of: raw, around: held), abs(even - wanted) <= tolerance, cuts(even) == 0 {
-                return even
-            }
             return clear(wanted, edge, across: raw, boxes)
         }
-        let held = boxes.reduce(CGRect.null) {
-            raw.insetBy(dx: -tolerance, dy: -tolerance).contains($1.rect) ? $0.union($1.rect) : $0
+        let moving: [Side] = [point.x >= anchor.x ? .right : .left, point.y >= anchor.y ? .bottom : .top]
+        let limit = bounds.map { window?.intersection($0) ?? $0 }
+        let predicted = limit.flatMap { suggestion(from: anchor, to: point, in: boxes, limit: $0) }
+        let nearby = raw.insetBy(dx: -tolerance, dy: -tolerance)
+        let held = predicted ?? boxes.reduce(CGRect.null) {
+            nearby.contains($1.rect) ? $0.union($1.rect) : $0
         }
-        let ends = Side.allCases.map { side($0, held: held) }
+        var ends = Side.allCases.map(side)
+        var matches: [Side: Guide.Spacing] = [:]
+        // Measure from the press, before an edge snap can eat a narrow starting gap.
+        for edge in moving where !held.isNull {
+            let fixed = edge.opposite
+            let gap = (fixed.of(raw) - fixed.of(held)) * fixed.outward
+            let room = (edge.of(raw) - edge.of(held)) * edge.outward
+            guard gap >= 4, ends[fixed.rawValue] != window.map(fixed.of),
+                  cutCount(fixed.of(raw), fixed, across: raw, boxes) == 0 else { continue }
+            if predicted != nil { ends[fixed.rawValue] = fixed.of(raw) }
+            let distance = abs(room - gap)
+            let reach = min(gap, 2 * tolerance)
+            let target = edge.of(held) + gap * edge.outward
+            // Keep window snaps and never trade a clean cut for a sliced word.
+            guard distance <= tolerance * 3, room >= 4 || predicted != nil,
+                  ends[edge.rawValue] != window.map(edge.of),
+                  bounds.map({ (target - edge.of($0)) * edge.outward <= 0 }) ?? true,
+                  cutCount(target, edge, across: raw, boxes) == 0 else { continue }
+            let snapped = room >= 4 && distance <= reach
+            ends[fixed.rawValue] = fixed.of(raw)
+            if snapped { ends[edge.rawValue] = target }
+            matches[edge] = Guide.Spacing(opposite: fixed.of(raw), gap: gap, snapped: snapped)
+        }
         let rect = CGRect(x: ends[0], y: ends[2], width: ends[1] - ends[0], height: ends[3] - ends[2]).standardized
-        for (edge, at) in zip(Side.allCases, ends) where at != edge.of(raw) {
-            guides.append(edge.isVertical
-                ? Guide(vertical: true, at: at, from: rect.minY, to: rect.maxY)
-                : Guide(vertical: false, at: at, from: rect.minX, to: rect.maxX))
+        for (edge, at) in zip(Side.allCases, ends) {
+            let spacing = matches[edge]
+            guard at != edge.of(raw) || spacing != nil else { continue }
+            let line = spacing.map { edge.of(held) + $0.gap * edge.outward } ?? at
+            guides.append(Guide(vertical: edge.isVertical, at: line,
+                                from: edge.isVertical ? rect.minY : rect.minX,
+                                to: edge.isVertical ? rect.maxY : rect.maxX, spacing: spacing))
         }
-        return (rect, guides)
+        let corner = predicted.map { CGPoint(x: 2 * $0.midX - anchor.x, y: 2 * $0.midY - anchor.y) }
+        return (rect, guides, matches.count == 2 ? nil : corner)
     }
 
-    private enum Side: CaseIterable {
+    /// Mirror the press across an item only when it starts close to a corner
+    /// and the drag runs towards it. Never stretch the selection to this hint.
+    private static func suggestion(from anchor: CGPoint, to point: CGPoint, in boxes: [ScreenBox],
+                                   limit: CGRect) -> CGRect? {
+        let dx: CGFloat = point.x > anchor.x ? 1 : -1
+        let dy: CGFloat = point.y > anchor.y ? 1 : -1
+        guard abs(point.x - anchor.x) >= 4, abs(point.y - anchor.y) >= 4 else { return nil }
+        var best: ScreenBox?
+        var distance = CGFloat.infinity
+        for box in boxes {
+            let r = box.rect
+            guard r.width >= 48, r.height >= 24 else { continue }
+            let x = dx * (r.midX - anchor.x) - r.width / 2
+            let y = dy * (r.midY - anchor.y) - r.height / 2
+            guard (4...32).contains(x), (4...32).contains(y), x + y < distance,
+                  limit.contains(r.insetBy(dx: -x, dy: -y)) else { continue }
+            best = box
+            distance = x + y
+        }
+        guard let best else { return nil }
+        var target = best.rect
+        // Grow past a picture to include the caption as a unit, never the next thumbnail.
+        if best.kind == .picture, dy > 0 {
+            let caption = boxes.filter {
+                let r = $0.rect
+                return r.minY >= target.maxY && r.maxY <= target.maxY + min(120, target.height / 2)
+                    && r.minX >= target.minX && r.maxX <= target.maxX
+                    && ($0.isDetail || ($0.kind == .picture && r.width <= 48))
+            }.sorted { $0.rect.minY < $1.rect.minY }
+            let mirroredBottom = 2 * target.midY - anchor.y
+            if point.y >= target.maxY || caption.first.map({ $0.rect.minY < mirroredBottom }) == true {
+                for box in caption {
+                    if box.rect.minY - target.maxY > 18 { break }
+                    target = target.union(box.rect)
+                }
+            }
+        }
+        let corner = CGPoint(x: 2 * target.midX - anchor.x, y: 2 * target.midY - anchor.y)
+        guard (point.x - corner.x) * dx <= 18, (point.y - corner.y) * dy <= 18,
+              limit.contains(CGRect(from: anchor, to: corner)) else { return nil }
+        return target
+    }
+
+    private enum Side: Int, CaseIterable {
         case left, right, top, bottom
+
+        var opposite: Side {
+            switch self {
+            case .left: .right
+            case .right: .left
+            case .top: .bottom
+            case .bottom: .top
+            }
+        }
 
         var isVertical: Bool { self == .left || self == .right }
         /// The way that makes the area larger.
@@ -309,20 +396,6 @@ public enum SmartSelect {
         else { return best.at }
         let start = edge == .left ? area.maxX : area.minX
         return (wanted - start) / (end - start) >= mostOfALine ? end : best.at
-    }
-
-    /// Where this side leaves the margin the opposite side has round what is held.
-    private static func even(_ wanted: CGFloat, _ edge: Side, of area: CGRect, around held: CGRect) -> CGFloat? {
-        guard !held.isNull else { return nil }
-        let opposite: Side = switch edge {
-        case .left: .right
-        case .right: .left
-        case .top: .bottom
-        case .bottom: .top
-        }
-        let margin = (opposite.of(area) - opposite.of(held)) * opposite.outward
-        // No room on the other side is nothing to match.
-        return margin >= 4 ? edge.of(held) + margin * edge.outward : nil
     }
 }
 

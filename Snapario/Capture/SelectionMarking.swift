@@ -85,9 +85,8 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     private func box(from press: CGPoint, to point: CGPoint, snapping: Bool) -> (box: CGRect, guides: [SmartSelect.Guide])? {
         guard let rect = state.marking?.rect, hypot(point.x - press.x, point.y - press.y) >= SelectionView.minSide
         else { return nil }
-        let meant = snapping
-            ? SmartSelect.crop(from: press, to: point, in: boxes, window: rect)
-            : (rect: CGRect(from: press, to: point), guides: [])
+        guard snapping else { return (CGRect(from: press, to: point).intersection(rect), []) }
+        let meant = SmartSelect.crop(from: press, to: point, in: boxes, window: rect)
         return (meant.rect.intersection(rect), meant.guides)
     }
 

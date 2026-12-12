@@ -77,7 +77,7 @@ Whatever is under the pointer lights up: a button, a paragraph of text, a list e
 
 The orange outline glides between levels as you scroll. A brief ripple and a light tap on supported trackpads signal a settled target. Reduce Motion turns these cues off. The highlight follows the corners of a card, a round button or a pill when Snapario can see the outline. The saved crop stays rectangular. In a feed, point at a thumbnail to take the picture. Press ↑ to include the post when Snapario can see its edges or the dividers between posts. Changes in text colour and vertical separators help it pick out individual links and labels.
 
-During a screenshot drag a magnifier follows the snapped corner. The edges of a drag catch on the edges of what is on screen and of the window, and on the spot that leaves equal space on both sides. An edge does not cut a word or a line in half when a clean place is close, and runs on to the end of lines you have mostly taken. Hold ⌘ to drag freely, and Space to move the area while you drag it.
+During a screenshot drag a magnifier follows the snapped corner. Start just outside a corner of a picture or card and drag towards it. A small orange corner suggests where to stop. Dashed lines preview equal margins. When an edge snaps, paired numbers show the matching gaps in points. You can also snap directly to an item or window edge. An edge does not cut a word or a line in half when a clean place is close, and runs on to the end of lines you have mostly taken. Hold ⌘ to drag freely, and Space to move the area while you drag it.
 
 ## Freeze and mark
 
