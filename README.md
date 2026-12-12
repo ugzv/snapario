@@ -131,7 +131,7 @@ Then say "look at my last screenshots", or point further back: "the build error 
 
 ## Privacy
 
-There is no account, no telemetry and no analytics. Pictures are read, named and searched on your Mac, with Apple's own models. To show a website’s icon, Snapario may request its favicon and home page, then follow the icon link. Turn off “Download website icons” in Settings → Privacy to use only cached icons.
+There is no account, no telemetry and no analytics. Pictures are read, named and searched on your Mac, with Apple's own models. To show a website’s icon, Snapario may request its favicon and home page, then follow the icon link. Snapario checks its cache and public icon files in a local project named after the full host before requesting an icon. Turn off “Download website icons” in Settings → Privacy to use only local and cached icons.
 
 ## Build from source
 

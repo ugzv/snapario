@@ -9,9 +9,9 @@ nonisolated struct CaptureStrip {
         let image: NSImage
         let site: Bool
 
-        init?(appBundleID: String?, favicon: URL?) {
-            if let favicon, let icon = NSImage(contentsOf: favicon), icon.isValid {
-                image = icon
+        init?(appBundleID: String?, favicon: NSImage?) {
+            if let favicon {
+                image = favicon
                 site = true
             } else if let app = appBundleID.flatMap({ NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }) {
                 image = NSWorkspace.shared.icon(forFile: app.path)

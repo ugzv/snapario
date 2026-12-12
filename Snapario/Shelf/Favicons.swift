@@ -12,9 +12,30 @@ final class Favicons {
     static let folder = ShelfDisk.folder.appendingPathComponent("Favicons", isDirectory: true)
     @ObservationIgnored var onDownload: ((String) -> Void)?
 
-    nonisolated static func file(_ host: String, in folder: URL) -> URL? {
+    nonisolated private static func file(_ host: String, in folder: URL) -> URL? {
         guard !host.isEmpty, host != ".", host != "..", !host.contains("/") else { return nil }
         return folder.appendingPathComponent(host, isDirectory: false)
+    }
+
+    /// Private sites can redirect icon requests to a login page. Check only
+    /// public assets in the project whose folder matches the full hostname.
+    nonisolated static func image(_ host: String, in folder: URL, projects: URL?) -> NSImage? {
+        guard let cache = file(host, in: folder) else { return nil }
+        if let icon = NSImage(contentsOf: cache), icon.isValid { return icon }
+        guard let projects, host.contains("."), !host.hasPrefix("."),
+              let project = file(host, in: projects),
+              FileManager.default.fileExists(atPath: project.path) else { return nil }
+        let root = projects.resolvingSymlinksInPath().appendingPathComponent(host, isDirectory: true)
+        for asset in ["public/app-icon-192.png", "public/favicon.png", "public/favicon.ico", "src/app/favicon.ico"] {
+            for path in [asset, "frontend/" + asset] {
+                let url = root.appendingPathComponent(path)
+                guard FileManager.default.fileExists(atPath: url.path),
+                      url.resolvingSymlinksInPath().path == url.path,
+                      let icon = NSImage(contentsOf: url), icon.isValid else { continue }
+                return icon
+            }
+        }
+        return nil
     }
 
     func stopDownloads() {
@@ -25,7 +46,7 @@ final class Favicons {
     func load(_ host: String) {
         guard images[host] == nil, loading[host] == nil, let file = Self.file(host, in: Self.folder) else { return }
         loading[host] = Task {
-            var image = NSImage(contentsOf: file)
+            var image = Self.image(host, in: Self.folder, projects: ProjectFolders.root)
             guard !Task.isCancelled else { return }
             if image == nil, !UserDefaults.standard.on(Setting.siteIcons) {
                 loading[host] = nil

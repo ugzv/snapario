@@ -459,9 +459,19 @@ final class SelfCheck {
         expect(browser != nil && website != browser && favicon == true, "cached favicon replaces the browser in exported pixels")
         let branded = Annotator.render(noStrip, presentation)?.0.rgbaBytes(width: 96, height: 60)
         expect(plain != nil && branded != nil && plain != branded, "Adaptive uses the favicon even with the strip hidden")
+        let local = ProjectFolders.root.appendingPathComponent("example.test/frontend/public/app-icon-192.png")
+        let iconData = try? Data(contentsOf: file)
         try? Data().write(to: file)
         let corrupt = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
         expect(corrupt == browser, "a broken favicon falls back to the browser")
+        try? FileManager.default.createDirectory(at: local.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? iconData?.write(to: local)
+        defer { try? FileManager.default.removeItem(at: local) }
+        let project = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
+        expect(project == website, "a private site can use the icon from its exact local project")
+        first.sourceHost = "other.example.test"
+        let sibling = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
+        expect(sibling == browser, "a subdomain cannot inherit a different project’s icon")
         store.beautify(ids)
         let look = store.item(first.id)?.frame
         store.beautify(ids)

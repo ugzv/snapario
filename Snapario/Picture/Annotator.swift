@@ -25,6 +25,7 @@ nonisolated enum Annotator {
         var desktopID: UUID?
         var assets: URL?
         var favicons: URL?
+        var projects: URL?
 
         func asset(_ id: UUID?) -> CGImage? {
             guard let id, let assets else { return nil }
@@ -117,7 +118,7 @@ nonisolated enum Annotator {
             var source: CaptureStrip.SourceIcon?
             if frame.background == .adaptive || (showStrip && plan.size.width >= 240) {
                 let favicon = options.favicons.flatMap { folder in
-                    item.sourceHost.flatMap { Favicons.file($0, in: folder) }
+                    item.sourceHost.flatMap { Favicons.image($0, in: folder, projects: options.projects) }
                 }
                 source = CaptureStrip.SourceIcon(appBundleID: item.sourceBundleID, favicon: favicon)
             }
