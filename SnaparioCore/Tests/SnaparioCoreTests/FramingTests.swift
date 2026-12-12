@@ -242,6 +242,30 @@ func rowsOfASet(aspects: [CGFloat], rows: Int, expected: [Int]) {
     #expect(top.hue == bottom.hue && top.center.y < bottom.center.y)
 }
 
+@Test func discardedCornersCannotTurnACreamCardBlue() {
+    let white: [UInt8] = [255, 255, 255, 255]
+    let cream: [UInt8] = [255, 246, 232, 255]
+    let blue: [UInt8] = [0, 100, 255, 255]
+    var card = Array(repeating: white, count: 32 * 32)
+    for i in 320..<640 { card[i] = cream }
+    let plain = AdaptivePalette(rgba: card.flatMap { $0 }, side: 32)
+    card[0] = blue
+    let rounded = AdaptivePalette(rgba: card.flatMap { $0 }, side: 32)
+    #expect(rounded.hue == plain.hue && rounded.secondary == plain.secondary)
+}
+
+@Test func sparseBlueControlsDoNotMakeEveryNeutralPageBlue() {
+    let white: [UInt8] = [255, 255, 255, 255]
+    let blue: [UInt8] = [0, 100, 255, 255]
+    let amber: [UInt8] = [255, 154, 50, 255]
+    let paper = AdaptivePalette(rgba: white, side: 1)
+    #expect(!(0.5...0.7).contains(paper.hue))
+    let controls = Array(repeating: blue, count: 10) + [amber] + Array(repeating: white, count: 1589)
+    let mixed = AdaptivePalette(rgba: controls.flatMap { $0 }, side: 40)
+    #expect((0.5...0.7).contains(mixed.hue))
+    #expect((0.02...0.15).contains(mixed.secondary))
+}
+
 @Test func adaptiveLimitsIconTintEvenOnWhitePages() {
     let white = [UInt8](repeating: 255, count: 16)
     let red: [UInt8] = [255, 0, 0, 255]

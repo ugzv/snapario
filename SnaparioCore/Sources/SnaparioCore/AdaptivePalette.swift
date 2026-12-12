@@ -9,12 +9,14 @@ public struct AdaptivePalette: Sendable {
     public let intensity: CGFloat
     public let center: CGPoint
     public let dark: Bool
+    public let sparse: Bool
     public let pattern: Pattern
 
     public init(rgba: [UInt8], side: Int, icon: [UInt8] = []) {
         let picture = Sample(rgba, side: side)
         dark = picture.dark
-        let hue = picture.hue ?? (dark ? CGFloat(0.61) : 0.08)
+        // Neutral pages range from warm paper to cool graphite as the ink coverage grows.
+        let hue = picture.hue ?? (picture.brightness > 0.88 ? CGFloat(0.095) : 0.45)
         self.hue = hue
         intensity = min(1, sqrt(picture.energy) * 2)
         center = picture.center
@@ -26,14 +28,15 @@ public struct AdaptivePalette: Sendable {
             pattern = .mist
         }
 
-        // Prefer a second color already in the picture. Wrap at red and
-        // keep distant hues out of the ramp so it doesn't cross gray.
+        // On mostly neutral screens a smaller accent can be far from the main
+        // hue. Keep it in the light and shadow stops, with a soft transition.
+        sparse = picture.energy < 0.01
+        let distances: ClosedRange<CGFloat> = sparse ? 0.1...0.5 : 0.05...0.21
         let neighbor = picture.votes.indices.filter {
-            let distance = abs(Self.delta(CGFloat($0) / CGFloat(Self.binCount) - hue))
-            return (0.05...0.21).contains(distance)
+            distances.contains(abs(Self.delta(CGFloat($0) / CGFloat(Self.binCount) - hue)))
         }.max { picture.votes[$0] < picture.votes[$1] }
         var drift: CGFloat = hue < 0.32 || hue > 0.8 ? -0.07 : 0.07
-        if picture.hue != nil, let neighbor, picture.votes[neighbor] > picture.total * 0.08 {
+        if picture.hue != nil, let neighbor, picture.votes[neighbor] > picture.total * (sparse ? 0.03 : 0.08) {
             drift = Self.delta(CGFloat(neighbor) / CGFloat(Self.binCount) - hue)
         }
         // A site may nudge only the secondary color by at most six degrees.
@@ -53,11 +56,12 @@ public struct AdaptivePalette: Sendable {
         var energy: CGFloat = 0
         var concentration: CGFloat = 0
         var center = CGPoint(x: 0.5, y: 0.5)
-        var dark = true
+        var brightness: CGFloat = 1
+        var dark: Bool { brightness >= 0.57 }
 
         init(_ rgba: [UInt8], side: Int) {
             guard side > 0 else { return }
-            var brightness: CGFloat = 0, weight: CGFloat = 0, area: CGFloat = 0
+            var light: CGFloat = 0, weight: CGFloat = 0, area: CGFloat = 0
             var moment = CGPoint.zero
             let band = max(1, side / 8)
             for i in 0..<(rgba.count / 4) {
@@ -67,9 +71,12 @@ public struct AdaptivePalette: Sendable {
                 let g = CGFloat(rgba[4 * i + 1]) / 255
                 let b = CGFloat(rgba[4 * i + 2]) / 255
                 let x = i % side, y = i / side
-                let edge: CGFloat = min(x, y, side - 1 - x, side - 1 - y) < band ? 3 : 1
-                brightness += (0.2126 * r + 0.7152 * g + 0.0722 * b) * edge
+                let dx = min(x, side - 1 - x), dy = min(y, side - 1 - y)
+                let edge: CGFloat = min(dx, dy) < band ? 3 : 1
+                light += (0.2126 * r + 0.7152 * g + 0.0722 * b) * edge
                 weight += alpha * edge
+                // The corners of a rounded card can still contain the surrounding page.
+                if max(dx, dy) < side / 16 { continue }
                 area += alpha
 
                 let peak = max(r, g, b)
@@ -85,7 +92,7 @@ public struct AdaptivePalette: Sendable {
                 moment.x += vote * (CGFloat(x) + 0.5)
                 moment.y += vote * (CGFloat(y) + 0.5)
             }
-            dark = brightness >= weight * 0.57
+            if weight > 0 { brightness = light / weight }
             total = votes.reduce(0, +)
             guard total > 0 else { return }
             energy = total / area

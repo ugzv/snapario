@@ -124,7 +124,7 @@ nonisolated enum WindowFrame {
                 waves(frame.background, context, canvas)
             }
         } else if frame.background == .adaptive {
-            let side = 32
+            let side = 96
             let sample = subject?.rgbaBytes(width: side, height: side, quality: .high) ?? []
             let icon = source?.site == true ? source?.image.cgImage(forProposedRect: nil, context: nil, hints: nil) : nil
             let palette = AdaptivePalette(rgba: sample, side: side, icon: icon?.rgbaBytes(width: side, height: side, quality: .high) ?? [])
@@ -196,13 +196,21 @@ nonisolated enum WindowFrame {
             NSColor(hue: hue, saturation: saturation, brightness: brightness, alpha: 1).cgColor
         }
         let h = palette.hue, accent = palette.secondary, color = palette.intensity
-        let stops = palette.dark
-            ? [tint(accent, 0.06 + 0.14 * color, 1), tint(h, 0.19 + 0.38 * color, 0.93),
-               tint(h, 0.26 + 0.53 * color, 0.65), tint(accent, 0.24 + 0.46 * color, 0.36),
-               tint(accent, 0.27 + 0.44 * color, 0.21)]
-            : [tint(accent, 0.06, 1), tint(accent, 0.1 + 0.13 * color, 0.99),
-               tint(h, 0.13 + 0.25 * color, 0.98), tint(h, 0.07 + 0.08 * color, 1),
-               tint(accent, 0.04, 1)]
+        let stops: [CGColor]
+        if !palette.dark {
+            stops = [tint(accent, 0.06, 1), tint(accent, 0.1 + 0.13 * color, 0.99),
+                     tint(h, 0.13 + 0.25 * color, 0.98), tint(h, 0.07 + 0.08 * color, 1),
+                     tint(accent, 0.04, 1)]
+        } else if palette.sparse {
+            // Carry small accents into the highlights and keep the main hue in the shadows.
+            stops = [tint(accent, 0.09, 1), tint(accent, 0.18 + color, 0.94),
+                     tint(accent, 0.09 + color, 0.76), tint(h, 0.18 + color, 0.48),
+                     tint(h, 0.19 + color, 0.25)]
+        } else {
+            stops = [tint(accent, 0.06 + 0.14 * color, 1), tint(h, 0.19 + 0.38 * color, 0.93),
+                     tint(h, 0.26 + 0.53 * color, 0.65), tint(accent, 0.24 + 0.46 * color, 0.36),
+                     tint(accent, 0.27 + 0.44 * color, 0.21)]
+        }
         let side = 256
         guard let gradient = CGGradient(colorsSpace: context.colorSpace, colors: stops as CFArray, locations: nil) else { return }
         guard strength > 0, let ramp = CGContext.rgba(side, 1, space: context.colorSpace),
