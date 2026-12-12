@@ -137,11 +137,13 @@ const lit = $("[data-lit]", frozen);
 const noteField = $("[data-note]", frozen);
 const noteInput = $("input", noteField);
 const markButton = $('[data-act="mark"]', frozenBar);
-const TAKE = "Click to take what is lit";
-const MARK = "Click or drag, then type";
+const touch = matchMedia("(pointer: coarse)").matches;
+const TAKE = touch ? "Tap to capture" : "Click to capture";
+const MARK = touch ? "Tap to add a note" : "Click or drag, then type";
 let marks = []; // As shares of the picture, so they hold when it is resized: `{ x, y, w, h, note }`.
 let markOn = false; // Mark was pressed.
-let byFinger = false;
+let byFinger = touch;
+frozenSay.textContent = TAKE;
 let mark = false; // Marking, by Mark or by ⌥ held.
 let editing = null;
 let levels = []; // What is under the pointer, smallest first.
@@ -232,7 +234,7 @@ function take(box) {
   lit.className = "lit taken";
   lit.hidden = false;
   lit.dataset.size = "";
-  say(`Taken · ${Math.round(box.w)} × ${Math.round(box.h)}`, 2400);
+  say(`Captured · ${Math.round(box.w)} × ${Math.round(box.h)}`, 2400);
 }
 
 function addMark(share) {
@@ -395,11 +397,11 @@ const shelf = new Shelf(shelfRoot, {
   ...sampleShelf({ youtube: true }),
   width: widthFor(),
   on: {
-    hide: () => shelf.say("In the app this puts the shelf away."),
-    capture: () => shelf.say("Try a capture on the Mac at the top."),
-    record: () => shelf.say("Recording is shown further down."),
-    more: () => shelf.say("In the app: capture, record, clear and settings."),
-    send: () => shelf.say("In the app, drag it to where it belongs."),
+    hide: () => shelf.say("In the Mac app, this hides the shelf."),
+    capture: () => shelf.say("Try the screenshot demo at the top of the page."),
+    record: () => shelf.say("Try the recording demo below."),
+    more: () => shelf.say("Open capture controls and settings in the Mac app."),
+    send: () => shelf.say("In the Mac app, drag this into a message."),
   },
 });
 place(shelfRoot, { width: shelf.width });
@@ -474,7 +476,7 @@ recStart.addEventListener("click", () => {
   const began = performance.now();
   let seen = -1;
   frames.replaceChildren();
-  framesSay.textContent = "Recording. Each change becomes a key frame.";
+  framesSay.textContent = "Recording the sample steps…";
   recordingState(true);
   const tick = () => {
     const ms = performance.now() - began;
@@ -484,14 +486,14 @@ recStart.addEventListener("click", () => {
       keepFrame();
     }
     $("b", recTime).textContent = `0:${String(Math.floor(ms / 1000)).padStart(2, "0")}`;
-    if (ms > LENGTH + 1200) stopRecording("Saved to the shelf and copied. Its key frames:");
+    if (ms > LENGTH + 1200) stopRecording("Key frames from the sample recording");
   };
   recording = setInterval(tick, 100);
   tick();
 });
-recStop.addEventListener("click", () => stopRecording("Saved to the shelf and copied. Its key frames:"));
+recStop.addEventListener("click", () => stopRecording("Key frames from the sample recording"));
 recDrop.addEventListener("click", () => {
-  stopRecording("Thrown away. Nothing was saved.");
+  stopRecording("Recording discarded.");
   frames.replaceChildren();
   progress(0);
 });
@@ -503,15 +505,15 @@ const sizes = { build: [480, 290], notifications: [400, 300], signup: [260, 320]
 const asks = {
   last: {
     found: [["build", "Terminal · 22m"], ["notifications", "figma.com · 1h"], ["signup", "figma.com · 1h"]],
-    answer: "The newest is a build error: Invoice has no “total”. I’ll add it.",
+    answer: "The build failed on line 42. The Invoice type has no “total” property.",
   },
   error: {
-    found: [["build", "Terminal · project acme-api"]],
-    answer: "Line 42 of invoice.ts reads “total”, which Invoice does not declare. Adding it now.",
+    found: [["build", "acme-api"]],
+    answer: "In invoice.ts, line 42 reads “total”. Check whether the field was renamed on Invoice.",
   },
   form: {
-    found: [["signup", "figma.com · project acme-web"]],
-    answer: "Found it. I’ll build the form with its name, email and password fields.",
+    found: [["signup", "acme-web"]],
+    answer: "The form asks for a name, work email and password. The button says “Continue”.",
   },
 };
 const session = $("[data-session]");
@@ -619,7 +621,7 @@ function applyHiding() {
     const down = scan.parentElement.offsetHeight;
     scan.animate([{ opacity: 1, translate: "0 -90px" }, { opacity: 1, translate: `0 ${down}px` }], { duration: 750, easing: "ease-in-out" });
   }
-  $("[data-hide-state]").textContent = on.details || on.people ? "What they get" : "On your screen";
+  $("[data-hide-state]").textContent = on.details || on.people ? "Shared screenshot" : "On your screen";
 }
 for (const toggle of toggles) {
   toggle.addEventListener("click", () => {

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy: Snapario</title>
-<meta name="description" content="Snapario has no account, no telemetry and no analytics. What it keeps, what it sends and when.">
+<meta name="description" content="See what Snapario saves on your Mac, how privacy rules work and what connected agents can read.">
 <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/assets/icon-180.png">
 <link rel="preload" href="/assets/tiktoksans.woff2" as="font" type="font/woff2" crossorigin>
@@ -13,7 +13,7 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://snapario.com/privacy">
 <meta property="og:title" content="Privacy: Snapario">
-<meta property="og:description" content="Snapario has no account, no telemetry and no analytics. What it keeps, what it sends and when.">
+<meta property="og:description" content="See what Snapario saves on your Mac, how privacy rules work and what connected agents can read.">
 <meta property="og:image" content="https://snapario.com/assets/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -50,26 +50,31 @@
 <main id="main" class="page">
   <article class="wrap prose">
     <h1>Privacy</h1>
-    <p class="lead">Snapario has no account, no telemetry and no analytics. Your captures stay on your Mac until you send them somewhere.</p>
+    <p class="lead">Snapario saves screenshots and recordings on your Mac. You don’t need an account. Snapario sends no usage data or error reports.</p>
 
-    <h2>What stays on your Mac</h2>
-    <p>Captures, recordings, notes and the shelf itself are kept in Snapario’s folder in Application Support on your Mac. Reading the text in a picture, finding private details and other people’s names, and placing captures in projects all happen on your Mac, with macOS’s own on-device tools. Working out what you are pointing at also happens on your Mac, read from the frozen picture of your screen.</p>
+    <h2>What’s on the shelf</h2>
+    <p>Snapario keeps its captures, notes and shelf list in Application Support. It also saves a PNG when you copy an image on its own. Downloads and other files you add stay in their original folders. Choose what to collect in <strong>Settings&nbsp;→&nbsp;General</strong>.</p>
+    <p>Snapario uses your Mac to find items on the screen, read text, suggest names and match captures to projects. With browser permission, it can also save the active tab’s address and title.</p>
 
-    <h2>The one request Snapario makes</h2>
-    <p>When you capture a web page, Snapario shows the site’s icon beside it. To get the icon, it asks that site: first for <code>/favicon.ico</code>, then for the icon the site’s front page names. It keeps the icon on your Mac. Like any visit, the site sees the request come from your IP address.</p>
-    <p>That is the only network request Snapario makes. It does not report usage or errors, and it does not check for updates. Get new versions from this site or the source page.</p>
+    <h2>When Snapario contacts a website</h2>
+    <p>Snapario looks for a website’s icon on your Mac first. If it can’t find one, it may request the icon, load the site’s home page and follow an icon link to another host. Each host can see your IP address. These requests don’t include your screenshot.</p>
+    <p>To use only local and cached icons, turn off <strong>Download website icons</strong> in <strong>Settings&nbsp;→&nbsp;Privacy</strong>.</p>
 
-    <h2>What leaves, and when</h2>
-    <p>A capture leaves your Mac only when you drag it, copy it or paste it somewhere, or when a coding agent you connected asks for it. It goes out with any hidden details covered and, unless you turned it off, a strip saying what it shows. A capture from a site or app you always hide waits until you have checked it.</p>
-    <p>A coding agent reads the shelf through a program on your Mac that the agent starts. What the agent does with a picture after that is up to the agent.</p>
+    <h2>What you share</h2>
+    <p>Snapario normally copies a new screenshot or recording to the clipboard, where other apps can read it. Screenshots you drag from the shelf can include notes and an info strip with the title, page, project and time. Preview the result in <strong>Style &amp; Export</strong>.</p>
+    <p>Right-click a Snapario screenshot and choose <strong>Always Hide on…</strong> to add a rule for an app or site. Snapario checks matching screenshots automatically before copying or sharing them through the shelf. It can miss details, so review the picture and your notes before sharing.</p>
+    <p>Hidden areas stay covered in shared copies. The original file still contains them. <strong>Open Original</strong> and <strong>Show in Finder</strong> give you access to that file.</p>
+    <p>Snapario can’t hide details in videos. It skips automatic copying if a rule might apply. You can still copy or drag the recording yourself.</p>
+
+    <h2>What a connected agent can read</h2>
+    <p>A coding agent you connect through MCP can request shelf items, including downloads, without a separate attachment. It can read file paths, source details and notes. Agent copies of screenshots keep hidden areas covered and omit the decorative frame and info strip.</p>
+    <p>Agents can receive recording files and key frames. Snapario withholds recordings that match a privacy rule. Check your agent’s data policy before connecting it.</p>
 
     <h2>This website</h2>
-    <p>snapario.com sets no cookies, runs no analytics and loads nothing from other sites. The host that serves it sees the usual details of each request, such as your IP address, to deliver the pages.</p>
+    <p>snapario.com uses no cookies or analytics. The host receives your IP address and other request details to serve the page.</p>
+    <p><a href="https://github.com/ugzv/snapario">Read the source on GitHub</a> or <a href="https://github.com/ugzv/snapario/issues">report a problem</a>.</p>
 
-    <h2>Check it yourself</h2>
-    <p>Snapario is open source under GPL-3.0, so every line of this can be checked in <a href="https://github.com/ugzv/snapario">the source</a>. Questions are welcome in the <a href="https://github.com/ugzv/snapario/issues">issue tracker</a>.</p>
-
-    <p class="fine">Last updated 11 December 2026.</p>
+    <p class="fine">Last updated 12 December 2026.</p>
   </article>
 </main>
 

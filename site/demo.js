@@ -170,11 +170,11 @@ const shelf = new Shelf(shelfRoot, {
       takeOver();
       showRecording();
     },
-    more: () => shelf.say("In the app: capture, record, clear and settings."),
+    more: () => shelf.say("Open capture controls and settings in the Mac app."),
     hide: () => {
       takeOver();
       shelfRoot.classList.add("away");
-      say("Click the Snapario square in the menu bar to bring the shelf back.");
+      say("Use the Snapario icon in the menu bar to reopen the shelf.");
     },
     press: (item, cell, event) => press(item, cell, event),
     send: (item) => {
@@ -204,7 +204,7 @@ function shotOf(rect, marks) {
   const { w, h } = size();
   return () => {
     const copy = place(frozen.cloneNode(true), { width: w, height: h, transform: `translate(${-rect.x}px, ${-rect.y}px)` });
-    return place(el("div", "shot", copy, ...markNodes(marks, rect)), { width: rect.w, height: rect.h });
+    return place(el("div", "shot", copy, ...markNodes(marks, rect, marks.length > 1)), { width: rect.w, height: rect.h });
   };
 }
 
@@ -216,9 +216,9 @@ function describe(rect) {
   };
   const mostlyIn = (node) => overlap(rect, rectOf(node)) > 0.5 * rect.w * rect.h;
   const about = { spot: holds(spot), frame: holds(frame), video: mostlyIn(browser), chat: mostlyIn(slack) };
-  const when = "11 Dec 2026 at 15:00";
+  const when = "15:00";
   if (about.video)
-    return { ...about, origin: "youtube.com", icon: "yt", strip: ["48 hours in Lisbon - YouTube", "youtube.com/watch?v=7hQ2", "Safari · " + when] };
+    return { ...about, origin: "youtube.com", icon: "yt", strip: ["48 hours in Lisbon - YouTube", "youtube.com/watch", "Safari · " + when] };
   if (about.chat) return { ...about, origin: "Slack", icon: "slack", strip: ["# offsite - Acme", "", "Slack · " + when] };
   return { ...about, origin: "Desktop", icon: "desk", strip: ["Screenshot", "", when] };
 }
@@ -236,7 +236,7 @@ async function take(rect, marks = []) {
   const visitor = !playing;
   if (still) shelf.add(item, about.origin, about.icon);
   else await fly(item, rect, about, wasAway);
-  if (visitor) say("It is on the shelf. Drag it into Slack, or just click it.");
+  if (visitor) say(lastPointer === "touch" ? "Tap the screenshot on the shelf to send it to Slack." : "Drag the screenshot into Slack or click it to send.");
   return item;
 }
 
@@ -304,7 +304,8 @@ async function fly(item, rect, about, shelfComing) {
 /* ---------- Freezing, picking and marking ---------- */
 
 let picking = null; // The frozen screen: `{ window, mark, rect, marks, levels, level, dragging, editing, edit }`.
-let lastPointer = "mouse";
+const touch = matchMedia("(pointer: coarse)").matches;
+let lastPointer = touch ? "touch" : "mouse";
 
 /**
  * What the pointer could mean at `p`, smallest first and each noticeably larger than the one
@@ -333,7 +334,7 @@ function startPicking(from) {
   pickBar.hidden = false;
   syncBar();
   setPick(null, from);
-  say("Point at what you want and click. ↑ ↓ or scroll for larger or smaller.");
+  say("Scroll or press ↑ or ↓ to adjust the selection. Click to capture.");
 }
 
 function endPicking() {
@@ -421,7 +422,7 @@ function click(event) {
   const target = picking.levels[picking.level];
   if (!target) {
     endPicking();
-    say("Nothing there. Click the video, a message or the page.");
+    say("Click the video or a message.");
   } else if (picking.mark || event.altKey) startMarking(target.rect);
   else take(target.rect);
 }
@@ -447,7 +448,7 @@ function startMarking(rect) {
   // Along the bottom, unless the pick reaches down there.
   const low = rect.y + rect.h > size().h - 110;
   place(markBar, { top: low ? "44px" : "", bottom: low ? "auto" : "" });
-  say("Click what you mean, or drag a box. Then type a note.");
+  say(playing ? "⌥ lets you mark the screenshot." : "Click or drag to mark an area, then type a note.");
 }
 
 function renderMarks() {
@@ -490,7 +491,7 @@ function copyMarked() {
   const before = edit.node;
   edit.node = () => {
     const picture = before();
-    picture.append(...markNodes(marks, edit.area));
+    picture.append(...markNodes(marks, edit.area, marks.length > 1));
     return picture;
   };
   edit.marks = marks.length;
@@ -530,7 +531,7 @@ function dragArea(start) {
       picking.dragging = false;
       if (event.type === "pointercancel") {
         endPicking();
-        say("Cancelled. Click anything to try again.");
+        say("Canceled. Click to try again.");
       } else if (!dragged) click(event);
       else if (picking.mark || event.altKey) startMarking(span(start, p));
       else take(span(start, p));
@@ -635,7 +636,7 @@ screen.addEventListener("click", (event) => {
     else {
       endPicking();
       if (act === "video") showRecording();
-      else say("Cancelled. Click anything to try again.");
+      else say("Canceled. Click to try again.");
     }
     return;
   }
@@ -716,7 +717,7 @@ function press(item, cell, event) {
 function chatter(item) {
   if (item.kind === "capture") {
     const { spot: onSpot, frame: onFrame, video, chat } = item.about;
-    if (onSpot && item.marks) return ["Lisbon? 1 is the tram up to the viewpoint.", "yes!! I’m in."];
+    if (onSpot && item.marks) return ["Lisbon? We can take this tram to the viewpoint.", "I’m in."];
     if (onSpot) return ["That tram. Lisbon?", "yes please."];
     if (onFrame) return ["Offsite idea: Lisbon.", "booking flights."];
     if (video) return ["Found a good Lisbon video.", "watching it tonight."];
@@ -804,7 +805,7 @@ async function send(item, posted) {
   await sleep(750);
   if (stale()) return;
   answer.lastElementChild.append(el("span", "reaction", "👀 2"));
-  if (!playing) say("It arrived saying where it is from. Capture something else?");
+  if (!playing) say("The source appears below the screenshot.");
 }
 
 /* ---------- The show ---------- */
@@ -845,11 +846,11 @@ function takeOver(keepPicking = false) {
   if (!keepPicking) endPicking();
   shelfRoot.classList.remove("away");
   syncPlay();
-  say("Your turn. Click anything to capture it.");
+  say(touch ? "Tap the video to take a screenshot." : "Your turn. Click anything to capture it.");
 }
 
 async function act(token) {
-  say("This is live. Click anything to capture it yourself.");
+  say(touch ? "Tap the video to take a screenshot." : "Try it here. Click the tram to take a screenshot.");
   await wait(1100, token);
   const { w, h } = size();
   pointerTo({ x: w * 0.56, y: h * 0.82 });
@@ -873,13 +874,13 @@ async function act(token) {
     alive(token);
   };
   await reach($(".yt-title", scene), 900);
-  say("Point at something and it lights up.");
+  say("Point at the tram.");
   await wait(650, token);
   await reach(spot, 800);
   await wait(650, token);
   keys("↑");
   bump(1);
-  say("↑ or scroll goes larger, ↓ smaller.");
+  say("↑ selects more. ↓ selects less.");
   await wait(1100, token);
   keys("⌥");
   await wait(420, token);
@@ -892,7 +893,7 @@ async function act(token) {
   await wait(500, token);
   const tram = thingAt(at);
   addMark(boxOf(tram));
-  say("A click boxes it. Type a note beside the number.");
+  say("Add a note beside the tram.");
   await wait(450, token);
   const words = "Take this tram up";
   for (let i = 1; i <= words.length; i++) {
@@ -903,7 +904,7 @@ async function act(token) {
   keys("⌘", "↩");
   await wait(380, token);
   const taking = copyMarked();
-  say("It flies to the shelf, beside what you already have.");
+  say("The screenshot lands on the shelf.");
   const item = await taking;
   alive(token);
   await wait(550, token);
@@ -924,7 +925,7 @@ async function act(token) {
   dropGhosts();
   const sent = send(item, () => {
     shelfRoot.classList.add("away");
-    say("It arrives saying where it is from, and the shelf steps aside.");
+    say("The source appears below the screenshot.");
   });
   await wait(700, token);
   showPointer(false);
@@ -971,7 +972,7 @@ playButton.addEventListener("click", () => {
     stop();
     reset();
     syncPlay();
-    say("Paused. Click anything to capture it yourself.");
+    say(touch ? "Paused. Tap the video to try it." : "Paused. Click to try it yourself.");
   } else show();
 });
 replayButton.addEventListener("click", () => {
@@ -983,7 +984,7 @@ replayButton.addEventListener("click", () => {
 if (still) {
   playButton.hidden = true;
   replayButton.hidden = true;
-  say("Click anything to capture it, then drag it into Slack.");
+  say(touch ? "Tap the video to take a screenshot." : "Click the tram, then drag the screenshot into Slack.");
 } else {
   syncPlay();
   new IntersectionObserver(([entry]) => {

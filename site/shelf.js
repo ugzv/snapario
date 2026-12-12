@@ -33,15 +33,18 @@ export const picture = (name) =>
   ($(`template[data-pic="${name}"]`)?.content.firstElementChild || $(`[data-source="${name}"]`)).cloneNode(true);
 
 /** Numbered boxes and spots, as the app draws them on a picture, each with its note beside it. */
-export function markNodes(marks, origin = { x: 0, y: 0 }) {
+export function markNodes(marks, origin = { x: 0, y: 0 }, numbered = true) {
   return marks.flatMap((mark, index) => {
     const x = mark.x - origin.x;
     const y = mark.y - origin.y;
     const box = mark.w > 4 && mark.h > 4;
     const at = { left: box ? x - 7 : x, top: box ? y - 7 : y };
-    const number = place(el("span", "mark-num", String(index + 1)), at);
-    const note = mark.note ? [place(el("span", "mark-note", mark.note), { left: at.left + 14, top: at.top - 11 })] : [];
-    return [...(box ? [place(el("div", "mark-box"), { left: x, top: y, width: mark.w, height: mark.h })] : []), number, ...note];
+    const parts = [];
+    if (box) parts.push(place(el("div", "mark-box"), { left: x, top: y, width: mark.w, height: mark.h }));
+    if (numbered) parts.push(place(el("span", "mark-num", String(index + 1)), at));
+    else if (!box) parts.push(place(el("span", "mark-num"), { ...at, scale: "0.6" }));
+    if (mark.note) parts.push(place(el("span", "mark-note", mark.note), { left: at.left + 14, top: at.top - 11 }));
+    return parts;
   });
 }
 
@@ -206,7 +209,7 @@ export class Shelf {
       const chip = el("button", "project", name, chosen ? icon("x") : el("small", "", String(count)));
       chip.type = "button";
       chip.setAttribute("aria-pressed", String(chosen));
-      chip.title = chosen ? "Show everything again" : "Show only what is from " + name;
+      chip.title = chosen ? "Show all projects" : "Show only " + name;
       chip.addEventListener("click", () => {
         this.project = chosen ? null : name;
         this.show();
@@ -237,7 +240,7 @@ export class Shelf {
     if (item.area && this.on.notes) actions.push(this.button("Add Notes", "pencil", () => this.on.notes(item), ""));
     actions.push(
       this.button(item.hidden ? "Show Private Details" : "Hide Private Details", "eye-off", () => {
-        if (!item.secrets) return this.say("Nothing private to hide in this one.");
+        if (!item.secrets) return this.say("No private details detected.");
         item.hidden = !item.hidden;
         this.render();
       }, item.secrets ? "" : "dimmed"),
@@ -329,7 +332,7 @@ export class Shelf {
       const files = this.earlier.filter(inView);
       if (files.length) list.append(el("div", "set used", ...files.map((item) => this.fileLine(item))));
     }
-    if (!list.childElementCount) list.append(el("p", "shelf-toast", this.items.length ? "Nothing new." : "The shelf is empty. Press ⌘3 to capture."));
+    if (!list.childElementCount) list.append(el("p", "shelf-toast", this.items.length ? "No recent items." : "No items on this shelf."));
 
     const parts = [this.header(), projects.childElementCount ? projects : null, list];
     if (this.toast) parts.push(el("p", "shelf-toast", this.toast));
@@ -342,7 +345,7 @@ export class Shelf {
 export function sampleShelf({ youtube = false } = {}) {
   const shot = (icon, strip, name, w, h) =>
     newItem({ icon, strip, title: strip[0], w, h, node: () => picture(name), label: strip[0], kind: name });
-  const at = (app, time) => `${app} · 11 Dec 2026 at ${time}`;
+  const at = (app, time) => `${app} · ${time}`;
   const stay = (name, title, time) => shot("stay", [title, "airbnb.com", at("Safari", time)], name, 360, 320);
   const sets = [
     {
@@ -355,7 +358,7 @@ export function sampleShelf({ youtube = false } = {}) {
     },
   ];
   if (youtube) {
-    const strip = ["48 hours in Lisbon - YouTube", "youtube.com/watch?v=7hQ2", at("Safari", "15:00")];
+    const strip = ["48 hours in Lisbon - YouTube", "youtube.com/watch", at("Safari", "15:00")];
     sets.unshift({
       id: "youtube", origin: "youtube.com", age: "now", icon: "yt",
       items: [shot("yt", strip, "scene", 640, 360), shot("yt", strip, "viewpoint", 640, 360)],
