@@ -48,7 +48,7 @@ struct SharingSettings: View {
         } header: {
             Text("Styles for new captures")
         } footer: {
-            Text("Adaptive builds a gradient from the colors in each picture. Desktop saves a local copy of the wallpaper. Customize to import backgrounds and logos or save a preset.")
+            Text("Adaptive uses colors from the picture. Desktop saves a copy of your wallpaper on this Mac.")
         }
         .sheet(item: $editing) { slot in
             DefaultStyleEditor(slot: slot, initial: library.defaultFrame(for: slot) ?? automatic(slot))
@@ -57,12 +57,12 @@ struct SharingSettings: View {
         Section("Presentation") {
             Toggle(isOn: $strip) {
                 Text("Show info strip")
-                Text("Include the title, page, project and time when there’s room.")
+                Text("Show the source, title, project and time when they fit.")
             }
             .onChange(of: strip) { store.refreshAllExports() }
             Toggle(isOn: $blendStrip) {
                 Text("Blend info strip into background")
-                Text("Match the text and logo to the frame. Clean and transparent pictures keep a separate strip.")
+                Text("Clean and transparent backgrounds keep a separate strip.")
             }
             .onChange(of: blendStrip) { store.refreshAllExports() }
             Toggle("Show Snapario logo in the strip", isOn: Binding(
@@ -72,14 +72,18 @@ struct SharingSettings: View {
             .onChange(of: logo) { store.refreshAllExports() }
             Toggle(isOn: $recommend) {
                 Text("Suggest styles from visible text")
-                Text("When available, Apple’s on-device model suggests a look in the editor. Protected pictures are skipped.")
+                Text("Apple Intelligence can suggest styles on this Mac. It skips protected pictures.")
             }
         }
-        Section("Agent copies") {
+        Section {
             Toggle(isOn: $shrink) {
                 Text("Shrink large screenshots")
-                Text("Limit the longer side to \(Annotator.maxLongSide) pixels when an agent reads the shelf or you choose Copy for Agent. Keep notes and covers. Omit backgrounds, watermarks and the info strip.")
+                Text("Limit the longer side to \(Annotator.maxLongSide) pixels.")
             }
+        } header: {
+            Text("Agent copies")
+        } footer: {
+            Text("Agent copies include notes and keep private areas covered. They omit backgrounds, watermarks and the info strip.")
         }
     }
 
@@ -142,7 +146,7 @@ private struct DefaultStyleEditor: View {
                     else if ready { Text("Check the canvas size and any imported images.") }
                     else { ProgressView() }
                 }
-                Text(fallback ? "Desktop unavailable · Showing Studio" : "Preview with a sample capture")
+                Text(fallback ? "Wallpaper unavailable. Showing Studio instead." : "Sample screenshot")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)

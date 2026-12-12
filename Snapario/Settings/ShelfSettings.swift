@@ -36,13 +36,13 @@ struct ShelfSettings: View {
                     }
                 } label: {
                     Text("Shelf position")
-                    Text(hasPosition ? "Reset saved positions on all displays." : "Drag the shelf to remember a position on this display.")
+                    Text(hasPosition ? "Reset affects all displays." : "Drag the shelf to set its position on this display.")
                 }
             }
         } header: {
             Text("Visibility")
         } footer: {
-            Text("Click the menu bar icon or press \(Shortcut.toggleShelf.label) to open the shelf for five minutes. It hides six seconds after use.")
+            Text("Click the menu bar icon or press \(Shortcut.toggleShelf.label) to open the shelf. It hides after five idle minutes, or six seconds after a copy, paste or drop.")
         }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
             hasPosition = ShelfPanel.hasSavedSpot
@@ -52,14 +52,14 @@ struct ShelfSettings: View {
             Toggle(isOn: $suggest) {
                 Text("Suggest related captures")
                 Text(Namer.isReady
-                     ? "Match projects, titles and visible text on this Mac. You choose what to group."
+                     ? "Find matches by project, title and visible text on this Mac. You decide what to group."
                      : "Match recent captures by project. Text matching needs Apple Intelligence.")
             }
             .onChange(of: suggest) { _, enabled in
                 if enabled { store.suggestTask() } else { store.dismissTask() }
             }
-            DisclosureGroup(store.sites.isEmpty ? "Assign websites to projects" : "Website project rules (\(store.sites.count))") {
-                Text("Right-click a screenshot, choose Project and select “Always for…” to assign future captures from that site.")
+            DisclosureGroup(store.sites.isEmpty ? "Assign websites to projects" : "Website assignments (\(store.sites.count))") {
+                Text("Right-click a website capture and choose a project. Reopen the Project menu and select “Always for…” to remember it.")
                     .foregroundStyle(.secondary)
                 ForEach(store.sites.keys.sorted(), id: \.self) { host in
                     LabeledContent(host) {
@@ -69,8 +69,8 @@ struct ShelfSettings: View {
                     }
                 }
             }
-            DisclosureGroup("How automatic cleanup works") {
-                Text("Snapario deletes its own captures a day after use and moves unused ones to the Trash after a week. Pin a set to keep it. Files in other folders stay where they are.")
+            DisclosureGroup("Automatic cleanup") {
+                Text("Snapario deletes its captures and clipboard images a day after use. Unused ones go to the Trash after a week. Pin a set to keep it. Files in other folders stay put.")
                     .foregroundStyle(.secondary)
             }
         }

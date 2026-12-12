@@ -294,9 +294,9 @@ final class AreaCapture {
         // Also adds Snapario to the list in System Settings.
         CGRequestScreenCaptureAccess()
         let alert = NSAlert()
-        alert.messageText = "Snapario Needs Screen Recording Access"
-        alert.informativeText = "Turn on Snapario under Screen & System Audio Recording, then quit and reopen Snapario. macOS applies the change only after a restart."
-        alert.addButton(withTitle: "Open Settings")
+        alert.messageText = "Allow Snapario to capture your screen"
+        alert.informativeText = "In System Settings, turn on Snapario under Screen & System Audio Recording. Then quit and reopen Snapario."
+        alert.addButton(withTitle: "Open System Settings")
         alert.addButton(withTitle: "Not Now")
         NSApp.activate()
         if alert.runModal() == .alertFirstButtonReturn,

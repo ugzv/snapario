@@ -11,22 +11,23 @@ extension AppDelegate {
         menu.autoenablesItems = false
         let sets = store.sets
 
+        let used = store.items.filter { $0.usedAt != nil && $0.pinned != true }
         let video = videoItems()
 
         menu.items = [
             .sectionHeader(title: "Screenshot"),
             actionItem("Area or Window", symbol: "rectangle.dashed", shortcut: .capture, subtitle: "Hold Space to pick a window") { [weak self] in self?.capture?.begin() },
             actionItem("Whole Screen", symbol: "inset.filled.rectangle", shortcut: .captureScreen) { [weak self] in self?.capture?.captureScreen() },
-            actionItem("Same Place Again", symbol: "arrow.clockwise", shortcut: .captureAgain, enabled: capture?.canRepeat == true) { [weak self] in self?.capture?.repeatLast() },
+            actionItem("Capture Again", symbol: "arrow.clockwise", shortcut: .captureAgain, enabled: capture?.canRepeat == true) { [weak self] in self?.capture?.repeatLast() },
             .sectionHeader(title: "Video"),
         ] + video + [
             .sectionHeader(title: "Latest"),
             actionItem("Add Notes", symbol: "square.and.pencil", shortcut: .addNotes, enabled: store.items.contains { $0.kind == .image }) { [weak self] in self?.annotateLatest() },
-            actionItem("Copy Newest Set", symbol: "doc.on.doc", shortcut: .copyLatest, enabled: sets.contains { !$0.isUsed }) { [weak self] in self?.copyLatestSet() },
+            actionItem("Copy Newest Unused Set", symbol: "doc.on.doc", shortcut: .copyLatest, enabled: sets.contains { !$0.isUsed }) { [weak self] in self?.copyLatestSet() },
             .sectionHeader(title: "Shelf"),
             actionItem(panel?.isShown == true ? "Hide Shelf" : "Show Shelf", symbol: "tray.full", shortcut: .toggleShelf) { [weak self] in self?.toggleShelf() },
-            actionItem("Clear Used Items", symbol: "checkmark.circle", enabled: store.items.contains { $0.usedAt != nil }) { [store] in store.clearUsed() },
-            actionItem("Clear Everything", symbol: "trash", enabled: !store.items.isEmpty) { [store] in store.clearAll() },
+            actionItem("Clear Used Items", symbol: "checkmark.circle", subtitle: used.removalSummary, enabled: !used.isEmpty) { [store] in store.clearUsed() },
+            actionItem(store.items.contains(where: { $0.pinned == true }) ? "Clear Shelf Including Pinned Sets" : "Clear Shelf", symbol: "trash", subtitle: store.items.removalSummary, enabled: !store.items.isEmpty) { [store] in store.clearAll() },
             .separator(),
             actionItem("Settings…", symbol: "gearshape", shortcut: .settings) { [weak self] in self?.showSettings() },
             actionItem("Quit Snapario", symbol: "power", shortcut: .quit) { NSApp.terminate(nil) },
@@ -51,7 +52,7 @@ extension AppDelegate {
             ]
         case .recording:
             return [
-                actionItem("Stop and Save", symbol: "stop.fill", shortcut: .record, tint: .systemRed, handler: toggle),
+                actionItem("Stop & Save", symbol: "stop.fill", shortcut: .record, tint: .systemRed, handler: toggle),
                 actionItem("Discard Recording", symbol: "trash", handler: discard),
             ]
         case .saving:

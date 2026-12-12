@@ -92,7 +92,7 @@ private struct RecordingBarView: View {
                 Button("Discard Recording", systemImage: "trash") { session.cancel() }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.glass)
-                    .help("Throw this recording away")
+                    .help("Discard without saving")
             case .ready, .saving:
                 ProgressView()
                     .controlSize(.small)

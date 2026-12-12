@@ -19,25 +19,25 @@ struct SelectionBar: View {
         BarGlass {
             if state.batch.collecting {
                 let count = state.batch.picks.items.count
-                Text("Click or drag to add · Click again to remove")
+                Text("Click or drag to add. Click again to remove.")
                     .font(.callout.weight(.medium)).foregroundStyle(.white).padding(.horizontal, 12)
                 Choice("Undo", symbol: "arrow.uturn.backward", key: "⌫", on: false) { state.batch.picks.undo() }
                     .disabled(count == 0)
-                Choice(count == 0 ? "Single" : "Save \(count)", symbol: "checkmark", key: "↩", on: true, tint: Brand.orange) {
+                Choice(count == 0 ? "Back" : "Save \(count)", symbol: "checkmark", key: count == 0 ? "" : "↩", on: true, tint: Brand.orange) {
                     if count == 0 { onCollect(false) } else { onSave() }
                 }
             } else {
                 Choice("Screenshot", symbol: "camera", key: Shortcut.capture.label, on: !state.recording) { onKind(false) }
                 Choice("Video", symbol: "video", key: Shortcut.record.label, on: state.recording, tint: .red) { onKind(true) }
                 BarSeparator()
-                Choice("Area", symbol: "rectangle.dashed", key: "click·drag", on: !state.windowMode) { onWindowMode(false) }
-                Choice("Window", symbol: "macwindow", key: "space", on: state.windowMode) { onWindowMode(true) }
+                Choice("Area", symbol: "rectangle.dashed", key: "click or drag", on: !state.windowMode) { onWindowMode(false) }
+                Choice("Window", symbol: "macwindow", key: "hold Space", on: state.windowMode) { onWindowMode(true) }
                 Choice("Screen", symbol: "inset.filled.rectangle", key: (state.recording ? Shortcut.recordScreen : .captureScreen).label, on: false, action: onScreen)
                 if state.recording {
                     VStack(spacing: 4) {
                         Text(state.windowMode ? "Click a window" : "Click or drag an area")
                             .font(.callout.weight(.semibold))
-                        Text("Then click Start or press ↩")
+                        Text("Then press ↩ to start")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -75,7 +75,7 @@ struct MarkingBar: View {
             Choice("Undo", symbol: "arrow.uturn.backward", key: "⌫", on: false, action: onUndo)
                 .disabled(state.marking?.marks.isEmpty != false)
                 .opacity(state.marking?.marks.isEmpty != false ? 0.35 : 1)
-            Choice("Copy", symbol: "checkmark", key: "↩", on: true, action: onDone)
+            Choice("Copy", symbol: "checkmark", key: "⌘↩", on: true, action: onDone)
             Choice("Cancel", symbol: "xmark", key: "esc", on: false, action: onCancel)
         }
     }

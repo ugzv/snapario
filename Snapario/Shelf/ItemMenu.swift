@@ -86,7 +86,7 @@ enum ItemMenu {
             NSWorkspace.shared.activateFileViewerSelecting(items.map(\.url))
         })
         menu.addItem(.separator())
-        menu.addItem(actionItem("Remove from Shelf", symbol: "xmark") {
+        menu.addItem(actionItem("Remove from Shelf", symbol: "xmark", subtitle: items.removalSummary) {
             store.remove(items.map(\.id))
         })
         return menu
@@ -155,5 +155,14 @@ struct PrivacyToggle {
     init(people: Bool = false, hiding: Bool) {
         title = "\(hiding ? "Show" : "Hide") \(people ? "Other People's Names" : "Private Details")"
         symbol = people ? (hiding ? "person" : "person.slash") : (hiding ? "eye" : "eye.slash")
+    }
+}
+
+extension [ShelfItem] {
+    /// Only files Snapario owns go to the Trash.
+    var removalSummary: String? {
+        let count = self.count(where: \.ownsFile)
+        guard count > 0 else { return nil }
+        return count == 1 ? "Moves 1 file to the Trash" : "Moves \(count) files to the Trash"
     }
 }

@@ -13,16 +13,13 @@ struct GeneralSettings: View {
 
     var body: some View {
         Section("Startup") {
-            Toggle(isOn: Binding(get: { login == .enabled }, set: setLogin)) {
-                Text("Open at login")
-                Text("Keep Snapario in the menu bar when you sign in to your Mac.")
-            }
-            .disabled(login == .requiresApproval)
+            Toggle("Open Snapario at login", isOn: Binding(get: { login == .enabled }, set: setLogin))
+                .disabled(login == .requiresApproval)
             if login == .requiresApproval || loginError != nil {
                 LabeledContent {
                     Button("Login Items…") { SMAppService.openSystemSettingsLoginItems() }
                 } label: {
-                    Text(login == .requiresApproval ? "Allow Snapario in System Settings to finish setup." : loginError ?? "")
+                    Text(login == .requiresApproval ? "Allow Snapario in Login Items to open it at login." : loginError ?? "")
                 }
             }
         }
@@ -34,11 +31,11 @@ struct GeneralSettings: View {
         Section {
             Toggle(isOn: $screenshots) {
                 Text("Captures from other apps")
-                Text("Watch the macOS screenshot location and your CleanShot or Screenshots folder for new pictures and videos.")
+                Text("Include macOS screenshots and recordings, plus pictures and videos from your CleanShot or Screenshots folder.")
             }
             Toggle(isOn: $clipboard) {
-                Text("Images copied to the clipboard")
-                Text("Save a PNG when you copy an image on its own.")
+                Text("Clipboard images")
+                Text("Save a PNG when you copy just an image.")
             }
             Toggle(isOn: $downloads) {
                 Text("Downloads")
@@ -47,16 +44,16 @@ struct GeneralSettings: View {
         } header: {
             Text("Add to the shelf automatically")
         } footer: {
-            Text("Snapario captures and files you drop on the shelf are always added. Turning off a source leaves existing items alone.")
+            Text("Turning a source off keeps existing items. Turning it back on adds only new items.")
         }
         .onChange(of: [screenshots, clipboard, downloads]) { updateSources() }
 
         Section("Image titles") {
             Toggle(isOn: $nameImages) {
-                Text("Name untitled pictures")
+                Text("Name pictures from visible text")
                 Text(Namer.isReady
-                     ? "Use Apple Intelligence on this Mac to name pictures from their visible text."
-                     : "Naming will start when Apple Intelligence is available on this Mac.")
+                     ? "Apple Intelligence names untitled pictures on this Mac."
+                     : "Requires Apple Intelligence, which is currently unavailable.")
             }
             .onChange(of: nameImages) { if nameImages { store.nameUnnamed() } }
         }

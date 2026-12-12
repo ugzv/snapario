@@ -186,7 +186,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_LSUIElement = YES;
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Snapario reads the address of the page you captured, to show its site and icon.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Snapario reads the active tab’s address and title to label browser captures and apply your site rules.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -213,7 +213,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_LSUIElement = YES;
-				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Snapario reads the address of the page you captured, to show its site and icon.";
+				INFOPLIST_KEY_NSAppleEventsUsageDescription = "Snapario reads the active tab’s address and title to label browser captures and apply your site rules.";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",

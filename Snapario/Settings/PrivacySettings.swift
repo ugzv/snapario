@@ -21,7 +21,7 @@ struct PrivacySettings: View {
                 }
             } label: {
                 Text("Screen recording")
-                Text(allowed ? "Snapario can take screenshots and record video." : "Allow Snapario to capture your screen, then quit and reopen the app.")
+                Text(allowed ? "Required for screenshots and video." : "Turn on Snapario, then quit and reopen it.")
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -31,7 +31,7 @@ struct PrivacySettings: View {
         Section("Websites") {
             Toggle(isOn: $siteIcons) {
                 Text("Download website icons")
-                Text("Snapario contacts websites you capture to get their icons. Turning this off keeps icons already saved on your Mac.")
+                Text("Snapario may contact sites you capture. Turn this off to use only icons already on your Mac.")
             }
             .onChange(of: siteIcons) { if !siteIcons { Favicons.shared.stopDownloads() } }
         }
@@ -60,9 +60,9 @@ struct PrivacySettings: View {
                 }
             }
         } header: {
-            Text("Hidden Automatically")
+            Text("Privacy rules")
         } footer: {
-            Text("Right-click a screenshot on the shelf and choose “Always Hide on…” to add a rule. Snapario checks matching screenshots before sharing and withholds matching videos from agents.")
+            Text("Right-click a Snapario screenshot and choose “Always Hide on…” to add a rule. Snapario hides what it finds in matching screenshots. Check before sharing. Agents can’t access matching recordings through the shelf.")
         }
         .alert("Remove this privacy rule?", isPresented: Binding(
             get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }
@@ -72,7 +72,7 @@ struct PrivacySettings: View {
                 store.setRule(rule.levels, on: false, for: rule.source, named: rule.name)
             }
         } message: { rule in
-            Text("Snapario will stop automatically hiding information in new screenshots from \(rule.name). Recordings from this source may also become available to agents.")
+            Text("Snapario will stop checking new screenshots from \(rule.name) against this rule. Connected agents may gain access to existing recordings.")
         }
     }
 }

@@ -22,7 +22,6 @@ final class MenuBarIcon: NSObject {
         super.init()
         item.button?.image = NSImage(named: "Glyph")
         item.button?.setAccessibilityLabel("Snapario")
-        item.button?.toolTip = "Click to show or hide the shelf. Right-click for more."
         item.button?.target = self
         item.button?.action = #selector(clicked)
         item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
@@ -64,6 +63,7 @@ final class MenuBarIcon: NSObject {
         let waiting = store.sets.filter { !$0.isUsed && Grouper.isCurrent($0, now: now) }
         // While recording the icon is the clock's.
         guard !capture.isRecording else { return }
+        item.button?.toolTip = "Click to show or hide the shelf. Right-click for captures and settings."
         item.button?.image = waiting.isEmpty ? NSImage(named: "Glyph") : Self.dottedGlyph
         // Nothing changes on the shelf when a set grows old, so look again at that moment.
         guard let soonest = waiting.map({ $0.newest.addingTimeInterval(Grouper.currentWindow) }).min() else { return }
@@ -106,6 +106,7 @@ final class MenuBarIcon: NSObject {
             return
         }
         item.length = NSStatusItem.variableLength
+        button.toolTip = "Click to stop and save the recording."
         button.image = Self.recordingGlyph
         button.imagePosition = .imageLeading
         button.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium)

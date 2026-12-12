@@ -195,7 +195,7 @@ final class NoteField: NSView {
         text.usesSingleLineMode = true
         text.cell?.isScrollable = true
         text.placeholderAttributedString = NSAttributedString(
-            string: "What is off here?",
+            string: "Add a note",
             attributes: [.font: font, .foregroundColor: NSColor.white.withAlphaComponent(0.65)])
         let height = text.intrinsicContentSize.height
         text.frame = NSRect(x: 9, y: (Self.size.height - height) / 2, width: Self.size.width - 18, height: height)

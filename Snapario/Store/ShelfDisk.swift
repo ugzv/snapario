@@ -35,10 +35,10 @@ enum ShelfDisk {
         let rules: (kept: [HideRule], complete: Bool) = read(rulesFile)
         var notice: String?
         if keptUnreadable(itemsFile, complete: items.complete) {
-            notice = "Part of the shelf could not be read. A copy of the list was kept."
+            notice = "Couldn’t load some items. Snapario kept a copy of the shelf list."
         }
         if keptUnreadable(rulesFile, complete: rules.complete) {
-            notice = "Check Hidden Automatically in Settings: part of it could not be read."
+            notice = "Some privacy rules didn’t load. Check Settings → Privacy."
         }
         return (items.kept, rules.kept, notice)
     }

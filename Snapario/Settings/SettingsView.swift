@@ -125,15 +125,15 @@ private struct ShortcutGuide: View {
 
     var body: some View {
         if !unavailable.isEmpty {
-            Label("Some shortcuts are unavailable. Check for conflicts in other apps and System Settings → Keyboard, then reopen Snapario.", systemImage: "exclamationmark.triangle")
+            Label("For unavailable shortcuts, check other apps and System Settings → Keyboard → Keyboard Shortcuts. Then reopen Snapario.", systemImage: "exclamationmark.triangle")
         }
         Section("Screenshots") {
             row("Capture an area or window", .capture)
             row("Capture the whole screen", .captureScreen)
-            row("Capture the same place again", .captureAgain)
+            row("Capture the last area or window again", .captureAgain)
         }
         Section("Video") {
-            row("Record an area or window, or stop recording", .record)
+            row("Select, start or stop recording", .record)
             row("Record the whole screen", .recordScreen)
         }
         Section("Shelf") {
@@ -143,15 +143,16 @@ private struct ShortcutGuide: View {
         }
         Section("While selecting") {
             LabeledContent("Pick a window", value: "Hold Space")
-            LabeledContent("Choose a larger or smaller element", value: "Scroll or ↑ ↓")
+            LabeledContent("Expand or shrink the selection", value: "Scroll or ↑ ↓")
             LabeledContent("Drag without snapping", value: "Hold ⌘")
             LabeledContent("Move an area while dragging", value: "Hold Space")
-            LabeledContent("Pick several areas", value: "⇧ Click")
-            LabeledContent("Mark a window", value: "⌥ Click")
+            LabeledContent("Select multiple areas", value: "⇧ Click")
+            LabeledContent("Mark an item in its window", value: "⌥ Click")
         }
         Section("On the shelf") {
-            LabeledContent("Preview or edit a picture", value: "Hover and press Space")
-            LabeledContent("Select pictures to compare or combine", value: "⌘ Click")
+            LabeledContent("Quick Preview", value: "Point and press Space")
+            LabeledContent("Edit a picture", value: "Double-click")
+            LabeledContent("Select multiple items", value: "⌘ Click")
         }
     }
 

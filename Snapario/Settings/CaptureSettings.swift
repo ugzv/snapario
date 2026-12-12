@@ -15,22 +15,22 @@ struct CaptureSettings: View {
         Section("Smart selection") {
             Toggle(isOn: $learn) {
                 Text("Learn from my selections")
-                Text("Scroll or use ↑ and ↓ to adjust a selection. Make the same correction twice and Snapario remembers it on this Mac for similar layouts.")
+                Text("Scroll or press ↑ or ↓ to change the selection. Make the same adjustment twice and Snapario can remember it for similar layouts.")
             }
             if hasCorrections {
                 LabeledContent("Saved corrections") {
                     Button("Forget…") { confirmForget = true }
-                        .alert("Forget all selection corrections?", isPresented: $confirmForget) {
+                        .alert("Forget all saved corrections?", isPresented: $confirmForget) {
                             Button("Cancel", role: .cancel) {}
                             Button("Forget", role: .destructive) { SelectionLearning.reset() }
                         } message: {
-                            Text("This clears learned selections for every app and site on this Mac. Your captures stay on the shelf.")
+                            Text("This clears corrections for all apps and sites on this Mac. Your screenshots stay on the shelf.")
                         }
                 }
             }
             Toggle(isOn: $haptics) {
                 Text("Trackpad feedback")
-                Text(reduceMotion ? "Paused while Reduce Motion is on." : "Feel a light tap when the selection settles on a target.")
+                Text(reduceMotion ? "Paused while Reduce Motion is on." : "Feel a tap when the selection settles.")
             }
             .disabled(reduceMotion)
         }
@@ -41,12 +41,12 @@ struct CaptureSettings: View {
         Section("While dragging") {
             Toggle(isOn: $snap) {
                 Text("Snap to edges")
-                Text("Follow the orange corner to match margins, or snap to nearby edges. Hold ⌘ to drag freely.")
+                Text("The orange corner marks equal margins. Hold ⌘ to drag freely.")
             }
             Toggle("Show a magnifier for screenshots", isOn: $magnifier)
         }
 
-        Section("Screen recording") {
+        Section("Screen recording (no audio)") {
             Toggle("Include the pointer in videos", isOn: $cursor)
             Picker("Stop and save after", selection: $limit) {
                 ForEach(Recorder.Limit.allCases, id: \.self) { choice in
