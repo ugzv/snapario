@@ -252,13 +252,15 @@ func rowsOfASet(aspects: [CGFloat], rows: Int, expected: [Int]) {
     #expect(AdaptivePalette(rgba: white, side: 2, icon: white).hue == plain.hue)
 }
 
-@Test func adaptiveKeepsTheSourceCenteredWhenTheBottomSignatureIsToggled() {
+@Test func footerDropsTheWholeCreditBeforeTakingSpaceFromTheMetadata() {
     let frame = CaptureFrame(.adaptive)
-    let compact = frame.footerLayout(available: 1200, source: 200, signature: 120, gap: 48)
-    let hidden = frame.footerLayout(available: 1200, source: 200, signature: 0, gap: 48)
-    #expect(!compact.beside && compact.inset == hidden.inset && compact.inset > 0)
-    let tight = frame.footerLayout(available: 400, source: 460, signature: 100, gap: 32)
-    #expect(!tight.beside && tight.inset == 0)
-    let full = CaptureFrame(.solid).footerLayout(available: 512, source: 330, signature: 100, gap: 32)
-    #expect(full.beside && full.inset == 0)
+    let exact = frame.footerLayout(available: 300, title: 100, details: 230, credit: 70)
+    #expect(exact.showCredit && exact.inset == 0)
+    let narrow = frame.footerLayout(available: 299, title: 100, details: 230, credit: 70)
+    let hidden = frame.footerLayout(available: 299, title: 100, details: 230, credit: 0)
+    #expect(!narrow.showCredit && !hidden.showCredit && narrow.inset == hidden.inset)
+    let longTitle = frame.footerLayout(available: 600, title: 450, details: 230, credit: 70)
+    #expect(longTitle.showCredit && longTitle.inset == 75)
+    let plain = CaptureFrame(.solid).footerLayout(available: 600, title: 450, details: 230, credit: 70)
+    #expect(plain.showCredit && plain.inset == 0)
 }

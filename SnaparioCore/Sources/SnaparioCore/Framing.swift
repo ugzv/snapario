@@ -252,10 +252,12 @@ public struct CaptureFrame: Codable, Hashable, Sendable {
         return max(1, (regular * multiplier).rounded())
     }
 
-    /// Adaptive gives the source its own centered row above the signature.
-    public func footerLayout(available: CGFloat, source: CGFloat, signature: CGFloat, gap: CGFloat) -> (beside: Bool, inset: CGFloat) {
-        if background == .adaptive { return (false, max(0, floor((available - source) / 2))) }
-        return (signature == 0 || source + gap + signature <= available, 0)
+    /// The credit shares the time's line. Drop it together with its separator
+    /// if it would shorten the metadata. The title still has the full width.
+    public func footerLayout(available: CGFloat, title: CGFloat, details: CGFloat, credit: CGFloat) -> (showCredit: Bool, inset: CGFloat) {
+        let show = credit > 0 && details > 0 && details + credit <= available
+        let longest = max(title, details + (show ? credit : 0))
+        return (show, background == .adaptive ? max(0, floor((available - longest) / 2)) : 0)
     }
 
     public func includesStrip(size: CGSize, height: CGFloat, enabled: Bool) -> Bool {

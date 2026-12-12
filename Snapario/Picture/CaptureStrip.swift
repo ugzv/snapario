@@ -22,15 +22,9 @@ nonisolated struct CaptureStrip {
 
     let integrated: Bool
     private let width: CGFloat
-    private let margin: CGFloat
-    private let center: CGFloat
-    private let padding: CGFloat
-    private let icon: (image: NSImage, side: CGFloat, site: Bool)?
-    private let lines: [(words: String, font: NSFont, size: CGSize)]
-    private let logo: (image: NSImage, rect: CGRect)?
-    private let adaptive: Bool
-    private let gap: CGFloat
-    private let textHeight: CGFloat
+    private let icon: (source: SourceIcon, rect: CGRect)?
+    private let lines: [(words: String, font: NSFont, rect: CGRect)]
+    private let credit: CGRect?
     let height: CGFloat
 
     /// `noteSize` is the notes' type size, so the strip reads as well as they do once shrunk. On
@@ -42,47 +36,55 @@ nonisolated struct CaptureStrip {
         let padding = (fontSize * 0.8).rounded()
         let margin = max(padding, min(inset ?? 0, width * 0.065)).rounded()
         let gap = (fontSize * 0.2).rounded()
-        adaptive = frame.background == .adaptive
-        let logoHeight = adaptive ? max(10, (fontSize * 0.62).rounded()) : min(fontSize, max(11, width * 0.02)).rounded()
-        let logo = (branding ? NSImage(named: "Lockup") : nil).map {
-            (image: $0, size: CGSize(width: logoHeight * $0.size.width / $0.size.height, height: logoHeight))
-        }
+        let adaptive = frame.background == .adaptive
         let side = (fontSize * 2.2).rounded()
-        let icon: (image: NSImage, side: CGFloat, site: Bool)?
-        if width >= 240, let source { icon = (source.image, side, source.site) }
-        else { icon = nil }
-        let fonts = words.indices.map { index in
-            index == 0 ? NSFont.systemFont(ofSize: fontSize * 0.9, weight: .semibold)
-                       : NSFont.systemFont(ofSize: fontSize * 0.76)
+        let source = width >= 240 ? source : nil
+        let iconWidth = source == nil ? 0 : side + padding
+        let available = width - margin * 2 - iconWidth
+        let titleFont = NSFont.systemFont(ofSize: fontSize * 0.9, weight: .semibold)
+        let detailFont = NSFont.systemFont(ofSize: fontSize * 0.76)
+        func measure(_ text: String, _ font: NSFont) -> CGFloat {
+            ceil((text as NSString).size(withAttributes: [.font: font]).width)
         }
-        let longest = zip(words, fonts).map { ceil(($0 as NSString).size(withAttributes: [.font: $1]).width) }.max() ?? 0
-        let iconWidth = icon == nil ? 0 : side + padding
-        let available = width - margin * 2
-        let layout = frame.footerLayout(available: available, source: iconWidth + longest,
-                                        signature: logo?.size.width ?? 0, gap: padding * 2)
-        let beside = layout.beside ? logo.map { $0.size.width + padding } ?? 0 : 0
-        let textWidth = available - layout.inset * 2 - iconWidth - beside
-        let lines = zip(words, fonts).map { words, font in
-            let size = CGSize(width: textWidth, height: ceil(font.ascender - font.descender + font.leading))
-            return (words: words, font: font, size: size)
-        }
-        textHeight = lines.reduce(0) { $0 + $1.size.height } + gap * CGFloat(lines.count - 1)
-        let content = max(textHeight, icon?.side ?? 0)
-        let bottom = adaptive ? padding : (inset == nil ? padding * 0.85 : max(padding, min(margin * 0.72, fontSize * 1.6)))
+        let title = words.first ?? ""
+        let details = words.dropFirst().first ?? ""
+        let signed = details + "  ·  "
+        let titleWidth = measure(title, titleFont)
+        let detailsWidth = measure(details, detailFont)
+        let signedWidth = measure(signed, detailFont)
+        let logoHeight = detailFont.pointSize.rounded()
+        let logoWidth = (branding ? NSImage(named: "Lockup") : nil).map {
+            ceil(logoHeight * $0.size.width / $0.size.height)
+        } ?? 0
+        let layout = frame.footerLayout(available: available, title: titleWidth,
+                                        details: detailsWidth, credit: logoWidth > 0 ? signedWidth - detailsWidth + logoWidth : 0)
+        let textWidth = available - layout.inset * 2
+        let left = margin + layout.inset
+        let titleHeight = ceil(titleFont.ascender - titleFont.descender + titleFont.leading)
+        let detailHeight = ceil(detailFont.ascender - detailFont.descender + detailFont.leading)
+        let textHeight = titleHeight + gap + detailHeight
+        let content = max(textHeight, source == nil ? 0 : side)
+        let bottom = inset == nil ? padding * 0.85 : max(padding, min(margin * 0.72, fontSize * 1.6))
         let top = inset.map { max(0, padding - $0) } ?? padding * 0.85
-        let below = layout.beside ? 0 : logo.map { $0.size.height + padding * 0.8 } ?? 0
-        height = (content + top + bottom + below).rounded()
-        center = bottom + below + content / 2
-        self.margin = margin + layout.inset
-        self.padding = padding
-        self.gap = gap
-        self.icon = icon
-        self.lines = lines
-        if let logo {
-            let x = layout.beside ? width - margin - logo.size.width : (width - logo.size.width) / 2
-            let y = layout.beside ? center - logo.size.height / 2 : bottom
-            self.logo = (logo.image, CGRect(origin: CGPoint(x: x.rounded(), y: y.rounded()), size: logo.size))
-        } else { self.logo = nil }
+        height = (content + top + bottom).rounded()
+        let center = bottom + content / 2
+        icon = source.map { ($0, CGRect(x: left, y: center - side / 2, width: side, height: side)) }
+
+        // Without an icon center each line as a unit, including the credit.
+        let centered = adaptive && source == nil
+        func start(_ length: CGFloat) -> CGFloat {
+            left + iconWidth + (centered ? max(0, floor((textWidth - length) / 2)) : 0)
+        }
+        let y = (center - textHeight / 2).rounded()
+        let x = start(layout.showCredit ? signedWidth + logoWidth : detailsWidth)
+        lines = [
+            (title, titleFont, CGRect(x: start(titleWidth), y: y + detailHeight + gap, width: textWidth, height: titleHeight)),
+            (layout.showCredit ? signed : details, detailFont, CGRect(x: x, y: y, width: textWidth, height: detailHeight))
+        ]
+        // The vector wordmark's baseline sits a fifth of its height above its bottom.
+        let baseline = y + detailHeight - ceil(detailFont.ascender)
+        credit = layout.showCredit ? CGRect(x: x + signedWidth, y: baseline - logoHeight * 0.2,
+                                            width: logoWidth, height: logoHeight) : nil
     }
 
     /// Read only the finished background. If both bright and dark details
@@ -124,34 +126,27 @@ nonisolated struct CaptureStrip {
 
     func draw(darkInk: Bool) {
         let ink = darkInk ? NSColor(white: 0.07, alpha: 1) : .white
-        var left = margin
         if let icon {
-            let rect = CGRect(x: left, y: center - icon.side / 2, width: icon.side, height: icon.side)
             NSGraphicsContext.saveGraphicsState()
-            if icon.site {
-                let radius = icon.side * 0.23
-                NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).addClip()
+            if icon.source.site {
+                let radius = icon.rect.width * 0.23
+                NSBezierPath(roundedRect: icon.rect, xRadius: radius, yRadius: radius).addClip()
             }
-            icon.image.draw(in: rect)
+            icon.source.image.draw(in: icon.rect)
             NSGraphicsContext.restoreGraphicsState()
-            left += icon.side + padding
         }
-        var top = center + textHeight / 2
-        if let logo {
-            let wordmark = darkInk ? NSImage(named: "LockupDarkInk") : logo.image
-            wordmark?.draw(in: logo.rect, from: .zero, operation: .sourceOver, fraction: adaptive ? 0.62 : 0.86)
-        }
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        let opacity: CGFloat = integrated ? 0.84 : 0.74
         for (index, line) in lines.enumerated() {
-            top -= line.size.height
-            let opacity: CGFloat = index == 0 ? 1 : (integrated ? 0.84 : 0.74)
-            let paragraph = NSMutableParagraphStyle()
-            paragraph.lineBreakMode = .byTruncatingTail
-            if adaptive && icon == nil { paragraph.alignment = .center }
             let text = NSAttributedString(string: line.words, attributes: [
-                .font: line.font, .foregroundColor: ink.withAlphaComponent(opacity), .paragraphStyle: paragraph
+                .font: line.font, .foregroundColor: ink.withAlphaComponent(index == 0 ? 1 : opacity), .paragraphStyle: paragraph
             ])
-            text.draw(in: CGRect(origin: CGPoint(x: left, y: top), size: line.size))
-            top -= gap
+            text.draw(in: line.rect)
+        }
+        if let credit {
+            NSImage(named: darkInk ? "LockupDarkInk" : "Lockup")?.draw(
+                in: credit, from: .zero, operation: .sourceOver, fraction: opacity * 0.72)
         }
     }
 }

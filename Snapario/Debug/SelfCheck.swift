@@ -391,7 +391,6 @@ final class SelfCheck {
         first.frame?.shadow = false
         first.frame?.canvas = .custom
         first.frame?.customSize = CGSize(width: 960, height: 600)
-        // A long title legitimately occupies the right side when the logo is off.
         first.title = "Example"
         first.sourceHost = nil
         first.sourceBundleID = nil
@@ -402,30 +401,46 @@ final class SelfCheck {
             let bottom = 599 * 960 * 4
             expect(abs(Int(pixels[bottom]) - Int(pixels[0])) < 3 && pixels[bottom] > 240,
                    "the background continues behind the source and logo")
-            func darkInk(_ columns: Range<Int>) -> Bool {
-                (532..<599).contains { row in columns.contains { pixels[(row * 960 + $0) * 4] < 100 } }
-            }
-            func hasOrangeMark(_ bytes: [UInt8]) -> Bool {
+            // On a left-aligned strip only the end of the metadata row may change.
+            func inlineCredit(_ signed: [UInt8]?, _ plain: [UInt8]?) -> Bool {
+                guard let signed, let plain else { return false }
+                var added = CGRect.null, source = CGRect.null
                 for y in 510..<600 {
-                    for x in 740..<960 {
-                        let i = (y * 960 + x) * 4
-                        if bytes[i] > 208 && (50...135).contains(bytes[i + 1]) && bytes[i + 2] < 95 { return true }
+                    let row = y * 960 * 4
+                    for x in 0..<960 {
+                        let i = row + x * 4
+                        let pixel = CGRect(x: x, y: y, width: 1, height: 1)
+                        if signed[i] != plain[i] { added = added.union(pixel) }
+                        if plain[i] != plain[row] { source = source.union(pixel) }
                     }
                 }
-                return false
+                // Compare the line, allowing the p to descend below the digits.
+                guard !added.isNull, !source.isNull, added.midY > source.midY, added.midY <= source.maxY else { return false }
+                let rowEnd = (Int(source.midY)..<Int(source.maxY)).compactMap { y in
+                    let row = y * 960 * 4
+                    return (0..<960).last { plain[row + $0 * 4] != plain[row] }
+                }.max()
+                guard let rowEnd else { return false }
+                let gap = added.minX - CGFloat(rowEnd)
+                return gap > 0 && gap <= added.height
             }
-            first.frame?.color = 0x18202d
-            let night = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
-            expect(hasOrangeMark(pixels) && night.map(hasOrangeMark) == true,
-                   "both wordmarks retain the orange capture above the i")
-            first.frame?.color = 0xfff8ef
             presentation.branding = false
             let unsigned = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
-            let noLogo = unsigned.map { data in
-                (532..<599).allSatisfy { row in (760..<960).allSatisfy { data[(row * 960 + $0) * 4] > 240 } }
+            expect(inlineCredit(pixels, unsigned), "dark credit follows the time on a light frame")
+            first.frame?.color = 0x18202d
+            let night = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
+            presentation.branding = true
+            let signedNight = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
+            expect(inlineCredit(signedNight, night), "light credit follows the time on a dark frame")
+            let narrow = CaptureFrame(.adaptive)
+            let details = ["Title", String(repeating: "1234567890", count: 8)]
+            func height(branding: Bool) -> CGFloat {
+                CaptureStrip(details, source: nil, frame: narrow, width: 250, noteSize: 20,
+                             branding: branding, inset: 20).height
             }
-            expect(darkInk(0..<350) && darkInk(760..<960) && noLogo == true,
-                   "light backgrounds get dark text and only show the logo when enabled")
+            expect(height(branding: true) == height(branding: false), "a narrow capture never gets a third row")
+            first.frame?.color = 0xfff8ef
+            presentation.branding = false
             presentation.blendStrip = false
             let separate = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
             expect((separate?[bottom] ?? 255) < 80, "the separate strip remains available on light backgrounds")
