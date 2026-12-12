@@ -11,6 +11,8 @@ final class ShelfStore {
     /// Items being dragged right now, so the shelf can dim them.
     var dragging: Set<UUID> = []
     var searching = false
+    var relatedPicks: [UUID] = []
+    @ObservationIgnored var groupingTask: Task<Void, Never>?
     /// A temporary selection can span sets. It never changes what an agent reads.
     var selected: [UUID] = []
     var selection: [ShelfItem] { selected.compactMap(item) }
@@ -139,6 +141,7 @@ final class ShelfStore {
             deleteOwnedFile(replaced)
         }
         lastShot = nil
+        dismissTask()
         items.append(item)
         save()
         refreshExport(item.id)

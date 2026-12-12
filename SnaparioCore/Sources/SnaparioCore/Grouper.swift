@@ -101,6 +101,37 @@ public enum Grouper {
         return related(a, b)
     }
 
+    /// Suggestions may cross interruptions, but cannot take apart a fixed set
+    /// or use a private picture as evidence about another screenshot.
+    public static func taskCandidates(_ sets: [ShelfSet], now: Date) -> [ShelfSet] {
+        func eligible(_ set: ShelfSet) -> Bool {
+            !set.items.isEmpty && now.timeIntervalSince(set.newest) <= currentWindow
+                && set.items.allSatisfy {
+                    $0.source.isCapture && $0.kind == .image && !$0.keepsWordsIn && $0.pinned != true
+                        && $0.setID == nil && $0.usedAt == nil && $0.markedUpAt == nil
+                }
+        }
+        guard let latest = sets.last, eligible(latest), let shot = latest.items.last else { return [] }
+        let earlier = sets.dropLast().filter { group in
+            guard eligible(group), let previous = group.items.last, differentSources(previous, shot) else { return false }
+            return Set((group.items + latest.items).compactMap(\.project)).count <= 1
+        }
+        return earlier.isEmpty ? [] : Array(earlier.suffix(4)) + [latest]
+    }
+
+    /// Reject stale or inconsistent choices. Keep chronological order even if
+    /// the suggested indices arrived in another order.
+    public static func taskProposal(_ candidates: [ShelfSet], earlierIndices: [Int]) -> [ShelfItem]? {
+        let indices = Set(earlierIndices)
+        guard !indices.isEmpty, indices.allSatisfy({ candidates.dropLast().indices.contains($0) }),
+              let latest = candidates.last else { return nil }
+        let chosen = candidates.dropLast().enumerated().filter { indices.contains($0.offset) }.map(\.element) + [latest]
+        let items = chosen.flatMap(\.items)
+        guard Set(items.compactMap(\.project)).count <= 1,
+              taskCandidates(chosen, now: latest.newest) == chosen else { return nil }
+        return items
+    }
+
     /// Two takes of the same view. An app name or matching dimensions alone isn't enough.
     public static func sameFrame(_ a: ShelfItem, _ b: ShelfItem) -> Bool {
         guard a.kind == .image, b.kind == .image, a.source.isCapture, b.source.isCapture,

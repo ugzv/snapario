@@ -161,3 +161,38 @@ func duplicates(name: String, a: ShelfItem, b: ShelfItem, expected: Bool) {
     #expect(Grouper.stacked([first, second, third], samples: samples).isEmpty)
     #expect(Grouper.stacked([second, third], samples: [:]).isEmpty)
 }
+
+@Test func taskSuggestionsCanBridgeInterruptionsWithoutCrossingProjectBoundaries() {
+    var a = shot(0), b = shot(gap + 1, "Terminal"), c = shot(gap * 2 + 2, "Cursor")
+    a.project = "Shop"
+    b.project = "Mail"
+    c.project = "Shop"
+    let sets = Grouper.sets(from: [a, b, c])
+    let candidates = Grouper.taskCandidates(sets, now: c.createdAt)
+    #expect(candidates.map(\.id) == [a.id, c.id])
+    #expect(Grouper.taskCandidates(sets, now: c.createdAt + Grouper.currentWindow + 1).isEmpty)
+    c.project = nil
+    #expect(Grouper.taskProposal(Grouper.sets(from: [a, b, c]), earlierIndices: [0, 1]) == nil)
+    #expect(Grouper.taskProposal(sets, earlierIndices: [2, -1]) == nil)
+}
+
+@Test func taskSuggestionsKeepProtectedUsedAndManuallyGroupedPicturesOutOfModelInput() {
+    let now = start + gap * 2
+    var item = shot(0)
+    let fresh = shot(gap * 2, "Terminal")
+    func eligible(_ a: ShelfItem) -> Bool {
+        !Grouper.taskCandidates(Grouper.sets(from: [a, fresh]), now: now).isEmpty
+    }
+    #expect(eligible(item))
+    item.guarded = true
+    #expect(!eligible(item))
+    item.guarded = nil
+    item.pinned = true
+    #expect(!eligible(item))
+    item.pinned = nil
+    item.setID = UUID()
+    #expect(!eligible(item))
+    item.setID = nil
+    item.usedAt = start
+    #expect(!eligible(item))
+}

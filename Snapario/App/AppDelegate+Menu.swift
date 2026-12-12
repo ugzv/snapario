@@ -73,6 +73,7 @@ extension AppDelegate {
         }
         menu.items = [
             .sectionHeader(title: "Captures"),
+            switchItem("Suggest Related Captures", Setting.suggestTasks, symbol: "square.stack", subtitle: "Match tasks across apps on this Mac") { [store] in store.dismissTask() },
             switchItem("Learn Smart Selection", Setting.learnPicks, symbol: "scope", subtitle: "Use repeated corrections on this Mac"),
             actionItem("Forget Selection Corrections", symbol: "arrow.counterclockwise") { SelectionLearning.reset() },
             switchItem("Wallpaper Behind Windows", Setting.frameWindowCaptures, symbol: "photo.on.rectangle"),

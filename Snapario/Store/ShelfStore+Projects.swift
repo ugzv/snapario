@@ -6,7 +6,10 @@ extension ShelfStore {
     /// Places a fresh capture or recording, once its page has been read. A local server is
     /// asked which folder it runs from, which only now is sure to be the one captured.
     func placeCaptured(_ id: UUID, windowTitle: String?) async {
-        defer { unread.remove(id) }
+        defer {
+            unread.remove(id)
+            if unread.isEmpty { suggestTask() }
+        }
         let projects = ProjectFolders.all()
         guard let item = item(id), item.projectFrom == nil else { return }
         var server: String?

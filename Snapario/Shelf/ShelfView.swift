@@ -56,6 +56,28 @@ struct ShelfView: View {
             VStack(spacing: 0) {
                 header
                 if store.searching { searchBar }
+                if !inEarlier, !store.searching, chosen == nil, store.selected.isEmpty,
+                   let related = store.taskSuggestion(now: timeline.date) {
+                    HStack(spacing: 6) {
+                        Button {
+                            // Inspect the exact images before grouping or dragging them.
+                            store.selected = related.map(\.id)
+                            store.prepareExports(for: related)
+                            store.dismissTask()
+                        } label: {
+                            Label("Review \(related.count) related captures", systemImage: "square.stack")
+                                .lineLimit(1).minimumScaleFactor(0.82)
+                        }
+                        .help(related.compactMap { $0.sourceApp }.joined(separator: " · "))
+                        Spacer(minLength: 0)
+                        Button("Dismiss", systemImage: "xmark", action: store.dismissTask)
+                            .labelStyle(.iconOnly)
+                    }
+                    .buttonStyle(.plain)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(Brand.orange)
+                    .padding(.horizontal, 15).padding(.bottom, 8)
+                }
                 if !projects.isEmpty {
                     ProjectBar(projects: projects, chosen: $project, narrow: layout.small)
                 }
