@@ -1,5 +1,4 @@
 import AppKit
-import ImageIO
 import SnaparioCore
 import UniformTypeIdentifiers
 
@@ -119,23 +118,11 @@ extension ShelfStore {
         } else {
             item.sourceHost = Self.downloadHost(of: url)
         }
-        if kind == .image, let size = Self.pixelSize(of: url) {
+        if kind == .image, let size = Upright.pixelSize(at: url) {
             item.pixelWidth = size.width
             item.pixelHeight = size.height
         }
         add(item)
-    }
-
-    /// The picture's size the way it is shown: a photo stored on its side counts upright.
-    private static func pixelSize(of url: URL) -> (width: Int, height: Int)? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = props[kCGImagePropertyPixelWidth] as? Int,
-              let height = props[kCGImagePropertyPixelHeight] as? Int
-        else { return nil }
-        // Orientations 5 to 8 are the quarter turns.
-        let onItsSide = (props[kCGImagePropertyOrientation] as? Int).map { $0 >= 5 } ?? false
-        return onItsSide ? (height, width) : (width, height)
     }
 
     /// Reads the address macOS records on a downloaded file.

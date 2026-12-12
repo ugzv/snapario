@@ -29,7 +29,6 @@ nonisolated enum PictureBoard {
     static func render(_ request: Request) -> Result? {
         let items = request.items
         guard available(items) else { return nil }
-        let sizes = items.map { CGSize(width: $0.pixelWidth ?? 0, height: $0.pixelHeight ?? 0) }
         let options = Annotator.Options(context: false, shrink: false)
         let style: PicturePlan.Style
         switch request.mode {
@@ -41,7 +40,9 @@ nonisolated enum PictureBoard {
         case .row: style = .row
         case .grid: style = .grid
         }
-        guard let plan = PicturePlan(sizes, style: style, gap: CGFloat(request.gap)),
+        // Old shelf entries may have no dimensions. A downloaded file may have changed.
+        let sizes = items.compactMap { Upright.pixelSize(at: $0.url) }.map { CGSize(width: $0.width, height: $0.height) }
+        guard sizes.count == items.count, let plan = PicturePlan(sizes, style: style, gap: CGFloat(request.gap)),
               let canvas = CGContext.rgba(Int(plan.size.width), Int(plan.size.height)) else { return nil }
         let bounds = CGRect(origin: .zero, size: plan.size)
         if request.paper == .clear { canvas.clear(bounds) }

@@ -60,9 +60,9 @@ struct PictureBoardView: View {
             }
             HStack(spacing: 12) {
                 if mode == .wipe {
-                    Text("Before")
-                    Slider(value: $divider, in: 0...1).frame(maxWidth: 300).accessibilityLabel("Before and after")
-                    Text("After")
+                    Text("Reveal before")
+                    Slider(value: $divider, in: 0...1).frame(maxWidth: 300).accessibilityLabel("Reveal before")
+                    Text(divider, format: .percent.precision(.fractionLength(0))).monospacedDigit()
                 } else if mode == .changes {
                     Image(systemName: "square.fill").foregroundStyle(Brand.orange)
                     if rendered == current, let count = result?.changes {

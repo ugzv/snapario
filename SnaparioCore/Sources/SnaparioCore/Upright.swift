@@ -6,6 +6,18 @@ import ImageIO
 /// turn it, and text recognition, notes and hidden boxes all count from the picture as
 /// shown: drawing on the stored pixels would cover the wrong place.
 public enum Upright {
+    /// The picture's size the way it is shown: a photo stored on its side counts upright.
+    public static func pixelSize(at url: URL) -> (width: Int, height: Int)? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = props[kCGImagePropertyPixelWidth] as? Int,
+              let height = props[kCGImagePropertyPixelHeight] as? Int
+        else { return nil }
+        // Orientations 5 to 8 are the quarter turns.
+        let onItsSide = (props[kCGImagePropertyOrientation] as? Int).map { $0 >= 5 } ?? false
+        return onItsSide ? (height, width) : (width, height)
+    }
+
     public static func image(at url: URL) -> CGImage? {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]

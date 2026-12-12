@@ -211,8 +211,33 @@ final class SelfCheck {
         let shot = Shot(image: image, scale: 1)
         let batch = UUID()
         var ids: [UUID] = []
-        for x in [30, 180] {
-            let frame = CGRect(x: x, y: 30, width: 100, height: 42)
+        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        let view = SelectionView(frame: bounds)
+        let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = view
+        view.still = NSView(frame: bounds)
+        let frames = [30, 180].map { CGRect(x: $0, y: 30, width: 100, height: 42) }
+        view.boxes = frames.map { ScreenBox($0, .surface) }
+        let collection = view.state.batch
+        var chosen: [CGRect] = []
+        view.events = SelectionEvents(chooseRecording: { _ in }, windowMode: { _ in }, toggleMarking: {},
+            marking: { _ in }, picture: { _ in nil }, done: { _, _ in },
+            collect: { collection.collecting = $0 }, finishBatch: { chosen = collection.picks.items.map(\.rect) })
+        // Direct delivery to an offscreen view leaves the user's keyboard and mouse alone.
+        for (index, frame) in frames.enumerated() {
+            func event(_ type: NSEvent.EventType) -> NSEvent {
+                NSEvent.mouseEvent(with: type, location: CGPoint(x: frame.midX, y: bounds.height - frame.midY),
+                    modifierFlags: index == 0 ? .shift : [], timestamp: 0, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            }
+            view.mouseDown(with: event(.leftMouseDown))
+            view.mouseUp(with: event(.leftMouseUp))
+        }
+        view.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+            isARepeat: false, keyCode: Key.returns.min()!)!)
+        expect(chosen == frames, "Shift-click, click and Return keep the exact two outlines")
+        for frame in chosen {
             guard let part = shot.cut(frame, height: CGFloat(image.height)),
                   let id = store.addCapture(Capture(image: part.image, scale: 1, area: frame, windowID: nil,
                                                     marks: [], batch: batch), window: nil, hold: false) else {
@@ -236,11 +261,21 @@ final class SelfCheck {
         }
         var request = PictureBoard.Request(items: [first, first], mode: .changes, gap: 12, paper: .light)
         expect(PictureBoard.render(request)?.changes == 0, "identical frames have no highlighted changes")
+        var mark = Marker(CGRect(x: 30, y: 10, width: 32, height: 18),
+                          on: CGRect(x: 0, y: 0, width: 100, height: 42), cornerRadius: 8)
+        let rendered = Marker.Style.allCases.compactMap { style -> Data? in
+            mark.style = style
+            request.items[0].markers = [mark]
+            guard let result = PictureBoard.render(request), (result.changes ?? 0) > 0 else { return nil }
+            return result.image.dataProvider?.data as Data?
+        }
+        expect(Set(rendered).count == Marker.Style.allCases.count, "each annotation style produces a different export")
         first.hidden = [HiddenArea(x: 0, y: 0, width: 1, height: 1, standIn: "Hidden")]
         request.items[0] = first
         expect((PictureBoard.render(request)?.changes ?? 0) > 0, "comparison sees the covered result")
         request.items[1] = last
         request.mode = .column
+        request.items[0].pixelHeight = nil
         let made = PictureBoard.render(request)
         expect(made?.image.height == (first.pixelHeight ?? 0) + (last.pixelHeight ?? 0) + request.gap * 3,
                "the saved stack contains both pictures and equal gaps")
