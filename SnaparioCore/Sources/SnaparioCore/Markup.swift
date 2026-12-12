@@ -92,6 +92,10 @@ public struct Marker: Identifiable, Codable, Hashable, Sendable {
     }
     /// Absent on old files and plain numbered points.
     public var style: Style?
+    /// For a directed arrow, x and y are the tip. Older arrows still point at a box.
+    public var arrowTail: CGPoint?
+    /// The number sits at the tail so the tip leaves its target visible.
+    public var anchor: CGPoint { arrowTail ?? CGPoint(x: x, y: y) }
     public var note: String
     /// The side of the number the note was dragged to. Nil lets Snapario pick the side
     /// that covers the least.
@@ -137,6 +141,12 @@ public extension Marker {
             result.height = clipped.height / crop.height
         } else {
             guard crop.contains(CGPoint(x: x, y: y)) else { return nil }
+            if let arrowTail {
+                // Shorten the shaft at the crop boundary without turning the arrow.
+                let tail = Self.clippedTail(from: CGPoint(x: x, y: y), to: arrowTail, in: crop)
+                result.arrowTail = CGPoint(x: (tail.x - crop.minX) / crop.width,
+                                           y: (tail.y - crop.minY) / crop.height)
+            }
             result.x = (x - crop.minX) / crop.width
             result.y = (y - crop.minY) / crop.height
         }
@@ -156,6 +166,44 @@ public extension Marker {
         return target
     }
 
+    /// Match the toolbar icon unless the tail would fall outside the picture.
+    static func pointing(to end: CGPoint, from start: CGPoint? = nil, in size: CGSize) -> Marker {
+        let tip = CGPoint(x: min(max(0, end.x), size.width), y: min(max(0, end.y), size.height))
+        let length = min(size.width, size.height) * 0.13
+        let tail: CGPoint
+        if let start, start != tip {
+            // Extend a short drag along its own line so the number clears the tip.
+            tail = clippedTail(from: tip, to: start, in: CGRect(origin: .zero, size: size), minimum: length)
+        } else {
+            let clearance = length * 1.4
+            tail = CGPoint(x: tip.x + (tip.x < clearance ? length : -length),
+                           y: tip.y + (size.height - tip.y < clearance ? -length : length))
+        }
+        var mark = Marker(x: tip.x / size.width, y: tip.y / size.height)
+        mark.style = .arrow
+        mark.arrowTail = CGPoint(x: tail.x / size.width, y: tail.y / size.height)
+        return mark
+    }
+
+    private static func clippedTail(from tip: CGPoint, to tail: CGPoint, in bounds: CGRect, minimum: CGFloat = 0) -> CGPoint {
+        let dx = tail.x - tip.x, dy = tail.y - tip.y
+        guard dx != 0 || dy != 0 else { return tip }
+        var scale = max(1, minimum / hypot(dx, dy))
+        if dx != 0 { scale = min(scale, ((dx > 0 ? bounds.maxX : bounds.minX) - tip.x) / dx) }
+        if dy != 0 { scale = min(scale, ((dy > 0 ? bounds.maxY : bounds.minY) - tip.y) / dy) }
+        return CGPoint(x: tip.x + scale * dx, y: tip.y + scale * dy)
+    }
+
+    func arrowPath(in size: CGSize, unit: CGFloat) -> CGPath? {
+        guard let arrowTail else { return nil }
+        let tip = CGPoint(x: x * size.width, y: y * size.height)
+        let dx = arrowTail.x * size.width - tip.x, dy = arrowTail.y * size.height - tip.y
+        let distance = hypot(dx, dy)
+        guard distance > 0 else { return nil }
+        return Self.arrow(tip: tip, direction: CGVector(dx: dx / distance, dy: dy / distance),
+                     scale: min(unit, distance / 4), length: distance)
+    }
+
     /// The point touches the middle of an edge, clear of the rounded corners.
     /// Draw on the side with the most room and shrink before crossing a boundary.
     static func arrow(to box: CGRect, in bounds: CGRect, unit: CGFloat) -> CGPath? {
@@ -171,9 +219,14 @@ public extension Marker {
                                   : min(tip.y - bounds.minY, bounds.maxY - tip.y)
         let scale = min(unit, (room - 1) / 4, clearance)
         guard scale >= 2 else { return nil }
+        return arrow(tip: tip, direction: v, scale: scale, length: scale * 4)
+    }
+
+    private static func arrow(tip: CGPoint, direction v: CGVector, scale: CGFloat, length: CGFloat) -> CGPath {
         let path = CGMutablePath()
         path.move(to: tip)
-        for (x, y) in [(1.6, -1.0), (1.6, -0.34), (4.0, -0.34), (4.0, 0.34), (1.6, 0.34), (1.6, 1.0)] {
+        let shaft = length / scale
+        for (x, y) in [(1.6, -1.0), (1.6, -0.34), (shaft, -0.34), (shaft, 0.34), (1.6, 0.34), (1.6, 1.0)] {
             path.addLine(to: CGPoint(x: tip.x + scale * (v.dx * x - v.dy * y),
                                      y: tip.y + scale * (v.dy * x + v.dx * y)))
         }

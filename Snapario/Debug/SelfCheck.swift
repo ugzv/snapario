@@ -106,6 +106,7 @@ final class SelfCheck {
             checkBoard()
             await checkFrames()
             await checkStyles()
+            checkEditorTools()
             finish()
         }
         await pause(1.5)
@@ -298,6 +299,38 @@ final class SelfCheck {
                "the saved stack contains both pictures and equal gaps")
         request.items[0].awaitingCheck = true
         expect(PictureBoard.render(request) == nil, "a pending privacy check blocks the whole composition")
+    }
+
+    private func checkEditorTools() {
+        guard let item = store.items.last else { return expect(false, "editor fixture exists") }
+        let size = CGSize(width: 600, height: 460)
+        let point = CGPoint(x: 260, y: 180)
+        let model = MarkupModel(item: item, store: store)
+        model.tool = .mark(.arrow)
+        model.click(at: point, in: size)
+        expect(model.markers.last?.style == .arrow && model.editing == nil,
+               "Arrow on blank pixels points to the click without opening a text field")
+        let arrow = model.markers.last
+        model.tool = .crop
+        model.endCrop()
+        expect(model.tool == .mark(.arrow), "Canceling a crop restores the tool that was in use")
+        model.tool = .mark(.highlight)
+        expect(model.markers.last == arrow, "Picking Highlight leaves the previous arrow alone")
+        model.undo()
+        let original = model.markers
+        for tool in [MarkupModel.Tool.blur, .hide, .mark(.outline), .mark(.highlight)] {
+            model.tool = tool
+            model.click(at: point, in: size)
+            expect(model.markers == original && model.editing == nil, "A bare click with \(tool) never drops a note")
+        }
+        let box = ScreenBox(CGRect(x: 200, y: 120, width: 130, height: 75), .surface)
+        model.click(at: point, in: size, target: box)
+        expect(model.markers.last?.style == .highlight && model.editing == nil,
+               "Clicking a highlight preview saves the mark without editing a note")
+        model.tool = .note
+        model.click(at: point, in: size)
+        expect(model.editing != nil && model.markers.last?.id == model.editing,
+               "The Note tool still opens a text field at the clicked point")
     }
 
     private func checkFrames() async {

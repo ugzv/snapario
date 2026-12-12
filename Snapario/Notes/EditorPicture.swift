@@ -13,6 +13,7 @@ struct EditorPicture: View {
     @State private var draft: CGRect?
     @State private var targets: [ScreenBox] = []
     @State private var hover: ScreenBox?
+    @State private var arrow: Marker?
     /// The picture with its hidden parts covered.
     @State private var covered: NSImage?
     /// The hidden parts that `covered` already shows.
@@ -58,24 +59,42 @@ struct EditorPicture: View {
                 .onTapGesture { point in
                     model.click(at: point, in: size, target: target(at: point, size: size))
                     hover = nil
+                    arrow = nil
                 }
                 .onContinuousHover { phase in
-                    if case .active(let point) = phase { hover = target(at: point, size: size) }
-                    else { hover = nil }
+                    if case .active(let point) = phase {
+                        if model.tool == .mark(.arrow) {
+                            if draft == nil { arrow = .pointing(to: point, in: size) }
+                        } else { hover = target(at: point, size: size) }
+                    } else if draft == nil {
+                        hover = nil
+                        arrow = nil
+                    }
                 }
-                .task(id: model.tool == .mark ? size : .zero) {
-                    targets = []
+                .onChange(of: model.tool) {
                     hover = nil
-                    guard model.tool == .mark, size.width > 0, size.height > 0 else { return }
+                    arrow = nil
+                    draft = nil
+                }
+                .task(id: model.tool.boxStyle != nil ? size : .zero) {
+                    targets = []
+                    guard model.tool.boxStyle != nil, size.width > 0, size.height > 0 else { return }
                     let url = model.item.url
                     let found = await Task.detached(priority: .userInitiated) { Self.findTargets(url, in: size) }.value
                     if !Task.isCancelled { targets = found }
                 }
-            if model.tool == .mark, let rect = draft ?? hover?.rect {
-                MarkShape(rect: rect, bounds: CGRect(origin: .zero, size: size), style: model.style,
+            if model.tool == .mark(.arrow), let arrow {
+                shaft(arrow, in: size, color: Brand.orange)
+                badge(model.markers.count + 1, color: Brand.orange)
+                    .position(x: arrow.anchor.x * size.width, y: arrow.anchor.y * size.height)
+                    .allowsHitTesting(false)
+            } else if let style = model.tool.boxStyle, let rect = draft ?? hover?.rect {
+                MarkShape(rect: rect, bounds: CGRect(origin: .zero, size: size), style: style,
                           color: Brand.orange, unit: 13, corner: draft == nil ? hover?.cornerRadius ?? 4 : 4)
-                    .opacity(0.8)
-            } else if let draft, model.tool != .crop {
+                badge(model.markers.count + 1, color: Brand.orange)
+                    .position(x: rect.minX - 13 * NoteLayout.numberOffset, y: rect.minY - 13 * NoteLayout.numberOffset)
+                    .allowsHitTesting(false)
+            } else if let draft, model.tool == .hide || model.tool == .blur {
                 RoundedRectangle(cornerRadius: 4)
                     .fill(.gray.opacity(0.45))
                     .strokeBorder(.white.opacity(0.7), lineWidth: 1)
@@ -83,9 +102,7 @@ struct EditorPicture: View {
                     .offset(x: draft.minX, y: draft.minY)
                     .allowsHitTesting(false)
             }
-            // The picture underneath already shows each hidden part as it will be sent. A
-            // covered part catches the click that brings it back. A part that is showing
-            // keeps a faint outline and lets clicks through, so a note can go on it.
+            // Only the matching privacy tool can reveal a cover.
             ForEach(model.hidden) { area in
                 hiddenPart(area)
                     .frame(width: area.width * size.width, height: area.height * size.height)
@@ -100,26 +117,36 @@ struct EditorPicture: View {
                           color: noteColor, unit: 13, corner: corner)
             }
             ForEach(Array(model.markers.enumerated()), id: \.element.id) { index, marker in
+                if marker.arrowTail != nil { shaft(marker, in: size, color: noteColor) }
                 number(index + 1, of: marker, in: size)
+                    .allowsHitTesting(model.tool == .note)
             }
         }
         // On the whole layer, so a box can start anywhere, also on a part that is already
         // hidden. Numbers and notes keep their own drags.
         .gesture(DragGesture(minimumDistance: 6)
             .onChanged { drag in
-                if model.tool == .mark, !NSEvent.modifierFlags.contains(.command) {
+                if model.tool == .mark(.arrow) {
+                    arrow = .pointing(to: drag.location, from: drag.startLocation, in: size)
+                }
+                if model.tool.boxStyle != nil, !NSEvent.modifierFlags.contains(.command) {
                     draft = SmartSelect.crop(from: drag.startLocation, to: drag.location, in: targets,
                                              window: CGRect(origin: .zero, size: size)).rect
                 } else {
                     draft = CGRect(from: drag.startLocation, to: drag.location)
                 }
             }
-            .onEnded { _ in
-                if model.tool == .mark, let draft {
+            .onEnded { drag in
+                if model.tool == .mark(.arrow) {
+                    model.addArrow(to: drag.location, from: drag.startLocation, in: size)
+                } else if model.tool.boxStyle != nil, let draft {
                     let matched = targets.first { $0.rect.insetBy(dx: -2, dy: -2).contains(draft)
                         && draft.insetBy(dx: -2, dy: -2).contains($0.rect) }
                     model.addBox(draft, corner: matched?.cornerRadius, in: size)
-                } else if model.tool != .crop, let draft { model.cover(draft, in: size) }
+                } else if let draft, model.tool == .hide || model.tool == .blur {
+                    model.cover(draft, in: size)
+                }
+                arrow = nil
                 draft = nil
                 hover = nil
             })
@@ -150,7 +177,7 @@ struct EditorPicture: View {
     }
 
     private func target(at point: CGPoint, size: CGSize) -> ScreenBox? {
-        guard model.tool == .mark, !NSEvent.modifierFlags.contains(.command) else { return nil }
+        guard model.tool.boxStyle != nil, !NSEvent.modifierFlags.contains(.command) else { return nil }
         return Marker.target(at: point, in: targets, picture: CGRect(origin: .zero, size: size))
     }
 
@@ -180,7 +207,25 @@ struct EditorPicture: View {
                 .contentShape(.rect)
                 .onTapGesture { model.show(area) }
                 .help("Click to show this part again")
+                .allowsHitTesting(model.tool == (area.blur == true ? .blur : .hide))
         }
+    }
+
+    @ViewBuilder private func shaft(_ marker: Marker, in size: CGSize, color: Color) -> some View {
+        if let path = marker.arrowPath(in: size, unit: 13) {
+            Path(path).fill(color).overlay { Path(path).stroke(.white, lineWidth: 1.5) }
+                .allowsHitTesting(false)
+        }
+    }
+
+    private func badge(_ number: Int, color: Color) -> some View {
+        Text("\(number)")
+            .font(.system(size: 26 * 0.55, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 26, height: 26)
+            .background(color, in: .circle)
+            .overlay { Circle().strokeBorder(.white, lineWidth: 26 * 0.08) }
+            .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
     }
 
     /// A marker's number, with its note beside it.
@@ -193,13 +238,7 @@ struct EditorPicture: View {
         case .below: .top
         case .above: .bottom
         }
-        return Text("\(number)")
-            .font(.system(size: 26 * 0.55, weight: .bold))
-            .foregroundStyle(.white)
-            .frame(width: 26, height: 26)
-            .background(noteColor, in: .circle)
-            .overlay { Circle().strokeBorder(.white, lineWidth: 26 * 0.08) }
-            .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
+        return badge(number, color: noteColor)
             .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named("picture"))
                 .onChanged { model.move(marker.id, to: CGPoint(x: $0.location.x + off, y: $0.location.y + off), in: size) }
                 .onEnded { _ in model.save() })
@@ -215,7 +254,7 @@ struct EditorPicture: View {
                     .alignmentGuide(.bottom) { $0[.bottom] + 32 }
             }
             .animation(.snappy(duration: 0.2), value: alignment)
-            .position(x: marker.x * size.width - off, y: marker.y * size.height - off)
+            .position(x: marker.anchor.x * size.width - off, y: marker.anchor.y * size.height - off)
             .zIndex(model.editing == marker.id ? 1 : 0)
     }
 
@@ -259,7 +298,7 @@ struct EditorPicture: View {
         if let index = model.markers.firstIndex(where: { $0.id == marker.id }), let note = layout?.notes[safe: index], note.label != nil {
             return note.side
         }
-        return marker.x > 0.62 ? .left : .right
+        return marker.anchor.x > 0.62 ? .left : .right
     }
 }
 

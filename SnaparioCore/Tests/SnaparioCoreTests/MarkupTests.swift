@@ -100,3 +100,31 @@ private func privacyToggle(_ example: PrivacyCase) {
     #expect(arrow.boundingBoxOfPath.maxX == target.minX)
     #expect(Marker.target(at: CGPoint(x: 2, y: 4), in: [ScreenBox(frame, .surface)], picture: frame) == nil)
 }
+
+@Test func directedArrowKeepsItsTipAndDirectionAcrossSaveAndCrop() throws {
+    let size = CGSize(width: 800, height: 400)
+    let arrow = Marker.pointing(to: CGPoint(x: 300, y: 200), from: CGPoint(x: 700, y: 200), in: size)
+    let short = Marker.pointing(to: CGPoint(x: 300, y: 200), from: CGPoint(x: 290, y: 200), in: size)
+    let tail = try #require(short.arrowTail)
+    #expect(tail.x < short.x && tail.y == short.y)
+    let saved = try JSONDecoder().decode(Marker.self, from: JSONEncoder().encode(arrow))
+    let copy = try #require(saved.cropped(to: CGRect(x: 0.25, y: 0, width: 0.5, height: 1)))
+    #expect(copy.x == 0.25 && copy.y == 0.5)
+    #expect(copy.arrowTail == CGPoint(x: 1, y: 0.5))
+    #expect(copy.width == nil)
+    #expect(saved.cropped(to: CGRect(x: 0.5, y: 0, width: 0.5, height: 1)) == nil)
+    let path = try #require(copy.arrowPath(in: CGSize(width: 400, height: 400), unit: 12))
+    #expect(path.boundingBoxOfPath.minX == 100)
+    #expect(path.boundingBoxOfPath.maxX == 400)
+}
+
+@Test func clickArrowHasAShaftEvenAtTheImageCorners() throws {
+    let size = CGSize(width: 640, height: 480)
+    for point in [CGPoint.zero, CGPoint(x: 639, y: 479)] {
+        let marker = Marker.pointing(to: point, in: size)
+        let tail = try #require(marker.arrowTail)
+        #expect(tail.x > 0 && tail.x < 1 && tail.y > 0 && tail.y < 1)
+        let path = try #require(marker.arrowPath(in: size, unit: 12))
+        #expect(CGRect(origin: .zero, size: size).contains(path.boundingBoxOfPath))
+    }
+}

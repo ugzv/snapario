@@ -12,10 +12,30 @@ final class MarkupModel {
     var hidden: [HiddenArea]
     /// The note being typed.
     var editing: UUID?
-    enum Tool { case hide, blur, crop, mark }
-    var style = Marker.Style.outline
-    var tool = Tool.hide
+    enum Tool: Equatable {
+        case note, hide, blur, crop, mark(Marker.Style)
+
+        var boxStyle: Marker.Style? {
+            guard case .mark(let style) = self, style != .arrow else { return nil }
+            return style
+        }
+    }
+
+    var tool = Tool.note {
+        didSet {
+            guard oldValue != tool else { return }
+            editing = nil
+            if tool == .crop { beforeCrop = oldValue }
+        }
+    }
+    private var beforeCrop = Tool.note
     var crop: CGRect?
+
+    func endCrop() {
+        crop = nil
+        tool = beforeCrop
+    }
+
     var processing = false
     var styling = false
     /// True once anything was changed here, so the finished picture is copied on the way out.
@@ -74,30 +94,37 @@ final class MarkupModel {
 
     // MARK: Notes
 
-    /// A click on the bare picture. While a note with text is being typed it only finishes
-    /// that note, so clicking away never leaves a stray number. Otherwise it drops a new one.
     func click(at point: CGPoint, in size: CGSize, target: ScreenBox? = nil) {
-        if let id = editing, markers.contains(where: { $0.id == id && !$0.note.isEmpty }) {
-            editing = nil
-            return
+        switch tool {
+        case .note:
+            if let id = editing, markers.contains(where: { $0.id == id && !$0.note.isEmpty }) {
+                editing = nil
+                return
+            }
+            let marker = Marker(x: point.x / size.width, y: point.y / size.height)
+            markers.append(marker)
+            editing = marker.id
+        case .mark(.arrow):
+            addArrow(to: point, in: size)
+        case .mark:
+            if let target { addBox(target.rect, corner: target.cornerRadius, in: size) }
+        case .blur, .hide, .crop:
+            break
         }
-        if let target, tool == .mark {
-            addBox(target.rect, corner: target.cornerRadius, in: size)
-            return
-        }
-        let marker = Marker(x: point.x / size.width, y: point.y / size.height)
-        markers.append(marker)
-        editing = marker.id
+    }
+
+    func addArrow(to tip: CGPoint, from start: CGPoint? = nil, in size: CGSize) {
+        markers.append(.pointing(to: tip, from: start, in: size))
+        save()
     }
 
     func addBox(_ rect: CGRect, corner: CGFloat?, in size: CGSize) {
         let bounds = CGRect(origin: .zero, size: size)
         let cut = rect.intersection(bounds)
-        guard !cut.isEmpty else { return }
+        guard let style = tool.boxStyle, !cut.isEmpty else { return }
         var marker = Marker(cut, on: bounds, cornerRadius: corner)
         marker.style = style
         markers.append(marker)
-        editing = marker.id
         save()
     }
 
@@ -115,7 +142,7 @@ final class MarkupModel {
               keyCode == Key.escape || keyCode == Key.backspace
         else { return false }
         // A box was drawn on purpose, so Escape only leaves its note; Backspace removes it.
-        if marker.note.isEmpty, marker.width == nil || keyCode == Key.backspace {
+        if marker.note.isEmpty, (marker.width == nil && marker.arrowTail == nil) || keyCode == Key.backspace {
             remove(marker)
         } else if keyCode == Key.escape {
             editing = nil
@@ -137,13 +164,23 @@ final class MarkupModel {
     /// in the picture's own points on screen.
     func pull(_ id: UUID, toward point: CGPoint, in size: CGSize) {
         guard let index = markers.firstIndex(where: { $0.id == id }), size != .zero else { return }
-        let dx = point.x - markers[index].x * size.width
-        let dy = point.y - markers[index].y * size.height
+        let anchor = markers[index].anchor
+        let dx = point.x - anchor.x * size.width
+        let dy = point.y - anchor.y * size.height
         markers[index].side = abs(dx) > abs(dy) ? (dx > 0 ? .right : .left) : (dy > 0 ? .below : .above)
     }
 
     func move(_ id: UUID, to point: CGPoint, in size: CGSize) {
         guard let index = markers.firstIndex(where: { $0.id == id }) else { return }
+        if let tail = markers[index].arrowTail {
+            let tip = CGPoint(x: markers[index].x, y: markers[index].y)
+            let dx = min(max(point.x / size.width - tail.x, -min(tail.x, tip.x)), 1 - max(tail.x, tip.x))
+            let dy = min(max(point.y / size.height - tail.y, -min(tail.y, tip.y)), 1 - max(tail.y, tip.y))
+            markers[index].arrowTail = CGPoint(x: tail.x + dx, y: tail.y + dy)
+            markers[index].x += dx
+            markers[index].y += dy
+            return
+        }
         // A box moves with its number, and stays on the picture.
         markers[index].x = min(max(point.x / size.width, 0), 1 - (markers[index].width ?? 0))
         markers[index].y = min(max(point.y / size.height, 0), 1 - (markers[index].height ?? 0))
@@ -221,8 +258,7 @@ extension MarkupModel {
             }
             copy.markers = current.markers?.compactMap { $0.cropped(to: region) }
             store.add(copy)
-            self.crop = nil
-            tool = .hide
+            endCrop()
             store.show(toast: "Crop saved to the shelf. Original kept.")
         }
     }

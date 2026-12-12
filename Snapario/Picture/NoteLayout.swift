@@ -63,7 +63,7 @@ nonisolated struct NoteLayout {
         // the picture's edge it is pushed back inside.
         let radius = self.radius
         let spots = zip(markers, boxes).map { marker, box -> CGPoint in
-            guard let box else { return CGPoint(x: marker.x * width, y: marker.y * height) }
+            guard let box else { return CGPoint(x: marker.anchor.x * width, y: marker.anchor.y * height) }
             let off = radius * Self.numberOffset
             return CGPoint(x: min(max(box.minX - off, radius), width - radius), y: min(max(box.minY - off, radius), height - radius))
         }

@@ -107,7 +107,7 @@ nonisolated enum Annotator {
             NSGraphicsContext.current = NSGraphicsContext(cgContext: canvas, flipped: false)
             defer { NSGraphicsContext.restoreGraphicsState() }
             Redactor.hide(item.covered, of: image, in: canvas, raisedBy: 0)
-            draw(layout, on: canvas, pictureTop: height, size: CGSize(width: width, height: height))
+            draw(layout, markers: markers, on: canvas, pictureTop: height, size: CGSize(width: width, height: height))
             guard let covered = canvas.makeImage() else { return nil }
             result = covered
         }
@@ -151,7 +151,7 @@ nonisolated enum Annotator {
     }
 
     /// Draws the numbered notes. `pictureTop` is the picture's top edge on the canvas.
-    private static func draw(_ layout: NoteLayout, on canvas: CGContext, pictureTop: CGFloat, size pictureSize: CGSize) {
+    private static func draw(_ layout: NoteLayout, markers: [Marker], on canvas: CGContext, pictureTop: CGFloat, size pictureSize: CGSize) {
         let fontSize = layout.fontSize, radius = layout.radius
         // A white edge and a shadow set every note apart from whatever is behind it.
         let edge = max((fontSize * 0.09).rounded(), 2)
@@ -171,6 +171,13 @@ nonisolated enum Annotator {
         func onCanvas(_ rect: CGRect) -> CGRect {
             CGRect(x: rect.minX, y: pictureTop - rect.maxY, width: rect.width, height: rect.height)
         }
+        func drawArrow(_ path: CGPath) {
+            var flip = CGAffineTransform(translationX: 0, y: pictureTop).scaledBy(x: 1, y: -1)
+            if let pointed = path.copy(using: &flip) { shape(pointed) }
+        }
+        for marker in markers {
+            if let arrow = marker.arrowPath(in: pictureSize, unit: radius) { drawArrow(arrow) }
+        }
         // Boxes first, so numbers and labels sit on top of their lines.
         let line = max((fontSize * 0.16).rounded(), 3)
         for note in layout.notes {
@@ -184,8 +191,7 @@ nonisolated enum Annotator {
                 canvas.fillPath()
             }
             if note.style == .arrow, let arrow = Marker.arrow(to: box, in: CGRect(origin: .zero, size: pictureSize), unit: radius) {
-                var flip = CGAffineTransform(translationX: 0, y: pictureTop).scaledBy(x: 1, y: -1)
-                if let pointed = arrow.copy(using: &flip) { shape(pointed) }
+                drawArrow(arrow)
             }
             for (color, width) in [(NSColor.white, line + edge * 2), (layout.color, line)] {
                 canvas.addPath(path)

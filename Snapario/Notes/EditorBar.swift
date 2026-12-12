@@ -14,12 +14,17 @@ struct EditorActions: View {
             Button("Undo", systemImage: "arrow.uturn.backward", action: model.undo)
                 .disabled(!model.canUndo)
                 .help("Undo the last change (⌘Z)")
-            Menu("Clear") {
-                Button(model.hidden.covered.isEmpty ? "Remove All Notes" : "Remove Notes and Reveal All Hidden Areas",
-                       action: model.clear)
+            Menu("More", systemImage: "ellipsis.circle") {
+                let blocked = item?.keepsWordsIn != false || !model.hidden.covered.isEmpty
+                Button("Copy Text", systemImage: "text.viewfinder", action: model.copyText)
+                    .disabled(blocked)
+                    .help(blocked ? "Text copying is off for protected pictures" : "Copy text from the picture")
+                Divider()
+                Button(model.hidden.covered.isEmpty ? "Remove All Marks" : "Remove Marks and Reveal All Hidden Areas",
+                       systemImage: "trash", role: .destructive, action: model.clear)
+                    .disabled(model.markers.isEmpty && model.hidden.covered.isEmpty)
             }
             .fixedSize()
-            .disabled(model.markers.isEmpty && model.hidden.covered.isEmpty)
             Spacer(minLength: 4)
             if zoom.scale > 1 {
                 Button("\(Int((zoom.scale * 100).rounded()))%") { zoom.zoom(to: 1, animated: true) }
@@ -46,34 +51,36 @@ struct EditorActions: View {
 
 struct EditorBar: View {
     let model: MarkupModel
+    @State private var hovering: MarkupModel.Tool?
 
     var body: some View {
         VStack(spacing: 8) {
-            Text(model.store.toast ?? (model.processing ? "Working…" : hint))
+            Text(status)
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .contentTransition(.opacity)
             HStack(spacing: 2) {
                 if model.tool == .crop {
-                    Button("Cancel") { model.tool = .hide; model.crop = nil }
+                    Button("Cancel", action: model.endCrop)
                         .keyboardShortcut(.cancelAction)
                     Button("Save Cropped Copy", action: model.saveCrop)
                         .checkpoint("saveCrop")
                         .disabled(model.crop == nil)
                         .buttonStyle(.borderedProminent)
                 } else {
-                    tool("Note/Hide", "pin", .hide)
-                    ForEach(Marker.Style.allCases, id: \.self) { style in
-                        tool(style.title, style.icon, .mark, style: style)
+                    tool("Note", "pin", .note)
+                    ForEach([Marker.Style.arrow, .outline, .highlight], id: \.self) { style in
+                        tool(style.title, style.icon, .mark(style))
                     }
+                    separator
+                    tool("Hide", "rectangle.fill", .hide)
                     tool("Blur", "drop.halffull", .blur)
+                    privacy
+                    separator
                     tool("Crop", "crop", .crop)
                         .checkpoint("crop")
                         .disabled(model.store.item(model.item.id)?.awaitingCheck == true)
-                    Divider().frame(height: 32).padding(.horizontal, 3)
-                    privacy
-                    copyText
                 }
             }
             .padding(6)
@@ -87,29 +94,27 @@ struct EditorBar: View {
         .tint(Brand.orange)
     }
 
-    private func tool(_ title: String, _ symbol: String, _ tool: MarkupModel.Tool,
-                      style: Marker.Style? = nil) -> some View {
-        let selected = model.tool == tool && (style == nil || model.style == style)
+    private var separator: some View {
+        Divider().frame(height: 30).padding(.horizontal, 3)
+    }
+
+    private func tool(_ title: String, _ symbol: String, _ tool: MarkupModel.Tool) -> some View {
+        let selected = model.tool == tool
         return Button {
+            hovering = nil
             model.tool = tool
-            if let style {
-                model.style = style
-                if let i = model.markers.firstIndex(where: { $0.id == model.editing && $0.width != nil }) {
-                    model.markers[i].style = style
-                    model.save()
-                }
-            } else {
-                model.editing = nil
-            }
         } label: {
             icon(title, symbol)
                 .foregroundStyle(Color.primary)
-                .background(Brand.orange.opacity(selected ? 0.18 : 0), in: .rect(cornerRadius: 12))
+                .background(selected ? Brand.orange.opacity(0.18) : Color.primary.opacity(hovering == tool ? 0.06 : 0),
+                            in: .rect(cornerRadius: 12))
                 .overlay {
                     if selected { RoundedRectangle(cornerRadius: 12).strokeBorder(Brand.orange, lineWidth: 1.5) }
                 }
         }
         .buttonStyle(.plain)
+        .onHover { inside in hovering = inside ? tool : nil }
+        .accessibilityHint(tool.hint)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -139,6 +144,10 @@ struct EditorBar: View {
         .buttonStyle(.plain)
         .foregroundStyle(.primary)
         .menuIndicator(.hidden)
+        .overlay(alignment: .bottomTrailing) {
+            Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
+                .padding(.bottom, 10).allowsHitTesting(false)
+        }
         .overlay(alignment: .topTrailing) {
             if count > 0 {
                 Text("\(count)").font(.caption2.bold()).monospacedDigit()
@@ -150,24 +159,26 @@ struct EditorBar: View {
         .help("Hide or show private details and names")
     }
 
-    private var copyText: some View {
-        let blocked = model.store.item(model.item.id)?.keepsWordsIn != false || !model.hidden.covered.isEmpty
-        return Button(action: model.copyText) { icon("Copy Text", "text.viewfinder") }
-            .buttonStyle(.plain)
-            .disabled(blocked)
-            .help(blocked ? "Text copying is off for protected pictures" : "Copy text from the picture")
+    private var status: String {
+        if let hovering, hovering != model.tool { return hovering.hint }
+        if model.processing { return "Working…" }
+        if model.editing != nil { return "Type a note. Press Return to finish." }
+        if let toast = model.store.toast { return toast }
+        if model.tool == .note && model.markers.isEmpty { return "Click the picture to add a numbered note." }
+        return model.tool.hint
     }
+}
 
-    private var hint: String {
-        if model.editing != nil { return "Type a note. Press Return to finish or Backspace on an empty note to remove it." }
-        switch model.tool {
-        case .hide:
-            return model.hidden.covered.isEmpty
-                ? "Click to add a note. Drag to hide an area."
-                : "Click to add a note. Drag to hide an area. Click a hidden area to reveal it."
-        case .mark: return "Click an element or drag around it. Hold ⌘ to draw freely."
-        case .blur: return "Drag to blur an area. Click a blurred area to reveal it."
-        case .crop: return "Drag over the part to keep. The original stays on the shelf."
+private extension MarkupModel.Tool {
+    var hint: String {
+        switch self {
+        case .note: "Click to add a note. Click a number to edit it or drag it to move the mark."
+        case .mark(.arrow): "Click where the arrow should point, or drag from tail to tip."
+        case .mark(.outline): "Click an orange outline to keep it, or drag to draw your own."
+        case .mark(.highlight): "Click an orange preview to highlight it, or drag across an area."
+        case .hide: "Drag to hide an area. Click a hidden area to reveal it."
+        case .blur: "Drag to blur an area. Click a blurred area to reveal it."
+        case .crop: "Drag over the part to keep. The original stays on the shelf."
         }
     }
 }
