@@ -190,7 +190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         store.copy(latest.items)
     }
 
-    /// True when the main list holds a set that has not been used yet.
+    /// True when the shelf holds a fresh set that has not been used yet.
     private var hasUnusedSets: Bool {
         let now = Date()
         let opening = Setting.shelfOpening

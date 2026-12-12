@@ -17,7 +17,7 @@ public struct ShelfItem: Identifiable, Codable, Hashable, Sendable {
 
     /// Fixed membership after a manual merge. Missing on automatically grouped items.
     public var setID: UUID?
-    /// A set pinned on the shelf stays in Recent and out of automatic cleanup.
+    /// A set pinned on the shelf stays at the top and out of automatic cleanup.
     public var pinned: Bool?
     public var id: UUID
     public var url: URL

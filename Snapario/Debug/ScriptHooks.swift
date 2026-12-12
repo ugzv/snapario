@@ -8,7 +8,6 @@ import SnaparioCore
 /// - `SNAPARIO_DATA=<folder>` keeps the shelf somewhere else (`ShelfDisk`)
 /// - `SNAPARIO_PROJECTS=<folder>` looks for projects somewhere else (`ProjectFolders`)
 /// - `SNAPARIO_SMALL=1` treats every screen as small (`ShelfLayout`)
-/// - `SNAPARIO_EARLIER=1` opens the shelf on Earlier (`ShelfView`)
 /// - `SNAPARIO_HOVER=n` shows each row as if the pointer were on its nth item (`SetRow`)
 /// - `SNAPARIO_PASTE_ANY=1` counts any read of the clipboard as a paste (`OwnClipboard`)
 extension AppDelegate {

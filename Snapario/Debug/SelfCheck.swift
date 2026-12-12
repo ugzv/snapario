@@ -42,8 +42,8 @@ final class SelfCheck {
     /// The marked controls now in some window.
     static let marks = NSMapTable<NSView, NSString>.weakToStrongObjects()
 
-    /// More sets than one screenful, so the list in Earlier has to load as it goes.
-    private static let earlierCount = 80
+    /// More sets than one screenful, so the list has to load as it goes.
+    private static let olderCount = 80
 
     private let store: ShelfStore
     private let panel: ShelfPanel
@@ -64,8 +64,8 @@ final class SelfCheck {
         let pictures = folder.appendingPathComponent("Captures", isDirectory: true)
         try? FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
         let now = Date()
-        // Newest two stay in Recent; the rest, far enough apart to be a set each, are Earlier.
-        let items = (0..<(earlierCount + 2)).map { index in
+        // Newest two are fresh; the rest, far enough apart to be a set each, are older.
+        let items = (0..<(olderCount + 2)).map { index in
             let url = pictures.appendingPathComponent("\(index).png")
             try? picture(wide: index % 3 == 0).write(to: url)
             let age = index < 2 ? Double(index) * 60 : 3600 + Double(index) * 25 * 60
@@ -120,7 +120,7 @@ final class SelfCheck {
         await shelfKeepsItsShape()
         await selectionAndCrop()
         await searchShelf()
-        await earlierLoadsAsItGoes()
+        await longListLoadsAsItGoes()
         let card = Card()
         capture.onlyWindow = card.asAppWindow
         await captureLands(card)
@@ -205,12 +205,11 @@ final class SelfCheck {
         await pause(0.5)
     }
 
-    private func earlierLoadsAsItGoes() async {
-        expect(await click("earlier"), "Earlier can be clicked")
+    private func longListLoadsAsItGoes() async {
         await pause(1.5)
-        expect(!pictures.isEmpty && pictures.count < 30, "Earlier loads only what is in view (\(pictures.count) of \(Self.earlierCount) loaded)")
-        expect(picturesInsideGlass, "Earlier's pictures are inside the shelf")
-        expect(eachPictureCanBePickedUp, "each of Earlier's pictures can be dragged by itself")
+        expect(!pictures.isEmpty && pictures.count < 30, "a long list loads only what is in view (\(pictures.count) of \(Self.olderCount + 2) loaded)")
+        expect(picturesInsideGlass, "the long list's pictures are inside the shelf")
+        expect(eachPictureCanBePickedUp, "each picture in the long list can be dragged by itself")
     }
 
     /// Runs on the same disposable shelf without needing a visible screen.

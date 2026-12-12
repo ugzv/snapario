@@ -17,7 +17,8 @@ struct ShelfView: View {
     /// Called when the pointer comes onto the shelf.
     var onPointedAt: () -> Void = {}
 
-    @State private var showEarlier = false
+    /// Counts what has arrived, so a new item brings the list back to its top.
+    @State private var arrivals = 0
     @State private var query = ""
     @FocusState private var typing: Bool
     @State private var words: [UUID: String] = [:]
@@ -35,28 +36,27 @@ struct ShelfView: View {
     private static let cornerRadius: CGFloat = 22
 
     var body: some View {
-        // Re-read the clock now and then, so sets fold into Earlier as they age.
+        // Re-read the clock now and then, so sets pack tighter as they age.
         TimelineView(.periodic(from: .now, by: 15)) { timeline in
             let sets = store.sets
             let recent = sets.filter { Grouper.isCurrent($0, now: timeline.date) }.reversed()
             let current = recent.filter(\.isPinned) + recent.filter { !$0.isPinned }
-            let earlier = Array(sets.filter { !Grouper.isCurrent($0, now: timeline.date) }.reversed())
-            // Clearing the last of Earlier leaves nothing there to stay on.
-            let inEarlier = showEarlier && !earlier.isEmpty
+            let older = Array(sets.filter { !Grouper.isCurrent($0, now: timeline.date) }.reversed())
             let projects = store.items.projectCounts
             // A project with nothing left on the shelf is no longer a choice.
             let chosen = projects.contains { $0.name == project } ? project : nil
-            // A project's items show together, whether recent or earlier.
+            // A project's items show together, whether fresh or older.
             let finding = store.searching && !query.isEmpty
             let filtered = chosen.map { name in Array(sets.keeping { $0.project == name }.reversed()) }
             let shown = finding
                 ? (filtered ?? Array(sets.reversed())).keeping { $0.matches(query, visibleText: words[$0.id]) }
-                : filtered ?? (inEarlier ? earlier : current)
+                : filtered ?? current + older
+            let clearable = !finding && chosen == nil && older.contains(where: \.isUsed)
 
             VStack(spacing: 0) {
                 header
                 if store.searching { searchBar }
-                if !inEarlier, !store.searching, chosen == nil, store.selected.isEmpty,
+                if !store.searching, chosen == nil, store.selected.isEmpty,
                    let related = store.taskSuggestion(now: timeline.date) {
                     HStack(spacing: 6) {
                         Button {
@@ -83,27 +83,25 @@ struct ShelfView: View {
                 }
                 if shown.isEmpty {
                     VStack(spacing: 6) {
-                        if sets.isEmpty {
+                        if !finding {
                             Brand.glyph
                                 .resizable()
                                 .frame(width: 28, height: 28)
                                 .foregroundStyle(.secondary)
                                 .padding(.top, 4)
                         }
-                        Text(finding ? (reading ? "Searching pictures…" : "No matches") : sets.isEmpty ? "Press \(Shortcut.capture.label) for a screenshot\nor drop a file here." : "No recent items.")
+                        Text(finding ? (reading ? "Searching pictures…" : "No matches") : "Press \(Shortcut.capture.label) for a screenshot\nor drop a file here.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                     }
                     .padding(.horizontal, 16)
-                    .padding(.bottom, earlier.isEmpty ? 14 : 6)
+                    .padding(.bottom, 14)
                 } else {
-                    list(shown, now: timeline.date) {
-                        chosen == nil ? inEarlier : !Grouper.isCurrent($0, now: timeline.date)
-                    }
-                    .tint(Brand.orange)
-                    // Each list starts at its own top.
-                    .id("\(inEarlier) \(chosen ?? "")")
+                    list(shown, now: timeline.date) { !Grouper.isCurrent($0, now: timeline.date) }
+                        .tint(Brand.orange)
+                        // Each list starts at its own top.
+                        .id("\(arrivals) \(chosen ?? "")")
                 }
                 if !store.selected.isEmpty { selectionBar }
                 if let toast = store.toast {
@@ -115,10 +113,10 @@ struct ShelfView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .transition(.opacity)
                 }
-                if earlier.isEmpty || chosen != nil || finding {
-                    Color.clear.frame(height: shown.isEmpty ? 0 : 8)
+                if clearable {
+                    clearBar
                 } else {
-                    footer(recent: current, earlier: earlier, inEarlier: inEarlier)
+                    Color.clear.frame(height: shown.isEmpty ? 0 : 8)
                 }
             }
             .frame(width: width)
@@ -138,10 +136,9 @@ struct ShelfView: View {
                 }
             }
             .animation(.snappy(duration: 0.22), value: store.items)
-            .animation(.snappy(duration: 0.22), value: showEarlier)
-            // What just arrived is in Recent, and may be of any project, so show all of that.
+            // What just arrived is at the top, and may be of any project, so show all of that.
             .onChange(of: store.items.count) { old, new in
-                if new > old { (showEarlier, project) = (false, nil) }
+                if new > old { (arrivals, project) = (arrivals + 1, nil) }
             }
             .animation(.snappy(duration: 0.22), value: project)
             .animation(.snappy(duration: 0.22), value: store.toast)
@@ -151,16 +148,12 @@ struct ShelfView: View {
                 for url in urls where url.isFileURL { store.addFile(url, source: .dropped) }
                 return true
             }
-            #if DEBUG
-            // SNAPARIO_EARLIER=1 opens on Earlier, for scripted checks.
-            .onAppear { if ProcessInfo.processInfo.environment["SNAPARIO_EARLIER"] != nil { showEarlier = true } }
-            #endif
             // Clear room around the glass for its shadow.
             .padding(14)
         }
     }
 
-    /// `compact` says which sets pack tighter, as those folded into Earlier do.
+    /// `compact` says which sets pack tighter, as those that are no longer fresh do.
     @ViewBuilder private func list(_ shown: [ShelfSet], now: Date, compact: @escaping (ShelfSet) -> Bool) -> some View {
         let long = shown.count > Self.lazyAfter
         let rows = ForEach(shown) {
@@ -305,55 +298,23 @@ struct ShelfView: View {
         .background(WindowDragArea())
     }
 
-    /// Switches between what is fresh and what has folded into Earlier: used a while ago,
-    /// or no longer new.
-    private func footer(recent: [ShelfSet], earlier: [ShelfSet], inEarlier: Bool) -> some View {
-        HStack(spacing: 6) {
-            HStack(spacing: 2) {
-                tab("Recent", sets: recent, on: !inEarlier) { showEarlier = false }
-                tab("Earlier", sets: earlier, on: inEarlier) { showEarlier = true }
-                    .checkpoint("earlier")
-            }
-            .padding(2)
-            .background(.primary.opacity(0.06), in: .capsule)
+    /// Clears what was used and has aged out of sight, so the list does not fill up with it.
+    private var clearBar: some View {
+        HStack {
             Spacer(minLength: 0)
-            if inEarlier, earlier.contains(where: \.isUsed) {
-                Button(layout.small ? "Clear" : "Clear Used") { store.clearUsed() }
-                    .fixedSize()
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 10)
-                    .frame(height: 24)
-                    .background(.primary.opacity(0.06), in: .capsule)
-                    .help("Clear used items across both tabs. Pinned sets stay.")
-            }
+            Button(layout.small ? "Clear" : "Clear Used") { store.clearUsed() }
+                .fixedSize()
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 10)
+                .frame(height: 24)
+                .background(.primary.opacity(0.06), in: .capsule)
+                .help("Clear used items. Pinned sets stay.")
         }
         .font(.callout.weight(.medium))
         .padding(.horizontal, 10)
-        .frame(height: 42)
+        .frame(height: 40)
         .background(WindowDragArea())
-    }
-
-    private func tab(_ title: String, sets: [ShelfSet], on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 4) {
-                Text(title)
-                // A narrow shelf has room for the words or the counts, and the words matter.
-                if !layout.small {
-                    Text("\(sets.reduce(0) { $0 + $1.items.count })")
-                        .monospacedDigit()
-                        .foregroundStyle(.tertiary)
-                }
-            }
-            .fixedSize()
-            .foregroundStyle(on ? .primary : .secondary)
-            .padding(.horizontal, 10)
-            .frame(height: 22)
-            .background(.primary.opacity(on ? 0.12 : 0), in: .capsule)
-            .contentShape(.capsule)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

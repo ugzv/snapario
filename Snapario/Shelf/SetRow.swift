@@ -9,7 +9,7 @@ struct SetRow: View {
     let now: Date
     /// The tallest a row of thumbnails may be in the main list.
     let thumbnailHeight: CGFloat
-    /// True for sets folded into Earlier.
+    /// True for sets that are no longer fresh.
     let compact: Bool
     /// True on the narrow shelf of a small screen.
     let narrow: Bool
@@ -34,8 +34,8 @@ struct SetRow: View {
         if case .item(let id) = hover { id } else { nil }
     }
     /// Listed by name, one line each: downloads and documents, since a page of text shows
-    /// little at thumbnail size, and anything on its own in Earlier, where the point is to
-    /// find it again. A tall row for one small picture leaves most of it empty.
+    /// little at thumbnail size, and an older set of one, where the point is to find it
+    /// again. A tall row for one small picture leaves most of it empty.
     private var listsByName: Bool {
         group.items.allSatisfy { $0.kind == .file } || (compact && group.items.count == 1)
     }
@@ -48,8 +48,8 @@ struct SetRow: View {
         group.isCapture && Set(group.items.map { $0.sourceHost ?? $0.sourceBundleID }).count > 1
     }
     /// Fewer pictures get bigger previews: up to three share one row, so each is large
-    /// enough to read, and a long burst spreads over more, smaller rows. Sets folded into
-    /// Earlier pack tighter.
+    /// enough to read, and a long burst spreads over more, smaller rows. Sets that are no
+    /// longer fresh pack tighter.
     private var thumbnailRows: Int {
         let count = visible.count
         if compact { return (count + 4) / 5 }

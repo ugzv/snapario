@@ -64,7 +64,7 @@ The history stays on your Mac. It stores hashed source identifiers and shape cat
 
 Drag a thumbnail for one item or the row heading for the whole set. To select items across sets, ⌘-click them. The selection bar shows the order they’ll arrive in. Drag any selected thumbnail or click **Copy**.
 
-Use **Earlier** to find older items. Search covers both tabs and respects the selected project. While you search, Snapario reads text from screenshot images on your Mac. It skips protected pictures and discards the recognized text when you close search.
+The newest sets come first at full size. Older ones follow below, packed tighter, so scroll down to find them. Search covers every item and respects the selected project. While you search, Snapario reads text from screenshot images on your Mac. It skips protected pictures and discards the recognized text when you close search.
 
 ### Group related captures
 
@@ -88,8 +88,8 @@ For up to ten seconds after a single screenshot, click **Undo** or swipe left on
 
 | Action | What happens |
 |---|---|
-| Pin Set | Keeps the set in Recent and skips automatic cleanup and Clear Used |
-| Clear Used | Removes used, unpinned items from both tabs |
+| Pin Set | Keeps the set at the top and skips automatic cleanup and Clear Used |
+| Clear Used | Removes used, unpinned items. The button shows once used sets have aged down the list |
 | Clear Shelf | Removes every item, including pinned sets |
 | Remove an item or clear a set | Moves Snapario captures and clipboard images to the Trash. Files in other folders stay where they are. |
 
@@ -172,7 +172,7 @@ Videos can’t be covered. If a privacy rule might apply, Snapario saves the rec
 
 ## Projects
 
-Click a project on the shelf to filter both tabs. Click it again to show everything. Right-click a capture and choose **Project** to assign it yourself. To remember a site, assign a project first, then reopen **Project** and choose **Always for…**.
+Click a project on the shelf to show only its items. Click it again to show everything. Right-click a capture and choose **Project** to assign it yourself. To remember a site, assign a project first, then reopen **Project** and choose **Always for…**.
 
 Snapario looks for projects in `~/Dev`. It checks these clues in order and leaves uncertain matches unassigned.
 
