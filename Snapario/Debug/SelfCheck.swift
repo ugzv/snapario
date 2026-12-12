@@ -404,13 +404,18 @@ final class SelfCheck {
             // On a left-aligned strip only the end of the metadata row may change.
             func inlineCredit(_ signed: [UInt8]?, _ plain: [UInt8]?) -> Bool {
                 guard let signed, let plain else { return false }
-                var added = CGRect.null, source = CGRect.null
+                var added = CGRect.null, source = CGRect.null, orange = CGRect.null
                 for y in 510..<600 {
                     let row = y * 960 * 4
                     for x in 0..<960 {
                         let i = row + x * 4
                         let pixel = CGRect(x: x, y: y, width: 1, height: 1)
-                        if signed[i] != plain[i] { added = added.union(pixel) }
+                        if signed[i] != plain[i] || signed[i + 1] != plain[i + 1] {
+                            added = added.union(pixel)
+                            if signed[i] > 208 && (50...135).contains(signed[i + 1]) && signed[i + 2] < 95 {
+                                orange = orange.union(pixel)
+                            }
+                        }
                         if plain[i] != plain[row] { source = source.union(pixel) }
                     }
                 }
@@ -422,16 +427,16 @@ final class SelfCheck {
                 }.max()
                 guard let rowEnd else { return false }
                 let gap = added.minX - CGFloat(rowEnd)
-                return gap > 0 && gap <= added.height
+                return gap > 0 && gap <= added.height && !orange.isNull && orange.midY < added.midY
             }
             presentation.branding = false
             let unsigned = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
-            expect(inlineCredit(pixels, unsigned), "dark credit follows the time on a light frame")
+            expect(inlineCredit(pixels, unsigned), "dark credit follows the time and keeps the orange dot on a light frame")
             first.frame?.color = 0x18202d
             let night = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
             presentation.branding = true
             let signedNight = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
-            expect(inlineCredit(signedNight, night), "light credit follows the time on a dark frame")
+            expect(inlineCredit(signedNight, night), "light credit follows the time and keeps the orange dot on a dark frame")
             let narrow = CaptureFrame(.adaptive)
             let details = ["Title", String(repeating: "1234567890", count: 8)]
             func height(branding: Bool) -> CGFloat {

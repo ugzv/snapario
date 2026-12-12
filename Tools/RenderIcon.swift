@@ -226,14 +226,14 @@ for (side, name) in [(18, "glyph.png"), (36, "glyph@2x.png")] {
     write(png(side, side) { fill($0, capturePath(share: 0.82, side: CGFloat(side)), .black) }, "\(assets)/Glyph.imageset/\(name)")
 }
 
-// The inline credit uses the same ink for the letters and the dot.
+// Soften the letters only. Keep the orange dot at full strength.
 for (name, color) in [("Lockup", NSColor.white), ("LockupDarkInk", ink)] {
-    let signature = Logo(ink: color, address: false)
+    let signature = Logo(ink: color.withAlphaComponent(0.60), address: false)
     var page = CGRect(x: 0, y: 0, width: signature.width, height: signature.height)
     let file = root.appendingPathComponent("\(assets)/\(name).imageset/lockup.pdf")
     let pdf = CGContext(file as CFURL, mediaBox: &page, nil)!
     pdf.beginPDFPage(nil)
-    for piece in signature.pieces { fill(pdf, piece.path, color) }
+    signature.draw(pdf)
     pdf.endPDFPage()
     pdf.closePDF()
 }

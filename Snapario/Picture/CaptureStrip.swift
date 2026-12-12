@@ -146,7 +146,7 @@ nonisolated struct CaptureStrip {
         }
         if let credit {
             NSImage(named: darkInk ? "LockupDarkInk" : "Lockup")?.draw(
-                in: credit, from: .zero, operation: .sourceOver, fraction: opacity * 0.72)
+                in: credit, from: .zero, operation: .sourceOver, fraction: 1)
         }
     }
 }
