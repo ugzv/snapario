@@ -148,7 +148,6 @@ final class ShelfStore {
             selected.removeAll { $0 == replaced.id }
             deleteOwnedFile(replaced)
         }
-        lastShot = nil
         dismissTask()
         items.append(item)
         save()
@@ -243,36 +242,6 @@ final class ShelfStore {
     }
 
     // MARK: Removing
-
-    private var lastShot: UUID?
-    /// How long a new screenshot can be taken back.
-    static let undoSeconds = 10.0
-    var undoID: UUID? {
-        guard let id = lastShot, let shot = items.last, shot.id == id, shot.source == .snapario,
-              shot.ownsFile, shot.kind == .image, shot.usedAt == nil, shot.markedUpAt == nil,
-              shot.pinned != true, shot.setID == nil, !dragging.contains(id) else { return nil }
-        return id
-    }
-
-    func offerUndo(_ id: UUID) {
-        lastShot = id
-        Task { [weak self] in
-            try? await Task.sleep(for: .seconds(Self.undoSeconds))
-            if self?.lastShot == id { self?.lastShot = nil }
-        }
-    }
-
-    func undoCapture(_ id: UUID) {
-        guard undoID == id else { return }
-        lastShot = nil
-        awaitingClipboard[id] = nil
-        unread.remove(id)
-        if clipboard.item == id, clipboard.holds {
-            clipboard.stopWatching()
-            NSPasteboard.shelf.clearContents()
-        }
-        remove([id])
-    }
 
     /// Files Snapario owns go to the Trash, so whatever is removed can be brought back.
     /// With `forGood` they are deleted, for what was used and has had its day.

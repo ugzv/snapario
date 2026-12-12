@@ -24,7 +24,6 @@ struct CaptureIntake {
         let id = store.addCapture(taken, window: window, hold: held)
         flight?.land(on: id, store: store, panel: panel)
         guard let id else { return store.show(toast: "Couldn’t save the screenshot.") }
-        if taken.batch == nil { store.offerUndo(id) }
         let correction = taken.correction, automaticCopy = taken.batch == nil
         Task {
             await readPage(of: window, into: id)

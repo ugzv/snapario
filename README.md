@@ -84,8 +84,6 @@ Click **Compare** on a **Before & After** pair, or ⌘-click pictures and choose
 
 ### Keep or remove items
 
-For up to ten seconds after a single screenshot, a row at the bottom of the shelf offers **Undo Screenshot**. Click it or swipe it left to move the screenshot to the Trash. The row drains as the time runs out. This leaves anything you copied afterward on the clipboard.
-
 | Action | What happens |
 |---|---|
 | Pin Set | Keeps the set at the top and skips automatic cleanup and Clear Used |
@@ -236,7 +234,7 @@ swift test --package-path SnaparioCore
 Tools/check.sh
 ```
 
-`Tools/check.sh` clicks through a debug build with sample items. It needs an unlocked screen and takes the keyboard while it runs. To check Undo, frozen picks, markup and comparison without using the display, run the debug executable with `SNAPARIO_CHECK=store`. Both checks use a private clipboard and a disposable shelf. Run them one at a time.
+`Tools/check.sh` clicks through a debug build with sample items. It needs an unlocked screen and takes the keyboard while it runs. To check frozen picks, markup and comparison without using the display, run the debug executable with `SNAPARIO_CHECK=store`. Both checks use a private clipboard and a disposable shelf. Run them one at a time.
 
 ## Layout
 
