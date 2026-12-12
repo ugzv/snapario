@@ -560,6 +560,9 @@ final class SelfCheck {
         store.beautify(ids)
         expect(look?.background != store.item(first.id)?.frame?.background &&
                store.item(first.id)?.frame == store.item(second.id)?.frame, "Beautify cycles through coordinated group looks")
+        let adaptive = CaptureFrame(.adaptive)
+        expect(StyleSuggestions.next(.other, current: adaptive).background != adaptive.background,
+               "Beautify skips an already applied Adaptive background on the first click")
         library.setDefault(nil, for: .window)
         library.cleanUp(items: ShelfDisk.items())
         expect(FileManager.default.fileExists(atPath: library.url(logo).path), "referenced artwork survives cleanup")

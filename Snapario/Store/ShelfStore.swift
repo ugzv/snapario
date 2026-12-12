@@ -191,11 +191,10 @@ final class ShelfStore {
 
     func beautify(_ ids: [UUID]) {
         guard let id = ids.first, let item = item(id) else { return }
-        let variation = (item.frame?.variation ?? -1) + 1
         let subject: StyleSubject = ids.count > 1 ? .product : StyleSuggestions.local(item)
-        let frame = StyleSuggestions.design(subject, current: item.frame, variation: variation)
+        let frame = StyleSuggestions.next(subject, current: item.frame)
         if applyStyle(frame, to: ids) {
-            show(toast: "\(frame.background.rawValue.capitalized) · Click again to try another")
+            show(toast: "\(frame.background.rawValue.capitalized) background applied · Click again to change")
         }
     }
 

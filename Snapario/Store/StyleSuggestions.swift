@@ -32,6 +32,14 @@ enum StyleSuggestions {
         return (try? await session.respond(to: String(text.prefix(650)), generating: StyleSubject.self).content) ?? fallback
     }
 
+    static func next(_ subject: StyleSubject, current: CaptureFrame?) -> CaptureFrame {
+        let variation = (current?.variation ?? -1) + 1
+        let candidate = design(subject, current: current, variation: variation)
+        // New smart selections may already use the suggested background.
+        guard candidate.background == current?.background else { return candidate }
+        return design(subject, current: current, variation: variation + 1)
+    }
+
     static func design(_ subject: StyleSubject, current: CaptureFrame?, variation: Int) -> CaptureFrame {
         var frame: CaptureFrame
         switch variation % 5 {
