@@ -36,6 +36,9 @@ nonisolated enum WindowFrame {
             rect = CGRect(x: floor(rect.midX - w / 2), y: floor(rect.midY - h / 2), width: w, height: h)
             picture = crop
             detectedRadius = fit.radius * scale
+        } else if let cutout = frame.avatarCutout(in: image) {
+            picture = cutout
+            detectedRadius = 0
         }
         let short = min(rect.width, rect.height)
         let bezel = frame.device == true ? min(plan.gap * 0.6, short * 0.029) : 0

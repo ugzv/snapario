@@ -523,3 +523,33 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
     frame.rounding = 0
     #expect(frame.roundedSubject(in: card(inset, radius: 12)) == nil)
 }
+
+@Test func avatarCutoutKeepsTheBadgeAndEnclosedPageColors() throws {
+    let frame = CaptureFrame(.adaptive)
+    func avatar(square: Bool) -> CGImage {
+        let image = canvas { context in
+            context.setFillColor(CGColor(gray: 0.25, alpha: 1))
+            let face = CGRect(x: 4, y: 8, width: 72, height: 72)
+            if square { context.fill(face) } else { context.fillEllipse(in: face) }
+            context.setFillColor(CGColor(gray: 1, alpha: 1))
+            context.fillEllipse(in: CGRect(x: 52, y: 0, width: 32, height: 32))
+            context.fill(CGRect(x: 32, y: 36, width: 16, height: 16))
+            context.setFillColor(CGColor(gray: 0.1, alpha: 1))
+            context.fillEllipse(in: CGRect(x: 56, y: 4, width: 24, height: 24))
+        }
+        return image.cropping(to: CGRect(x: 0, y: 0, width: 84, height: 84))!
+    }
+    let cut = try #require(frame.avatarCutout(in: avatar(square: false)))
+    let mask = try #require(CGContext(data: nil, width: cut.width, height: cut.height, bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    mask.draw(cut, in: CGRect(x: 0, y: 0, width: cut.width, height: cut.height))
+    let bytes = try #require(mask.data).assumingMemoryBound(to: UInt8.self)
+    func alpha(_ x: Int, _ y: Int) -> UInt8 { bytes[y * mask.bytesPerRow + x * 4 + 3] }
+    #expect(alpha(0, 0) == 0)
+    #expect(alpha(54, 16) == 0)
+    #expect(alpha(68, 16) == 255)
+    #expect((56..<80).contains { (1...254).contains(alpha($0, 5)) })
+    #expect(alpha(40, 44) == 255)
+    #expect(frame.avatarCutout(in: avatar(square: true)) == nil)
+}
