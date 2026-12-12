@@ -27,11 +27,10 @@ nonisolated struct CaptureStrip {
     private let padding: CGFloat
     private let icon: (image: NSImage, side: CGFloat, site: Bool)?
     private let lines: [(words: String, font: NSFont, size: CGSize)]
-    private let logo: (image: NSImage, size: CGSize)?
-    /// True when the logo sits at the right of the words, not under them.
-    private let logoBeside: Bool
+    private let logo: (image: NSImage, rect: CGRect)?
+    private let adaptive: Bool
     private let gap: CGFloat
-    private let blockHeight: CGFloat
+    private let textHeight: CGFloat
     let height: CGFloat
 
     /// `noteSize` is the notes' type size, so the strip reads as well as they do once shrunk. On
@@ -43,8 +42,8 @@ nonisolated struct CaptureStrip {
         let padding = (fontSize * 0.8).rounded()
         let margin = max(padding, min(inset ?? 0, width * 0.065)).rounded()
         let gap = (fontSize * 0.2).rounded()
-        // Keep the signature at the scale of the source text, even when stacked.
-        let logoHeight = min(fontSize, max(11, width * 0.02)).rounded()
+        adaptive = frame.background == .adaptive
+        let logoHeight = adaptive ? max(10, (fontSize * 0.62).rounded()) : min(fontSize, max(11, width * 0.02)).rounded()
         let logo = (branding ? NSImage(named: "Lockup") : nil).map {
             (image: $0, size: CGSize(width: logoHeight * $0.size.width / $0.size.height, height: logoHeight))
         }
@@ -67,21 +66,23 @@ nonisolated struct CaptureStrip {
             let size = CGSize(width: textWidth, height: ceil(font.ascender - font.descender + font.leading))
             return (words: words, font: font, size: size)
         }
-        let textHeight = lines.reduce(0) { $0 + $1.size.height } + gap * CGFloat(lines.count - 1)
-        let below = layout.beside ? 0 : logo.map { $0.size.height + padding * 0.6 } ?? 0
-        blockHeight = textHeight + below
-        let content = max(blockHeight, icon?.side ?? 0)
-        let bottom = inset == nil ? padding * 0.85 : max(padding, min(margin * 0.72, fontSize * 1.6))
+        textHeight = lines.reduce(0) { $0 + $1.size.height } + gap * CGFloat(lines.count - 1)
+        let content = max(textHeight, icon?.side ?? 0)
+        let bottom = adaptive ? padding : (inset == nil ? padding * 0.85 : max(padding, min(margin * 0.72, fontSize * 1.6)))
         let top = inset.map { max(0, padding - $0) } ?? padding * 0.85
-        height = (content + top + bottom).rounded()
-        center = bottom + content / 2
+        let below = layout.beside ? 0 : logo.map { $0.size.height + padding * 0.8 } ?? 0
+        height = (content + top + bottom + below).rounded()
+        center = bottom + below + content / 2
         self.margin = margin + layout.inset
         self.padding = padding
         self.gap = gap
         self.icon = icon
         self.lines = lines
-        self.logo = logo
-        logoBeside = layout.beside
+        if let logo {
+            let x = layout.beside ? width - margin - logo.size.width : (width - logo.size.width) / 2
+            let y = layout.beside ? center - logo.size.height / 2 : bottom
+            self.logo = (logo.image, CGRect(origin: CGPoint(x: x.rounded(), y: y.rounded()), size: logo.size))
+        } else { self.logo = nil }
     }
 
     /// Read only the finished background. If both bright and dark details
@@ -128,31 +129,24 @@ nonisolated struct CaptureStrip {
             let rect = CGRect(x: left, y: center - icon.side / 2, width: icon.side, height: icon.side)
             NSGraphicsContext.saveGraphicsState()
             if icon.site {
-                // Follow the icon's own alpha, including any transparent corners.
-                let shadow = NSShadow()
-                shadow.shadowColor = ink.withAlphaComponent(0.38)
-                shadow.shadowBlurRadius = icon.side * 0.12
-                shadow.shadowOffset = .zero
-                shadow.set()
+                let radius = icon.side * 0.23
+                NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).addClip()
             }
             icon.image.draw(in: rect)
             NSGraphicsContext.restoreGraphicsState()
             left += icon.side + padding
         }
-        // The words, with the logo under them on a narrow picture, centred as one block.
-        var top = center + blockHeight / 2
+        var top = center + textHeight / 2
         if let logo {
-            let spot = logoBeside
-                ? CGPoint(x: width - margin - logo.size.width, y: center - logo.size.height / 2)
-                : CGPoint(x: left, y: center - blockHeight / 2)
             let wordmark = darkInk ? NSImage(named: "LockupDarkInk") : logo.image
-            wordmark?.draw(in: CGRect(origin: spot, size: logo.size), from: .zero, operation: .sourceOver, fraction: 0.86)
+            wordmark?.draw(in: logo.rect, from: .zero, operation: .sourceOver, fraction: adaptive ? 0.62 : 0.86)
         }
         for (index, line) in lines.enumerated() {
             top -= line.size.height
             let opacity: CGFloat = index == 0 ? 1 : (integrated ? 0.84 : 0.74)
             let paragraph = NSMutableParagraphStyle()
             paragraph.lineBreakMode = .byTruncatingTail
+            if adaptive && icon == nil { paragraph.alignment = .center }
             let text = NSAttributedString(string: line.words, attributes: [
                 .font: line.font, .foregroundColor: ink.withAlphaComponent(opacity), .paragraphStyle: paragraph
             ])

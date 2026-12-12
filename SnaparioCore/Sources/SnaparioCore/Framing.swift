@@ -252,13 +252,10 @@ public struct CaptureFrame: Codable, Hashable, Sendable {
         return max(1, (regular * multiplier).rounded())
     }
 
-    /// Keep a short credit together on a wide canvas. Give long titles
-    /// the full row before truncating them to fit a signature.
+    /// Adaptive gives the source its own centered row above the signature.
     public func footerLayout(available: CGFloat, source: CGFloat, signature: CGFloat, gap: CGFloat) -> (beside: Bool, inset: CGFloat) {
-        let total = source + (signature > 0 ? gap + signature : 0)
-        let beside = signature == 0 || total <= available
-        let center = background == .adaptive && total < available * 0.55
-        return (beside, center ? floor((available - total) / 2) : 0)
+        if background == .adaptive { return (false, max(0, floor((available - source) / 2))) }
+        return (signature == 0 || source + gap + signature <= available, 0)
     }
 
     public func includesStrip(size: CGSize, height: CGFloat, enabled: Bool) -> Bool {

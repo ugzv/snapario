@@ -180,14 +180,13 @@ func rowsOfASet(aspects: [CGFloat], rows: Int, expected: [Int]) {
 }
 
 @Test func adaptiveBackgroundContrastsWithTheEdgesAndIgnoresTransparentPixels() {
-    // A bright blue card should get a deep warm surround.
     let blue: [UInt8] = [50, 165, 255, 255]
     let black: [UInt8] = [10, 10, 10, 255]
     let dark = AdaptivePalette(rgba: Array(repeating: blue, count: 25).flatMap { $0 }, side: 5)
-    #expect(dark.hue < 0.16 && dark.dark)
+    #expect((0.5...0.68).contains(dark.hue) && dark.dark)
     let orange: [UInt8] = [175, 70, 5, 255]
     let light = AdaptivePalette(rgba: (orange + [0, 0, 0, 0] + black + orange), side: 2)
-    #expect((0.5...0.68).contains(light.hue) && !light.dark)
+    #expect(light.hue < 0.16 && !light.dark)
     var white = Array(repeating: UInt8(255), count: 100)
     for y in 1...3 {
         for x in 1...3 {
@@ -208,31 +207,58 @@ func rowsOfASet(aspects: [CGFloat], rows: Int, expected: [Int]) {
     func pattern(_ pixels: [[UInt8]]) -> AdaptivePalette.Pattern {
         AdaptivePalette(rgba: pixels.flatMap { $0 }, side: 10).pattern
     }
-    #expect(pattern([red] + Array(repeating: white, count: 99)) == .folds)
-    #expect(pattern(Array(repeating: [red, blue], count: 50).flatMap { $0 }) == .contours)
-    #expect(pattern([red] + Array(repeating: clear, count: 99)) == .contours)
-    #expect(pattern(Array(repeating: clear, count: 100)) == .folds)
+    #expect(pattern([red] + Array(repeating: white, count: 99)) == .mist)
+    #expect(pattern(Array(repeating: [red, blue], count: 50).flatMap { $0 }) == .wash)
+    #expect(pattern([red] + Array(repeating: clear, count: 99)) == .wash)
+    #expect(pattern(Array(repeating: clear, count: 100)) == .mist)
 }
 
-@Test func adaptiveUsesIconColorForNeutralPagesWithoutChangingEdgeContrast() {
+@Test func adaptiveKeepsPurpleCardsPurpleAndVariesTheFrameWithCoverage() {
+    let yellow: [UInt8] = [255, 195, 30, 255]
+    let purple: [UInt8] = [104, 96, 246, 255]
+    let paper: [UInt8] = [235, 239, 255, 255]
+    func frame(_ count: Int) -> AdaptivePalette {
+        let pixels = Array(repeating: purple, count: count) + Array(repeating: paper, count: 100 - count)
+        return AdaptivePalette(rgba: pixels.flatMap { $0 }, side: 10, icon: yellow)
+    }
+    let card = frame(12), banner = frame(84)
+    #expect((0.63...0.72).contains(card.hue) && card.dark)
+    #expect((0.63...0.72).contains(banner.hue) && !banner.dark)
+    #expect(card.pattern != banner.pattern)
+}
+
+@Test func adaptiveRecognizesPaleCreamOnAnOtherwiseWhitePage() {
+    let white: [UInt8] = [255, 255, 255, 255]
+    let cream: [UInt8] = [255, 246, 232, 255]
+    let card = AdaptivePalette(rgba: cream + white + white + white, side: 2)
+    #expect((0.05...0.13).contains(card.hue))
+}
+
+@Test func adaptiveTracksWhereTheColorSitsEvenWithTheSameSiteIcon() {
+    let teal: [UInt8] = [20, 188, 180, 255]
+    let paper: [UInt8] = [250, 250, 250, 255]
+    let top = AdaptivePalette(rgba: teal + teal + paper + paper, side: 2, icon: teal)
+    let bottom = AdaptivePalette(rgba: paper + paper + teal + teal, side: 2, icon: teal)
+    #expect(top.hue == bottom.hue && top.center.y < bottom.center.y)
+}
+
+@Test func adaptiveLimitsIconTintEvenOnWhitePages() {
     let white = [UInt8](repeating: 255, count: 16)
-    let red = [UInt8](arrayLiteral: 255, 0, 0, 255)
-    let blue = [UInt8](arrayLiteral: 0, 0, 255, 255)
+    let red: [UInt8] = [255, 0, 0, 255]
+    let plain = AdaptivePalette(rgba: white, side: 2)
     let page = AdaptivePalette(rgba: white, side: 2, icon: red)
-    #expect(page.hue == 0 && page.dark)
-    #expect(AdaptivePalette(rgba: white, side: 2, icon: blue).hue != page.hue)
-    #expect(AdaptivePalette(rgba: white, side: 2, icon: white).hue == AdaptivePalette(rgba: white, side: 2).hue)
-    #expect(AdaptivePalette(rgba: blue, side: 1, icon: red).hue == AdaptivePalette(rgba: blue, side: 1).hue)
+    #expect(page.dark && page.hue == plain.hue)
+    #expect(abs(page.secondary - plain.secondary) <= 6 / 360.0)
+    #expect(AdaptivePalette(rgba: white, side: 2, icon: white).hue == plain.hue)
 }
 
-@Test func adaptiveFooterKeepsLongSourcesReadableAndShortOnesNearTheSignature() {
+@Test func adaptiveKeepsTheSourceCenteredWhenTheBottomSignatureIsToggled() {
     let frame = CaptureFrame(.adaptive)
     let compact = frame.footerLayout(available: 1200, source: 200, signature: 120, gap: 48)
-    #expect(compact.beside && compact.inset > 0)
-    let full = frame.footerLayout(available: 512, source: 330, signature: 100, gap: 32)
-    #expect(full.beside && full.inset == 0)
-    let tight = frame.footerLayout(available: 400, source: 330, signature: 100, gap: 32)
+    let hidden = frame.footerLayout(available: 1200, source: 200, signature: 0, gap: 48)
+    #expect(!compact.beside && compact.inset == hidden.inset && compact.inset > 0)
+    let tight = frame.footerLayout(available: 400, source: 460, signature: 100, gap: 32)
     #expect(!tight.beside && tight.inset == 0)
-    let hidden = frame.footerLayout(available: 400, source: 380, signature: 0, gap: 32)
-    #expect(hidden.beside && hidden.inset == 0)
+    let full = CaptureFrame(.solid).footerLayout(available: 512, source: 330, signature: 100, gap: 32)
+    #expect(full.beside && full.inset == 0)
 }

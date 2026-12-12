@@ -8,15 +8,11 @@ struct SourceIcon: View {
 
     var body: some View {
         if item.source.isCapture, let site = item.sourceHost, let icon = Favicons.shared.images[site] {
-            // A site's icon is often a bare dark mark, which a dark picture or the dark shelf
-            // swallows, so it sits on a light tile.
             Image(nsImage: icon)
                 .resizable()
                 .interpolation(.high)
-                .frame(width: 14, height: 14)
-                .clipShape(.rect(cornerRadius: 2))
                 .frame(width: 16, height: 16)
-                .background(.white, in: .rect(cornerRadius: 3.5))
+                .clipShape(.rect(cornerRadius: 3.5))
         } else {
             appIcon
                 .frame(width: 16, height: 16)

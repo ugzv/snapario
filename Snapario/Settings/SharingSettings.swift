@@ -48,7 +48,7 @@ struct SharingSettings: View {
         } header: {
             Text("Styles for new captures")
         } footer: {
-            Text("Adaptive chooses a contrasting color for each picture. Desktop saves a local copy of the wallpaper. Customize to import backgrounds and logos or save a preset.")
+            Text("Adaptive builds a gradient from the colors in each picture. Desktop saves a local copy of the wallpaper. Customize to import backgrounds and logos or save a preset.")
         }
         .sheet(item: $editing) { slot in
             DefaultStyleEditor(slot: slot, initial: library.defaultFrame(for: slot) ?? automatic(slot))
