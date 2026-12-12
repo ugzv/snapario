@@ -18,6 +18,16 @@ nonisolated struct CaptureStrip {
                 site = false
             } else { return nil }
         }
+
+        // A small stretch blurs one-pixel strokes. Keep a nearby native
+        // bitmap size without letting a tiny favicon shrink the whole row.
+        func side(fitting preferred: CGFloat) -> CGFloat {
+            guard site else { return preferred }
+            let native = image.representations
+                .filter { $0.pixelsWide == $0.pixelsHigh && CGFloat($0.pixelsWide) <= preferred }
+                .map { CGFloat($0.pixelsWide) }.max() ?? 0
+            return native >= preferred * 0.875 ? native : preferred
+        }
     }
 
     let integrated: Bool
@@ -32,17 +42,18 @@ nonisolated struct CaptureStrip {
     init(_ words: [String], source: SourceIcon?, frame: CaptureFrame, width: CGFloat, noteSize: CGFloat, branding: Bool, inset: CGFloat?) {
         integrated = inset != nil
         self.width = width
-        let fontSize = min(noteSize, max(width / 34, 15))
+        let fontSize = min(noteSize, max(width / 34, 16))
         let padding = (fontSize * 0.8).rounded()
         let margin = max(padding, min(inset ?? 0, width * 0.065)).rounded()
         let gap = (fontSize * 0.2).rounded()
         let adaptive = frame.background == .adaptive
-        let side = (fontSize * 2.2).rounded()
         let source = width >= 240 ? source : nil
+        let preferred = (fontSize * 2.2).rounded()
+        let side = source?.side(fitting: preferred) ?? preferred
         let iconWidth = source == nil ? 0 : side + padding
         let available = width - margin * 2 - iconWidth
-        let titleFont = NSFont.systemFont(ofSize: fontSize * 0.9, weight: .semibold)
-        let detailFont = NSFont.systemFont(ofSize: fontSize * 0.76)
+        let titleFont = NSFont.systemFont(ofSize: (fontSize * 0.9).rounded(.up), weight: .semibold)
+        let detailFont = NSFont.systemFont(ofSize: (fontSize * 0.76).rounded(.up))
         func measure(_ text: String, _ font: NSFont) -> CGFloat {
             ceil((text as NSString).size(withAttributes: [.font: font]).width)
         }
@@ -52,7 +63,7 @@ nonisolated struct CaptureStrip {
         let titleWidth = measure(title, titleFont)
         let detailsWidth = measure(details, detailFont)
         let signedWidth = measure(signed, detailFont)
-        let logoHeight = detailFont.pointSize.rounded()
+        let logoHeight = detailFont.pointSize
         let logoWidth = (branding ? NSImage(named: "Lockup") : nil).map {
             ceil(logoHeight * $0.size.width / $0.size.height)
         } ?? 0
@@ -68,7 +79,7 @@ nonisolated struct CaptureStrip {
         let top = inset.map { max(0, padding - $0) } ?? padding * 0.85
         height = (content + top + bottom).rounded()
         let center = bottom + content / 2
-        icon = source.map { ($0, CGRect(x: left, y: center - side / 2, width: side, height: side)) }
+        icon = source.map { ($0, CGRect(x: left, y: (center - side / 2).rounded(), width: side, height: side)) }
 
         // Without an icon center each line as a unit, including the credit.
         let centered = adaptive && source == nil
@@ -83,7 +94,7 @@ nonisolated struct CaptureStrip {
         ]
         // The vector wordmark's baseline sits a fifth of its height above its bottom.
         let baseline = y + detailHeight - ceil(detailFont.ascender)
-        credit = layout.showCredit ? CGRect(x: x + signedWidth, y: baseline - logoHeight * 0.2,
+        credit = layout.showCredit ? CGRect(x: x + signedWidth, y: (baseline - logoHeight * 0.2).rounded(),
                                             width: logoWidth, height: logoHeight) : nil
     }
 
@@ -145,8 +156,13 @@ nonisolated struct CaptureStrip {
             text.draw(in: line.rect)
         }
         if let credit {
-            NSImage(named: darkInk ? "LockupDarkInk" : "Lockup")?.draw(
-                in: credit, from: .zero, operation: .sourceOver, fraction: 1)
+            let logo = NSImage(named: darkInk ? "LockupDarkInk" : "Lockup")
+            // The asset catalog also offers bitmap copies. Draw the outlines at export size.
+            if let vector = logo?.representations.first(where: { $0 is NSPDFImageRep }) {
+                vector.draw(in: credit)
+            } else {
+                logo?.draw(in: credit)
+            }
         }
     }
 }

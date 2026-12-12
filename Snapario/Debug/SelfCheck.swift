@@ -464,9 +464,15 @@ final class SelfCheck {
         let icons = Self.folder.appendingPathComponent("Favicons")
         try? FileManager.default.createDirectory(at: icons, withIntermediateDirectories: true)
         let file = icons.appendingPathComponent("example.test")
+        let dotPositions = Array(stride(from: 6, to: 26, by: 2))
         if let icon = CGContext.rgba(32, 32) {
             icon.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 1, alpha: 1))
             icon.fill(CGRect(x: 0, y: 0, width: 32, height: 32))
+            // Keep one-pixel dots clear of the rounded corners.
+            icon.setFillColor(CGColor(gray: 0, alpha: 1))
+            for n in dotPositions {
+                icon.fill(CGRect(x: n, y: n, width: 1, height: 1))
+            }
             _ = icon.makeImage()?.writePNG(to: file)
         }
         let website = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
@@ -477,6 +483,20 @@ final class SelfCheck {
             } }
         }
         expect(browser != nil && website != browser && favicon == true, "cached favicon replaces the browser in exported pixels")
+        var small = first
+        small.frame?.customSize = CGSize(width: 416, height: 202)
+        if let page = Annotator.render(small, presentation)?.0, let data = page.rgbaBytes(width: page.width, height: page.height) {
+            var dots = 0
+            for y in 1..<(page.height - 1) {
+                for x in 1..<(page.width - 1) {
+                    let i = (y * page.width + x) * 4
+                    if data[i] < 5 && [i - 4, i + 4, i - page.width * 4, i + page.width * 4].allSatisfy({
+                        data[$0] > 250 && data[$0 + 1] < 5 && data[$0 + 2] > 250
+                    }) { dots += 1 }
+                }
+            }
+            expect(dots == dotPositions.count, "a 32px favicon keeps its one-pixel details on a compact export")
+        } else { expect(false, "compact favicon renders") }
         let branded = Annotator.render(noStrip, presentation)?.0.rgbaBytes(width: 96, height: 60)
         expect(plain != nil && branded != nil && plain != branded, "Adaptive uses the favicon even with the strip hidden")
         let local = ProjectFolders.root.appendingPathComponent("example.test/frontend/public/app-icon-192.png")
