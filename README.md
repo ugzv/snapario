@@ -95,7 +95,11 @@ To point at something, hold ⌥ and click it: its window is taken with a box rou
 
 ## Record the screen
 
-⌘4 picks an area, or a window with Space held, and ⌘⇧4 the whole screen. The place is outlined with a small bar beside it: press Start Recording, Return or ⌘4. While it records, the bar and the menu bar show the time, and the bar has Stop and a button that throws the recording away. There is no sound. Like ⌘3, ⌘4 then no longer reaches the app in front, such as a browser's fourth tab. Press Stop, ⌘4 or the time in the menu bar to finish; macOS's own stop button keeps the video too, and a forgotten recording stops after 2 minutes by default. In Settings → Capture, choose 30 seconds, 1 minute, 2 minutes or 5 minutes for future recordings. The video is an H.264 MP4 at the screen's own pixels, so text stays sharp: about 2 MB a minute for a still screen, up to about 60 for constant scrolling. It lands on the shelf and on the clipboard. "Copy Key Frames" gives the moments where the screen changed as pictures, which is also what an agent gets.
+Click **Video** or press ⌘4. Click the highlighted area, drag your own, or hold Space and click a window. Choose **Screen** or press ⇧⌘4 for the whole screen. A dashed red outline means the selection is ready. Click **Start Recording** or press Return. Escape cancels before you start.
+
+The outline turns solid and the timer starts. Click **Stop & Save**, press ⌘4, or click the time in the menu bar to finish. The macOS stop button saves the video too. The trash button discards it. Click a saved video on the shelf to play it. Escape closes the player. Command-click selects it for a group drag.
+
+Snapario records without sound. Recordings stop after 2 minutes by default. In Settings → Capture, choose 30 seconds, 1 minute, 2 minutes or 5 minutes for future recordings. The video is an H.264 MP4 at the screen's own pixels, so text stays sharp: about 2 MB a minute for a still screen, up to about 60 for constant scrolling. It lands on the shelf and on the clipboard. "Copy Key Frames" gives the moments where the screen changed as pictures, which is also what an agent gets.
 
 A recording cannot be covered. One from a site or app set to be hidden is not copied by itself and is not given to agents.
 

@@ -48,7 +48,7 @@ struct ItemControls: View {
     private var actions: [Action] {
         if item.kind == .video {
             return [
-                Action(title: "Play", symbol: "play.fill") { NSWorkspace.shared.open(item.url) },
+                Action(title: "Play", symbol: "play.fill") { store.onPreview?(item) },
                 Action(title: "Copy Key Frames", symbol: "photo.stack") { store.copyKeyFrames(of: item.id) },
             ]
         }

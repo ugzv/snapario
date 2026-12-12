@@ -33,11 +33,20 @@ struct SelectionBar: View {
                 Choice("Area", symbol: "rectangle.dashed", key: "click·drag", on: !state.windowMode) { onWindowMode(false) }
                 Choice("Window", symbol: "macwindow", key: "space", on: state.windowMode) { onWindowMode(true) }
                 Choice("Screen", symbol: "inset.filled.rectangle", key: (state.recording ? Shortcut.recordScreen : .captureScreen).label, on: false, action: onScreen)
-                Choice("Multiple", symbol: "square.stack", key: "⇧ click", on: false) { onCollect(true) }
-                    .disabled(state.recording)
-                Choice("Mark", symbol: "pencil.and.outline", key: "⌥", on: state.marksNext, action: onMark)
-                    .disabled(state.recording)
-                    .opacity(state.recording ? 0.35 : 1)
+                if state.recording {
+                    VStack(spacing: 4) {
+                        Text(state.windowMode ? "Click a window" : "Click or drag an area")
+                            .font(.callout.weight(.semibold))
+                        Text("Then press ↩ to start")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .foregroundStyle(.white)
+                    .frame(width: 136)
+                } else {
+                    Choice("Multiple", symbol: "square.stack", key: "⇧ click", on: false) { onCollect(true) }
+                    Choice("Mark", symbol: "pencil.and.outline", key: "⌥", on: state.marksNext, action: onMark)
+                }
             }
             BarSeparator()
             Choice("Cancel", symbol: "xmark", key: "esc", on: false, action: onCancel)

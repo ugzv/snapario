@@ -20,7 +20,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let actions = ShelfActions(
             capture: { [weak self] in self?.capture?.begin() },
             // With one already set up, its own bar is what starts and stops it.
-            record: { [weak self] in if self?.capture?.session == nil { self?.capture?.toggleRecording() } },
+            record: { [weak self] in
+                guard let self, let capture, capture.session == nil else { return }
+                self.panel?.hide()
+                capture.toggleRecording()
+            },
             more: { [weak self] in self?.menuFromShelf() })
         let view = ShelfView(store: store, layout: layout, actions: actions) { [weak self] in self?.panel?.hide() } onPointedAt: { [weak self] in
             self?.timeout?.restart()

@@ -89,7 +89,7 @@ struct SelectionOverlay: View {
         let below = rect.maxY + 38 < bounds.maxY
         let above = rect.minY - 38 > bounds.minY
         let y = below ? rect.maxY + 24 : above ? rect.minY - 24 : rect.maxY - 22
-        let margin: CGFloat = target.window == nil ? 62 : 110
+        let margin: CGFloat = (target.window == nil ? 62 : 110) + (state.recording ? 52 : 0)
 
         return ZStack(alignment: .topLeading) {
             let outline = RoundedRectangle(cornerRadius: radius + 2, style: .circular)
@@ -111,6 +111,10 @@ struct SelectionOverlay: View {
                 Text("\(Int(rect.width)) × \(Int(rect.height))")
                     .monospacedDigit()
                     .contentTransition(.numericText())
+                if state.recording {
+                    Text("Click or ↩ to select")
+                        .fontWeight(.semibold)
+                }
                 if target.learned { Image(systemName: "scope").foregroundStyle(Brand.orange) }
                 if target.hasLevels {
                     Image(systemName: "chevron.up.chevron.down")
@@ -220,7 +224,7 @@ struct SelectionOverlay: View {
             if labelled {
                 let right = pointer.x + 110 < bounds.maxX
                 let down = pointer.y + 44 < bounds.maxY
-                badge("\(Int(pointer.x)), \(Int(pointer.y))")
+                badge(state.recording ? "Drag an area" : "\(Int(pointer.x)), \(Int(pointer.y))")
                     .fixedSize()
                     .offset(x: right ? pointer.x + 14 : pointer.x - 96, y: down ? pointer.y + 14 : pointer.y - 38)
             }

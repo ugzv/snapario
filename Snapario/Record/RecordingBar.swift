@@ -32,7 +32,7 @@ final class RecordingBar: NSPanel {
 
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
-        case let key where Key.returns.contains(key): session.start()
+        case let key where Key.returns.contains(key): if !event.isARepeat { session.start() }
         case Key.escape: if session.phase == .ready { session.cancel() } // Escape never throws away
         default: super.keyDown(with: event)
         }
@@ -58,17 +58,17 @@ private struct RecordingBarView: View {
     var body: some View {
         HStack(spacing: 10) {
             switch session.phase {
-            case .ready:
-                Button("Start Recording", systemImage: "record.circle") { session.start() }
-                    .buttonStyle(.glassProminent)
-                    .tint(.red)
-                    .checkpoint("recordStart")
+            case .ready where !session.starting:
+                Button(action: session.start) {
+                    Label("Start Recording", systemImage: "record.circle")
+                    Image(systemName: "return")
+                        .imageScale(.small)
+                }
+                .buttonStyle(.glassProminent)
+                .tint(.red)
+                .checkpoint("recordStart")
                 Button("Cancel") { session.cancel() }
                     .buttonStyle(.glass)
-                Text("\(Shortcut.record.label) or Return")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.trailing, 6)
             case .recording(let since):
                 Image(systemName: "record.circle.fill")
                     .foregroundStyle(.red)
@@ -80,7 +80,7 @@ private struct RecordingBarView: View {
                         .monospacedDigit()
                         .fontWeight(.semibold)
                 }
-                Button("Stop", systemImage: "stop.fill") { session.stop() }
+                Button("Stop & Save", systemImage: "stop.fill") { session.stop() }
                     .buttonStyle(.glassProminent)
                     .tint(.red)
                     .checkpoint("recordStop")
@@ -88,11 +88,11 @@ private struct RecordingBarView: View {
                     .labelStyle(.iconOnly)
                     .buttonStyle(.glass)
                     .help("Throw this recording away")
-            case .saving:
+            case .ready, .saving:
                 ProgressView()
                     .controlSize(.small)
                     .padding(.leading, 6)
-                Text("Saving…")
+                Text(session.starting ? "Starting…" : "Saving…")
                     .fontWeight(.semibold)
                     .padding(.trailing, 6)
             }
@@ -100,7 +100,9 @@ private struct RecordingBarView: View {
         .controlSize(.large)
         .frame(height: 30)
         .padding(8)
+        .background(.black.opacity(0.55), in: .capsule)
         .glassEffect(.regular, in: .capsule)
+        .environment(\.colorScheme, .dark)
         .fontDesign(.rounded)
         .fixedSize()
         // Clear room round the glass for its shadow.

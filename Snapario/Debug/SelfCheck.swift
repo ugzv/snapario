@@ -15,6 +15,7 @@ extension View {
 }
 
 #if DEBUG
+import AVKit
 import ScreenCaptureKit
 import UniformTypeIdentifiers
 
@@ -37,7 +38,7 @@ private struct Checkpoint: NSViewRepresentable {
 /// shortcuts or watched folders, and it captures and records only a test window of its own.
 final class SelfCheck {
     static let isOn = ProcessInfo.processInfo.environment["SNAPARIO_CHECK"] != nil
-    static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("snapario-check", isDirectory: true)
+    static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("snapario-check-\(UUID().uuidString)", isDirectory: true)
     /// The marked controls now in some window.
     static let marks = NSMapTable<NSView, NSString>.weakToStrongObjects()
 
@@ -110,6 +111,12 @@ final class SelfCheck {
             finish()
         }
         await pause(1.5)
+        if ProcessInfo.processInfo.environment["SNAPARIO_CHECK"] == "video" {
+            let card = Card()
+            capture.onlyWindow = card.asAppWindow
+            await recordingLands(card)
+            finish()
+        }
         await shelfKeepsItsShape()
         await selectionAndCrop()
         await searchShelf()
@@ -653,23 +660,117 @@ final class SelfCheck {
 
     private func recordingLands(_ card: Card) async {
         var count = store.items.count
-        capture.prepareRecordingForTesting(window: card.id, bounds: card.bounds)
-        await pause(1)
+        panel.show(asked: true)
+        await pause(0.6)
+        expect(await click("shelfVideo"), "the shelf video button can be clicked")
+        guard await wait(until: { capture.overlayForTesting != nil }),
+              let overlay = capture.overlayForTesting as? SelectionPanel else {
+            return expect(false, "the shelf opens the recording picker")
+        }
+        expect(overlay.selectionView.state.recording, "the shelf opens in video mode")
+        let area = card.frame(in: overlay).insetBy(dx: 20, dy: 20)
+        await pause(0.5)
+        expect(overlay.selectionView.bar?.isHidden == false, "the video picker shows its controls before the mouse moves")
+        mouse(.mouseMoved, at: area.origin, in: overlay)
+        await pause(0.3)
+        await snapshot("video-pick")
+        expect(overlay.selectionView.bar?.isHidden == false, "the picker controls remain visible while hovering")
+        expect(!panel.isShown, "the shelf is out of the way while choosing what to record")
+        let empty = NSPoint(x: 40, y: 180)
+        await drag(in: overlay, from: empty, to: empty)
+        expect(capture.isSelecting, "clicking empty space keeps the video picker open")
+        guard capture.isSelecting else { return }
+        await drag(in: overlay, from: area.origin, to: NSPoint(x: area.maxX, y: area.maxY))
+        await snapshot("video-ready")
+        expect(capture.session?.phase == .ready && !capture.isSelecting, "dragging prepares a video and waits for Start")
         expect(await click("recordStart"), "Start Recording can be clicked")
         expect(await wait { capture.isRecording }, "the recording starts")
-        await pause(2.5)
+        await pause(1.2)
+        card.look.turned = true
+        await pause(1.3)
+        await snapshot("video-running")
         expect(menuBarTitle().contains(":"), "the menu bar shows the time while recording")
         expect(await click("recordStop"), "Stop can be clicked")
         expect(await wait(10) { newRecording(after: count) }, "a stopped recording lands on the shelf")
+        card.look.turned = false
+        if let item = store.items.last, item.kind == .video {
+            expect(await copiedFile() == item.url, "the clipboard points to the saved video")
+            await pause(0.5)
+            await snapshot("video-saved")
+            await playRecording(item)
+        }
 
         count = store.items.count
-        capture.prepareRecordingForTesting(window: card.id, bounds: card.bounds)
-        await pause(1)
-        capture.session?.start()
-        _ = await wait { capture.isRecording }
+        guard let picker = await openSelection() as? SelectionPanel else { return }
+        expect(await click("Video") && picker.selectionView.state.recording, "the capture bar switches to video")
+        expect(await click("Window"), "window mode can be picked")
+        let frame = card.frame(in: picker)
+        mouse(.mouseMoved, at: NSPoint(x: frame.midX, y: frame.midY), in: picker)
+        await pause(0.3)
+        await snapshot("video-window")
+        press("\r", code: 36, in: picker)
+        await pause(0.5)
+        expect(capture.session?.area == card.bounds, "Return confirms the highlighted window")
+        guard let bar = NSApp.windows.first(where: { $0 is RecordingBar && $0.isVisible }) else {
+            return expect(false, "a window pick shows the recording controls")
+        }
+        press("\r", code: 36, in: bar)
+        expect(await wait { capture.isRecording }, "Return starts the prepared window recording")
         await pause(2.5)
         capture.session?.stopAsMacOSDoes()
         expect(await wait(10) { newRecording(after: count) }, "one stopped by macOS's own button lands too")
+
+        capture.toggleRecording()
+        guard await wait(until: { capture.isSelecting }) else { return expect(false, "the video shortcut opens the picker") }
+        capture.toggleRecording(wholeScreen: true)
+        await pause(0.4)
+        expect(capture.session?.phase == .ready && !capture.isSelecting, "the whole-screen shortcut works inside the picker")
+        guard let screenBar = NSApp.windows.first(where: { $0 is RecordingBar && $0.isVisible }) else {
+            return expect(false, "the whole screen has a Start button")
+        }
+        press("\u{1B}", code: Key.escape, in: screenBar)
+        expect(await wait { capture.session == nil }, "Escape cancels before recording")
+
+        count = store.items.count
+        capture.toggleRecording()
+        guard await wait(until: { capture.isSelecting }) else { return expect(false, "the picker reopens after Cancel") }
+        expect(await click("Screen"), "the Screen button can be clicked")
+        guard capture.session?.phase == .ready else { return expect(false, "Screen waits for Start") }
+        capture.toggleRecording()
+        expect(await wait { capture.isRecording }, "the shortcut starts a whole-screen recording")
+        await pause(1.8)
+        capture.toggleRecording()
+        expect(await wait(10) { newRecording(after: count) }, "the shortcut stops and saves the whole-screen recording")
+    }
+
+    private func playRecording(_ item: ShelfItem) async {
+        guard let cell = CellMarker.view(of: item.id, in: panel) else {
+            return expect(false, "the saved video is visible on the shelf")
+        }
+        let point = cell.convert(NSPoint(x: cell.bounds.midX, y: cell.bounds.midY), to: nil)
+        let surface = panel.contentView?.hitTest(point) as? DragSurfaceView
+        expect(surface?.wouldDragOne(at: point) == true && store.fileURL(for: item) == item.url,
+               "a drag on the video picks up its MP4")
+        for modifiers: NSEvent.ModifierFlags in [.command, []] {
+            mouse(.leftMouseDown, at: point, in: panel, with: modifiers)
+            mouse(.leftMouseUp, at: point, in: panel, with: modifiers)
+            await pause(0.35)
+            if modifiers.contains(.command) {
+                expect(store.selected.contains(item.id) && !panel.hasPreview, "Command-click selects a video without playing it")
+                store.selected = []
+                await pause(0.35)
+            }
+        }
+        guard let window = NSApp.windows.first(where: { $0.isVisible && $0.contentView is AVPlayerView }),
+              let player = (window.contentView as? AVPlayerView)?.player else {
+            return expect(false, "one click opens the video player")
+        }
+        expect(await wait { player.currentTime().seconds > 0 }, "the shelf video plays without a second click")
+        await snapshot("video-play")
+        press("\u{1B}", code: Key.escape, in: window)
+        expect(await wait { !panel.hasPreview && player.rate == 0 }, "Escape closes the player and stops playback")
+        let frames = await KeyFrames.write(of: item.url, into: Self.folder)
+        expect(frames.count >= 2, "the saved video decodes and contains motion")
     }
 
     private func selectionBarCancels() async {
@@ -727,7 +828,7 @@ final class SelfCheck {
         expect(item.markers?.count == 1 && item.markers?.first?.width != nil, "one box is kept, and Backspace took the spot back")
         let scale = overlay.backingScaleFactor
         expect(colour(in: item.url, at: 10 * scale, 10 * scale).map { $0.brightnessComponent > 0.9 } == true, "the picture is of the screen as it was at the shortcut")
-        let sent = await copiedPicture()
+        let sent = await copiedFile()
         keep(sent, as: "sent-area")
         expect(sent.flatMap { colour(in: $0, at: 60 * scale, 70 * scale) }.map { $0.saturationComponent > 0.5 } == true, "the copied picture has the box where it was drawn")
         card.look.turned = false
@@ -763,7 +864,7 @@ final class SelfCheck {
         let scale = overlay.backingScaleFactor
         expect(colour(in: item.url, at: 10 * scale, 10 * scale).map { $0.brightnessComponent > 0.9 } == true, "the window is as it was at the shortcut")
         expect(item.markers?.first?.note == "hi", "the note typed while marking is kept")
-        let sent = await copiedPicture()
+        let sent = await copiedFile()
         keep(sent, as: "sent-window")
         let width = sent.flatMap { Upright.pixelSize(at: $0)?.width } ?? 0
         let inset = (CGFloat(width) - frame.width * scale) / 2
@@ -788,8 +889,8 @@ final class SelfCheck {
         return capture.overlayForTesting
     }
 
-    /// The picture file on the check's clipboard, once there is one.
-    private func copiedPicture() async -> URL? {
+    /// The file on the check's clipboard, once there is one.
+    private func copiedFile() async -> URL? {
         func copied() -> URL? { NSPasteboard.shelf.pasteboardItems?.first?.string(forType: .fileURL).flatMap(URL.init(string:)) }
         _ = await wait(10) { copied() != nil }
         return copied()
@@ -812,12 +913,13 @@ final class SelfCheck {
               let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
               let display = content.displays.first(where: { $0.displayID == CGMainDisplayID() })
         else { return }
-        let own = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
+        // An application filter also includes a running release with the same bundle ID.
+        let own = content.windows.filter { $0.owningApplication?.processID == ProcessInfo.processInfo.processIdentifier }
         let config = SCStreamConfiguration()
         config.width = display.width * 2
         config.height = display.height * 2
         guard let image = try? await SCScreenshotManager.captureImage(
-            contentFilter: SCContentFilter(display: display, including: own, exceptingWindows: []), configuration: config)
+            contentFilter: SCContentFilter(display: display, including: own), configuration: config)
         else { return }
         let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
         try? png?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("\(name).png"))

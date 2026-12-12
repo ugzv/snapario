@@ -297,6 +297,7 @@ struct ShelfView: View {
                 .checkpoint("search")
             ShelfButton(title: "Screenshot (\(Shortcut.capture.label))", symbol: "camera", action: actions.capture)
             ShelfButton(title: "Record Video (\(Shortcut.record.label))", symbol: "video", action: actions.record)
+                .checkpoint("shelfVideo")
             ShelfButton(title: "More", symbol: "ellipsis", action: actions.more)
         }
         .padding(.horizontal, 10)

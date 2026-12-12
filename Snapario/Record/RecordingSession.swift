@@ -45,7 +45,7 @@ struct Recording {
     @ObservationIgnored private var bar: RecordingBar?
     @ObservationIgnored private var outline: RecordingOutline?
     @ObservationIgnored private var limit: Task<Void, Never>?
-    @ObservationIgnored private var starting = false
+    private(set) var starting = false
     private static let log = Logger.snapario("record")
 
     init(

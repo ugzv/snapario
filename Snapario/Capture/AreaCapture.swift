@@ -73,8 +73,18 @@ final class AreaCapture {
     func toggleRecording(wholeScreen: Bool = false) {
         if let session { return session.advance() }
         guard wholeScreen else { return begin(forRecording: true) }
-        guard ready(), let screen = NSScreen.underPointer ?? NSScreen.main else { return }
-        prepare(area: NSRect(origin: .zero, size: screen.frame.size), on: screen)
+        guard let screen = NSScreen.underPointer ?? NSScreen.main else { return }
+        let whole = NSRect(origin: .zero, size: screen.frame.size)
+        if !panels.isEmpty {
+            choose(recording: true)
+            guard selectingForRecording else { return }
+            finish(.area(whole), marks: [], on: screen)
+        } else {
+            // A whole-screen request can arrive while the picker is still opening.
+            freezing = nil
+            guard ready() else { return }
+            prepare(area: whole, on: screen)
+        }
     }
 
     /// True once there is a place to capture again.
@@ -221,7 +231,8 @@ final class AreaCapture {
     /// Sets whether what is being picked will be captured or recorded.
     private func choose(recording: Bool) {
         // Marks are for a picture, and by then the pick is made.
-        guard !panels.contains(where: { $0.selectionView.state.marking != nil || $0.selectionView.state.batch.collecting }) else { return }
+        guard !recording || session == nil,
+              !panels.contains(where: { $0.selectionView.state.marking != nil || $0.selectionView.state.batch.collecting }) else { return }
         selectingForRecording = recording
         panels.forEach { $0.selectionView.setRecording(recording) }
     }
@@ -338,12 +349,6 @@ final class AreaCapture {
         Task { await capture(window: id, bounds: bounds) }
     }
 
-    /// Sets up a recording of one window by itself, for the click-through check.
-    func prepareRecordingForTesting(window id: CGWindowID, bounds: CGRect) {
-        guard ready() else { return }
-        prepare(window: id, bounds: bounds)
-    }
-
     /// Captures the frontmost window of another app, for checking window capture from a script.
     func captureFrontWindowForTesting() {
         guard ready(), let front = WindowProbe.appWindows().first else { return }
@@ -414,6 +419,10 @@ final class AreaCapture {
     }
 
     private func present(area: CGRect, window: CapturedWindow?, source: @escaping () async -> RecordingSession.Source?) {
+        #if DEBUG
+        // The check records its own card, even when it selects a display region.
+        let window = onlyWindow == nil ? window : nil
+        #endif
         let session = RecordingSession(
             area: area, window: window, source: source,
             onChange: { [weak self] in self?.onRecordingChange?() },

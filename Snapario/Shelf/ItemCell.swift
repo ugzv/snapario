@@ -75,17 +75,17 @@ struct ItemCell: View {
             }
             .overlay(alignment: .bottomLeading) {
                 if item.kind == .video && !lifted {
-                    // On a picture too small to spare the room, the camera says it alone.
+                    // On a picture too small to spare the room, the play icon stands alone.
                     ViewThatFits(in: .horizontal) {
                         CornerMark {
-                            Image(systemName: "video.fill")
+                            Image(systemName: "play.fill")
                             if let duration = item.duration {
                                 Text(duration.rounded().asClock)
                                     .monospacedDigit()
                             }
                         }
                         .frame(minWidth: 80, alignment: .leading)
-                        CornerMark { Image(systemName: "video.fill") }
+                        CornerMark { Image(systemName: "play.fill") }
                     }
                 }
             }

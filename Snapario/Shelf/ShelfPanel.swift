@@ -1,4 +1,5 @@
 import AppKit
+import AVKit
 import SwiftUI
 import SnaparioCore
 
@@ -46,18 +47,30 @@ final class ShelfPanel: NSPanel {
 
     func showPreview(_ item: ShelfItem, store: ShelfStore) {
         stopPointing()
-        guard item.kind == .image, item.awaitingCheck != true else { return }
+        guard item.kind != .file, item.awaitingCheck != true else { return }
         preview?.close()
         let visible = (screen ?? Self.pointerScreen).visibleFrame
-        let size = CGSize(width: min(visible.width * 0.84, 1200), height: min(visible.height * 0.86, 900))
-        let panel = NSPanel(contentRect: CGRect(origin: .zero, size: size),
-                            styleMask: [.titled, .closable, .resizable, .nonactivatingPanel], backing: .buffered, defer: true)
+        var size = CGSize(width: min(visible.width * 0.84, 1200), height: min(visible.height * 0.86, 900))
+        if item.kind == .video, let pixels = item.trueSize(scale: 1) {
+            size = AVMakeRect(aspectRatio: pixels, insideRect: CGRect(origin: .zero, size: size)).size
+            size.width = max(size.width, 320)
+            size.height = max(size.height, 180)
+        }
+        let panel = PreviewPanel(contentRect: CGRect(origin: .zero, size: size),
+                                 styleMask: [.titled, .closable, .resizable, .nonactivatingPanel], backing: .buffered, defer: true)
         panel.title = item.outgoingTitle
         panel.level = .floating
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
-        panel.minSize = CGSize(width: 550, height: 330)
-        panel.contentView = NSHostingView(rootView: MarkerEditor(item: item, store: store, window: panel, preview: true))
+        if item.kind == .video {
+            let view = AVPlayerView()
+            view.player = AVPlayer(url: item.url)
+            panel.contentView = view
+            view.player?.play()
+        } else {
+            panel.minSize = CGSize(width: 550, height: 330)
+            panel.contentView = NSHostingView(rootView: MarkerEditor(item: item, store: store, window: panel, preview: true))
+        }
         panel.setContentSize(size)
         panel.setFrameOrigin(NSPoint(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2))
         preview = panel
@@ -377,4 +390,16 @@ struct WindowDragArea: NSViewRepresentable {
             window?.performDrag(with: event)
         }
     }
+}
+
+private final class PreviewPanel: NSPanel {
+    override func close() {
+        if let view = contentView as? AVPlayerView {
+            view.player?.pause()
+            view.player = nil
+        }
+        super.close()
+    }
+
+    override func cancelOperation(_ sender: Any?) { close() }
 }

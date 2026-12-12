@@ -86,6 +86,7 @@ final class SelectionView: NSView {
     func setRecording(_ recording: Bool) {
         state.recording = recording
         still?.isHidden = recording
+        placeBar()
     }
 
     // MARK: Pointing
@@ -101,7 +102,9 @@ final class SelectionView: NSView {
     /// The bar is on the screen the pointer is on, and out of the way of a drag.
     func placeBar() {
         guard state.marking == nil else { return }
-        bar?.isHidden = state.pointer == nil || state.area != nil
+        // Tracking can exit while the shelf disappears under the live picker.
+        let here = state.pointer != nil || (state.recording && NSMouseInRect(NSEvent.mouseLocation, screenFrame, false))
+        bar?.isHidden = !here || state.area != nil
     }
 
     /// The pointer is at `point`, in the overlay's points, or on another screen.
@@ -256,7 +259,7 @@ final class SelectionView: NSView {
     /// the window around it is taken, with a box round the thing and its note ready to type.
     private func click() {
         guard let target = state.target else {
-            if !state.batch.collecting { events?.done(nil, []) }
+            if !state.batch.collecting && !state.recording { events?.done(nil, []) }
             return
         }
         if state.batch.collecting {
@@ -379,6 +382,9 @@ final class SelectionView: NSView {
         // A drag back to almost nothing is no pick, and nothing to mark.
         if area.width >= Self.minSide, area.height >= Self.minSide {
             take(.area(flipped(area)))
+        } else if state.recording {
+            endDrag()
+            pointerMoved(to: place(of: event))
         } else {
             events?.done(nil, [])
         }
@@ -408,6 +414,8 @@ final class SelectionView: NSView {
     override func keyDown(with event: NSEvent) {
         if event.keyCode == Key.escape {
             events?.done(nil, [])
+        } else if state.recording, Key.returns.contains(event.keyCode), drag == nil {
+            click()
         } else if state.batch.collecting && Key.returns.contains(event.keyCode) {
             events?.finishBatch()
         } else if state.batch.collecting && (event.keyCode == Key.backspace ||

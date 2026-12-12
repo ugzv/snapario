@@ -134,8 +134,15 @@ final class DragSurfaceView: NSView, NSDraggingSource {
     }
 
     override func mouseUp(with event: NSEvent) {
+        // A drag or Command-click already consumed the press.
+        guard let down = mouseDownEvent, let store else { return }
         mouseDownEvent = nil
-        if event.clickCount == 2, let first = item(at: convert(event.locationInWindow, from: nil)) ?? pressed.first, let store {
+        let hit = item(at: convert(event.locationInWindow, from: nil))
+        if let hit, hit.kind == .video {
+            if event.clickCount == 1, item(at: convert(down.locationInWindow, from: nil))?.id == hit.id {
+                store.onPreview?(hit)
+            }
+        } else if event.clickCount == 2, let first = hit ?? pressed.first {
             MarkerEditor.open(store.item(first.id) ?? first, store: store)
         }
     }

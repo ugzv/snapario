@@ -6,7 +6,7 @@ extension NSPasteboard {
     /// check, which leaves yours alone.
     static var shelf: NSPasteboard {
         #if DEBUG
-        if SelfCheck.isOn { return NSPasteboard(name: NSPasteboard.Name("com.futuristica.snapario.check")) }
+        if SelfCheck.isOn { return NSPasteboard(name: NSPasteboard.Name("com.futuristica.snapario.check.\(ProcessInfo.processInfo.processIdentifier)")) }
         #endif
         return .general
     }
