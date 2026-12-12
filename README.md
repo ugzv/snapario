@@ -82,7 +82,13 @@ A recording cannot be covered. One from a site or app set to be hidden is not co
 
 ## What goes out with a capture
 
-A strip under the picture says what it shows: the window's title, the page, the app, the project and the time, so whoever it is pasted to, a person or an agent, has the context. With something hidden, only the app and the site remain, and it says that parts were covered or replaced. Turn it off under Settings with "Info Strip Under Captures".
+Snapario keeps each new capture as a full-resolution PNG. Copy and drag include the current sharing style. Window captures and smart selections of cards and dialogs use the desktop wallpaper. Small controls use a Studio gradient based on the covered picture. Photos, text and hand-drawn areas start without a background. These defaults also apply when you pick several things from one freeze.
+
+Press Space over a thumbnail and choose **Style** to preview Clean, Desktop or Studio. Adjust padding and shadow, then use Footer to choose whether to include the info strip and logo. Apply saves the style on the shelf. Undo takes it back without changing any privacy covers. Save As exports the preview as a lossless PNG or a compressed JPEG with white behind transparent areas. You can save a copy without applying the style.
+
+Desktop uses the wallpaper layer for the display, with Studio as a fallback. The wallpaper is cached in memory and can change when a picture is exported again. Old captures with a background already in the file keep it.
+
+The automatic info strip skips small crops when it would take up too much space. It can include the window title, page, app, project and time. With something hidden, only the app and the site remain, and it says that parts were covered or replaced. Turn it off under Settings with "Info Strip Under Captures".
 
 <img src="site/assets/shared.png" width="640" alt="A shared capture: two numbered notes on the page, and the strip below saying which page it shows">
 
@@ -98,7 +104,7 @@ Snapario can hand the newest set straight to an agent, so nothing has to be drag
 claude mcp add --scope user snapario -- /Applications/Snapario.app/Contents/MacOS/Snapario mcp
 ```
 
-Then say "look at my last screenshots", or point further back: "the build error from GitHub", "the snapario screenshots". The agent gets each picture's file, where it came from and your notes. Pictures arrive the same way a drag delivers them: hidden private details replaced, notes drawn on, large captures shrunk. A picture with something hidden goes out under a plain name and says only which app and site it came from. Fetched items are marked used.
+Then say "look at my last screenshots", or point further back: "the build error from GitHub", "the snapario screenshots". The agent gets each picture's file, where it came from and your notes. The MCP server sends context separately in text and structured fields. Its PNGs keep privacy covers and notes and omit added backgrounds, shadows, branding and footers. Large captures are limited to 2000 pixels on the long side unless you turn off shrinking for agents. For a chat that uses paste, right-click a picture and choose **Copy for Agent** to get the same clean PNG. A picture with something hidden goes out under a plain name and says only which app and site it came from. Fetched items are marked used.
 
 ## Privacy
 
