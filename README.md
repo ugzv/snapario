@@ -1,149 +1,220 @@
 # <img src="site/assets/icon-180.png" width="32" height="32" alt=""> Snapario
 
-A free, native macOS shelf for screenshots, recordings and downloads. It groups them into sets you can drag into any app, one item or the whole set at a time, and your coding agent can read it.
+Snapario is a free Mac app that keeps screenshots, recordings and downloads on a floating shelf. Drag one item into a message or drag a whole set at once.
 
 [**Download for Mac**](https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg) · [snapario.com](https://snapario.com) · macOS 27 or later
 
-<img src="site/assets/shelf.png" width="380" alt="The Snapario shelf: three sets of captures, with a button for each project">
+<img src="site/assets/shelf.png" width="380" alt="The Snapario shelf with three sets of captures and a filter for each project">
 
-## Install
+## Take your first screenshot
 
-Download [Snapario.dmg](https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg), open it and drag Snapario to Applications. It is signed and notarised. On first use macOS asks for Screen Recording access, and, the first time you capture a browser window, to let Snapario read the page's address.
+1. Open the downloaded disk image. Drag Snapario to Applications and open it.
+2. Press **⌘3**. If macOS asks for Screen Recording access, allow Snapario in System Settings, quit and reopen the app, then press **⌘3** again.
+3. Point at a button, paragraph or picture. Click when the orange outline fits. You can also drag an area or hold Space and click a window.
+4. Paste with **⌘V** or drag the screenshot from the shelf into another app.
 
-## Using it
+Click the menu bar icon to show or hide the shelf. Right-click for capture controls and **Settings**. A dot means a recent set still has unused items. During a recording, clicking the timer stops and saves the video.
 
-Snapario lives in the menu bar. Click its icon to show or hide the shelf; right-click it for capture actions and settings. The shelf has its own buttons for a screenshot, a video and that menu, and a switch along the bottom between what is recent and what is earlier.
-
-Choose **Settings…** from either menu or press ⌘, while a Snapario window is active. Changes save automatically.
-
-| Settings | What you can change |
-|---|---|
-| General | Open at login, collect pictures from the clipboard, watch screenshot and download folders, and name images on this Mac |
-| Capture | Learn from corrections, snap to edges, show the magnifier, feel trackpad feedback, include the pointer in video and choose when to stop recording |
-| Shelf | Choose when the shelf opens, how long it stays, where it appears and whether captures fly into it. Manage suggestions and website project rules |
-| Sharing | Preview frames and the info strip. Choose whether to shrink screenshots for agents |
-| Privacy | Check screen access, control website icon downloads and review automatic hiding rules |
-| Shortcuts | Look up shortcuts and see which ones macOS could not register |
-
-Turning off a source leaves existing items alone. Turning it back on picks up new arrivals only. Snapario still adds its own captures and anything dropped on the shelf.
-
-By default, the shelf opens when something arrives. Choose “For Snapario captures only” to collect imports quietly or “Manually” to open the shelf yourself. A dot on the icon means a capture still waits unused.
-
-The shelf hides six seconds after you drop, paste or copy something out of it. If you use nothing, the default wait is 30 seconds for an automatic opening and five minutes when you open it yourself. Pointing at the shelf, dragging from it or editing a picture keeps it open.
-
-Drag a thumbnail to take one item or the row heading to take the whole set. Three captures in 10 seconds form a set of their own, as do two captures from different apps or sites within 10 seconds. The burst includes consecutive shots up to 10 seconds apart and ends at a longer pause. Slower captures from the same project can stay together across apps for up to two minutes between shots. When the project is unknown, the site or app guides grouping. Two shots of the same view get a Before & After label. Using or editing an item closes its set. Downloads stay separate from captures.
-
-⌘-click thumbnails across sets. The strip shows the picks in drag order. Drag a selected thumbnail, copy the picks or choose Group to keep those captures together. Right-click a capture for suggested merges, automatic grouping or Pin Set. Similar pictures can fold together. Expand them to pick one, or drag the row heading to take the whole set.
-
-For related work across apps, Snapario can suggest up to four earlier sets from the last 20 minutes. It checks for a shared project first. When Apple's on-device model is available, it can also compare titles and visible text. Protected, pinned, edited, used and manually grouped captures are excluded. Review a suggestion, adjust the picks, then drag or choose Group. Turn off “Suggest related captures” in Settings → Shelf to stop these suggestions.
-
-Click Compare on a Before & After pair, or ⌘-click pictures and click the split rectangle in the selection bar. With two pictures, drag the divider to compare them or use Changes to see differences in orange. Images align at the top left. The change count is measured on the comparison canvas, up to 3072 pixels on its longest side. Side by Side, Stack and Grid combine pictures with a choice of spacing and background. Save to Shelf keeps the originals and adds a PNG with notes and privacy covers applied. Combined layouts scale down together if they exceed 6144 pixels.
-
-Double-click a picture or choose **Edit Picture**. For Quick Preview, hover over a picture and press Space within three seconds. Press Space again to close the preview.
-
-Choose **Note** to add a numbered note, edit an existing number or drag it to move the mark. With **Arrow**, click where the tip should land or drag from tail to tip. With **Outline** or **Highlight**, click the orange preview or drag around an area. Every mark without words shows a dashed **Add Note** chip beside it: click it, or the number, in any of these four tools to type, move or remove the mark. The selected tool is lit solid orange and named beside its one-line help above the bar. **Hide** and **Blur** leave numbers alone, so a cover can start anywhere. Marks are numbered only when there are several, since a number links a mark to what is said about it elsewhere ("1 is misaligned, 2 is fine"); a lone arrow or box stands bare and a lone note gets a small pin. The **Numbers** menu in the editor's top bar picks Automatic, Always or Never for that picture, and the agent is told whether the picture shows numbers. An arrow is a tapered stroke with a barbed head, an outline is a bold line with a white edge, and a highlight tints what is under it so words stay sharp.
-
-Drag with **Hide** or **Blur** to cover an area. Click the cover with the same tool to reveal it. **Privacy** can hide private details and names automatically. **Crop** saves a separate picture on the shelf. **More** includes **Copy Text** and the option to clear marks. Edits save as you work. **Copy & Close** puts the edited picture on the clipboard.
-
-Use the magnifying glass to search across Recent and Earlier. Snapario reads text from capture images on this Mac while you search. It skips protected images and discards the text when search closes.
-
-For ten seconds after a screenshot, click Undo or swipe left on that button to move the shot to the Trash. A newer clipboard copy stays put. Removing or clearing moves Snapario's own captures to the Trash. Used ones are deleted a day after use, and unused ones go to the Trash after a week. Pinned sets stay in Recent and skip automatic cleanup and Clear Used. You can still remove them explicitly.
-
-## Projects
-
-The shelf has a button for each project with something on it. Click one to see only what is from it, and click it again to see everything.
-
-A project is a folder in `~/Dev`. Each capture is placed in one on this Mac, from the surest sign down:
-
-1. A page served by this Mac: the folder its server runs from, asked as the page is captured. Servers in Docker Compose and git worktrees count.
-2. A repository page, such as on GitHub: the project cloned from it.
-3. A site you gave to a project, or one named after it (`park.auto`).
-4. A window title with the project's name as one of its parts.
-5. The text in the picture, when one project clearly leads it.
-6. A local page that says none of this: the other captures of the same port within the hour.
-
-A capture none of these decides is left without a project rather than guessed. To fix one, right-click it and choose Project, or "Always for …" to give a whole site to a project. A choice you make is never changed by itself.
+## Shortcuts
 
 | Shortcut | Action |
 |---|---|
-| ⌘3 | Capture: click what is under the pointer, or drag an area. Hold Space to pick a window instead, or ⌥ to mark what you mean. A bar along the bottom has the same choices, and video or the whole screen. |
-| ⌘⇧3 | Capture the whole screen |
-| ⌥⌘3 | Capture the same area or window again |
-| ⌘4 | Record an area or window; press again to stop |
-| ⌘⇧4 | Record the whole screen |
-| ⌃⌥A | Add numbered notes to the latest capture |
-| ⌃⌥S | Show or hide the shelf: at the pointer, or at the right edge on a small screen |
-| ⌃⌥C | Copy the latest set, ready to paste |
+| ⌘3 | Select an area or window for a screenshot |
+| ⇧⌘3 | Capture the whole screen |
+| ⌥⌘3 | Capture the last area or window again |
+| ⌘4 | Select an area or window, start recording or stop and save |
+| ⇧⌘4 | Select the whole screen for recording |
+| ⌃⌥A | Add notes to the latest picture |
+| ⌃⌥S | Show or hide the shelf |
+| ⌃⌥C | Copy the newest unused set |
 
-## Point and click
+Snapario registers shortcuts across apps. While it has ⌘3 and ⌘4, those keys won’t switch browser tabs. If a shortcut doesn’t work, check **Settings → Shortcuts** for conflicts.
 
-Whatever is under the pointer lights up: a button, a paragraph of text, a list entry, a picture, a card, a panel or the whole window. Click to capture it. Scroll, or press ↑ and ↓, for something larger or smaller, down to a single line or word. This is worked out from the picture on this Mac, so it works in any app, terminals included, and needs no extra access.
+## Adjust the selection
 
-The orange outline glides between levels as you scroll. A brief ripple and a light tap on supported trackpads signal a settled target. Reduce Motion turns these cues off. The highlight follows the corners of a card, a round button or a pill when Snapario can see the outline. The saved crop stays rectangular. In a feed, point at a thumbnail to take the picture. Press ↑ to include the post when Snapario can see its edges or the dividers between posts. Changes in text colour and vertical separators help it pick out individual links and labels.
+**⌘3** freezes the screen, so you can capture an open menu, a tooltip or a frame of video. Snapario finds edges and text in the frozen picture on your Mac. This works in terminals too, without Accessibility permission.
 
-During a screenshot drag a magnifier follows the snapped corner. Start just outside a corner of a picture or card and drag towards it. A small orange corner suggests where to stop. Dashed guides turn solid when the margins match. You can also snap directly to an item or window edge. An edge does not cut a word or a line in half when a clean place is close, and runs on to the end of lines you have mostly taken. Hold ⌘ to drag freely, and Space to move the area while you drag it.
+- Scroll to adjust the selection. Press ↑ to include more, such as a whole post around a photo. Press ↓ to narrow the selection to a line or word. The outline can follow rounded corners. The saved crop is rectangular.
+- As you drag, a magnifier shows the corner of your selection. Snapario looks for nearby edges and gaps between words. An orange corner suggests where to stop. Dashed guides turn solid when margins match.
+- Hold ⌘ to drag freely. Hold Space during a drag to move the selection.
 
-## Freeze and mark
+A ripple and a light tap on supported trackpads signal that a selection has settled. Reduce Motion turns both off.
 
-The screen freezes the moment you press ⌘3, so a tooltip, a hover state or a moment of motion is still there when you pick it. A video is picked on the live screen.
+### Capture several areas at once
 
-Shift-click the first item or choose Multiple. Click or drag more areas on the same frozen screen or another display. Click a selected element again to remove it. Backspace undoes the last pick. Return saves the visible areas as separate pictures in one set in pick order and leaves the clipboard alone. Escape discards the batch.
+Choose **Multiple** or Shift-click the first item. Click or drag to add more areas, even on another display. Click a selected item again to remove it. Backspace undoes the last selection.
 
-Scroll or use ↑ and ↓ to change what a click captures. After you accept the same correction twice on a similar layout, Snapario can start at that level in that app or on that site. A small target symbol marks a learned pick. Protected captures are skipped. The local history uses hashed source identifiers and shape categories. It holds up to 200 corrections and ignores entries older than 30 days. In Settings → Capture, you can pause learning or forget all saved corrections.
+Press Return to save separate screenshots in one set, in selection order. The clipboard stays unchanged. Escape discards the whole selection.
 
-To point at something, hold ⌥ and click it: its window is taken with a box round it. Or hold ⌥ as you let go of a drag, or press Mark in the bar first. Then click a thing to box it, or drag a box, or click a bare spot, and type a note beside its number if words help. Return finishes a note, and with nothing being typed it copies, as does ⌘Return at any time. The picture is copied with the boxes numbered and the notes drawn on, so a message can say "1 is misaligned, 2 is fine". Backspace takes the last mark back and Escape drops the capture. While marking, scroll or use ↑ and ↓ to choose a larger or smaller element before clicking. Choose Outline, Arrow or Highlight to preview the mark in orange. The note editor also offers these tools. Hold ⌘ to draw freely. The exported picture keeps the shape and uses a note color that stands out against the background.
+### Mark a screenshot before copying
+
+Option-click an item to mark it in its window. To mark a custom area, hold ⌥ as you finish dragging or choose **Mark** first.
+
+Choose **Outline**, **Arrow** or **Highlight**. Click the preview or drag to draw. Scroll or press ↑ or ↓ to adjust the preview. Click an empty spot to add a note. Hold ⌘ to draw freely.
+
+Return finishes a note. Press Return again to copy the picture, or press ⌘Return to copy while typing. Outside a text field, Backspace removes the last mark and Escape cancels the capture.
+
+### How Snapario learns
+
+After you make the same adjustment twice, Snapario can start at that selection level on similar layouts in the same app or site. A target icon marks a learned selection. Snapario skips protected captures.
+
+The history stays on your Mac. It stores hashed source identifiers and shape categories for up to 200 corrections and ignores entries older than 30 days. Pause learning or forget all corrections in **Settings → Capture**.
+
+## Use the shelf
+
+Drag a thumbnail for one item or the row heading for the whole set. To select items across sets, ⌘-click them. The selection bar shows the order they’ll arrive in. Drag any selected thumbnail or click **Copy**.
+
+Use **Earlier** to find older items. Search covers both tabs and respects the selected project. While you search, Snapario reads text from screenshot images on your Mac. It skips protected pictures and discards the recognized text when you close search.
+
+### Group related captures
+
+Choose **Group** to keep selected captures together. Right-click a capture to merge sets, return to automatic grouping or choose **Pin Set**. Expand a stack of similar pictures to select one.
+
+Snapario groups three captures in 10 seconds, or two from different apps or sites in that time. The set can keep growing until you pause for more than 10 seconds. Slower captures can stay together across apps for up to two minutes between shots if they share a project. Otherwise the app or site helps determine the set. Using or editing an item closes its set. Downloads stay separate.
+
+Snapario can suggest up to four related sets from the last 20 minutes. It checks for a shared project first. If needed, Apple Intelligence can compare titles and visible text on your Mac. Protected, pinned, edited, used and manually grouped captures are excluded. Review the suggestion and adjust the selection before dragging or grouping.
+
+### Compare or combine pictures
+
+Click **Compare** on a **Before & After** pair, or ⌘-click pictures and choose **Compare & Combine**.
+
+- For two pictures, drag the divider or choose **Changes** to see differences in orange. Images align at the top left. The count measures changed pixels on a comparison canvas up to 3072 pixels on its longest side.
+- **Side by Side**, **Stack** and **Grid** let you choose spacing and a background. Layouts larger than 6144 pixels scale down as a unit.
+- **Save to Shelf** adds a PNG with notes and hidden areas applied. The originals stay on the shelf.
+
+### Keep or remove items
+
+For up to ten seconds after a single screenshot, click **Undo** or swipe left on that button to move the screenshot to the Trash. This leaves anything you copied afterward on the clipboard.
+
+| Action | What happens |
+|---|---|
+| Pin Set | Keeps the set in Recent and skips automatic cleanup and Clear Used |
+| Clear Used | Removes used, unpinned items from both tabs |
+| Clear Shelf | Removes every item, including pinned sets |
+| Remove an item or clear a set | Moves Snapario captures and clipboard images to the Trash. Files in other folders stay where they are. |
+
+Automatic cleanup deletes Snapario captures and clipboard images a day after their last use. Unused ones go to the Trash after a week. Copying items from the shelf, pasting a capture, dragging it out or fetching it through a connected agent can mark it used.
+
+## Edit a picture
+
+Double-click a picture or choose **Edit Picture**. For **Quick Preview**, point at a picture and press Space within three seconds. Press Space again to close the preview at normal zoom.
+
+| Tool | How to use it |
+|---|---|
+| Note | Click to add a note. Click a dot or number to edit, or drag it to move the mark. |
+| Arrow | Click to place the tip or drag from tail to tip. |
+| Outline or Highlight | Click the orange preview or drag around an area. |
+| Hide or Blur | Drag to cover an area. Click it with the same tool to reveal it. |
+| Privacy | Look for private details or other people’s names to hide. |
+| Crop | Select the part to keep, then choose **Save Cropped Copy**. The original stays on the shelf. |
+
+Choose **Add Note** beside a mark to describe it. By default, two or more marks get numbers so you can refer to them in a message. One note gets a pin. Use the numbering menu to choose **Automatic**, **Always** or **Never** for this picture.
+
+Edits save as you work. **Copy & Close** puts the edited picture on the clipboard. The **More** menu lets you clear marks or copy text from an unprotected picture. When you drag pictures with notes into another app, Snapario also copies their details and notes as text. Press ⌘V to paste them.
 
 ## Record the screen
 
-Click **Video** or press ⌘4. Click the highlighted area, drag your own, or hold Space and click a window. Choose **Screen** or press ⇧⌘4 for the whole screen. A dashed red outline means the selection is ready. Click **Start Recording** in the middle of the selection or press Return. Escape cancels before you start.
+Press **⌘4** or choose **Video**. Select an area on the live screen, hold Space and click a window, or choose **Screen**. A dashed red outline means the selection is ready. Click **Start Recording** or press Return. Escape cancels before recording starts.
 
-The outline turns solid and the timer starts. Click **Stop & Save**, press ⌘4, or click the time in the menu bar to finish. The macOS stop button saves the video too. The trash button discards it. Click a saved video on the shelf to play it. Escape closes the player. Command-click selects it for a group drag.
+The outline turns solid and the timer starts. Click **Stop & Save**, press ⌘4 or click the menu bar timer to finish. The macOS stop button saves the video too. The trash button discards it.
 
-Snapario records without sound. Recordings stop after 2 minutes by default. In Settings → Capture, choose 30 seconds, 1 minute, 2 minutes or 5 minutes for future recordings. The video is an H.264 MP4 at the screen's own pixels, so text stays sharp: about 2 MB a minute for a still screen, up to about 60 for constant scrolling. It lands on the shelf and on the clipboard. "Copy Key Frames" gives the moments where the screen changed as pictures, which is also what an agent gets.
+Snapario saves a silent H.264 MP4 at screen resolution. A still screen uses about 2 MB per minute. Constant scrolling can use about 60 MB per minute. Recordings stop after two minutes by default. Choose 30 seconds, one minute, two minutes or five minutes in **Settings → Capture**.
 
-A recording cannot be covered. One from a site or app set to be hidden is not copied by itself and is not given to agents.
+Click a recording on the shelf to play it. Escape closes the player. Choose **Copy Key Frames** to copy up to eight stills, including moments when the screen changed.
 
-## What goes out with a capture
+## Style and export
 
-Snapario keeps each new capture as a full-resolution PNG. Copy and drag include the current sharing style. Windows start with the desktop wallpaper. New smart selections of cards, dialogs and controls start with Adaptive. It samples the covered picture and builds a gradient from its colors and edge brightness. Photos, text and hand-drawn areas start without a background. These defaults also apply when you pick several things from one freeze.
+Snapario keeps the original screenshot as a full-resolution PNG. Open **Style & Export** to preview the copy you’ll share.
 
-Adaptive uses the amount and position of color in the picture to place soft washes, clouds or fading dots. A website icon can shift the secondary hue by up to six degrees. Browser and app icons stay out of the palette. Under **Style & Export → Background**, set **Pattern** to zero for a plain gradient.
+- **Apply Next Style** on the shelf immediately changes the background and frame. **Preview Next Style** in the editor lets you try a style before choosing **Apply Style** or **Cancel**.
+- **Save As** exports the current preview as a lossless PNG or a JPEG with white behind transparent areas. You can save the preview without applying the style to the shelf.
+- To style several pictures, right-click a set and choose **Style Set**, or ⌘-click pictures and choose **Style Selection**. Review the previews and choose **Apply to All**. Each picture keeps its notes and hidden areas.
 
-Adaptive keeps detected corners. If all four corners are plain and opaque, it gently rounds a square-edged capture by 1.2% of its shorter side. Set **Frame → Corners** to zero to keep square corners.
+The editor can suggest styles based on the app and picture shape. If enabled under Sharing, Apple Intelligence can also use visible text in unprotected pictures.
 
-On Adaptive backgrounds the source details are centered. When enabled, the Snapario wordmark follows the time in the same line. If it would shorten the source details, the wordmark and its separator disappear. Site icons keep their transparency and get rounded corners.
+### Backgrounds and frames
 
-In **Settings → Sharing**, choose a preset or click **Customize** for windows, cards and controls, or text, photos and areas. Each category has its own default for new captures. Automatic restores the original behavior. The preview uses a sample picture.
+In **Settings → Sharing**, choose a preset or **Customize** for each type of capture. **Automatic** restores the starting style for new captures, including multiple selections.
 
-Press Space over a thumbnail and choose **Style & Export** to see how the shared copy will look. Star backgrounds you like (the star shows when you point at one), import an image, or pick a solid color or transparency. Studio takes its colors from the covered picture. Desktop uses only the display’s wallpaper layer and falls back to Studio when it’s unavailable. Snapario saves the wallpaper locally with the capture on first successful export. Identical images share a file. Imports are local copies too. Removing one from the gallery leaves existing designs intact. Old captures with a background already in the file keep it.
+| Capture | Default |
+|---|---|
+| Window | **Desktop** uses your wallpaper. If it’s unavailable, Snapario uses **Studio**. |
+| Card, dialog or control | **Adaptive** builds a gradient from the picture’s colors after applying privacy covers. |
+| Text, photo or custom area | **Clean** adds no background. |
 
-**Frame** sets padding, corners, shadow, border, tone and the optional device frame. Auto shadow strength follows the brightness around the picture. The shadow fits the space left by the device frame and info strip, and stays small on small controls.
+Star a background to save it as a favorite. You can also choose a solid color, transparency or an imported image. Snapario saves wallpaper copies and imported images locally. Identical images share a file. Removing an image from the gallery leaves existing designs intact.
 
-Keep the original proportions or fit the whole picture inside a square, 4:5, 16:9, 9:16 or custom canvas. Custom sizes accept 128 to 6144 pixels per side, including any info strip. **Brand** controls the strip, Snapario logo and a custom watermark. Save a preset to reuse the design. Apply updates the shelf. Undo in the preview leaves privacy covers alone. **Save As** exports a lossless PNG or a compressed JPEG with white behind transparent areas, even before you apply a style.
+Adaptive uses the position and brightness of colors in the picture to place washes, clouds or fading dots. A website icon can shift the secondary hue by up to six degrees. Browser and app icons don’t affect the palette. Set **Pattern** to zero for a plain gradient.
 
-Click the sparkles on the shelf to **Beautify**. Each click immediately applies a different background and frame to the shared copy. The original file, notes and privacy covers stay intact. To preview changes first, open **Style & Export** and click **Try Next Style**, then **Apply Style** or **Cancel**. The editor can suggest a style using the app and picture shape. If enabled under Sharing, Apple’s on-device model can also suggest one from visible text on unprotected pictures. For a group, right-click a set and choose **Style Set**, or ⌘-click pictures and choose **Style Selection**. Step through the previews and choose **Apply to All**. Each picture keeps its own content, notes and privacy covers.
+Adaptive keeps detected corners. If all four corners are plain and opaque, it rounds them by 1.2% of the shorter side. Set **Frame → Corners** to zero for square corners. **Frame** also controls padding, border, tone, device frame and shadow. The automatic shadow adjusts to the surrounding brightness and available space.
 
-On framed pictures, the background continues behind the source details and Snapario logo. The lettering changes from light to dark to stay readable. Turn off **Blend info strip into background** in Settings → Sharing for a separate dark strip. Clean and transparent pictures always use a separate strip when one is shown. The automatic info strip skips small crops when it would take up too much space. Two lines show the title and source, with the time and any distinct project when they fit. Browser captures use the site icon when available and fall back to the browser icon. A matching tab title can fill in a clipped window title. Copy Details keeps the date and dimensions. Shared web addresses omit login details, query parameters and fragments. With something hidden, only the app and the site remain, and it says that parts were covered or replaced. Turn off “Show info strip” in Settings → Sharing to hide it by default.
+Keep the original proportions or fit the picture inside a square, 4:5, 16:9, 9:16 or custom canvas. Each custom side can be 128 to 6144 pixels, including the info strip. **Brand** controls the strip, Snapario logo and watermark. Choose **Save Preset** to reuse a style.
 
-<img src="site/assets/shared.png" width="640" alt="A shared capture: two numbered notes on the page, and the strip below saying which page it shows">
+### What appears in the info strip
 
-## Hide automatically
+The strip can show the title, app, page, time and project when they fit. Browser captures can use the site icon and tab title. Shared page addresses omit login details, query parameters and fragments. **Copy Details** includes the date and dimensions when available.
 
-Right-click a capture and choose "Always Hide on …" to hide private details, other people's names, or both in everything captured from that site or app. Such a capture is not copied, dragged or handed to an agent until it has been checked, and it goes out under a plain name. Review or remove these rules in Settings → Privacy.
+The strip blends into framed backgrounds by default. Adaptive centers the details and drops the logo if space is tight. Clean and transparent pictures use a separate strip. Small crops can omit it automatically. Change these defaults in **Settings → Sharing**.
 
-## Let an agent read the shelf
+<img src="site/assets/shared.png" width="640" alt="A billing screenshot with two notes and an info strip showing the source">
 
-Snapario can hand the newest set straight to an agent, so nothing has to be dragged. Register it once with Claude Code:
+## Privacy
+
+Snapario has no account or tracking. It reads, names and searches pictures on your Mac. With permission it can save the active browser tab’s address and title. For site icons, Snapario checks its cache and matching local project files first. It may then request the site’s icon, home page and a linked icon. Turn off **Download website icons** in **Settings → Privacy** to use only local and cached icons.
+
+### Hide details automatically
+
+Right-click a Snapario screenshot and choose **Always Hide on…**. Select **Private Details**, **Other People’s Names** or both. Review or remove rules in **Settings → Privacy**.
+
+Snapario checks matching screenshots before copying or sharing them through the shelf. It can miss details. Review the picture and your notes before sharing. Protected pictures use a generic filename and omit page paths, titles and projects from shared source details. **Open Original** and **Show in Finder** still give you access to the original file without the covers.
+
+Videos can’t be covered. If a privacy rule might apply, Snapario saves the recording to the shelf without automatically copying it. You can still copy or drag it manually. Agents can’t retrieve matching recordings through the shelf.
+
+## Projects
+
+Click a project on the shelf to filter both tabs. Click it again to show everything. Right-click a capture and choose **Project** to assign it yourself. To remember a site, assign a project first, then reopen **Project** and choose **Always for…**.
+
+Snapario looks for projects in `~/Dev`. It checks these clues in order and leaves uncertain matches unassigned.
+
+1. The server folder for a local page, including Docker Compose and Git worktrees.
+2. A local clone of the repository shown in the browser.
+3. A site assigned to a project or named after it.
+4. A project name in the window title.
+5. Text in the picture that identifies one project.
+6. Other captures of the same local port within an hour.
+
+## Let a coding agent read the shelf
+
+For a single screenshot, right-click and choose **Copy for Agent**, then paste it into your chat. To let a coding agent request items directly, connect Snapario as a local MCP server. For Claude Code, run this once.
 
 ```bash
 claude mcp add --scope user snapario -- /Applications/Snapario.app/Contents/MacOS/Snapario mcp
 ```
 
-Then say "look at my last screenshots", or point further back: "the build error from GitHub", "the snapario screenshots". The agent gets each picture's file, where it came from and your notes. The MCP server sends context separately in text and structured fields. Notes include their position as fractions of the image from the top left. Boxes also include their width and height in the same units. Its PNGs keep privacy covers and notes and omit added backgrounds, shadows, branding and footers. Large captures are limited to 2000 pixels on the long side unless you turn off shrinking for agents. For a chat that uses paste, right-click a picture and choose **Copy for Agent** to get the same clean PNG. A picture with something hidden goes out under a plain name and says only which app and site it came from. Fetched items are marked used.
+Ask “Look at my last screenshots” or “Find the build error from GitHub.” An agent can request the newest set or search up to five matching sets by project, site, app, title or filename. It can also access downloads. Requests mark items as used.
 
-## Privacy
+The server returns file paths, source details and notes as text and structured data. Note coordinates are fractions of the picture’s width and height, measured from the top left. Boxes use the same units. The `numbered` field tells the agent whether numbers appear in the picture.
 
-There is no account, no telemetry and no analytics. Pictures are read, named and searched on your Mac, with Apple's own models. To show a website’s icon, Snapario may request its favicon and home page, then follow the icon link. Snapario checks its cache and public icon files in a local project named after the full host before requesting an icon. Turn off “Download website icons” in Settings → Privacy to use only local and cached icons.
+Agent copies keep notes and privacy covers and omit added backgrounds, shadows, branding and the info strip. Large screenshots default to 2000 pixels on the longer side. Turn off shrinking in **Settings → Sharing**. For recordings, agents get the video path and key frames unless a privacy rule applies.
+
+## Settings
+
+Right-click the menu bar icon and choose **Settings**, or press ⌘, while a Snapario window is active. Changes save automatically.
+
+| Page | What you can change |
+|---|---|
+| General | Open at login, collect clipboard images, watch screenshot and download folders, name untitled pictures |
+| Capture | Learn from selections, snap to edges, show the magnifier, feel trackpad feedback, include the pointer in videos, set a recording limit |
+| Shelf | Control when the shelf opens and hides, reset its position, manage suggestions and website assignments |
+| Sharing | Set default styles, customize the info strip, shrink screenshots for agents |
+| Privacy | Check screen access, control website icon downloads, review privacy rules |
+| Shortcuts | Look up shortcuts and see which ones macOS couldn’t register |
+
+Turning off a source keeps existing items. Turning it back on adds only new arrivals. Snapario still adds its own captures and files you drop on the shelf.
+
+By default, the shelf opens for all new items. Choose **For Snapario captures only** to collect imports quietly, or **Manually** to open the shelf yourself.
+
+The shelf hides six seconds after a copy, paste or drop. Otherwise the default is 30 seconds when it opens automatically and five minutes when you open it yourself. Pointing at the shelf, dragging from it or editing a picture keeps it open.
 
 ## Build from source
 
@@ -156,7 +227,7 @@ xcodebuild -project Snapario.xcodeproj -scheme Snapario -derivedDataPath .build/
 open .build/xcode/Build/Products/Debug/Snapario.app
 ```
 
-As cloned, the app is signed to run on your Mac only, so macOS asks for its permissions again after a rebuild. Sign with your own team to keep them: see `Config/Signing.xcconfig`.
+The default signature works only on your Mac. To keep permissions across rebuilds, sign with your own team as described in `Config/Signing.xcconfig`.
 
 ## Tests
 
@@ -165,46 +236,44 @@ swift test --package-path SnaparioCore
 Tools/check.sh
 ```
 
-The second clicks through a debug build on a made-up shelf. It needs an unlocked screen and takes the keyboard while it runs. To check Undo, frozen picks, markup and comparison without using the display, run the debug executable with `SNAPARIO_CHECK=store`. Both checks use a private clipboard and a disposable shelf. Run them one at a time.
+`Tools/check.sh` clicks through a debug build with sample items. It needs an unlocked screen and takes the keyboard while it runs. To check Undo, frozen picks, markup and comparison without using the display, run the debug executable with `SNAPARIO_CHECK=store`. Both checks use a private clipboard and a disposable shelf. Run them one at a time.
 
 ## Layout
 
-`SnaparioCore/` is a package with the rules that need no screen, all tested: grouping into sets, fitting pictures into rows, what may go out with an item, finding private text, telling which project a capture is from, and finding the things on a screen and which one is meant.
+`SnaparioCore/` handles grouping, layout, privacy, project matching and screen selection. Its tests run without a display.
 
-`Snapario/` is the app, one folder per part:
+Each folder in `Snapario/` covers one part of the app.
 
-| Folder | What is in it |
+| Folder | Responsibility |
 |---|---|
-| `App/` | Setup and commands (`AppDelegate`), the menu bar icon and its menu, when the shelf leaves by itself |
-| `Store/` | The shelf's items and what happens to them: taken in, handed out, hidden, named, placed in projects and saved; the watched folders and clipboard |
-| `Shelf/` | The floating panel and its views, dragging out and the right-click menu |
-| `Capture/` | Picking and taking a picture: the selection overlay, ScreenCaptureKit, finding windows and browser pages |
-| `Record/` | Recording video and picking its key frames |
-| `Notes/` | The notes window |
-| `Picture/` | What is done to pictures: drawing notes, covering hidden parts, finding private details |
+| `App/` | Startup, menu bar commands and shelf timing |
+| `Store/` | Shelf storage, imports, folder and clipboard monitoring, naming, projects, privacy and sharing |
+| `Shelf/` | Floating panel, thumbnails, dragging, menus and picture comparison |
+| `Capture/` | Selection, ScreenCaptureKit, window and browser information |
+| `Record/` | Video recording and key frames |
+| `Notes/` | Picture editor and style controls |
+| `Picture/` | Rendering, annotations and private detail detection |
 | `Agent/` | The `Snapario mcp` server |
-| `Support/` | Small shared helpers, and every keyboard shortcut (`Shortcut`) |
-| `Debug/` | The click-through check, and ways to drive a debug build from a script |
+| `Support/` | Shared helpers and keyboard shortcuts |
+| `Debug/` | App checks and scripting hooks |
 
-A capture goes from `AreaCapture` through `CaptureIntake` to `ShelfStore`, which saves it and has `ShelfExports` draw the version that is handed out. The shelf's views read the store. The agent server runs as its own process and reads what the store saved.
+`AreaCapture` passes a capture through `CaptureIntake` to `ShelfStore`. The store saves it and asks `ShelfExports` to render the shared copy. Shelf views read the store. The agent server runs separately and reads the saved shelf.
 
 ## Release and website
 
-`Tools/release.sh --publish` builds, signs and notarises the app and uploads `Snapario.dmg` as a GitHub release. The website is the static folder `site/`, served by Cloudflare Pages, with `functions/` redirecting the other host names to `snapario.com`:
+`Tools/release.sh --publish` builds, signs and notarizes the app and uploads `Snapario.dmg` as a GitHub release. Cloudflare Pages serves `site/`. The redirects in `functions/` send visitors to `snapario.com`.
+
+Deploy the committed website with the following command.
 
 ```bash
 Tools/deploy-site.py
 ```
 
-It deploys what is committed with each file's own hash in its address. `snapario.com` lets browsers keep styles, scripts and pictures for hours, so deploying `site/` with `wrangler` directly would leave returning visitors with a new page drawn in old styles.
+The script adds a content hash to each asset URL. Deploying directly with Wrangler can leave returning visitors with stale styles and scripts.
 
-`Tools/RenderIcon.swift` draws the mark, a leaning capture (on a box in the app icon), and the logo, the name in Fredoka (`Tools/Fonts`) with the same capture as the dot of its i and the hole of each round letter. It writes the app icon, the menu bar glyph, the logo on shared captures and the website's art:
+Run `swift Tools/RenderIcon.swift` to regenerate the app icon, menu bar glyph, logo and site artwork. The script uses Fredoka from `Tools/Fonts`.
 
-```bash
-swift Tools/RenderIcon.swift
-```
-
-The website's demo is built in the page (`site/demo.js`, `site/shelf.js`), after the app's own shelf and flight. `Tools/RenderFilm/main.swift` renders a short film of a capture from that flight animation; its first lines say how to run it.
+The interactive demo lives in `site/demo.js` and `site/shelf.js`. For a short film of the capture animation, see the instructions in `Tools/RenderFilm/main.swift`.
 
 ## License
 
