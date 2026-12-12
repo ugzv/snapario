@@ -101,14 +101,14 @@ Double-click a picture or choose **Edit Picture**. For **Quick Preview**, point 
 
 | Tool | How to use it |
 |---|---|
-| Note | Click to add a note. Click a dot or number to edit, or drag it to move the mark. |
+| Note | Click a bare spot to add a note, or click an arrow or box to write about it. Click a dot or number to edit, or drag it to move the mark. |
 | Arrow | Click to place the tip or drag from tail to tip. |
 | Outline or Highlight | Click the orange preview or drag around an area. |
 | Hide or Blur | Drag to cover an area. Click it with the same tool to reveal it. |
 | Privacy | Look for private details or other people’s names to hide. |
 | Crop | Select the part to keep, then choose **Save Cropped Copy**. The original stays on the shelf. |
 
-Choose **Add Note** beside a mark to describe it. By default, two or more marks get numbers so you can refer to them in a message. One note gets a pin. Use the numbering menu to choose **Automatic**, **Always** or **Never** for this picture.
+Right after you place an arrow, outline or highlight, just start typing: the note opens with your first key. Or choose **Add Note** beside any mark. With the Note tool, click an arrow or box to write about it instead of dropping a second mark; click a bare spot for a new note. By default, two or more marks get numbers so you can refer to them in a message. One note gets a pin. Use the numbering menu to choose **Automatic**, **Always** or **Never** for this picture.
 
 Edits save as you work. **Copy & Close** puts the edited picture on the clipboard. The **More** menu lets you clear marks or copy text from an unprotected picture. When you drag pictures with notes into another app, Snapario also copies their details and notes as text. Press ⌘V to paste them.
 

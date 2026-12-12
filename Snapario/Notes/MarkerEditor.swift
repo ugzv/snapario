@@ -21,6 +21,8 @@ struct MarkerEditor: View {
     @FocusState private var focused: UUID?
     /// Watches the keys that end a note. The text field swallows them before SwiftUI sees them.
     @State private var keys: Any?
+    /// The key that opened a note by typing, kept until the field has the keyboard, then sent on.
+    @State private var firstKey: NSEvent?
 
     init(item: ShelfItem, store: ShelfStore, window: NSWindow?, preview: Bool = false) {
         self.preview = preview
@@ -75,8 +77,17 @@ struct MarkerEditor: View {
         }
         .onChange(of: model.editing) { _, id in
             model.save()
+            if id == nil { firstKey = nil }
             // The field only exists after this update, so focus it on the next turn.
             DispatchQueue.main.async { focused = id }
+        }
+        .onChange(of: focused) { _, id in
+            // Typing started this note: the field has the keyboard now, so the key goes in.
+            guard let id, let key = firstKey else { return }
+            firstKey = nil
+            window?.sendEvent(key)
+            // Should the field not have taken it, write the character in, so it is never lost.
+            DispatchQueue.main.async { write(key, to: id) }
         }
         .onChange(of: model.hidden) { model.save() }
         // The shelf can hide and show details too, while this window is open.
@@ -108,7 +119,36 @@ struct MarkerEditor: View {
             model.undo()
             return true
         }
+        // Typing right after placing a mark writes its note.
+        if let marker = model.markForTyping, Self.writesText(event) {
+            firstKey = event
+            model.editing = marker.id
+            // If the field never takes the keyboard, the character goes in all the same.
+            Task {
+                try? await Task.sleep(for: .milliseconds(300))
+                guard let key = firstKey, key === event else { return }
+                firstKey = nil
+                write(key, to: marker.id)
+            }
+            return true
+        }
         return false
+    }
+
+    /// Puts the character of a key into a note that is still empty.
+    private func write(_ key: NSEvent, to id: UUID) {
+        guard model.markers.first(where: { $0.id == id })?.note.isEmpty == true else { return }
+        model.text(of: id).wrappedValue = key.characters ?? ""
+    }
+
+    /// A key that types a character, as opposed to a shortcut, Return, Escape, Delete or an arrow.
+    private static func writesText(_ event: NSEvent) -> Bool {
+        guard event.modifierFlags.isDisjoint(with: [.command, .control]),
+              let first = event.characters?.unicodeScalars.first else { return false }
+        return !CharacterSet.controlCharacters.contains(first)
+            && !CharacterSet.whitespacesAndNewlines.contains(first)
+            // Arrows and function keys arrive as characters in this private range.
+            && !(0xF700...0xF8FF).contains(first.value)
     }
 
     /// The room the picture lives in. At first the picture fits it; zoomed in, the room

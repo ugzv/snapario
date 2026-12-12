@@ -137,3 +137,28 @@ private func privacyToggle(_ example: PrivacyCase) {
 func numbersShowWhenTheyHelp(mode: Numbering?, marks: Int, shown: Bool) {
     #expect(Numbering.shows(mode, markers: marks) == shown)
 }
+
+/// With the Note tool, a click on an arrow dropped a second mark beside it and left the arrow
+/// empty.
+@Test func aNoteClickFindsTheMarkItIsAbout() {
+    let size = CGSize(width: 400, height: 200)
+    let picture = CGRect(origin: .zero, size: size)
+    let arrow = Marker.pointing(to: CGPoint(x: 100, y: 100), from: CGPoint(x: 300, y: 100), in: size)
+    var outline = Marker(CGRect(x: 20, y: 20, width: 100, height: 60), on: picture)
+    outline.style = .outline
+    var highlight = Marker(CGRect(x: 250, y: 20, width: 100, height: 40), on: picture)
+    highlight.style = .highlight
+    let marks = [arrow, outline, highlight]
+    func hit(_ x: CGFloat, _ y: CGFloat) -> UUID? { Marker.hit(at: CGPoint(x: x, y: y), in: size, among: marks, reach: 12)?.id }
+
+    #expect(hit(200, 104) == arrow.id)
+    #expect(hit(20, 50) == outline.id)
+    #expect(hit(300, 40) == highlight.id)
+    // Inside an outline, away from its edge, is a spot that can have a note of its own.
+    #expect(hit(70, 50) == nil)
+    #expect(hit(350, 180) == nil)
+    // Where an arrow and a box both answer, the arrow wins.
+    var under = Marker(CGRect(x: 80, y: 80, width: 60, height: 40), on: picture)
+    under.style = .highlight
+    #expect(Marker.hit(at: CGPoint(x: 110, y: 100), in: size, among: [under, arrow], reach: 12)?.id == arrow.id)
+}

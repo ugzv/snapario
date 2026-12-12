@@ -195,7 +195,7 @@ struct EditorBar: View {
                     .frame(width: 20, height: 20)
                     .background(lit ? Brand.orange : Color.primary.opacity(0.1), in: .rect(cornerRadius: 6))
                 Text(shown.title).fontWeight(.semibold).foregroundStyle(Color.primary)
-                Text(shown == .note && model.markers.isEmpty ? "Click the picture to add a note." : shown.hint)
+                Text(hint(for: shown, lit: lit))
             }
         }
         .font(.callout)
@@ -203,6 +203,13 @@ struct EditorBar: View {
         .multilineTextAlignment(.center)
         .contentTransition(.opacity)
         .animation(.easeOut(duration: 0.12), value: shown)
+    }
+
+    /// The tool's help, or, right after a mark is placed, that typing writes its note.
+    private func hint(for tool: MarkupModel.Tool, lit: Bool) -> String {
+        if lit, model.markForTyping != nil { return "Start typing to add a note to this mark." }
+        if tool == .note, model.markers.isEmpty { return "Click the picture to add a note." }
+        return tool.hint
     }
 
     /// A sentence that replaces the tool's own while something else is going on.
@@ -236,7 +243,7 @@ extension MarkupModel.Tool {
 
     fileprivate var hint: String {
         switch self {
-        case .note: "Click to add a note. Drag a dot or number to move a mark."
+        case .note: "Click to add a note, or click an arrow or box to write about it."
         case .mark(.arrow): "Click to place the tip or drag from tail to tip."
         case .mark(.outline): "Click the orange outline or drag to draw your own."
         case .mark(.highlight): "Click the orange preview or drag to highlight an area."

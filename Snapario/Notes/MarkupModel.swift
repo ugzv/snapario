@@ -13,7 +13,14 @@ final class MarkupModel {
     /// The picture's own choice of whether marks carry numbers. Nil leaves it to the marks.
     private(set) var numbering: Numbering?
     /// The note being typed.
-    var editing: UUID?
+    var editing: UUID? {
+        didSet { if editing != nil { fresh = nil } }
+    }
+    /// The arrow or box just placed, until anything else happens. Typing then writes its note,
+    /// so a mark needs no click to start saying what is off.
+    private(set) var fresh: UUID?
+    /// How far off a mark's line a click still counts as on it, in points on screen.
+    static let hitReach: CGFloat = 12
     enum Tool: Equatable {
         case note, hide, blur, crop, mark(Marker.Style)
 
@@ -27,6 +34,7 @@ final class MarkupModel {
         didSet {
             guard oldValue != tool else { return }
             editing = nil
+            fresh = nil
             if tool == .crop { beforeCrop = oldValue }
         }
     }
@@ -88,6 +96,7 @@ final class MarkupModel {
     func undo() {
         guard let step = history.popLast() else { return }
         editing = nil
+        fresh = nil
         switch step {
         case .frame(let frame):
             store.update(item.id) { $0.frame = frame }
@@ -99,6 +108,7 @@ final class MarkupModel {
 
     func clear() {
         editing = nil
+        fresh = nil
         markers = []
         // Boxes drawn by hand go. Found details stay known, switched off.
         hidden = hidden.filter(\.wasFound).all(off: true)
@@ -114,6 +124,11 @@ final class MarkupModel {
                 editing = nil
                 return
             }
+            // A click on an arrow or a box is about that mark, not a second one beside it.
+            if let marked = Marker.hit(at: point, in: size, among: markers, reach: Self.hitReach) {
+                editing = marked.id
+                return
+            }
             let marker = Marker(x: point.x / size.width, y: point.y / size.height)
             markers.append(marker)
             editing = marker.id
@@ -127,7 +142,9 @@ final class MarkupModel {
     }
 
     func addArrow(to tip: CGPoint, from start: CGPoint? = nil, in size: CGSize) {
-        markers.append(.pointing(to: tip, from: start, in: size))
+        let marker = Marker.pointing(to: tip, from: start, in: size)
+        markers.append(marker)
+        fresh = marker.id
         save()
     }
 
@@ -138,11 +155,18 @@ final class MarkupModel {
         var marker = Marker(cut, on: bounds, cornerRadius: corner)
         marker.style = style
         markers.append(marker)
+        fresh = marker.id
         save()
+    }
+
+    /// The mark that typing would write a note for: the one just placed, while it has no words.
+    var markForTyping: Marker? {
+        markers.first { $0.id == fresh && $0.note.isEmpty }
     }
 
     func remove(_ marker: Marker) {
         editing = nil
+        fresh = nil
         markers.removeAll { $0.id == marker.id }
         save()
     }

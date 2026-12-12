@@ -171,6 +171,42 @@ public extension Marker {
 }
 
 public extension Marker {
+    /// The arrow or box a click is meant for, so a note can be written about it instead of
+    /// dropping a second mark beside it. `size` is the picture on screen and `reach` how far
+    /// off a line still counts. An arrow answers along its length, an outline only on its
+    /// edge (the thing inside it can still get a note of its own) and a highlight anywhere in
+    /// it. Where several answer, an arrow wins, then the smaller box.
+    static func hit(at point: CGPoint, in size: CGSize, among markers: [Marker], reach: CGFloat) -> Marker? {
+        var best: (marker: Marker, score: CGFloat)?
+        for marker in markers {
+            let score: CGFloat
+            if let tail = marker.arrowTail {
+                let tip = CGPoint(x: marker.x * size.width, y: marker.y * size.height)
+                let distance = distance(from: point, toSegment: tip, CGPoint(x: tail.x * size.width, y: tail.y * size.height))
+                guard distance <= reach else { continue }
+                score = distance
+            } else if let width = marker.width, let height = marker.height {
+                let box = CGRect(x: marker.x * size.width, y: marker.y * size.height, width: width * size.width, height: height * size.height)
+                guard box.insetBy(dx: -reach, dy: -reach).contains(point) else { continue }
+                // A box too small to have an inside is all edge: `insetBy` gives it a null rect.
+                if marker.style != .highlight, box.insetBy(dx: reach, dy: reach).contains(point) { continue }
+                score = reach + box.width * box.height / max(size.width * size.height, 1)
+            } else {
+                continue
+            }
+            if score < (best?.score ?? .infinity) { best = (marker, score) }
+        }
+        return best?.marker
+    }
+
+    private static func distance(from point: CGPoint, toSegment a: CGPoint, _ b: CGPoint) -> CGFloat {
+        let dx = b.x - a.x, dy = b.y - a.y
+        let length = dx * dx + dy * dy
+        guard length > 0 else { return hypot(point.x - a.x, point.y - a.y) }
+        let along = min(max(((point.x - a.x) * dx + (point.y - a.y) * dy) / length, 0), 1)
+        return hypot(point.x - (a.x + along * dx), point.y - (a.y + along * dy))
+    }
+
     /// A large background is not a target until the user steps up to it.
     static func target(at point: CGPoint, in boxes: [ScreenBox], picture: CGRect) -> ScreenBox? {
         let levels = SmartSelect.levels(at: point, in: boxes, window: nil)

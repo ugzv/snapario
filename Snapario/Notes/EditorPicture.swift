@@ -13,6 +13,8 @@ struct EditorPicture: View {
     @State private var draft: CGRect?
     @State private var targets: [ScreenBox] = []
     @State private var hover: ScreenBox?
+    /// Whether the pointer is on an arrow or a box that a click would write a note for.
+    @State private var overMark = false
     @State private var arrow: Marker?
     /// The picture with its hidden parts covered.
     @State private var covered: NSImage?
@@ -70,12 +72,15 @@ struct EditorPicture: View {
                 }
                 .onContinuousHover { phase in
                     if case .active(let point) = phase {
+                        overMark = model.tool == .note
+                            && Marker.hit(at: point, in: size, among: model.markers, reach: MarkupModel.hitReach) != nil
                         if model.tool == .mark(.arrow) {
                             if draft == nil { arrow = .pointing(to: point, in: size) }
                         } else { hover = target(at: point, size: size) }
                     } else if draft == nil {
                         hover = nil
                         arrow = nil
+                        overMark = false
                     }
                 }
                 .onChange(of: model.tool) {
@@ -184,7 +189,7 @@ struct EditorPicture: View {
             }
         }
         .coordinateSpace(.named("picture"))
-        .pointerStyle(model.tool == .note || model.tool == .crop ? .default : .rectSelection)
+        .pointerStyle(model.tool == .crop ? .default : model.tool == .note ? (overMark ? .link : .default) : .rectSelection)
     }
 
     /// Whether the tool in use marks the picture, as opposed to covering or cutting it.
@@ -327,7 +332,7 @@ struct EditorPicture: View {
             // A number alone says nothing, so it offers its note. Seen here, never in the
             // picture that is sent.
             Button { model.editing = marker.id } label: {
-                Label("Add Note", systemImage: "plus")
+                Label(model.fresh == marker.id ? "Type a note" : "Add Note", systemImage: model.fresh == marker.id ? "keyboard" : "plus")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(noteColor)
                     .padding(.horizontal, 8).padding(.vertical, 4)

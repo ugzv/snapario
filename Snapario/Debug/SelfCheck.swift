@@ -335,9 +335,21 @@ final class SelfCheck {
         expect(model.markers.last?.style == .highlight && model.editing == nil,
                "Clicking a highlight preview saves the mark without editing a note")
         model.tool = .note
+        let count = model.markers.count
         model.click(at: point, in: size)
-        expect(model.editing != nil && model.markers.last?.id == model.editing,
-               "The Note tool still opens a text field at the clicked point")
+        expect(model.markers.count == count && model.editing == model.markers.last?.id,
+               "The Note tool writes about the highlight under the click, not a second mark")
+        model.editing = nil
+        model.click(at: CGPoint(x: 40, y: 430), in: size)
+        expect(model.editing != nil && model.markers.last?.id == model.editing && model.markers.count == count + 1,
+               "The Note tool still opens a text field at a bare spot")
+        model.editing = nil
+        model.tool = .mark(.arrow)
+        model.click(at: CGPoint(x: 480, y: 100), in: size)
+        expect(model.markForTyping?.id == model.markers.last?.id && model.editing == nil,
+               "A mark just placed is the one typing writes a note for, without opening a field")
+        model.tool = .mark(.outline)
+        expect(model.markForTyping == nil, "Switching tools leaves nothing for typing to write to")
     }
 
     private func checkFrames() async {
