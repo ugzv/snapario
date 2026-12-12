@@ -16,8 +16,8 @@ extension ShelfStore {
         // Point size below pixel size marks the file as Retina, so it opens at true size.
         bitmap.size = NSSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
         let now = Date()
-        let title = window?.title.flatMap(Namer.fileSafe)
-        let url = ShelfDisk.newCapture(named: title, at: now)
+        let title = ShelfItem.captureTitle(window: window?.title, tab: nil)
+        let url = ShelfDisk.newCapture(named: title.flatMap(Namer.fileSafe), at: now)
         guard let png = bitmap.representation(using: .png, properties: [:]),
               (try? png.write(to: url, options: .atomic)) != nil
         else { return nil }
@@ -65,7 +65,7 @@ extension ShelfStore {
             sourceApp: recording.window?.appName, pixelWidth: Int(recording.size.width), pixelHeight: Int(recording.size.height),
             ownsFile: true)
         item.sourceBundleID = recording.window?.bundleID
-        item.title = recording.window?.title.flatMap(Namer.fileSafe)
+        item.title = ShelfItem.captureTitle(window: recording.window?.title, tab: nil)
         item.duration = recording.seconds
         // A recording cannot be covered, so one a rule applies to is not copied by itself.
         if !hideRules.mightCover(app: item.sourceBundleID, isBrowser: Browser.isOne(item.sourceBundleID)) {

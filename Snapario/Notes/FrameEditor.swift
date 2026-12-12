@@ -35,6 +35,11 @@ struct FrameEditor: View {
         }
     }
 
+    private struct PreviewKey: Equatable {
+        let item: ShelfItem?
+        let hasSiteIcon: Bool
+    }
+
     private var request: ShelfItem? {
         guard var item = model.store.item(ids[index]), item.awaitingCheck != true else { return nil }
         item.frame = draft.applying(to: item.frame)
@@ -120,7 +125,7 @@ struct FrameEditor: View {
             let recommended = await StyleSuggestions.recommendation(for: item)
             if !Task.isCancelled { subject = recommended }
         }
-        .task(id: item) {
+        .task(id: PreviewKey(item: item, hasSiteIcon: item?.sourceHost.flatMap { Favicons.shared.images[$0] } != nil)) {
             guard let item else { image = nil; rendered = nil; return }
             do { try await Task.sleep(for: .milliseconds(65)) } catch { return }
             let options = await ShelfExports.presentation(for: item)

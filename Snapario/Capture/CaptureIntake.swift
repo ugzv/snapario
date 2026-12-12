@@ -1,5 +1,6 @@
 import AVFoundation
 import AppKit
+import SnaparioCore
 
 /// Puts what Snapario itself captured or recorded on the shelf: the picture flies to its
 /// place, the page it shows is filled in once the browser says, and then its project.
@@ -52,11 +53,12 @@ struct CaptureIntake {
     /// Fills in the page a browser's window showed. Only the front window's can be asked for.
     private func readPage(of window: CapturedWindow?, into id: UUID) async {
         guard let window, window.isFrontWindow, let browser = window.bundleID,
-              let url = await Browser.pageURL(bundleID: browser), let site = url.siteName
+              let page = await Browser.page(bundleID: browser, includeTitle: true), let site = page.url.siteName
         else { return }
         store.update(id) {
             $0.sourceHost = site
-            $0.pageURL = url.absoluteString
+            $0.pageURL = page.url.absoluteString
+            if let title = ShelfItem.captureTitle(window: window.title, tab: page.title) { $0.title = title }
         }
         Favicons.shared.load(site)
     }

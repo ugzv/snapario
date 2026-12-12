@@ -10,46 +10,91 @@ public extension ShelfItem {
     /// True when the item's own words, its title and page address, must not go out.
     var keepsWordsIn: Bool { !covered.isEmpty || guarded == true || awaitingCheck == true }
 
-    /// The strip drawn into the picture, top line first: what it shows, its page, and then the
-    /// app, the project and the time, for whoever it is pasted to, a person or an agent. Nil
-    /// for anything Snapario did not capture. With its words kept in, only the app and the site
-    /// remain.
+    /// Browser window titles can end in an ellipsis even at capture time.
+    /// A delayed reply from a different tab must not replace the original title.
+    static func captureTitle(window: String?, tab: String?) -> String? {
+        func line(_ value: String?) -> String? {
+            guard let value else { return nil }
+            let title = value.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            guard !title.isEmpty else { return nil }
+            return webPage(title)?.absoluteString ?? String(title.prefix(240))
+        }
+        let window = line(window)
+        guard let tab = line(tab) else { return window }
+        guard let window else { return tab }
+        var prefix = window
+        if prefix.hasSuffix("…") { prefix.removeLast() }
+        else if prefix.hasSuffix("...") { prefix.removeLast(3) }
+        return !prefix.isEmpty && tab.hasPrefix(prefix) ? tab : window
+    }
+
+    /// Only a web origin and path may travel with a capture. Apply the same
+    /// rule to the footer, copied text and structured agent context.
+    private static func webPage(_ address: String) -> URL? {
+        guard var page = URLComponents(string: address),
+              let scheme = page.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              page.host?.isEmpty == false else { return nil }
+        page.user = nil
+        page.password = nil
+        page.query = nil
+        page.fragment = nil
+        return page.url
+    }
+
+    private var sharedPage: URL? { keepsWordsIn ? nil : pageURL.flatMap(Self.webPage) }
+
+    private var location: String? {
+        guard let page = sharedPage, let host = page.siteName else { return sourceHost }
+        let path = page.path(percentEncoded: true)
+        return host + (page.port.map { ":\($0)" } ?? "") + (path == "/" ? "" : path)
+    }
+
+    /// Some browser titles consist of the address itself. Honor the same
+    /// privacy boundary even when that address arrives through the title.
+    private var sharedTitle: String? {
+        guard !keepsWordsIn, let title else { return nil }
+        return Self.captureTitle(window: title, tab: nil)
+    }
+
+    private var heading: String? {
+        guard var name = sharedTitle else { return nil }
+        if let site = sourceHost {
+            for separator in [" | ", " - ", " – ", " — "] {
+                let suffix = separator + site
+                if name.lowercased().hasSuffix(suffix.lowercased()) {
+                    name.removeLast(suffix.count)
+                    break
+                }
+            }
+        }
+        if name.isEmpty { return nil }
+        if let sharedPage, Self.webPage(name) == sharedPage { return nil }
+        return name
+    }
+
+    /// Two visual rows. Keep full, distinct context in copied details.
     var strip: [String]? {
         guard source == .snapario else { return nil }
-        var lines: [String] = []
-        var about = [sourceApp].compactMap { $0 }
-        if keepsWordsIn {
-            if let sourceHost { lines.append(sourceHost) }
-        } else {
-            if let title { lines.append(title) }
-            if let pageURL { lines.append(Self.bare(pageURL, within: 200)) }
+        let page = location
+        guard let first = heading ?? page ?? sourceApp else { return nil }
+        var seen = Set([first.lowercased()])
+        var about: [String] = []
+        func add(_ part: String?) {
+            if let part, !part.isEmpty, seen.insert(part.lowercased()).inserted { about.append(part) }
         }
-        guard !lines.isEmpty || !about.isEmpty else { return nil }
-        if !keepsWordsIn, let project { about.append("project \(project)") }
-        // So that a stand-in, such as name@example.com, is not taken for what was there.
-        if !covered.isEmpty { about.append("private parts covered or replaced") }
-        about.append(createdAt.formatted(date: .abbreviated, time: .shortened))
-        return lines + [about.joined(separator: "  ·  ")]
+        if !covered.isEmpty { add("private parts covered or replaced") }
+        add(page)
+        add(sourceApp)
+        if !keepsWordsIn, let project, project.lowercased() != sourceHost?.lowercased() { add(project) }
+        add(createdAt.formatted(date: .omitted, time: .shortened))
+        return [first, about.joined(separator: "  ·  ")]
     }
 
-    private static func bare(_ page: String, within limit: Int) -> String {
-        let bare = page.replacingOccurrences(of: #"^https?://(www\.)?"#, with: "", options: .regularExpression)
-        return bare.count > limit ? String(bare.prefix(limit - 1)) + "…" : bare
-    }
-
-    /// Where a capture came from, in one line, for the text copied with it and the notes
-    /// window. With its words kept in, only the app and the site remain.
+    /// Context for Copy Details and the notes window.
     var caption: String? {
         guard source == .snapario else { return nil }
         var parts: [String] = []
-        if let sourceApp { parts.append(sourceApp) }
-        if keepsWordsIn {
-            if let sourceHost { parts.append(sourceHost) }
-        } else if let pageURL {
-            parts.append(Self.bare(pageURL, within: 90))
-        } else if let title {
-            parts.append(title)
-        }
+        for part in [heading, location, sourceApp].compactMap({ $0 }) where !parts.contains(part) { parts.append(part) }
         guard !parts.isEmpty else { return nil }
         if let duration { parts.append("\(Int(duration.rounded())) s recording") }
         if let pixelWidth, let pixelHeight { parts.append("\(pixelWidth) × \(pixelHeight) px") }
@@ -57,23 +102,16 @@ public extension ShelfItem {
         return parts.joined(separator: "  ·  ")
     }
 
-    /// Context for agents travels outside the pixels. A protected picture may
-    /// identify its app and site, but never its page, project or window title.
+    /// A protected picture may identify its app and site, but never its page,
+    /// project or window title.
     var agentSource: [String: String] {
         var fields: [String: String] = [:]
         fields["app"] = sourceApp
         fields["site"] = sourceHost
         if !keepsWordsIn {
             fields["project"] = project
-            fields["title"] = title
-            if let pageURL, var page = URLComponents(string: pageURL),
-               page.scheme == "https" || page.scheme == "http" {
-                page.user = nil
-                page.password = nil
-                page.query = nil
-                page.fragment = nil
-                fields["page"] = page.string
-            }
+            fields["title"] = sharedTitle
+            fields["page"] = sharedPage?.absoluteString
         }
         return fields
     }

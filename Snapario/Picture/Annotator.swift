@@ -24,6 +24,7 @@ nonisolated enum Annotator {
         var wallpaper: CGImage?
         var desktopID: UUID?
         var assets: URL?
+        var favicons: URL?
 
         func asset(_ id: UUID?) -> CGImage? {
             guard let id, let assets else { return nil }
@@ -115,7 +116,10 @@ nonisolated enum Annotator {
             var strip: CaptureStrip?
             if frame.footer ?? options.context, let words = item.strip, plan.size.width >= 160 {
                 let blend = options.blendStrip && frame.background != .clean && frame.background != .transparent
-                let candidate = CaptureStrip(words, appBundleID: item.sourceBundleID, width: plan.size.width,
+                let favicon = options.favicons.flatMap { folder in
+                    item.sourceHost.flatMap { Favicons.file($0, in: folder) }
+                }
+                let candidate = CaptureStrip(words, appBundleID: item.sourceBundleID, favicon: favicon, width: plan.size.width,
                                              noteSize: layout.fontSize, branding: frame.branding ?? options.branding,
                                              inset: blend ? plan.gap : nil)
                 if frame.includesStrip(size: plan.size, height: candidate.height, enabled: options.context),

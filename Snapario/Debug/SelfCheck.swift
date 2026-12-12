@@ -391,6 +391,9 @@ final class SelfCheck {
         first.frame?.shadow = false
         first.frame?.canvas = .custom
         first.frame?.customSize = CGSize(width: 960, height: 600)
+        // A long title legitimately occupies the right side when the logo is off.
+        first.title = "Example"
+        first.sourceHost = nil
         first.sourceBundleID = nil
         var presentation = ShelfExports.options
         presentation.branding = true
@@ -427,6 +430,31 @@ final class SelfCheck {
             let separate = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
             expect((separate?[bottom] ?? 255) < 80, "the separate strip remains available on light backgrounds")
         } else { expect(false, "integrated footer renders") }
+        // The footer must switch away from the browser even when the icon arrives late.
+        first.sourceHost = "example.test"
+        first.sourceBundleID = "com.apple.Safari"
+        first.pageURL = "https://example.test/"
+        presentation.blendStrip = true
+        let browser = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
+        let icons = Self.folder.appendingPathComponent("Favicons")
+        try? FileManager.default.createDirectory(at: icons, withIntermediateDirectories: true)
+        let file = icons.appendingPathComponent("example.test")
+        if let icon = CGContext.rgba(32, 32) {
+            icon.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 1, alpha: 1))
+            icon.fill(CGRect(x: 0, y: 0, width: 32, height: 32))
+            _ = icon.makeImage()?.writePNG(to: file)
+        }
+        let website = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
+        let favicon = website.map { bytes in
+            (510..<600).contains { y in (0..<140).contains { x in
+                let i = (y * 960 + x) * 4
+                return bytes[i] > 230 && bytes[i + 1] < 30 && bytes[i + 2] > 230
+            } }
+        }
+        expect(browser != nil && website != browser && favicon == true, "cached favicon replaces the browser in exported pixels")
+        try? Data().write(to: file)
+        let corrupt = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
+        expect(corrupt == browser, "a broken favicon falls back to the browser")
         store.beautify(ids)
         let look = store.item(first.id)?.frame
         store.beautify(ids)

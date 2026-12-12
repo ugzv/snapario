@@ -9,7 +9,13 @@ final class Favicons {
     private(set) var images: [String: NSImage] = [:]
     @ObservationIgnored private var loading: [String: Task<Void, Never>] = [:]
 
-    private static let folder = ShelfDisk.folder.appendingPathComponent("Favicons", isDirectory: true)
+    static let folder = ShelfDisk.folder.appendingPathComponent("Favicons", isDirectory: true)
+    @ObservationIgnored var onDownload: ((String) -> Void)?
+
+    nonisolated static func file(_ host: String, in folder: URL) -> URL? {
+        guard !host.isEmpty, host != ".", host != "..", !host.contains("/") else { return nil }
+        return folder.appendingPathComponent(host, isDirectory: false)
+    }
 
     func stopDownloads() {
         for task in loading.values { task.cancel() }
@@ -17,22 +23,23 @@ final class Favicons {
     }
 
     func load(_ host: String) {
-        guard images[host] == nil, loading[host] == nil else { return }
+        guard images[host] == nil, loading[host] == nil, let file = Self.file(host, in: Self.folder) else { return }
         loading[host] = Task {
-            let file = Self.folder.appendingPathComponent(host)
-            var data = try? Data(contentsOf: file)
+            var image = NSImage(contentsOf: file)
             guard !Task.isCancelled else { return }
-            if data == nil, !UserDefaults.standard.on(Setting.siteIcons) {
+            if image == nil, !UserDefaults.standard.on(Setting.siteIcons) {
                 loading[host] = nil
                 return
             }
-            if data == nil, let fetched = await Self.fetch(host), !Task.isCancelled {
+            if image == nil, let fetched = await Self.fetch(host), !Task.isCancelled {
+                image = NSImage(data: fetched)
                 try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
-                try? fetched.write(to: file, options: .atomic)
-                data = fetched
+                if (try? fetched.write(to: file, options: .atomic)) != nil { onDownload?(host) }
             }
-            if let data, let image = NSImage(data: data) { images[host] = image }
-            if data != nil, !Task.isCancelled { loading[host] = nil }
+            if let image, !Task.isCancelled {
+                images[host] = image
+                loading[host] = nil
+            }
             // A failed host stays in `loading`, so it is tried once per launch, not per redraw.
         }
     }

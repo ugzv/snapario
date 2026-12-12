@@ -62,7 +62,8 @@ enum AgentServer {
                 The newest screenshots and files on the user's Snapario shelf, for when they point at \
                 something they captured without attaching it. Lists each item with the app and page it \
                 shows or where it came from, its file path, and the user's numbered notes, which say \
-                what to look at and are drawn on the picture at that spot. A recording comes with still \
+                what to look at and are drawn on the picture at that spot. Note x and y are fractions from the top left. Boxes also \
+                have fractional width and height. A recording comes with still \
                 frames of the moments where the screen changed: read those, not the video. Read the \
                 list first, then open only the pictures the request needs.
                 """,
@@ -110,7 +111,12 @@ enum AgentServer {
                 var entry: [String: Any] = ["file": file.path, "set": index + 1, "source": item.agentSource,
                                             "type": item.kind.rawValue, "protected": item.keepsWordsIn]
                 entry["notes"] = (item.markers ?? []).enumerated().map { n, mark -> [String: Any] in
-                    ["number": n + 1, "text": mark.note]
+                    var note: [String: Any] = ["number": n + 1, "text": mark.note, "x": mark.x, "y": mark.y]
+                    if let width = mark.width, let height = mark.height {
+                        note["width"] = width
+                        note["height"] = height
+                    }
+                    return note
                 }
                 entries.append(entry)
                 return file

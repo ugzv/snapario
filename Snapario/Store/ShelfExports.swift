@@ -7,7 +7,8 @@ final class ShelfExports {
     static var options: Annotator.Options {
         Annotator.Options(context: UserDefaults.standard.on(Setting.contextStrip), shrink: false,
                           presentation: true, branding: UserDefaults.standard.on(Setting.branding),
-                          blendStrip: UserDefaults.standard.on(Setting.blendStrip), assets: StyleLibrary.shared.folder)
+                          blendStrip: UserDefaults.standard.on(Setting.blendStrip), assets: StyleLibrary.shared.folder,
+                          favicons: Favicons.folder)
     }
 
     /// Only read the isolated wallpaper layer. A burst shares a single snapshot.
@@ -82,6 +83,8 @@ final class ShelfExports {
     func lacks(_ item: ShelfItem) -> Bool {
         ready[item.id] == nil && remaking[item.id] == nil && Annotator.hasAdditions(item, Self.options)
     }
+
+    func hasExport(_ id: UUID) -> Bool { ready[id] != nil || isRemaking(id) }
 
     func isRemaking(_ id: UUID) -> Bool { remaking[id] != nil }
 

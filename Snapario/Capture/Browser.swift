@@ -14,18 +14,31 @@ enum Browser {
         return chromiumBrowsers.contains(bundleID) || safariBrowsers.contains(bundleID)
     }
 
-    /// Asks a browser for the address of its front tab. macOS asks the user once per browser.
-    static func pageURL(bundleID: String) async -> URL? {
-        let property: String
+    /// Learning uses only the site. Capture asks for both values from the same
+    /// tab in one request, with the address still usable if the title fails.
+    static func page(bundleID: String, includeTitle: Bool) async -> (url: URL, title: String?)? {
+        let reference: String, field: String
         if chromiumBrowsers.contains(bundleID) {
-            property = "URL of active tab of front window"
+            (reference, field) = ("active tab of front window", "title")
         } else if safariBrowsers.contains(bundleID) {
-            property = "URL of front document"
+            (reference, field) = ("front document", "name")
         } else {
             return nil
         }
-        let script = "tell application id \"\(bundleID)\" to get \(property)"
-        // The first call waits on the system's permission prompt.
-        return await Command.output("/usr/bin/osascript", ["-e", script]).flatMap { URL(string: $0) }
+        let script = includeTitle ? """
+            tell application id "\(bundleID)"
+                set selectedPage to \(reference)
+                set theLink to URL of selectedPage
+                try
+                    return theLink & linefeed & (\(field) of selectedPage)
+                on error
+                    return theLink
+                end try
+            end tell
+            """ : "tell application id \"\(bundleID)\" to get URL of \(reference)"
+        guard let result = await Command.output("/usr/bin/osascript", ["-e", script]) else { return nil }
+        let lines = result.split(maxSplits: 1, omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        guard let first = lines.first, let url = URL(string: String(first)), url.siteName != nil else { return nil }
+        return (url, lines.count == 2 ? String(lines[1]) : nil)
     }
 }

@@ -38,7 +38,7 @@ enum SelectionLearning {
         let prefix = digest(app) + ":"
         guard history.hasSource(startingWith: prefix) else { return nil }
         if !Browser.isOne(app) { return prefix + digest("") }
-        guard let site = await Browser.pageURL(bundleID: app)?.siteName else { return nil }
+        guard let site = await Browser.page(bundleID: app, includeTitle: false)?.url.siteName else { return nil }
         return prefix + digest(site.lowercased())
     }
 }

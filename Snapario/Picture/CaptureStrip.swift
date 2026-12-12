@@ -3,16 +3,15 @@ import AppKit
 /// Source details and branding share a framed picture’s background. A clean
 /// or transparent capture can still use the separate dark strip.
 nonisolated struct CaptureStrip {
-    /// A picture narrower than this many times the type has no room for the icon, and the logo
-    /// goes under the words.
-    private static let roomForExtras: CGFloat = 28
+    /// Below this width the signature goes under the words.
+    private static let roomForExtras: CGFloat = 340
 
     let integrated: Bool
     private let width: CGFloat
     private let margin: CGFloat
     private let center: CGFloat
     private let padding: CGFloat
-    private let icon: (image: NSImage, side: CGFloat)?
+    private let icon: (image: NSImage, side: CGFloat, site: Bool)?
     private let lines: [(words: String, font: NSFont, size: CGSize)]
     private let logo: (image: NSImage, size: CGSize)?
     /// True when the logo sits at the right of the words, not under them.
@@ -23,28 +22,32 @@ nonisolated struct CaptureStrip {
 
     /// `noteSize` is the notes' type size, so the strip reads as well as they do once shrunk. On
     /// a narrow picture the type is smaller, or the strip would be taller than the picture.
-    init(_ words: [String], appBundleID: String?, width: CGFloat, noteSize: CGFloat, branding: Bool, inset: CGFloat?) {
+    init(_ words: [String], appBundleID: String?, favicon: URL?, width: CGFloat, noteSize: CGFloat, branding: Bool, inset: CGFloat?) {
         integrated = inset != nil
         self.width = width
-        let fontSize = min(noteSize, max(width / Self.roomForExtras, 15))
+        let fontSize = min(noteSize, max(width / 34, 15))
         let padding = (fontSize * 0.8).rounded()
         let margin = max(padding, min(inset ?? 0, width * 0.065)).rounded()
         let gap = (fontSize * 0.2).rounded()
-        let roomy = width >= noteSize * Self.roomForExtras
-        let logoHeight = (fontSize * (roomy ? 1.6 : 1.3)).rounded()
+        let roomy = width >= Self.roomForExtras
+        let logoHeight = (roomy ? min(fontSize * 1.6, width * 0.036) : fontSize * 1.2).rounded()
         let logo = (branding ? NSImage(named: "Lockup") : nil).map {
             (image: $0, size: CGSize(width: logoHeight * $0.size.width / $0.size.height, height: logoHeight))
         }
-        let app = roomy ? appBundleID.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) } : nil
-        let side = (fontSize * 2.4).rounded()
-        let icon = app.map { (image: NSWorkspace.shared.icon(forFile: $0.path), side: side) }
+        let side = (fontSize * 2.2).rounded()
+        let icon: (image: NSImage, side: CGFloat, site: Bool)?
+        if width >= 240, let favicon, let image = NSImage(contentsOf: favicon), image.isValid {
+            icon = (image, side, true)
+        } else if width >= 240, let app = appBundleID.flatMap({ NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }) {
+            icon = (NSWorkspace.shared.icon(forFile: app.path), side, false)
+        } else { icon = nil }
         let beside = roomy ? logo.map { $0.size.width + padding } ?? 0 : 0
         let textWidth = width - margin * 2 - (icon == nil ? 0 : side + padding) - beside
 
         let lines = words.enumerated().map { index, words in
             let font = index == 0 ? NSFont.systemFont(ofSize: fontSize * 0.9, weight: .semibold)
                                   : NSFont.systemFont(ofSize: fontSize * 0.76)
-            let size = Annotator.size(Annotator.text(words, font, .white), width: textWidth)
+            let size = CGSize(width: textWidth, height: ceil(font.ascender - font.descender + font.leading))
             return (words: words, font: font, size: size)
         }
         textHeight = lines.reduce(0) { $0 + $1.size.height } + gap * CGFloat(lines.count - 1)
@@ -104,7 +107,14 @@ nonisolated struct CaptureStrip {
         let ink = darkInk ? NSColor(white: 0.07, alpha: 1) : .white
         var left = margin
         if let icon {
-            icon.image.draw(in: CGRect(x: left, y: center - icon.side / 2, width: icon.side, height: icon.side))
+            var rect = CGRect(x: left, y: center - icon.side / 2, width: icon.side, height: icon.side)
+            if icon.site {
+                let radius = icon.side * 0.22
+                NSColor.white.setFill()
+                NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius).fill()
+                rect = rect.insetBy(dx: icon.side * 0.1, dy: icon.side * 0.1)
+            }
+            icon.image.draw(in: rect)
             left += icon.side + padding
         }
         // The words, with the logo under them on a narrow picture, centred as one block.
@@ -120,8 +130,12 @@ nonisolated struct CaptureStrip {
         for (index, line) in lines.enumerated() {
             top -= line.size.height
             let opacity: CGFloat = index == 0 ? 1 : (integrated ? 0.84 : 0.74)
-            let text = Annotator.text(line.words, line.font, ink.withAlphaComponent(opacity))
-            text.draw(with: CGRect(origin: CGPoint(x: left, y: top), size: line.size), options: [.usesLineFragmentOrigin])
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineBreakMode = .byTruncatingTail
+            let text = NSAttributedString(string: line.words, attributes: [
+                .font: line.font, .foregroundColor: ink.withAlphaComponent(opacity), .paragraphStyle: paragraph
+            ])
+            text.draw(in: CGRect(origin: CGPoint(x: left, y: top), size: line.size))
             top -= gap
         }
     }

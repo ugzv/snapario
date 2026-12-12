@@ -192,3 +192,41 @@ private func uncoveredOriginalIsNeverHandedOut(areas: Areas) {
         }
     }
 }
+
+@Test func browserContextFitsTwoRowsAndDoesNotRepeatTheProjectOrExposeURLParameters() throws {
+    var capture = item(title: "Cars for sale | find.auto", page: "https://www.find.auto/?ref=tracking#private", site: "find.auto")
+    capture.project = "Find.Auto"
+    let rows = try #require(capture.strip)
+    #expect(rows.count == 2)
+    #expect(rows.first == "Cars for sale")
+    #expect(rows.joined().lowercased().components(separatedBy: "find.auto").count == 2)
+    #expect(rows.last?.contains("find.auto/") == false)
+    capture.pageURL = "https://user:password@www.find.auto:8443/cars/42?ref=tracking#private"
+    let text = (capture.strip ?? []) + [capture.outgoingTitle] + Array(capture.agentSource.values)
+    for part in text {
+        #expect(!part.contains("tracking") && !part.contains("private") && !part.contains("password"))
+    }
+    #expect(capture.caption?.contains("find.auto:8443/cars/42") == true)
+    #expect(capture.agentSource["page"] == "https://www.find.auto:8443/cars/42")
+    #expect(capture.agentSource["project"] == capture.project)
+}
+
+@Test func missingPageTitleFallsBackToTheSiteWithoutDuplicatingTheApp() {
+    var capture = item(title: nil, page: nil, site: siteName)
+    capture.project = nil
+    #expect(capture.strip?.first == siteName)
+    capture.sourceHost = nil
+    capture.title = app
+    #expect(capture.strip?.joined().components(separatedBy: app).count == 2)
+}
+
+@Test func tabTitleOnlyExpandsAMatchingClippedWindowTitle() {
+    let full = "Search Used Cars Across Europe"
+    for clipped in ["Search Used Cars Across...", "Search Used Cars Across…", "Search Used Cars Across"] {
+        #expect(ShelfItem.captureTitle(window: clipped, tab: full) == full)
+        #expect(ShelfItem.captureTitle(window: clipped, tab: "Unrelated tab") == clipped)
+    }
+    #expect(ShelfItem.captureTitle(window: nil, tab: "  Search\nused cars  ") == "Search used cars")
+    #expect(ShelfItem.captureTitle(window: full, tab: nil) == full)
+    #expect(ShelfItem.captureTitle(window: "  ", tab: nil) == nil)
+}

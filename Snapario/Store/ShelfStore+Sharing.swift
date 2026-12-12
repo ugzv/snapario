@@ -48,7 +48,8 @@ extension ShelfStore {
             var lines = ["\(index + 1). " + item.outgoingTitle]
             if let file { lines.append("   File: " + (file(item)?.path ?? "held back, it is not yet safe to hand out")) }
             // For the agent, which may be working in that very folder.
-            if file != nil, let project = item.project, !item.keepsWordsIn { lines.append("   Project: \(project)") }
+            if file != nil, let project = item.project, !item.keepsWordsIn,
+               project.lowercased() != item.sourceHost?.lowercased() { lines.append("   Project: \(project)") }
             for frame in frames?(item) ?? [] {
                 lines.append("   Frame at \(frame.seconds.formatted(.number.precision(.fractionLength(1)))) s: \(frame.file.path)")
             }

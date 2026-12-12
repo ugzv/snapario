@@ -11,7 +11,7 @@ extension ShelfStore {
         Task {
             let title = await Namer.name(for: item.url, app: item.sourceApp)
             naming.remove(item.id)
-            guard UserDefaults.standard.on(Setting.nameImages), let title, let current = self.item(item.id) else { return }
+            guard UserDefaults.standard.on(Setting.nameImages), let title, let current = self.item(item.id), current.title == nil else { return }
             let renamed = rename(current, to: title)
             update(item.id) {
                 $0.title = title

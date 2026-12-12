@@ -86,6 +86,13 @@ final class ShelfStore {
         if SelfCheck.isOn { SelfCheck.seed() }
         #endif
         try? FileManager.default.createDirectory(at: ShelfDisk.captures, withIntermediateDirectories: true)
+        // An early drag or paste uses the browser icon while the site icon loads.
+        Favicons.shared.onDownload = { [weak self] site in
+            guard let self else { return }
+            for item in self.items where item.sourceHost == site && self.exports.hasExport(item.id) {
+                self.refreshExport(item.id)
+            }
+        }
         let saved = ShelfDisk.load()
         items = saved.items
         if saved.notice == nil { StyleLibrary.shared.cleanUp(items: items) }
