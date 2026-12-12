@@ -60,12 +60,8 @@ struct EditorBar: View {
     @State private var hovering: MarkupModel.Tool?
 
     var body: some View {
-        VStack(spacing: 8) {
-            Text(status)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .contentTransition(.opacity)
+        VStack(spacing: 10) {
+            status
             HStack(spacing: 2) {
                 if model.tool == .crop {
                     Button("Cancel", action: model.endCrop)
@@ -76,16 +72,16 @@ struct EditorBar: View {
                         .disabled(model.crop == nil)
                         .buttonStyle(.brand)
                 } else {
-                    tool("Note", "pin", .note)
-                    ForEach([Marker.Style.arrow, .outline, .highlight], id: \.self) { style in
-                        tool(style.title, style.icon, .mark(style))
-                    }
+                    tool(.note)
+                    tool(.mark(.arrow))
+                    tool(.mark(.outline))
+                    tool(.mark(.highlight))
                     separator
-                    tool("Hide", "rectangle.fill", .hide)
-                    tool("Blur", "drop.halffull", .blur)
+                    tool(.hide)
+                    tool(.blur)
                     privacy
                     separator
-                    tool("Crop", "crop", .crop)
+                    tool(.crop)
                         .checkpoint("crop")
                         .disabled(model.store.item(model.item.id)?.awaitingCheck == true)
                 }
@@ -104,16 +100,18 @@ struct EditorBar: View {
         Divider().frame(height: 24).padding(.horizontal, 4)
     }
 
-    private func tool(_ title: String, _ symbol: String, _ tool: MarkupModel.Tool) -> some View {
+    /// A tool is a mode, so the one in use is lit solid, like a switch that is on.
+    private func tool(_ tool: MarkupModel.Tool) -> some View {
         let selected = model.tool == tool
         return Button {
             hovering = nil
             model.tool = tool
         } label: {
-            icon(title, symbol)
-                .foregroundStyle(selected ? Brand.orange : Color.primary)
-                .background(selected ? Brand.orange.opacity(0.13) : Color.primary.opacity(hovering == tool ? 0.06 : 0),
+            icon(tool.title, tool.symbol)
+                .foregroundStyle(selected ? Color.white : Color.primary)
+                .background(selected ? Brand.orange : Color.primary.opacity(hovering == tool ? 0.07 : 0),
                             in: .rect(cornerRadius: 12))
+                .shadow(color: Brand.orange.opacity(selected ? 0.35 : 0), radius: 4, y: 1)
         }
         .buttonStyle(.plain)
         .onHover { inside in hovering = inside ? tool : nil }
@@ -161,21 +159,64 @@ struct EditorBar: View {
         .help("Hide or show private details and names")
     }
 
-    private var status: String {
-        if let hovering, hovering != model.tool { return hovering.hint }
+    /// What the tool in use does, named after the tool, so the bar and the sentence agree. The
+    /// tool under the pointer is explained in grey, the one in use in orange.
+    private var status: some View {
+        let shown = hovering ?? model.tool
+        let lit = shown == model.tool
+        return HStack(spacing: 8) {
+            if let message {
+                Text(message)
+            } else {
+                Image(systemName: shown.symbol)
+                    .font(.system(size: 10, weight: .bold))
+                    .foregroundStyle(lit ? Color.white : Color.secondary)
+                    .frame(width: 20, height: 20)
+                    .background(lit ? Brand.orange : Color.primary.opacity(0.1), in: .rect(cornerRadius: 6))
+                Text(shown.title).fontWeight(.semibold).foregroundStyle(Color.primary)
+                Text(shown == .note && model.markers.isEmpty ? "Click the picture to add a numbered note." : shown.hint)
+            }
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .multilineTextAlignment(.center)
+        .contentTransition(.opacity)
+        .animation(.easeOut(duration: 0.12), value: shown)
+    }
+
+    /// A sentence that replaces the tool's own while something else is going on.
+    private var message: String? {
         if model.processing { return "Working…" }
         if model.editing != nil { return "Type a note. Press Return to finish." }
-        if let toast = model.store.toast { return toast }
-        if model.tool == .note && model.markers.isEmpty { return "Click the picture to add a numbered note." }
-        return model.tool.hint
+        return model.store.toast
     }
 }
 
-private extension MarkupModel.Tool {
-    var hint: String {
+extension MarkupModel.Tool {
+    var title: String {
         switch self {
-        case .note: "Click to add a note. Click a number to edit it or drag it to move the mark."
-        case .mark(.arrow): "Click where the arrow should point, or drag from tail to tip."
+        case .note: "Note"
+        case .mark(let style): style.title
+        case .hide: "Hide"
+        case .blur: "Blur"
+        case .crop: "Crop"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .note: "pin"
+        case .mark(let style): style.icon
+        case .hide: "rectangle.fill"
+        case .blur: "drop.halffull"
+        case .crop: "crop"
+        }
+    }
+
+    fileprivate var hint: String {
+        switch self {
+        case .note: "Click to add a note. Click a number to edit it, or drag it to move the mark."
+        case .mark(.arrow): "Click where it should point, or drag from tail to tip."
         case .mark(.outline): "Click an orange outline to keep it, or drag to draw your own."
         case .mark(.highlight): "Click an orange preview to highlight it, or drag across an area."
         case .hide: "Drag to hide an area. Click a hidden area to reveal it."

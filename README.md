@@ -41,7 +41,7 @@ Click Compare on a Before & After pair, or ⌘-click pictures and click the spli
 
 Double-click a picture or choose **Edit Picture**. For Quick Preview, hover over a picture and press Space within three seconds. Press Space again to close the preview.
 
-Choose **Note** to add a numbered note, edit an existing number or drag it to move the mark. With **Arrow**, click where the tip should land or drag from tail to tip. With **Outline** or **Highlight**, click the orange preview or drag around an area. Switch to **Note** and click a mark’s number to add text.
+Choose **Note** to add a numbered note, edit an existing number or drag it to move the mark. With **Arrow**, click where the tip should land or drag from tail to tip. With **Outline** or **Highlight**, click the orange preview or drag around an area. Every mark without words shows a dashed **Add note** chip beside its number: click it, or the number, in any of these four tools to type, move or remove the mark. The selected tool is lit solid orange and named beside its one-line help above the bar. **Hide** and **Blur** leave numbers alone, so a cover can start anywhere.
 
 Drag with **Hide** or **Blur** to cover an area. Click the cover with the same tool to reveal it. **Privacy** can hide private details and names automatically. **Crop** saves a separate picture on the shelf. **More** includes **Copy Text** and the option to clear marks. Edits save as you work. **Copy & Close** puts the edited picture on the clipboard.
 

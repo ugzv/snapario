@@ -118,8 +118,11 @@ struct EditorPicture: View {
             }
             ForEach(Array(model.markers.enumerated()), id: \.element.id) { index, marker in
                 if marker.arrowTail != nil { shaft(marker, in: size, color: noteColor) }
+                // Numbers answer in every marking tool, so any mark can get a note, be moved or be
+                // removed without first finding the Note tool. Hiding and blurring leave them
+                // alone, so a cover can start anywhere.
                 number(index + 1, of: marker, in: size)
-                    .allowsHitTesting(model.tool == .note)
+                    .allowsHitTesting(marking)
             }
         }
         // On the whole layer, so a box can start anywhere, also on a part that is already
@@ -174,6 +177,15 @@ struct EditorPicture: View {
             }
         }
         .coordinateSpace(.named("picture"))
+        .pointerStyle(model.tool == .note || model.tool == .crop ? .default : .rectSelection)
+    }
+
+    /// Whether the tool in use marks the picture, as opposed to covering or cutting it.
+    private var marking: Bool {
+        switch model.tool {
+        case .note, .mark: true
+        case .hide, .blur, .crop: false
+        }
     }
 
     private func target(at point: CGPoint, size: CGSize) -> ScreenBox? {
@@ -268,10 +280,10 @@ struct EditorPicture: View {
                     .frame(width: 210)
                     .focused(focused, equals: marker.id)
                     .onSubmit { model.editing = nil }
-                Button("Remove Note", systemImage: "trash") { model.remove(marker) }
+                Button("Remove Mark", systemImage: "trash") { model.remove(marker) }
                 .labelStyle(.iconOnly)
                 .buttonStyle(.plain)
-                .help("Remove this note")
+                .help("Remove this mark and its note")
             }
             .noteBubble(noteColor)
         } else if !marker.note.isEmpty {
@@ -286,6 +298,20 @@ struct EditorPicture: View {
                     .onChanged { model.pull(marker.id, toward: $0.location, in: size) }
                     .onEnded { _ in model.save() })
                 .help("Click to edit. Drag to move it to another side of its number.")
+        } else if marking {
+            // A number alone says nothing, so it offers its note. Seen here, never in the
+            // picture that is sent.
+            Button { model.editing = marker.id } label: {
+                Label("Add note", systemImage: "plus")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(noteColor)
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(.white.opacity(0.92), in: .capsule)
+                    .overlay { Capsule().strokeBorder(noteColor.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [3, 2])) }
+                    .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
+            }
+            .buttonStyle(.plain)
+            .help("Say what is off here")
         }
     }
 
