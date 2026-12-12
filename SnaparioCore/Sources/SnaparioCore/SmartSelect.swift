@@ -66,9 +66,9 @@ public enum SmartSelect {
     /// Keep a deliberate scroll choice through a click or a second layout pass.
     /// Moving to another target or losing the chosen outline resets the choice.
     public struct Cursor {
-        private var base: CGRect?
+        private var target: CGRect?
         private var chosen: CGRect?
-        public var adjusted: Bool { chosen != base }
+        public private(set) var adjusted = false
 
         public init() {}
 
@@ -78,11 +78,12 @@ public enum SmartSelect {
                 return nil
             }
             let first = preferred.flatMap { levels.indices.contains($0) ? $0 : nil } ?? SmartSelect.likely(levels)
-            let nextBase = levels[first].rect
-            let current = base == nextBase ? levels.firstIndex { $0.rect == chosen } ?? first : first
+            let sameTarget = levels.first?.rect == target
+            let current = adjusted && sameTarget ? levels.firstIndex { $0.rect == chosen } ?? first : first
             let index = min(max(current + step, 0), levels.count - 1)
-            base = nextBase
+            target = levels.first?.rect
             chosen = levels[index].rect
+            adjusted = index != first
             return index
         }
     }
@@ -97,6 +98,8 @@ public enum SmartSelect {
         let padding: CGFloat
         if isIcon(rect) {
             padding = max(2, (20 - min(rect.width, rect.height)) / 2)
+        } else if box.kind == .content, (36...54).contains(rect.height), rect.width <= rect.height * 4 {
+            padding = 2
         } else if rect.height >= 55, rect.height <= 80, rect.width > rect.height * 4 {
             padding = min(16, rect.height / 4)
         } else if rect.height >= 55, rect.width > rect.height * 3, rect.width < 300 {

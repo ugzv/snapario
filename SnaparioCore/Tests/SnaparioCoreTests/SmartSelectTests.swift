@@ -168,6 +168,7 @@ func cropping(name: String, boxes: [ScreenBox], from: CGPoint, to: CGPoint, expe
     #expect(cursor.index(in: levels, step: 1) == 1)
     let expanded = [button, surface(110, 125, 220, 72), card]
     #expect(cursor.index(in: expanded) == 2)
+    #expect(cursor.index(in: expanded, preferred: 1) == 2)
     #expect(cursor.index(in: expanded, step: 1) == 2)
     #expect(cursor.index(in: [surface(300, 150, 100, 36), card]) == 0)
     #expect(cursor.index(in: [], step: -1) == nil)

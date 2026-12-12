@@ -76,7 +76,7 @@ public enum ScreenBoxes {
         let scale = CGFloat(image.width) / size.width
         let pixels = part.rect.applying(CGAffineTransform(scaleX: scale, y: scale))
         guard let cut = image.cropping(to: pixels) else { return [] }
-        return find(in: cut, size: part.rect.size)
+        return geometry(in: cut, size: part.rect.size)
             .map { $0.offsetBy(dx: part.rect.minX, dy: part.rect.minY) }
             .filter { box in !part.front.contains { $0.contains(CGPoint(x: box.rect.midX, y: box.rect.midY)) } }
     }
@@ -84,6 +84,17 @@ public enum ScreenBoxes {
     /// The things on a picture of a screen that is `size` points large, in those points,
     /// counted from its top left.
     public static func find(in image: CGImage, size: CGSize) -> [ScreenBox] {
+        addingForeground(to: geometry(in: image, size: size), in: image, size: size)
+    }
+
+    /// The capture overlay shows each window as soon as its geometry is ready.
+    /// Then it checks for writing over photos once per display.
+    public static func addingForeground(to boxes: [ScreenBox], in image: CGImage, size: CGSize) -> [ScreenBox] {
+        let words = Pictures.foreground(in: image, size: size, boxes: boxes)
+        return words.isEmpty ? boxes : distinct(boxes + words)
+    }
+
+    private static func geometry(in image: CGImage, size: CGSize) -> [ScreenBox] {
         // Read at two pixels to a point when the picture has them: halved first, a divider
         // one pixel wide fades into what is beside it.
         let scale = image.width >= Int(size.width) * 2 ? 2 : 1
@@ -300,7 +311,9 @@ public enum ScreenBoxes {
     /// leaves room around it and covers only a small part of the picture.
     private static func isBackdrop(_ box: CGRect, in picture: CGRect) -> Bool {
         guard picture.insetBy(dx: -3, dy: -3).contains(box) else { return false }
-        return box.width > 220 || box.height > 90
+        let button = (24...56).contains(box.height) && box.width <= picture.width * 0.45
+            && picture.height >= box.height * 6 && box.width <= box.height * 7
+        return (!button && box.width > 220) || box.height > 90
             || box.width >= picture.width * 0.85 || box.height >= picture.height * 0.85
             || box.width * box.height > picture.width * picture.height / 4
     }

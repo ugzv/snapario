@@ -473,3 +473,31 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
     try #require(!levels.isEmpty)
     #expect(levels[SmartSelect.likely(levels)].rect.isClose(to: CGRect(x: 46, y: 58, width: 346, height: 55), within: 3), "\(boxes)")
 }
+
+@Test func bannerCaptionCombinesOnlyAlignedLinesAndLeavesThumbnailWhole() {
+    let banner = CGRect(x: 0, y: 80, width: 900, height: 310)
+    let heading = CGRect(x: 24, y: 100, width: 240, height: 48)
+    let second = CGRect(x: 25, y: 160, width: 340, height: 47)
+    let label = CGRect(x: 24, y: 240, width: 180, height: 14)
+    let words = [heading, second, label, CGRect(x: 660, y: 234, width: 118, height: 15)]
+    let found = Pictures.overlays(words, in: banner)
+    #expect(found.contains { $0.rect == heading.union(second) })
+    #expect(found.contains { $0.rect == label })
+    #expect(!found.contains { $0.rect.intersects(label) && $0.rect.intersects(heading) })
+    let inset = CGRect(x: 54, y: 146, width: 140, height: 38)
+    #expect(Pictures.overlays([heading, inset], in: banner).map(\.rect) == [heading.union(inset)])
+    let thumbnail = CGRect(x: 10, y: 180, width: 224, height: 104)
+    #expect(Pictures.overlays(words, in: thumbnail).isEmpty)
+}
+
+@Test func wideButtonOnLargePhotoIsNotMistakenForAStripOfBackground() throws {
+    let button = CGRect(x: 126, y: 180, width: 248, height: 40)
+    let image = canvas { context in
+        grain(context, CGRect(x: 0, y: 0, width: 600, height: 300), base: 0.45)
+        context.setFillColor(CGColor(gray: 0.9, alpha: 1))
+        context.fill(button)
+    }
+    let levels = SmartSelect.levels(at: CGPoint(x: 210, y: 200), in: seen(image), window: nil)
+    try #require(!levels.isEmpty)
+    #expect(levels[SmartSelect.likely(levels)].rect.isClose(to: button, within: 3))
+}

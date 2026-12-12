@@ -29,17 +29,12 @@ struct MarkingOverlay: View {
 
             // What a click would put a box round.
             if let hover = marking.hover {
-                let corner = hover.cornerRadius ?? 5
-                RoundedRectangle(cornerRadius: corner, style: .circular)
-                    .fill(red.opacity(0.1))
-                    .strokeBorder(red.opacity(0.9), style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
-                    .overlay { FocusPulse(radius: corner, color: red).id(hover.rect) }
-                    .frame(width: hover.rect.width, height: hover.rect.height)
-                    .offset(x: hover.rect.minX, y: hover.rect.minY)
+                MarkShape(rect: hover.rect, bounds: rect, style: marking.style, color: Brand.orange,
+                          unit: radius, corner: hover.cornerRadius ?? 4, pulse: true)
                     .modifier(FocusMotion(rect: hover.rect, stepped: marking.stepped))
             }
             if let draft = marking.draft {
-                MarkShape(rect: draft, bounds: rect, style: marking.style, color: red, unit: radius)
+                MarkShape(rect: draft, bounds: rect, style: marking.style, color: Brand.orange, unit: radius)
             }
             SnapLines(guides: marking.guides)
 
@@ -101,6 +96,7 @@ struct MarkShape: View {
     var color: Color
     var unit: CGFloat
     var corner: CGFloat = 4
+    var pulse = false
 
     var body: some View {
         if !rect.isEmpty {
@@ -108,6 +104,9 @@ struct MarkShape: View {
             shape.fill(color.opacity(style == .highlight ? 0.23 : 0))
                 .overlay { shape.stroke(.white, lineWidth: 5) }
                 .overlay { shape.stroke(color, lineWidth: 3) }
+                .overlay {
+                    if pulse { FocusPulse(radius: corner, color: color).id(rect) }
+                }
                 .frame(width: rect.width, height: rect.height)
                 .offset(x: rect.minX, y: rect.minY)
                 .allowsHitTesting(false)

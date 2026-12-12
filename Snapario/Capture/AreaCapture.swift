@@ -159,13 +159,19 @@ final class AreaCapture {
         guard let image = still.screens[screen.displayID]?.image else { return }
         let size = screen.frame.size
         let windows = view.windows.map { view.local($0.bounds) }
-        for part in ScreenBoxes.parts(of: CGRect(origin: .zero, size: size), windows: windows) {
-            Task { [weak view] in
-                let started = Date()
-                let found = await Task.detached(priority: .userInitiated) { ScreenBoxes.find(in: image, size: size, part: part) }.value
-                Self.log.notice("Saw \(found.count) things in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
-                view?.boxes += found
+        let parts = ScreenBoxes.parts(of: CGRect(origin: .zero, size: size), windows: windows)
+        Task { [weak view] in
+            await withTaskGroup(of: [ScreenBox].self) { group in
+                for part in parts {
+                    group.addTask(priority: .userInitiated) { ScreenBoxes.find(in: image, size: size, part: part) }
+                }
+                for await found in group { view?.boxes += found }
             }
+            guard let boxes = view?.boxes else { return }
+            let complete = await Task.detached(priority: .userInitiated) {
+                ScreenBoxes.addingForeground(to: boxes, in: image, size: size)
+            }.value
+            view?.boxes = complete
         }
     }
 
