@@ -101,6 +101,8 @@ Snapario keeps each new capture as a full-resolution PNG. Copy and drag include 
 
 Adaptive uses the amount and position of color in the picture to place soft washes, clouds or fading dots. A website icon can shift the secondary hue by up to six degrees. Browser and app icons stay out of the palette. Under **Style → Looks**, set **Pattern** to zero for a plain gradient.
 
+Adaptive keeps detected corners. If all four corners are plain and opaque, it gently rounds a square-edged capture by 1.2% of its shorter side. Set **Frame → Corners** to zero to keep square corners.
+
 On Adaptive backgrounds the source details are centered. When enabled, the Snapario wordmark follows the time in the same line. If it would shorten the source details, the wordmark and its separator disappear. Site icons keep their transparency and get rounded corners.
 
 In **Settings → Sharing**, choose a preset or click **Customize** for windows, cards and controls, or text, photos and areas. Each category has its own default for new captures. Automatic restores the original behavior. The preview uses a sample picture.

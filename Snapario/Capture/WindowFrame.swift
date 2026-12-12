@@ -46,7 +46,7 @@ nonisolated enum WindowFrame {
         }
         context.restoreGState()
         let darkInk = strip?.prepareBackground(on: context, offset: offset)
-        let radius = frame.background == .clean ? 0 : max(detectedRadius ?? frame.radius(shortSide: short), bezel * 3)
+        let radius = frame.background == .clean ? 0 : max(detectedRadius ?? frame.radius(shortSide: short, in: picture), bezel * 3)
         let path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
         context.saveGState()
         if let strip, !strip.integrated { context.clip(to: content) }

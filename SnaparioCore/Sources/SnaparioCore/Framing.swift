@@ -192,7 +192,46 @@ public struct CaptureFrame: Codable, Hashable, Sendable {
         return result
     }
 
-    public func radius(shortSide: CGFloat) -> CGFloat { min(0.5, max(0, rounding ?? cornerShare)) * shortSide }
+    public func radius(shortSide: CGFloat, in image: CGImage? = nil) -> CGFloat {
+        if rounding != nil || cornerShare > 0 {
+            return min(0.5, max(0, rounding ?? cornerShare)) * shortSide
+        }
+        guard background == .adaptive, device != true, let image else { return 0 }
+        let sourceSide = CGFloat(min(image.width, image.height))
+        let share: CGFloat = 0.012
+        let radius = share * sourceSide
+        guard radius >= 2, inset(shortSide: sourceSide) > 0, Self.hasPlainCorners(image, radius: radius) else { return 0 }
+        return share * shortSide
+    }
+
+    /// Check only the triangles around the proposed arcs, in the covered copy.
+    /// Each corner can have its own tint, but no text, lines or cutouts.
+    private static func hasPlainCorners(_ image: CGImage, radius: CGFloat) -> Bool {
+        let side = Int(ceil(radius)) + 1
+        guard let tile = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
+                                   space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let data = tile.data else { return false }
+        tile.setBlendMode(.copy)
+        let pixels = data.assumingMemoryBound(to: SIMD4<UInt8>.self)
+        for left in [0, image.width - side] {
+            for top in [0, image.height - side] {
+                guard let corner = image.cropping(to: CGRect(x: left, y: top, width: side, height: side)) else { return false }
+                tile.draw(corner, in: CGRect(x: 0, y: 0, width: side, height: side))
+                func pixel(_ x: Int, _ y: Int) -> SIMD4<UInt8> {
+                    pixels[(top == 0 ? y : side - 1 - y) * side + (left == 0 ? x : side - 1 - x)]
+                }
+                let base = pixel(0, 0)
+                for y in 0..<side {
+                    for x in 0..<(side - y) {
+                        let p = pixel(x, y)
+                        guard p.w == 255, abs(Int(p.x) - Int(base.x)) <= 5,
+                              abs(Int(p.y) - Int(base.y)) <= 5, abs(Int(p.z) - Int(base.z)) <= 5 else { return false }
+                    }
+                }
+            }
+        }
+        return true
+    }
 
     /// A screen crop can include the page behind a rounded photo. Measure the
     /// covered copy at pixel resolution, including any extra row or column.

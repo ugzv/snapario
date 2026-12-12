@@ -524,6 +524,33 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
     #expect(frame.roundedSubject(in: card(inset, radius: 12)) == nil)
 }
 
+@Test func automaticRoundingOnlyClipsEmptyCornersAndRespectsSquareOverrides() {
+    let plain = canvas { _ in }
+    var frame = CaptureFrame(.adaptive)
+    func radius(_ image: CGImage) -> CGFloat { frame.radius(shortSide: CGFloat(image.height), in: image) }
+    #expect(radius(plain) > 0)
+    for x in [0, plain.width - 1] {
+        for y in [0, plain.height - 1] {
+            let marked = canvas { context in
+                context.setFillColor(CGColor(gray: 0, alpha: 1))
+                context.fill(CGRect(x: x, y: y, width: 1, height: 1))
+            }
+            #expect(radius(marked) == 0)
+        }
+    }
+    let cutout = canvas { $0.clear(CGRect(x: 0, y: 0, width: 12, height: 12)) }
+    #expect(radius(cutout) == 0)
+    frame.rounding = 0
+    #expect(radius(plain) == 0)
+    frame.rounding = nil
+    frame.insetShare = 0
+    #expect(radius(plain) == 0)
+    for background in [CaptureFrame.Background.clean, .transparent, .studio] {
+        frame = CaptureFrame(background)
+        #expect(radius(plain) == 0)
+    }
+}
+
 @Test func avatarCutoutKeepsTheBadgeAndEnclosedPageColors() throws {
     let frame = CaptureFrame(.adaptive)
     func avatar(square: Bool) -> CGImage {
