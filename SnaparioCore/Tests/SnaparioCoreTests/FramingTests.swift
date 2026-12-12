@@ -84,6 +84,7 @@ private let pointerCases: [(String, CGPoint, Int?)] = [
     // Prevents: the whole set lighting up beside a shorter last row.
     ("room beside a short row", CGPoint(x: 180, y: 80), 2),
     ("margin under the pictures", CGPoint(x: 40, y: 104), 2),
+    ("raised edge below the heading", CGPoint(x: 150, y: -grid[1].height * (Framing.lift - 1) / 2), 1),
     // The heading is where the whole set is meant.
     ("above the pictures", CGPoint(x: 40, y: -10), nil),
 ]
@@ -95,6 +96,8 @@ func pointerCell(name: String, point: CGPoint, expected: Int?) {
 
 @Test func pointerCellWithYUpTreatsTheTopAsLargestY() {
     let flipped = grid.map { CGRect(x: $0.minX, y: 100 - $0.maxY, width: $0.width, height: $0.height) }
+    let gap = flipped[0].maxY + Framing.headingGap
+    #expect(Framing.cell(at: CGPoint(x: 40, y: gap), in: flipped, yUp: true) == 0)
     #expect(Framing.cell(at: CGPoint(x: 40, y: 110), in: flipped, yUp: true) == nil)
     #expect(Framing.cell(at: CGPoint(x: 180, y: 20), in: flipped, yUp: true) == 2)
 }

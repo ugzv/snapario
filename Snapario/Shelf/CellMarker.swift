@@ -25,14 +25,14 @@ struct CellMarker: NSViewRepresentable {
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 
-    /// The markers still alive, by item. A list being replaced and the one taking its place
-    /// both hold one for the same item for a moment, so it is found by the window it is in,
-    /// never by which was registered last.
+    /// SwiftUI can keep a hidden copy of a regrouped item in the same window.
     private static var markers: [UUID: NSHashTable<MarkerView>] = [:]
 
     static func view(of id: UUID, line: Bool = false, in window: NSWindow?) -> MarkerView? {
         guard let window else { return nil }
-        return markers[id]?.allObjects.first { $0.window === window && $0.line == line && $0.id == id }
+        return markers[id]?.allObjects.first {
+            $0.window === window && $0.line == line && $0.id == id && !$0.isHiddenOrHasHiddenAncestor
+        }
     }
 
     /// Every marker now in a window.

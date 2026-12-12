@@ -1,7 +1,7 @@
 import SnaparioCore
 import SwiftUI
 
-/// One set. Dragging a thumbnail takes that item; dragging anywhere else on the row takes all.
+/// Dragging the heading takes the whole set. Dragging a thumbnail takes that item.
 struct SetRow: View {
     let group: ShelfSet
     let store: ShelfStore
@@ -62,11 +62,10 @@ struct SetRow: View {
     }
     /// A set of several can be cleared while the pointer is on it.
     private var showsClear: Bool { hoveringRow && group.items.count > 1 }
-    /// The pointer is on the row but not on a thumbnail, so a drag would take every item.
-    private var wholeSetTargeted: Bool { hoveringRow && hoveredItem == nil && group.items.count > 1 }
+    private var wholeSetTargeted: Bool { hover == .row && group.items.count > 1 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Framing.headingGap) {
             if hasHeader { header }
             if listsByName {
                 VStack(spacing: 2) {

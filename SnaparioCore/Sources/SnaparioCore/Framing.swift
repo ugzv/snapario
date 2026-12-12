@@ -26,6 +26,8 @@ public enum Framing {
     public static let minRowHeight: CGFloat = 44
     /// How much a picture grows under the pointer. Previews are made sharp at this size.
     public static let lift: CGFloat = 1.05
+    /// The gap under the heading belongs to the pictures, which grow into it on hover.
+    public static let headingGap: CGFloat = 6
     /// No preview is made with more pixels than this on its longer side.
     public static let maxPixelSide = 4096
     /// The share of a cell's shorter side a file icon takes.
@@ -101,15 +103,14 @@ public enum Framing {
         return counts
     }
 
-    /// The cell a pointer counts as being on: the one it is inside, else the nearest, as long
-    /// as it is not above the top of the pictures. So a gap, the room beside a short row and
-    /// the margin under the pictures belong to a picture, and only the heading above them
-    /// (nil) stands for the whole set. `yUp` is true where y grows upward.
+    /// Gaps and margins belong to the nearest picture. Only the heading (nil) targets
+    /// the whole set. `yUp` is true where y grows upward.
     public static func cell(at point: CGPoint, in cells: [CGRect], yUp: Bool) -> Int? {
         guard let first = cells.first else { return nil }
         if let inside = cells.firstIndex(where: { $0.contains(point) }) { return inside }
         let all = cells.dropFirst().reduce(first) { $0.union($1) }
-        guard yUp ? point.y <= all.maxY : point.y >= all.minY else { return nil }
+        let above = yUp ? point.y - all.maxY : all.minY - point.y
+        guard above <= headingGap else { return nil }
         func distance(_ cell: CGRect) -> CGFloat {
             hypot(max(cell.minX - point.x, 0, point.x - cell.maxX), max(cell.minY - point.y, 0, point.y - cell.maxY))
         }

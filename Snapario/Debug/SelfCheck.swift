@@ -215,6 +215,16 @@ final class SelfCheck {
         expect(!pictures.isEmpty && pictures.count < 30, "a long list loads only what is in view (\(pictures.count) of \(Self.olderCount + 2) loaded)")
         expect(picturesInsideGlass, "the long list's pictures are inside the shelf")
         expect(eachPictureCanBePickedUp, "each picture in the long list can be dragged by itself")
+
+        // Grouping older single-file rows with recent pictures replaces their lines with a grid.
+        let picked = Array(store.items.sorted { $0.createdAt > $1.createdAt }.prefix(6))
+        store.group(picked, together: true)
+        await pause(0.5)
+        expect(picked.allSatisfy {
+            CellMarker.view(of: $0.id, in: panel) != nil && CellMarker.view(of: $0.id, line: true, in: panel) == nil
+        }, "hidden file lines cannot take hover or drag from regrouped pictures")
+        store.group(picked, together: false)
+        await pause(0.5)
     }
 
     /// Runs on the same disposable shelf without needing a visible screen.
