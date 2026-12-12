@@ -219,6 +219,13 @@ struct ShelfView: View {
             }
             .scrollIndicators(.hidden)
             Text("\(picked.count)").monospacedDigit()
+            if PictureBoard.available(picked) {
+                Button("Compare & Combine", systemImage: "rectangle.split.2x1") {
+                    PictureBoardView.open(picked, store: store, compare: picked.count == 2)
+                }
+                .labelStyle(.iconOnly)
+                .help("Compare or combine selected pictures")
+            }
             if picked.count > 1, picked.allSatisfy({ $0.source.isCapture }) {
                 Button("Group") { store.group(picked, together: true) }
             }

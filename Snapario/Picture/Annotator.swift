@@ -61,12 +61,29 @@ nonisolated enum Annotator {
     /// Writes the dressed-up picture into `folder` and returns its file, or nil when there is
     /// nothing to add or the picture cannot be read.
     static func export(_ item: ShelfItem, _ options: Options, into folder: URL) -> URL? {
+        guard hasAdditions(item, options), let source = CGImageSourceCreateWithURL(item.url as CFURL, nil),
+              let (result, density) = render(item, options) else { return nil }
         let markers = item.markers ?? []
-        guard hasAdditions(item, options),
-              let source = CGImageSourceCreateWithURL(item.url as CFURL, nil),
-              let image = Upright.image(at: item.url)
-        else { return nil }
+        let stem = item.outgoingName
+        let file = folder.appendingPathComponent(markers.isEmpty ? "\(stem).png" : "\(stem) (notes).png")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        // Keep the picture's size in points, so a Retina capture still opens at its true size
+        // after shrinking.
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        var kept: [CFString: Any] = [:]
+        for key in [kCGImagePropertyDPIWidth, kCGImagePropertyDPIHeight] {
+            if let dpi = properties?[key] as? CGFloat { kept[key] = dpi * density }
+        }
+        return result.writePNG(to: file, properties: kept) ? file : nil
+    }
 
+
+    /// Also used by Compare and Combine. Apply privacy and notes once, before
+    /// any pixels are compared, resized or placed beside another picture.
+    static func render(_ item: ShelfItem, _ options: Options) -> (CGImage, CGFloat)? {
+        guard item.awaitingCheck != true, let image = Upright.image(at: item.url) else { return nil }
+        let markers = item.markers ?? []
+        if markers.isEmpty, item.covered.isEmpty, !options.context, !options.shrink { return (image, 1) }
         let width = CGFloat(image.width), height = CGFloat(image.height)
         let layout = NoteLayout(markers: markers, image: image, width: width, height: height, scale: finishedScale(item, options))
         let strip = (options.context ? item.strip : nil).map {
@@ -95,17 +112,7 @@ nonisolated enum Annotator {
             guard let shrunk = result.scaled(by: density) else { return nil }
             result = shrunk
         }
-        let stem = item.outgoingName
-        let file = folder.appendingPathComponent(markers.isEmpty ? "\(stem).png" : "\(stem) (notes).png")
-        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        // Keep the picture's size in points, so a Retina capture still opens at its true size
-        // after shrinking.
-        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        var kept: [CFString: Any] = [:]
-        for key in [kCGImagePropertyDPIWidth, kCGImagePropertyDPIHeight] {
-            if let dpi = properties?[key] as? CGFloat { kept[key] = dpi * density }
-        }
-        return result.writePNG(to: file, properties: kept) ? file : nil
+        return (result, density)
     }
 
     /// Draws the numbered notes. `pictureTop` is the picture's top edge on the canvas.

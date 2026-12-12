@@ -127,6 +127,15 @@ struct SetRow: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 2) {
+            if group.items.count == 2, Grouper.sameFrame(group.items[0], group.items[1]), PictureBoard.available(group.items) {
+                Button("Compare", systemImage: "rectangle.split.2x1") {
+                    PictureBoardView.open(group.items, store: store, compare: true)
+                }
+                .buttonStyle(.plain)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Brand.orange)
+                .padding(.bottom, 3)
+            }
             if !folded.isEmpty, !store.searching {
                 Button(expanded ? "Collapse Similar" : "Show \(folded.count) Similar",
                        systemImage: "square.stack.3d.up") { expanded.toggle() }

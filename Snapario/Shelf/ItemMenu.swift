@@ -9,6 +9,16 @@ enum ItemMenu {
         menu.addItem(actionItem(items.count > 1 ? "Copy \(items.count) Items" : "Copy", symbol: "doc.on.doc") {
             store.copy(items)
         })
+        if PictureBoard.available(items) {
+            if items.count == 2 {
+                menu.addItem(actionItem("Compare Pictures…", symbol: "rectangle.split.2x1") {
+                    PictureBoardView.open(items, store: store, compare: true)
+                })
+            }
+            menu.addItem(actionItem("Combine Pictures…", symbol: "square.grid.2x2") {
+                PictureBoardView.open(items, store: store, compare: false)
+            })
+        }
         menu.addItem(actionItem("Copy Details", symbol: "text.quote") {
             store.copyDetails(of: items.map { store.item($0.id) ?? $0 })
         })

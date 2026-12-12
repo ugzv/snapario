@@ -102,6 +102,7 @@ final class SelfCheck {
             store.onNewItem = nil
             checkUndo()
             checkBatch()
+            checkBoard()
             finish()
         }
         await pause(1.5)
@@ -222,6 +223,29 @@ final class SelfCheck {
         let set = store.sets.first { $0.items.first?.setID == batch }
         expect(set?.items.map(\.id) == ids, "one freeze keeps separate files in click order")
         expect(NSPasteboard.shelf.changeCount == board, "collecting a batch preserves the clipboard")
+    }
+
+    private func checkBoard() {
+        guard var first = store.items.first, var last = store.items.dropFirst().first else {
+            return expect(false, "board fixtures exist")
+        }
+        for item in [first, last] {
+            guard let image = Upright.image(at: item.url) else { return expect(false, "board opens the image") }
+            if item.id == first.id { first.pixelWidth = image.width; first.pixelHeight = image.height }
+            else { last.pixelWidth = image.width; last.pixelHeight = image.height }
+        }
+        var request = PictureBoard.Request(items: [first, first], mode: .changes, gap: 12, paper: .light)
+        expect(PictureBoard.render(request)?.changes == 0, "identical frames have no highlighted changes")
+        first.hidden = [HiddenArea(x: 0, y: 0, width: 1, height: 1, standIn: "Hidden")]
+        request.items[0] = first
+        expect((PictureBoard.render(request)?.changes ?? 0) > 0, "comparison sees the covered result")
+        request.items[1] = last
+        request.mode = .column
+        let made = PictureBoard.render(request)
+        expect(made?.image.height == (first.pixelHeight ?? 0) + (last.pixelHeight ?? 0) + request.gap * 3,
+               "the saved stack contains both pictures and equal gaps")
+        request.items[0].awaitingCheck = true
+        expect(PictureBoard.render(request) == nil, "a pending privacy check blocks the whole composition")
     }
 
     private func checkUndo() {

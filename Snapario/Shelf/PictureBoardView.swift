@@ -1,0 +1,161 @@
+import SnaparioCore
+import SwiftUI
+
+struct PictureBoardView: View {
+    private let store: ShelfStore
+    private weak var window: NSWindow?
+    @State private var ids: [UUID]
+    @State private var mode: PictureBoard.Mode
+    @State private var gap = 24
+    @State private var paper = PictureBoard.Paper.dark
+    @State private var divider = 0.5
+    @State private var rendered: PictureBoard.Request?
+    @State private var result: PictureBoard.Result?
+    @State private var saving = false
+    @State private var failed = false
+
+    private init(store: ShelfStore, window: NSWindow, ids: [UUID], mode: PictureBoard.Mode) {
+        self.store = store
+        self.window = window
+        _ids = State(initialValue: ids)
+        _mode = State(initialValue: mode)
+    }
+
+    static func open(_ items: [ShelfItem], store: ShelfStore, compare: Bool) {
+        guard PictureBoard.available(items) else { return }
+        Windows.shared.show(title: "Compare & Combine", size: CGSize(width: 940, height: 680)) { window in
+            PictureBoardView(store: store, window: window, ids: items.map(\.id), mode: compare ? .wipe : .row)
+        }
+    }
+
+    private var request: PictureBoard.Request? {
+        let items = ids.compactMap(store.item)
+        guard items.count == ids.count, PictureBoard.available(items) else { return nil }
+        return .init(items: items, mode: mode, gap: gap, paper: paper)
+    }
+
+    var body: some View {
+        let current = request
+        VStack(spacing: 16) {
+            Picker("Layout", selection: $mode) {
+                ForEach(PictureBoard.Mode.allCases, id: \.self) { style in
+                    if ids.count == 2 || (style != .wipe && style != .changes) {
+                        Text(style.rawValue).tag(style)
+                    }
+                }
+            }
+            .labelsHidden().pickerStyle(.segmented).frame(maxWidth: 530)
+            ZStack {
+                RoundedRectangle(cornerRadius: 16).fill(.black.opacity(0.13))
+                if current == nil {
+                    ContentUnavailableView("Pictures unavailable", systemImage: "photo.badge.exclamationmark",
+                                           description: Text("Check that all pictures are still on the shelf and ready."))
+                } else if rendered != current {
+                    ProgressView()
+                } else if let result {
+                    preview(result).padding(18)
+                } else {
+                    ContentUnavailableView("Couldn't read a picture", systemImage: "photo")
+                }
+            }
+            HStack(spacing: 12) {
+                if mode == .wipe {
+                    Text("Before")
+                    Slider(value: $divider, in: 0...1).frame(maxWidth: 300).accessibilityLabel("Before and after")
+                    Text("After")
+                } else if mode == .changes {
+                    Image(systemName: "square.fill").foregroundStyle(Brand.orange)
+                    if rendered == current, let count = result?.changes {
+                        Text(count == 0 ? "No visible changes" : "\(count.formatted()) changed pixels")
+                    }
+                } else {
+                    Picker("Spacing", selection: $gap) {
+                        Text("None").tag(0)
+                        Text("Small").tag(12)
+                        Text("Medium").tag(24)
+                        Text("Large").tag(48)
+                    }.fixedSize()
+                    Picker("Canvas", selection: $paper) {
+                        ForEach(PictureBoard.Paper.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    }.fixedSize()
+                }
+                Spacer()
+                Button(ids.count == 2 ? "Swap" : "Reverse", systemImage: "arrow.left.arrow.right") { ids.reverse() }
+                if mode != .wipe {
+                    Button("Save to Shelf") {
+                        if let current, let result { save(result.image, for: current) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(result == nil || rendered != current || current == nil)
+                }
+            }
+        }
+        .disabled(saving)
+        .padding(20)
+        .frame(minWidth: 710, minHeight: 420)
+        .tint(Brand.orange)
+        .task(id: current) {
+            result = nil
+            rendered = nil
+            guard let current else { return }
+            let work = Task.detached(priority: .userInitiated) { PictureBoard.render(current) }
+            let value = await withTaskCancellationHandler(operation: { await work.value }, onCancel: { work.cancel() })
+            guard !Task.isCancelled, current == request else { return }
+            result = value
+            rendered = current
+        }
+        .alert("Couldn't save this picture", isPresented: $failed) {
+            Button("OK") {}
+        } message: { Text("Check that the originals are still available and try again.") }
+    }
+
+    private func preview(_ result: PictureBoard.Result) -> some View {
+        Image(decorative: result.image, scale: 1)
+            .resizable().scaledToFit()
+            .overlay {
+                if let before = result.before {
+                    GeometryReader { proxy in
+                        let x = divider * proxy.size.width
+                        ZStack(alignment: .leading) {
+                            Image(decorative: before, scale: 1).resizable()
+                                .background(.background)
+                                .mask(alignment: .leading) { Rectangle().frame(width: x) }
+                            Rectangle().fill(Brand.orange).frame(width: 2)
+                                .overlay {
+                                    Image(systemName: "arrow.left.and.right")
+                                        .foregroundStyle(.white).padding(8).background(Brand.orange, in: .circle)
+                                }
+                                .offset(x: x - 1)
+                        }
+                        .contentShape(.rect)
+                        .gesture(DragGesture(minimumDistance: 0).onChanged {
+                            divider = min(1, max(0, $0.location.x / max(1, proxy.size.width)))
+                        })
+                    }
+                }
+            }
+    }
+
+    private func save(_ image: CGImage, for snapshot: PictureBoard.Request) {
+        saving = true
+        Task {
+            defer { saving = false }
+            let data = await Task.detached(priority: .userInitiated) {
+                NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+            }.value
+            guard snapshot == request, let data else { failed = true; return }
+            let name = mode == .changes ? "Changes" : "Combined captures"
+            let file = ShelfDisk.newCapture(named: name, at: Date())
+            do { try data.write(to: file, options: [.atomic]) }
+            catch { failed = true; return }
+            var item = ShelfItem(url: file, kind: .image, source: .snapario, createdAt: Date(),
+                                 pixelWidth: image.width, pixelHeight: image.height, ownsFile: true)
+            item.guarded = snapshot.items.contains(where: \.keepsWordsIn)
+            item.title = name
+            item.setID = UUID()
+            store.add(item)
+            store.selected = []
+            window?.close()
+        }
+    }
+}
