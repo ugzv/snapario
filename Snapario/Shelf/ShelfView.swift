@@ -242,6 +242,9 @@ struct ShelfView: View {
             .scrollIndicators(.hidden)
             Text("\(picked.count)").monospacedDigit()
             if PictureBoard.available(picked) {
+                Button("Style Selection", systemImage: "paintpalette") { FrameEditor.open(picked, store: store) }
+                    .labelStyle(.iconOnly)
+                    .help("Apply a style to all selected pictures")
                 Button("Compare & Combine", systemImage: "rectangle.split.2x1") {
                     PictureBoardView.open(picked, store: store, compare: picked.count == 2)
                 }

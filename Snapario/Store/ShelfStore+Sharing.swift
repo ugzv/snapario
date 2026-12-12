@@ -100,7 +100,10 @@ extension ShelfStore {
     /// Remakes an item's dressed-up picture after its markers or context changed.
     func refreshExport(_ id: UUID) {
         guard let item = item(id), item.kind == .image else { return }
-        exports.remake(item) { self.exportMade($0, of: id) }
+        exports.remake(item) { made, desktop in
+            if let desktop, item.desktopImage == nil { self.record(id) { $0.desktopImage = desktop } }
+            self.exportMade(made, of: id)
+        }
     }
 
     /// The clipboard should hold the picture as it is now: with its notes and context. It is

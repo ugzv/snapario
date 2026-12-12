@@ -88,6 +88,7 @@ final class ShelfStore {
         try? FileManager.default.createDirectory(at: ShelfDisk.captures, withIntermediateDirectories: true)
         let saved = ShelfDisk.load()
         items = saved.items
+        if saved.notice == nil { StyleLibrary.shared.cleanUp(items: items) }
         hideRules = saved.rules
         startupNotice = saved.notice
         sites = ShelfDisk.sites()
@@ -165,6 +166,30 @@ final class ShelfStore {
     /// Changes an item, saves it and draws its picture again.
     func update(_ id: UUID, _ change: (inout ShelfItem) -> Void) {
         if record(id, change) { refreshExport(id) }
+    }
+
+    /// Validate the whole selection before making a single change. Reuse a
+    /// design, never the source item's redactions, notes or corner measurements.
+    @discardableResult
+    func applyStyle(_ frame: CaptureFrame, to ids: [UUID]) -> Bool {
+        let wanted = Set(ids)
+        let indices = items.indices.filter { wanted.contains(items[$0].id) }
+        guard !indices.isEmpty, indices.count == wanted.count,
+              indices.allSatisfy({ items[$0].kind == .image && items[$0].awaitingCheck != true }) else { return false }
+        for index in indices { items[index].frame = frame.applying(to: items[index].frame) }
+        save()
+        for id in wanted { refreshExport(id) }
+        return true
+    }
+
+    func beautify(_ ids: [UUID]) {
+        guard let id = ids.first, let item = item(id) else { return }
+        let variation = (item.frame?.variation ?? -1) + 1
+        let subject: StyleSubject = ids.count > 1 ? .product : StyleSuggestions.local(item)
+        let frame = StyleSuggestions.design(subject, current: item.frame, variation: variation)
+        if applyStyle(frame, to: ids) {
+            show(toast: "\(frame.background.rawValue.capitalized) · Click again to try another")
+        }
     }
 
     /// Saves the notes and hidden areas on a picture. Returns false when nothing changed.

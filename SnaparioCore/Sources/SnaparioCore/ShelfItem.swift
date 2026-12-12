@@ -63,6 +63,7 @@ public struct ShelfItem: Identifiable, Codable, Hashable, Sendable {
     public var capturedWindow: UInt32?
     /// Presentation for exports. Legacy screenshots already contain their original framing.
     public var frame: CaptureFrame?
+    public var desktopImage: UUID?
     /// How long a recording runs, in seconds.
     public var duration: Double?
     /// Pixel size, used to spot the same capture arriving twice.

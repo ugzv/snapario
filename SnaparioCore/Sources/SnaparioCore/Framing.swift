@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// What a row needs to know about one picture to give it a cell.
 public struct CellShape: Hashable, Sendable {
@@ -146,7 +147,8 @@ public extension ShelfItem {
 /// so a Retina capture and a repeat on a different display have the same proportions.
 public struct CaptureFrame: Codable, Hashable, Sendable {
     public enum Background: String, Codable, CaseIterable, Sendable {
-        case clean, desktop, studio
+        case clean, desktop, studio, transparent, solid, custom
+        case ember, tide, summit, sunset, aurora, ocean, midnight, peach
     }
     public enum Padding: String, Codable, CaseIterable, Sendable {
         case compact, regular, spacious
@@ -158,6 +160,24 @@ public struct CaptureFrame: Codable, Hashable, Sendable {
     /// Nil follows the sharing settings and lets small crops omit the footer.
     public var footer: Bool?
     public var branding: Bool?
+    // Optional additions keep previously saved frames readable.
+    public var canvas: Canvas?
+    public var customSize: CGSize?
+    public var insetShare: CGFloat?
+    public var rounding: CGFloat?
+    public var shadowStrength: CGFloat?
+    public var softness: CGFloat?
+    public var border: CGFloat?
+    public var blur: CGFloat?
+    public var color: UInt32?
+    public var tone: Tone?
+    public var wallpaper: UUID?
+    public var watermark: UUID?
+    public var position: Position?
+    public var opacity: CGFloat?
+    public var device: Bool?
+    public var agent: Bool?
+    public var variation: Int?
     private var cornerShare: CGFloat = 0
 
     public init(_ background: Background = .clean) { self.background = background }
@@ -170,10 +190,11 @@ public struct CaptureFrame: Codable, Hashable, Sendable {
         return result
     }
 
-    public func radius(shortSide: CGFloat) -> CGFloat { cornerShare * shortSide }
+    public func radius(shortSide: CGFloat) -> CGFloat { min(0.5, max(0, rounding ?? cornerShare)) * shortSide }
 
     public func inset(shortSide: CGFloat) -> CGFloat {
         guard background != .clean else { return 0 }
+        if let insetShare { return (min(0.5, max(0, insetShare)) * shortSide).rounded() }
         let multiplier: CGFloat = switch padding {
         case .compact: 0.6
         case .regular: 1
@@ -186,5 +207,100 @@ public struct CaptureFrame: Codable, Hashable, Sendable {
     public func includesStrip(size: CGSize, height: CGFloat, enabled: Bool) -> Bool {
         guard size.width >= 160 else { return false }
         return footer ?? (enabled && height <= size.height * 0.4)
+    }
+}
+
+public extension CaptureFrame {
+    enum Canvas: String, Codable, CaseIterable, Sendable {
+        case original = "Original", square = "1:1", portrait = "4:5", wide = "16:9", story = "9:16", custom = "Custom"
+    }
+    enum Tone: String, Codable, CaseIterable, Sendable { case natural, light, dark }
+    enum Position: String, Codable, CaseIterable, Sendable {
+        case topLeft = "Top left", topRight = "Top right", bottomLeft = "Bottom left", bottomRight = "Bottom right"
+    }
+    enum Preset: String, Codable, CaseIterable, Sendable {
+        case developer, social, product, documentation, agent
+        public var frame: CaptureFrame {
+            var result = CaptureFrame()
+            result.footer = false
+            switch self {
+            case .developer:
+                result.background = .midnight
+                result.padding = .compact
+                result.border = 1
+            case .social:
+                result.background = .sunset
+                result.padding = .spacious
+                result.canvas = .portrait
+            case .product:
+                result.background = .ember
+                result.canvas = .wide
+                result.shadowStrength = 0.32
+            case .documentation:
+                result.background = .solid
+                result.color = 0xf2f4f7
+                result.shadow = false
+                result.border = 1
+                result.padding = .compact
+            case .agent:
+                result.agent = true
+            }
+            return result
+        }
+    }
+
+    /// The detected corner is part of the subject, not the design.
+    func applying(to source: Self?) -> Self {
+        var copy = self
+        copy.cornerShare = source?.cornerShare ?? 0
+        return copy
+    }
+
+    var decorated: Bool {
+        background != .clean || (canvas ?? .original) != .original || watermark != nil || agent == true
+    }
+
+    struct Layout: Sendable {
+        public let size: CGSize
+        /// Bottom-left canvas coordinates, above the reserved footer.
+        public let picture: CGRect
+        public let gap: CGFloat
+    }
+
+    static let minimumSide = 128
+    static let maximumSide = 6144
+
+    /// A fixed canvas always includes the footer. Fit the source inside it at
+    /// one scale, even when a portrait is going into a landscape canvas.
+    func layout(for source: CGSize, footer: CGFloat = 0) -> Layout? {
+        guard min(source.width, source.height) > 0, source.width.isFinite, source.height.isFinite,
+              footer.isFinite, footer >= 0 else { return nil }
+        let gap = inset(shortSide: min(source.width, source.height))
+        let padded = CGSize(width: source.width + 2 * gap, height: source.height + 2 * gap)
+        let size: CGSize
+        switch canvas ?? .original {
+        case .original:
+            size = CGSize(width: padded.width, height: padded.height + footer)
+        case .custom:
+            guard let customSize, [customSize.width, customSize.height].allSatisfy({
+                $0.isFinite && $0.rounded() == $0 && (CGFloat(Self.minimumSide)...CGFloat(Self.maximumSide)).contains($0)
+            }) else { return nil }
+            size = customSize
+        case let format:
+            let (w, h): (CGFloat, CGFloat) = switch format {
+            case .portrait: (4, 5)
+            case .wide: (16, 9)
+            case .story: (9, 16)
+            default: (1, 1)
+            }
+            let units = min(floor(CGFloat(Self.maximumSide) / max(w, h)), ceil(max(padded.width / w, padded.height / h)))
+            size = CGSize(width: w * units, height: h * units)
+        }
+        guard size.height > footer else { return nil }
+        let scale = min(size.width / padded.width, (size.height - footer) / padded.height)
+        let width = source.width * scale, height = source.height * scale
+        let rect = CGRect(x: (size.width - width) / 2, y: (size.height + footer - height) / 2,
+                          width: width, height: height)
+        return Layout(size: size, picture: rect, gap: gap * scale)
     }
 }

@@ -21,6 +21,13 @@ nonisolated enum Annotator {
         var presentation = false
         var branding = true
         var wallpaper: CGImage?
+        var desktopID: UUID?
+        var assets: URL?
+
+        func asset(_ id: UUID?) -> CGImage? {
+            guard let id, let assets else { return nil }
+            return Upright.image(at: assets.appendingPathComponent(id.uuidString + ".png"))
+        }
 
         static var agent: Self {
             Self(context: false, shrink: UserDefaults.standard.on(Setting.shrinkCaptures))
@@ -32,7 +39,7 @@ nonisolated enum Annotator {
         guard item.kind == .image else { return false }
         // A picture whose words are kept in is written out anew, to go under its plain name.
         return !(item.markers ?? []).isEmpty || item.keepsWordsIn
-            || (options.presentation && (item.frame?.background ?? .clean) != .clean)
+            || (options.presentation && item.frame?.decorated == true)
             || (options.presentation && (item.frame?.footer ?? options.context) && item.strip != nil)
             || (options.shrink && shrinks(item))
     }
@@ -83,8 +90,9 @@ nonisolated enum Annotator {
 
     /// Also used by Compare and Combine. Apply privacy and notes once, before
     /// any pixels are compared, resized or placed beside another picture.
-    static func render(_ item: ShelfItem, _ options: Options) -> (CGImage, CGFloat)? {
-        guard item.awaitingCheck != true, let image = Upright.image(at: item.url) else { return nil }
+    static func render(_ item: ShelfItem, _ options: Options, example: CGImage? = nil) -> (CGImage, CGFloat)? {
+        guard item.awaitingCheck != true, let image = example ?? Upright.image(at: item.url) else { return nil }
+        let options: Options = options.presentation && item.frame?.agent == true ? .agent : options
         let markers = item.markers ?? []
         let width = CGFloat(image.width), height = CGFloat(image.height)
         let layout = NoteLayout(markers: markers, image: image, width: width, height: height, scale: finishedScale(item, options))
@@ -102,22 +110,31 @@ nonisolated enum Annotator {
         }
         if options.presentation {
             let frame = item.frame ?? CaptureFrame()
-            guard let framed = WindowFrame.compose(result, frame: frame, wallpaper: options.wallpaper) else { return nil }
-            result = framed
-            if frame.footer ?? options.context, let words = item.strip, framed.width >= 160 {
-                let size = CGSize(width: framed.width, height: framed.height)
-                let strip = CaptureStrip(words, appBundleID: item.sourceBundleID, width: size.width,
-                                         noteSize: layout.fontSize, branding: frame.branding ?? options.branding)
-                if frame.includesStrip(size: size, height: strip.height, enabled: options.context) {
-                    guard let canvas = CGContext.rgba(framed.width, framed.height + Int(strip.height)) else { return nil }
-                    canvas.draw(framed, in: CGRect(origin: CGPoint(x: 0, y: strip.height), size: size))
-                    NSGraphicsContext.saveGraphicsState()
-                    NSGraphicsContext.current = NSGraphicsContext(cgContext: canvas, flipped: false)
-                    defer { NSGraphicsContext.restoreGraphicsState() }
-                    strip.draw(on: canvas)
-                    guard let labeled = canvas.makeImage() else { return nil }
-                    result = labeled
+            guard let plan = frame.layout(for: CGSize(width: width, height: height)) else { return nil }
+            var strip: CaptureStrip?
+            if frame.footer ?? options.context, let words = item.strip, plan.size.width >= 160 {
+                let candidate = CaptureStrip(words, appBundleID: item.sourceBundleID, width: plan.size.width,
+                                             noteSize: layout.fontSize, branding: frame.branding ?? options.branding)
+                if frame.includesStrip(size: plan.size, height: candidate.height, enabled: options.context),
+                   (frame.canvas ?? .original) == .original || candidate.height < plan.size.height * 0.65 {
+                    strip = candidate
                 }
+            }
+            let wallpaper = frame.background == .custom ? options.asset(frame.wallpaper) : options.wallpaper
+            let logo = options.asset(frame.watermark)
+            guard frame.background != .custom || wallpaper != nil, frame.watermark == nil || logo != nil,
+                  let framed = WindowFrame.compose(result, frame: frame, wallpaper: wallpaper,
+                                                   logo: logo, footer: strip?.height ?? 0) else { return nil }
+            result = framed
+            if let strip {
+                guard let canvas = CGContext.rgba(framed.width, framed.height + Int(strip.height)) else { return nil }
+                canvas.draw(framed, in: CGRect(x: 0, y: strip.height, width: CGFloat(framed.width), height: CGFloat(framed.height)))
+                NSGraphicsContext.saveGraphicsState()
+                NSGraphicsContext.current = NSGraphicsContext(cgContext: canvas, flipped: false)
+                defer { NSGraphicsContext.restoreGraphicsState() }
+                strip.draw(on: canvas)
+                guard let labeled = canvas.makeImage() else { return nil }
+                result = labeled
             }
         }
         var density: CGFloat = 1

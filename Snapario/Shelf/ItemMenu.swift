@@ -9,6 +9,12 @@ enum ItemMenu {
         menu.addItem(actionItem(items.count > 1 ? "Copy \(items.count) Items" : "Copy", symbol: "doc.on.doc") {
             store.copy(items)
         })
+        if !items.isEmpty, items.allSatisfy({ $0.kind == .image && $0.awaitingCheck != true }) {
+            menu.addItem(actionItem("Beautify", symbol: "sparkles") { store.beautify(items.map(\.id)) })
+            menu.addItem(actionItem(items.count == 1 ? "Style…" : "Style Set…", symbol: "photo.artframe") {
+                FrameEditor.open(items, store: store)
+            })
+        }
         if PictureBoard.available(items) {
             if items.count == 2 {
                 menu.addItem(actionItem("Compare Pictures…", symbol: "rectangle.split.2x1") {

@@ -59,6 +59,9 @@ struct ItemControls: View {
                 store.togglePrivateDetails(in: item.id)
             },
         ]
+        if item.kind == .image, item.awaitingCheck != true {
+            list.insert(Action(title: "Beautify", symbol: "sparkles") { store.beautify([item.id]) }, at: 0)
+        }
         // Only captures that remember where they were taken can be taken again.
         if item.capturedArea != nil {
             list.append(Action(title: "Capture Again", symbol: "arrow.clockwise") { store.onCaptureAgain?(item) })
@@ -73,9 +76,10 @@ struct ItemControls: View {
         if wanted.count <= room { return wanted }
         let main = wanted.filter { $0.title != "Capture Again" }
         if main.count <= room { return main }
-        return [Action(title: "More", symbol: "ellipsis") {
+        let more = Action(title: "More", symbol: "ellipsis") {
             ItemMenu.of([item], store: store).popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
-        }]
+        }
+        return Array(main.prefix(max(0, room - 1))) + [more]
     }
 
     private func button(_ action: Action) -> some View {

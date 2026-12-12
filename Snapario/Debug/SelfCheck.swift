@@ -105,6 +105,7 @@ final class SelfCheck {
             checkBatch()
             checkBoard()
             await checkFrames()
+            await checkStyles()
             finish()
         }
         await pause(1.5)
@@ -334,6 +335,64 @@ final class SelfCheck {
         expect((try? Data(contentsOf: item.url)) == original, "style, undo and export leave original PNG bytes unchanged")
         item.awaitingCheck = true
         expect(Annotator.render(item, .agent) == nil && Annotator.render(item, options) == nil, "both exports wait for privacy checks")
+    }
+
+    private func checkStyles() async {
+        let library = StyleLibrary.shared
+        guard var first = store.items.first, let second = store.items.dropFirst().first,
+              let original = Upright.image(at: first.url),
+              let asset = await library.load(second.url, logo: false),
+              let logo = await library.load(first.url, logo: true) else {
+            return expect(false, "sample assets import")
+        }
+        var design = CaptureFrame(.custom)
+        design.wallpaper = asset
+        design.watermark = logo
+        design.blur = 0.02
+        design.canvas = .custom
+        design.customSize = CGSize(width: 720, height: 480)
+        design.footer = true
+        library.save(design, named: "Example")
+        library.favorite(asset.uuidString)
+        library.setDefault(design, for: .window)
+        let loaded = StyleLibrary(folder: Self.folder)
+        expect(loaded.presets.first?.frame == design && loaded.favorites.contains(asset.uuidString)
+               && loaded.defaultFrame(for: .window) == design, "custom presets, favorites and defaults survive restart")
+        let fixture = Capture(image: original, scale: 1, area: .zero, windowID: 1, marks: [])
+        expect(loaded.frame(for: fixture) == design, "window default is used at capture time")
+        let ids = [first.id, second.id]
+        expect(store.applyStyle(design, to: ids) && ids.allSatisfy { store.item($0)?.frame == design },
+               "a design applies to all picked pictures")
+        expect(!store.applyStyle(CaptureFrame(), to: [first.id, UUID()]) && store.item(first.id)?.frame == design,
+               "a stale selection cannot restyle part of a group")
+        first.frame = design
+        let made = Annotator.render(first, ShelfExports.options)?.0
+        expect(made?.width == 720 && made?.height == 480, "fixed dimensions include the footer")
+        let agent = Annotator.render(first, .agent)?.0
+        expect(agent?.rgbaBytes(width: 128, height: 80) == original.rgbaBytes(width: 128, height: 80),
+               "custom background, blur, logo and canvas stay out of agent pixels")
+        first.frame?.watermark = UUID()
+        expect(Annotator.render(first, ShelfExports.options) == nil, "a missing logo cannot silently produce an unbranded export")
+        first.frame?.watermark = nil
+        first.frame?.wallpaper = UUID()
+        expect(Annotator.render(first, ShelfExports.options) == nil, "a missing custom wallpaper cannot export a different background")
+        first.frame = CaptureFrame(.desktop)
+        first.desktopImage = asset
+        let options = await ShelfExports.presentation(for: first)
+        expect(options.wallpaper != nil, "saved desktop resolves without a live display")
+        first.frame = CaptureFrame(.transparent)
+        first.frame?.footer = false
+        first.frame?.shadow = false
+        let alpha = Annotator.render(first, ShelfExports.options)?.0.rgbaBytes(width: 100, height: 100)
+        expect(alpha?[3] == 0 && alpha?[(50 * 100 + 50) * 4 + 3] == 255, "transparent padding keeps the subject opaque")
+        store.beautify(ids)
+        let look = store.item(first.id)?.frame
+        store.beautify(ids)
+        expect(look?.background != store.item(first.id)?.frame?.background &&
+               store.item(first.id)?.frame == store.item(second.id)?.frame, "Beautify cycles through coordinated group looks")
+        library.setDefault(nil, for: .window)
+        library.cleanUp(items: ShelfDisk.items())
+        expect(FileManager.default.fileExists(atPath: library.url(logo).path), "referenced artwork survives cleanup")
     }
 
     private func checkUndo() {

@@ -147,3 +147,34 @@ func rowsOfASet(aspects: [CGFloat], rows: Int, expected: [Int]) {
     frame.footer = true
     #expect(frame.includesStrip(size: small, height: 98, enabled: false))
 }
+
+@Test func fixedCanvasFitsTheEntireImageAndFooterWithoutChangingTheAspectRatio() throws {
+    var frame = CaptureFrame(.studio)
+    for (canvas, ratio) in [(CaptureFrame.Canvas.square, 1.0), (.portrait, 0.8), (.story, 9.0 / 16), (.wide, 16.0 / 9)] {
+        frame.canvas = canvas
+        for source in [CGSize(width: 720, height: 190), CGSize(width: 320, height: 1400)] {
+            let plan = try #require(frame.layout(for: source, footer: 56))
+            #expect(abs(plan.size.width / plan.size.height - ratio) < 0.00001)
+            #expect(CGRect(origin: .zero, size: plan.size).contains(plan.picture))
+            #expect(plan.picture.minY >= 56)
+            #expect(abs(plan.picture.width / plan.picture.height - source.width / source.height) < 0.00001)
+        }
+    }
+    frame.canvas = .custom
+    frame.customSize = CGSize(width: 1080, height: 720)
+    #expect(frame.layout(for: cell)?.size == frame.customSize)
+    frame.customSize = CGSize(width: 0, height: -42)
+    #expect(frame.layout(for: cell) == nil)
+    frame.customSize = CGSize(width: 99999, height: 99999)
+    #expect(frame.layout(for: cell) == nil)
+}
+
+@Test func applyingOneDesignAcrossASetKeepsEachPicturesCornerMeasurements() {
+    var card = ScreenBox(CGRect(x: 0, y: 0, width: 520, height: 160), .surface)
+    card.cornerRadius = 16
+    let frame = CaptureFrame.selection(card)
+    let design = CaptureFrame.Preset.social.frame
+    #expect(design.applying(to: frame).radius(shortSide: 160) == 16)
+    #expect(design.applying(to: nil).radius(shortSide: 160) == 0)
+    #expect(CaptureFrame.Preset.agent.frame.footer == false)
+}

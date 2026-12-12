@@ -23,6 +23,7 @@ nonisolated enum Setting {
 
     static let suggestTasks = "suggestTasks"
     static let learnPicks = "learnPicks"
+    static let recommendStyles = "recommendStyles"
     static let smartFrames = "smartFrames"
     static let branding = "branding"
     static let contextStrip = "contextStrip"

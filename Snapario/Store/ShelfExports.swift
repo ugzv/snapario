@@ -6,12 +6,35 @@ import SnaparioCore
 final class ShelfExports {
     static var options: Annotator.Options {
         Annotator.Options(context: UserDefaults.standard.on(Setting.contextStrip), shrink: false,
-                          presentation: true, branding: UserDefaults.standard.on(Setting.branding))
+                          presentation: true, branding: UserDefaults.standard.on(Setting.branding),
+                          assets: StyleLibrary.shared.folder)
     }
 
-    /// Only read the isolated wallpaper layer, never a desktop screenshot. Share
-    /// one lookup across a burst and keep it in memory only.
-    private static var desktops: [CGDirectDisplayID: (time: Date, task: Task<CGImage?, Never>, image: CGImage?)] = [:]
+    /// Only read the isolated wallpaper layer. A burst shares a single snapshot.
+    private final class Desktop {
+        let time = Date()
+        let task: Task<CGImage?, Never>
+        var image: CGImage?
+        var saved: Task<UUID?, Never>?
+
+        init(bounds: CGRect) {
+            task = Task {
+                let shooter = ScreenShooter()
+                shooter.lookUp()
+                return await shooter.wallpaper(behind: bounds)
+            }
+        }
+
+        func save(_ image: CGImage) async -> UUID? {
+            if let saved { return await saved.value }
+            let folder = StyleLibrary.shared.folder
+            let write = Task.detached { StyleLibrary.keep(image, in: folder) }
+            saved = write
+            return await write.value
+        }
+    }
+
+    private static var desktops: [CGDirectDisplayID: Desktop] = [:]
 
     private static func display(for item: ShelfItem) -> NSScreen? {
         guard item.frame?.background == .desktop, item.awaitingCheck != true else { return nil }
@@ -24,24 +47,23 @@ final class ShelfExports {
         return NSScreen.screens.first { $0.frame.flippedOnMainScreen.contains(middle) }
     }
 
-    static func presentation(for item: ShelfItem) async -> Annotator.Options {
+    static func presentation(for item: ShelfItem, remember: Bool = false) async -> Annotator.Options {
         var result = options
+        if item.frame?.background == .desktop, let id = item.desktopImage {
+            let url = StyleLibrary.shared.url(id)
+            result.wallpaper = await Task.detached { Upright.image(at: url) }.value
+            return result
+        }
         guard let screen = display(for: item) else { return result }
         let id = screen.displayID
         let now = Date()
         desktops = desktops.filter { now.timeIntervalSince($0.value.time) < 60 }
-        if desktops[id] == nil {
-            let bounds = screen.frame.flippedOnMainScreen
-            let task = Task {
-                let shooter = ScreenShooter()
-                shooter.lookUp()
-                return await shooter.wallpaper(behind: bounds)
-            }
-            desktops[id] = (now, task, nil)
-        }
-        if let current = desktops[id] {
-            result.wallpaper = await current.task.value
-            if desktops[id]?.time == current.time { desktops[id]?.image = result.wallpaper }
+        let current = desktops[id] ?? Desktop(bounds: screen.frame.flippedOnMainScreen)
+        desktops[id] = current
+        if let image = await current.task.value {
+            current.image = image
+            result.wallpaper = image
+            if remember { result.desktopID = await current.save(image) }
         }
         return result
     }
@@ -49,6 +71,8 @@ final class ShelfExports {
     /// How long a replaced picture stays on disk, in seconds.
     private static let grace = 120.0
 
+    // A group of large canvases should only need one full-size render at a time.
+    private var lastExport: Task<Void, Never>?
     private var ready: [UUID: URL] = [:]
     /// The newest remake under way for each item. While one runs, the picture on file is out
     /// of date; a remake that is no longer the newest throws its picture away.
@@ -67,7 +91,9 @@ final class ShelfExports {
         guard item.awaitingCheck != true else { return nil }
         if let done = ready[item.id], remaking[item.id] == nil { return done }
         var options = Self.options
-        if let screen = Self.display(for: item) { options.wallpaper = Self.desktops[screen.displayID]?.image }
+        if item.frame?.background == .desktop, let id = item.desktopImage {
+            options.wallpaper = options.asset(id)
+        } else if let screen = Self.display(for: item) { options.wallpaper = Self.desktops[screen.displayID]?.image }
         guard Annotator.hasAdditions(item, options) else { return item.handout(finished: nil) }
         let made = Annotator.export(item, options, into: ShelfDisk.newExportFolder(for: item.id))
         if let made { ready[item.id] = made }
@@ -76,13 +102,16 @@ final class ShelfExports {
 
     /// Makes the item's picture anew. `done` gets it, or nil when none was made, unless a
     /// newer remake or `forget` overtook this one.
-    func remake(_ item: ShelfItem, done: @escaping (URL?) -> Void) {
+    func remake(_ item: ShelfItem, done: @escaping (URL?, UUID?) -> Void) {
         let id = item.id
         let folder = ShelfDisk.newExportFolder(for: id)
         let run = UUID()
         remaking[id] = run
-        Task {
-            let options = await Self.presentation(for: item)
+        let previous = lastExport
+        lastExport = Task {
+            await previous?.value
+            guard remaking[id] == run else { return }
+            let options = await Self.presentation(for: item, remember: true)
             guard remaking[id] == run else { return }
             let made = await Task.detached(priority: .userInitiated) {
                 Annotator.export(item, options, into: folder)
@@ -95,7 +124,7 @@ final class ShelfExports {
             let old = ready[id]
             ready[id] = made
             if let old, old != made { Self.discard(old) }
-            done(made)
+            done(made, options.desktopID)
         }
     }
 
