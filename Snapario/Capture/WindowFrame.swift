@@ -31,10 +31,11 @@ nonisolated enum WindowFrame {
         }
         let short = min(rect.width, rect.height)
         let bezel = frame.device == true ? min(plan.gap * 0.6, short * 0.029) : 0
-        // A blended footer sits close under the picture and leaves the same margin below it as the
-        // picture has above it, even on fixed canvases that add room from fitting the picture.
-        let offset = strip?.integrated == true ? max(0, (rect.minY - bezel - footer).rounded()) : 0
-        let reserved = footer + offset
+        // A blended footer sits in the margin under the picture, centered between the picture and the
+        // canvas edge. That margin is as wide as the one above, or taller only to hold the text.
+        let held = strip?.block ?? 0
+        let offset = strip?.integrated == true ? max(0, ((rect.minY - bezel - held) / 2).rounded()) : 0
+        let reserved = held + offset
         let content = CGRect(x: 0, y: reserved, width: canvas.width, height: canvas.height - reserved)
         context.saveGState()
         if let strip, !strip.integrated {
@@ -51,8 +52,7 @@ nonisolated enum WindowFrame {
         context.saveGState()
         if let strip, !strip.integrated { context.clip(to: content) }
         let outer = rect.insetBy(dx: -bezel, dy: -bezel)
-        let lead = strip.flatMap { $0.integrated ? $0.lead : 0 } ?? 0
-        let clearance = min(plan.gap - bezel, outer.minY - reserved + lead)
+        let clearance = min(plan.gap - bezel, outer.minY - reserved)
         let shadow = frame.shadowStyle(shortSide: short, clearance: clearance,
                                        backgroundLight: backgroundLight(in: context, around: outer))
         if let shadow {

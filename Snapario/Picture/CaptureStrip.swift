@@ -35,9 +35,11 @@ nonisolated struct CaptureStrip {
     private let icon: (source: SourceIcon, rect: CGRect)?
     private let lines: [(words: String, font: NSFont, rect: CGRect)]
     private let credit: CGRect?
+    /// Extra canvas height this footer needs. A blended footer fits in the frame's bottom margin
+    /// when it can, so this is often zero.
     let height: CGFloat
-    /// Room above the text, between the picture and the footer's first line.
-    let lead: CGFloat
+    /// The text block that gets drawn, without the room around it.
+    let block: CGFloat
 
     /// `noteSize` is the notes' type size, so the strip reads as well as they do once shrunk. On
     /// a narrow picture the type is smaller, or the strip would be taller than the picture.
@@ -77,13 +79,12 @@ nonisolated struct CaptureStrip {
         let detailHeight = ceil(detailFont.ascender - detailFont.descender + detailFont.leading)
         let textHeight = titleHeight + gap + detailHeight
         let content = max(textHeight, source == nil ? 0 : side)
-        // On a framed picture the frame inset is the bottom margin, as wide as the other three sides.
-        // The strip only holds the gap that keeps the text close under the picture.
-        let bottom = inset == nil ? padding * 0.85 : 0
-        let top = inset.map { max(0, padding - $0) + max(padding, min(margin * 0.72, fontSize * 1.6)) } ?? padding * 0.85
-        lead = top
-        height = (content + top + bottom).rounded()
-        let center = bottom + content / 2
+        // The frame's bottom margin is as wide as the other three sides, and a blended footer sits
+        // inside it. Add canvas height only when that margin is too small to hold the text.
+        let room = max(padding, (fontSize * 1.2).rounded())
+        height = (inset.map { max(0, content + room * 2 - $0) } ?? content + padding * 1.7).rounded()
+        block = inset == nil ? height : content
+        let center = block / 2
         icon = source.map { ($0, CGRect(x: left, y: (center - side / 2).rounded(), width: side, height: side)) }
 
         // Without an icon center each line as a unit, including the credit.
@@ -117,7 +118,7 @@ nonisolated struct CaptureStrip {
         let bytes = data.assumingMemoryBound(to: UInt8.self)
         var low: CGFloat = 1, high: CGFloat = 0
         let end = canvas.height - Int(offset)
-        for y in stride(from: end - Int(height), to: end, by: max(1, Int(height) / 40)) {
+        for y in stride(from: end - Int(block), to: end, by: max(1, Int(block) / 40)) {
             for x in stride(from: 0, to: canvas.width, by: max(1, canvas.width / 240)) {
                 let i = y * canvas.bytesPerRow + x * 4
                 let r = CGFloat(bytes[i]), g = CGFloat(bytes[i + 1]), b = CGFloat(bytes[i + 2])
@@ -134,8 +135,8 @@ nonisolated struct CaptureStrip {
             let tone: CGFloat = darkInk ? 1 : 0
             let colors = [CGColor(gray: tone, alpha: strength), CGColor(gray: tone, alpha: 0)]
             if let fade = CGGradient(colorsSpace: canvas.colorSpace, colors: colors as CFArray, locations: nil) {
-                canvas.drawLinearGradient(fade, start: CGPoint(x: 0, y: offset + height),
-                                          end: CGPoint(x: 0, y: offset + height * 2.4), options: .drawsBeforeStartLocation)
+                canvas.drawLinearGradient(fade, start: CGPoint(x: 0, y: offset + block),
+                                          end: CGPoint(x: 0, y: offset + block * 2.4), options: .drawsBeforeStartLocation)
             }
         }
         return darkInk

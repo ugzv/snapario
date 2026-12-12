@@ -559,7 +559,7 @@ final class SelfCheck {
             } }
         }
         expect(browser != nil && website != browser && favicon == true, "cached favicon replaces the browser in exported pixels")
-        // The footer sits close under the picture and leaves the frame's own margin below it.
+        // A footer that fits the frame's bottom margin adds no height, so the margin below matches the one above.
         var spacious = CaptureFrame(.solid)
         spacious.insetShare = 0.4
         let size = CGSize(width: original.width, height: original.height)
@@ -576,7 +576,9 @@ final class SelfCheck {
                         return bytes[i] > 230 && bytes[i + 1] < 30 && bytes[i + 2] > 230
                     }
                 }
-                expect(abs((rows.first ?? -1) - Int(plan.gap)) <= 2, "the footer leaves the same margin below as the picture has above")
+                let above = band - 1 - (rows.last ?? -1)
+                expect(strip.height == 0 && page.height == Int(plan.size.height) && abs(above - (rows.first ?? -1)) <= 2,
+                       "a footer that fits the margin adds no height and sits centered in it")
             } else { expect(false, "spacious footer renders") }
         }
         var small = first
