@@ -124,11 +124,11 @@ func rowsOfASet(aspects: [CGFloat], rows: Int, expected: [Int]) {
     var box = ScreenBox(CGRect(x: 0, y: 0, width: 732, height: 180), .surface)
     box.cornerRadius = 16
     let card = CaptureFrame.selection(box)
-    #expect(card.background == .desktop)
+    #expect(card.background == .adaptive)
     #expect(card.radius(shortSide: 360) == 32)
     box.rect.size = CGSize(width: 92, height: 32)
     let button = CaptureFrame.selection(box)
-    #expect(button.background == .studio)
+    #expect(button.background == .adaptive)
     #expect(button.inset(shortSide: 64) < card.inset(shortSide: 360))
     for kind in [ScreenBox.Kind.label, .content, .picture] {
         let frame = CaptureFrame.selection(ScreenBox(box.rect, kind))
@@ -177,4 +177,25 @@ func rowsOfASet(aspects: [CGFloat], rows: Int, expected: [Int]) {
     #expect(design.applying(to: frame).radius(shortSide: 160) == 16)
     #expect(design.applying(to: nil).radius(shortSide: 160) == 0)
     #expect(CaptureFrame.Preset.agent.frame.footer == false)
+}
+
+@Test func adaptiveBackgroundContrastsWithTheEdgesAndIgnoresTransparentPixels() {
+    // A bright blue card should get a deep warm surround.
+    let blue: [UInt8] = [50, 165, 255, 255]
+    let black: [UInt8] = [10, 10, 10, 255]
+    let dark = AdaptivePalette(rgba: Array(repeating: blue, count: 25).flatMap { $0 }, side: 5)
+    #expect(dark.hue < 0.16 && dark.dark)
+    let orange: [UInt8] = [175, 70, 5, 255]
+    let light = AdaptivePalette(rgba: (orange + [0, 0, 0, 0] + black + orange), side: 2)
+    #expect((0.5...0.68).contains(light.hue) && !light.dark)
+    var white = Array(repeating: UInt8(255), count: 100)
+    for y in 1...3 {
+        for x in 1...3 {
+            let start = (y * 5 + x) * 4
+            white.replaceSubrange(start..<(start + 4), with: black)
+        }
+    }
+    #expect(AdaptivePalette(rgba: white, side: 5).dark)
+    #expect(!AdaptivePalette(rgba: black, side: 1).dark)
+    #expect(AdaptivePalette(rgba: [0, 0, 0, 0] + blue + blue + blue, side: 2).dark)
 }

@@ -8,6 +8,7 @@ struct SharingSettings: View {
     @AppStorage(Setting.frameWindowCaptures) private var wallpaper = true
     @AppStorage(Setting.smartFrames) private var smartFrames = true
     @AppStorage(Setting.contextStrip) private var strip = true
+    @AppStorage(Setting.blendStrip) private var blendStrip = true
     @AppStorage(Setting.branding) private var logo = true
     @AppStorage(Setting.shrinkCaptures) private var shrink = true
     @AppStorage(Setting.recommendStyles) private var recommend = true
@@ -26,6 +27,7 @@ struct SharingSettings: View {
                     Spacer()
                     Menu {
                         Button("Automatic") { reset(slot) }
+                        Button("Adaptive") { library.setDefault(CaptureFrame(.adaptive), for: slot) }
                         Button("Clean") { library.setDefault(CaptureFrame(), for: slot) }
                         Divider()
                         ForEach(CaptureFrame.Preset.allCases, id: \.self) { preset in
@@ -46,7 +48,7 @@ struct SharingSettings: View {
         } header: {
             Text("Styles for new captures")
         } footer: {
-            Text("Customize a background, import a wallpaper or logo, and save presets. Existing captures keep their design. Desktop stores a local copy of the wallpaper layer for each look.")
+            Text("Adaptive chooses a contrasting color for each picture. Desktop saves a local copy of the wallpaper. Customize to import backgrounds and logos or save a preset.")
         }
         .sheet(item: $editing) { slot in
             DefaultStyleEditor(slot: slot, initial: library.defaultFrame(for: slot) ?? automatic(slot))
@@ -58,6 +60,11 @@ struct SharingSettings: View {
                 Text("Include the title, page, project and time when there’s room.")
             }
             .onChange(of: strip) { store.refreshAllExports() }
+            Toggle(isOn: $blendStrip) {
+                Text("Blend info strip into background")
+                Text("Match the text and logo to the frame. Clean and transparent pictures keep a separate strip.")
+            }
+            .onChange(of: blendStrip) { store.refreshAllExports() }
             Toggle("Show Snapario logo in the strip", isOn: Binding(
                 get: { strip && logo }, set: { logo = $0 }
             ))
@@ -87,7 +94,7 @@ struct SharingSettings: View {
     private func automatic(_ slot: StyleLibrary.Slot) -> CaptureFrame {
         switch slot {
         case .window: CaptureFrame(wallpaper ? .desktop : .clean)
-        case .selection: CaptureFrame(smartFrames ? .desktop : .clean)
+        case .selection: CaptureFrame(smartFrames ? .adaptive : .clean)
         case .plain: CaptureFrame()
         }
     }
@@ -105,7 +112,6 @@ struct SharingSettings: View {
             let name = library.assets.first { $0.id == saved.wallpaper }?.name ?? saved.background.rawValue.capitalized
             return name + " · " + (saved.canvas ?? .original).rawValue
         }
-        if slot == .selection && smartFrames { return "Automatic · Desktop for cards, Studio for controls" }
         return "Automatic · " + automatic(slot).background.rawValue.capitalized
     }
 }

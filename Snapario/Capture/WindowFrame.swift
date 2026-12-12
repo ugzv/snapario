@@ -8,19 +8,31 @@ nonisolated enum WindowFrame {
     private static let ci = CIContext(options: [.cacheIntermediates: false])
 
     static func compose(_ image: CGImage, frame: CaptureFrame, wallpaper: CGImage?,
-                        logo: CGImage?, footer: CGFloat) -> CGImage? {
-        guard frame.decorated else { return image }
+                        logo: CGImage?, strip: CaptureStrip?) -> CGImage? {
+        guard frame.decorated || strip != nil else { return image }
+        let footer = strip?.height ?? 0
         guard let plan = frame.layout(for: CGSize(width: image.width, height: image.height), footer: footer) else { return nil }
-        let canvas = CGRect(x: 0, y: 0, width: plan.size.width, height: plan.size.height - footer)
+        let canvas = CGRect(origin: .zero, size: plan.size)
         guard let context = CGContext.rgba(Int(canvas.width), Int(canvas.height), space: CGColorSpace(name: CGColorSpace.sRGB)) else { return nil }
         context.interpolationQuality = .high
-        background(frame, in: context, canvas: canvas, wallpaper: wallpaper, subject: image)
-        let rect = plan.picture.offsetBy(dx: 0, dy: -footer)
+        let content = CGRect(x: 0, y: footer, width: canvas.width, height: canvas.height - footer)
+        context.saveGState()
+        if let strip, !strip.integrated {
+            context.clip(to: content)
+            context.translateBy(x: 0, y: footer)
+            background(frame, in: context, canvas: CGRect(origin: .zero, size: content.size), wallpaper: wallpaper, subject: image)
+        } else {
+            background(frame, in: context, canvas: canvas, wallpaper: wallpaper, subject: image)
+        }
+        context.restoreGState()
+        let darkInk = strip?.prepareBackground(on: context)
+        let rect = plan.picture
         let short = min(rect.width, rect.height)
         let bezel = frame.device == true ? min(plan.gap * 0.6, short * 0.029) : 0
         let radius = frame.background == .clean ? 0 : max(frame.radius(shortSide: short), bezel * 3)
         let path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
         context.saveGState()
+        if strip != nil { context.clip(to: content) }
         if frame.shadow, plan.gap > 0 {
             context.setShadow(offset: CGSize(width: 0, height: -plan.gap * 0.18), blur: plan.gap * (frame.softness ?? 0.62),
                               color: CGColor(gray: 0, alpha: frame.shadowStrength ?? 0.42))
@@ -44,15 +56,23 @@ nonisolated enum WindowFrame {
         context.endTransparencyLayer()
         context.restoreGState()
         if let logo {
-            let ratio = min(canvas.width * 0.19 / CGFloat(logo.width), canvas.height * 0.09 / CGFloat(logo.height))
+            context.saveGState()
+            let ratio = min(content.width * 0.19 / CGFloat(logo.width), content.height * 0.09 / CGFloat(logo.height))
             let w = CGFloat(logo.width) * ratio, h = CGFloat(logo.height) * ratio
-            let margin = min(canvas.width, canvas.height) * 0.035
+            let margin = min(content.width, content.height) * 0.035
             let position = frame.position ?? .bottomRight
             let left = position == .bottomLeft || position == .topLeft
             let top = position == .topLeft || position == .topRight
             context.setAlpha(frame.opacity ?? 0.85)
             context.draw(logo, in: CGRect(x: left ? margin : canvas.width - margin - w,
-                                          y: top ? canvas.height - margin - h : margin, width: w, height: h))
+                                          y: top ? content.maxY - margin - h : content.minY + margin, width: w, height: h))
+            context.restoreGState()
+        }
+        if let strip, let darkInk {
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+            strip.draw(darkInk: darkInk)
+            NSGraphicsContext.restoreGraphicsState()
         }
         return context.makeImage()
     }
@@ -61,6 +81,10 @@ nonisolated enum WindowFrame {
     static func background(_ frame: CaptureFrame, in context: CGContext, canvas: CGRect, wallpaper: CGImage?, subject: CGImage?) {
         guard frame.background != .transparent, frame.background != .clean else { context.clear(canvas); return }
         if (frame.background == .desktop || frame.background == .custom), let wallpaper {
+            if frame.background == .custom && wallpaper.alphaInfo != .none {
+                context.setFillColor(rgb(0xfaf8f6))
+                context.fill(canvas)
+            }
             let picture: CGImage
             if let blur = frame.blur, blur > 0 {
                 let input = CIImage(cgImage: wallpaper)
@@ -80,6 +104,10 @@ nonisolated enum WindowFrame {
             if [.ember, .tide, .summit].contains(frame.background) {
                 waves(frame.background, context, canvas)
             }
+        } else if frame.background == .adaptive {
+            let side = 32
+            let sample = subject?.rgbaBytes(width: side, height: side, quality: .high) ?? []
+            adaptive(AdaptivePalette(rgba: sample, side: side), in: context, canvas: canvas)
         } else if let subject {
             studio(around: subject, in: context, canvas: canvas)
         } else {
@@ -136,6 +164,26 @@ nonisolated enum WindowFrame {
             context.setFillColor(CGColor(gray: layer == 0 ? 1 : 0, alpha: layer == 0 ? 0.22 : 0.15))
             context.fillPath()
         }
+    }
+
+    /// A complementary gradient with a soft highlight above the picture.
+    private static func adaptive(_ palette: AdaptivePalette, in context: CGContext, canvas: CGRect) {
+        func tint(_ offset: CGFloat, _ saturation: CGFloat, _ brightness: CGFloat) -> CGColor {
+            return NSColor(hue: (palette.hue + offset + 1).truncatingRemainder(dividingBy: 1),
+                           saturation: saturation, brightness: brightness, alpha: 1).cgColor
+        }
+        let stops = palette.dark
+            ? [tint(-0.06, 0.64, 0.53), tint(0, 0.62, 0.36), tint(0.065, 0.49, 0.24)]
+            : [tint(0.035, 0.19, 1), tint(-0.018, 0.34, 1), tint(-0.085, 0.29, 0.97)]
+        gradient(stops, context, canvas)
+        let light = palette.dark ? tint(0.09, 0.77, 0.81) : tint(-0.095, 0.51, 1)
+        guard let start = light.copy(alpha: 0.78), let end = light.copy(alpha: 0),
+              let radial = CGGradient(colorsSpace: context.colorSpace, colors: [start, end] as CFArray, locations: nil) else { return }
+        context.saveGState()
+        context.scaleBy(x: canvas.width, y: canvas.height)
+        let center = CGPoint(x: 0.8, y: 1.12)
+        context.drawRadialGradient(radial, startCenter: center, startRadius: 0, endCenter: center, endRadius: 0.83, options: [])
+        context.restoreGState()
     }
 
     /// Pick the dominant saturated hue from a tiny sample. Neutral interfaces

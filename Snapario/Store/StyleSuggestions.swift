@@ -44,14 +44,15 @@ enum StyleSuggestions {
                 frame = CaptureFrame(.summit)
                 frame.device = true
                 frame.padding = .spacious
-            case .other: frame = CaptureFrame(.studio)
+            case .other: frame = CaptureFrame(.adaptive)
             }
         case 1: frame = CaptureFrame(.tide)
         case 2: frame = CaptureFrame(.ember)
         case 3: frame = CaptureFrame(.aurora)
         default: frame = CaptureFrame(.peach)
         }
-        frame.footer = false
+        frame.footer = current?.footer
+        frame.branding = current?.branding
         frame.variation = variation % 5
         if let current {
             frame.watermark = current.watermark

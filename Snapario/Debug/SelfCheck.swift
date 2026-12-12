@@ -385,6 +385,48 @@ final class SelfCheck {
         first.frame?.shadow = false
         let alpha = Annotator.render(first, ShelfExports.options)?.0.rgbaBytes(width: 100, height: 100)
         expect(alpha?[3] == 0 && alpha?[(50 * 100 + 50) * 4 + 3] == 255, "transparent padding keeps the subject opaque")
+        first.frame = CaptureFrame(.solid)
+        first.frame?.color = 0xfff8ef
+        first.frame?.footer = true
+        first.frame?.shadow = false
+        first.frame?.canvas = .custom
+        first.frame?.customSize = CGSize(width: 960, height: 600)
+        first.sourceBundleID = nil
+        var presentation = ShelfExports.options
+        presentation.branding = true
+        presentation.blendStrip = true
+        if let page = Annotator.render(first, presentation)?.0, let pixels = page.rgbaBytes(width: 960, height: 600) {
+            let bottom = 599 * 960 * 4
+            expect(abs(Int(pixels[bottom]) - Int(pixels[0])) < 3 && pixels[bottom] > 240,
+                   "the background continues behind the source and logo")
+            func darkInk(_ columns: Range<Int>) -> Bool {
+                (532..<599).contains { row in columns.contains { pixels[(row * 960 + $0) * 4] < 100 } }
+            }
+            func hasOrangeMark(_ bytes: [UInt8]) -> Bool {
+                for y in 510..<600 {
+                    for x in 740..<960 {
+                        let i = (y * 960 + x) * 4
+                        if bytes[i] > 208 && (50...135).contains(bytes[i + 1]) && bytes[i + 2] < 95 { return true }
+                    }
+                }
+                return false
+            }
+            first.frame?.color = 0x18202d
+            let night = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
+            expect(hasOrangeMark(pixels) && night.map(hasOrangeMark) == true,
+                   "both wordmarks retain the orange capture above the i")
+            first.frame?.color = 0xfff8ef
+            presentation.branding = false
+            let unsigned = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
+            let noLogo = unsigned.map { data in
+                (532..<599).allSatisfy { row in (760..<960).allSatisfy { data[(row * 960 + $0) * 4] > 240 } }
+            }
+            expect(darkInk(0..<350) && darkInk(760..<960) && noLogo == true,
+                   "light backgrounds get dark text and only show the logo when enabled")
+            presentation.blendStrip = false
+            let separate = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
+            expect((separate?[bottom] ?? 255) < 80, "the separate strip remains available on light backgrounds")
+        } else { expect(false, "integrated footer renders") }
         store.beautify(ids)
         let look = store.item(first.id)?.frame
         store.beautify(ids)

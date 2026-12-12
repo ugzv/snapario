@@ -26,6 +26,7 @@ nonisolated enum Setting {
     static let recommendStyles = "recommendStyles"
     static let smartFrames = "smartFrames"
     static let branding = "branding"
+    static let blendStrip = "blendStrip"
     static let contextStrip = "contextStrip"
     static let shrinkCaptures = "shrinkCaptures"
     static let frameWindowCaptures = "frameWindowCaptures"

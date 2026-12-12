@@ -153,6 +153,7 @@ struct StyleControls: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(title)
+                    .help(style == .adaptive ? "Choose a contrasting gradient from this picture" : title)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                     Button { library.favorite(key) } label: {
                         Image(systemName: favorite ? "star.fill" : "star").font(.system(size: 10, weight: .semibold))
@@ -294,6 +295,7 @@ private struct BackgroundSwatch: View {
                     .font(.title2).foregroundStyle(.secondary)
             } else if let picture {
                 Image(decorative: picture, scale: 2).resizable().scaledToFill()
+                if style == .adaptive { Image(systemName: "sparkles").foregroundStyle(.white).font(.title3) }
             }
         }
         .task(id: style == .solid ? color : nil) {

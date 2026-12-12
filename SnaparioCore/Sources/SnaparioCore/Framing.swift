@@ -147,7 +147,7 @@ public extension ShelfItem {
 /// so a Retina capture and a repeat on a different display have the same proportions.
 public struct CaptureFrame: Codable, Hashable, Sendable {
     public enum Background: String, Codable, CaseIterable, Sendable {
-        case clean, desktop, studio, transparent, solid, custom
+        case clean, adaptive, desktop, studio, transparent, solid, custom
         case ember, tide, summit, sunset, aurora, ocean, midnight, peach
     }
     public enum Padding: String, Codable, CaseIterable, Sendable {
@@ -185,7 +185,7 @@ public struct CaptureFrame: Codable, Hashable, Sendable {
     public static func selection(_ box: ScreenBox) -> Self {
         let short = min(box.rect.width, box.rect.height)
         guard box.kind == .surface, short > 0 else { return Self() }
-        var result = Self(short < 72 ? .studio : .desktop)
+        var result = Self(.adaptive)
         result.cornerShare = min(0.5, max(0, (box.cornerRadius ?? 0) / short))
         return result
     }

@@ -20,6 +20,7 @@ nonisolated enum Annotator {
         var shrink: Bool
         var presentation = false
         var branding = true
+        var blendStrip = true
         var wallpaper: CGImage?
         var desktopID: UUID?
         var assets: URL?
@@ -113,8 +114,10 @@ nonisolated enum Annotator {
             guard let plan = frame.layout(for: CGSize(width: width, height: height)) else { return nil }
             var strip: CaptureStrip?
             if frame.footer ?? options.context, let words = item.strip, plan.size.width >= 160 {
+                let blend = options.blendStrip && frame.background != .clean && frame.background != .transparent
                 let candidate = CaptureStrip(words, appBundleID: item.sourceBundleID, width: plan.size.width,
-                                             noteSize: layout.fontSize, branding: frame.branding ?? options.branding)
+                                             noteSize: layout.fontSize, branding: frame.branding ?? options.branding,
+                                             inset: blend ? plan.gap : nil)
                 if frame.includesStrip(size: plan.size, height: candidate.height, enabled: options.context),
                    (frame.canvas ?? .original) == .original || candidate.height < plan.size.height * 0.65 {
                     strip = candidate
@@ -124,18 +127,8 @@ nonisolated enum Annotator {
             let logo = options.asset(frame.watermark)
             guard frame.background != .custom || wallpaper != nil, frame.watermark == nil || logo != nil,
                   let framed = WindowFrame.compose(result, frame: frame, wallpaper: wallpaper,
-                                                   logo: logo, footer: strip?.height ?? 0) else { return nil }
+                                                   logo: logo, strip: strip) else { return nil }
             result = framed
-            if let strip {
-                guard let canvas = CGContext.rgba(framed.width, framed.height + Int(strip.height)) else { return nil }
-                canvas.draw(framed, in: CGRect(x: 0, y: strip.height, width: CGFloat(framed.width), height: CGFloat(framed.height)))
-                NSGraphicsContext.saveGraphicsState()
-                NSGraphicsContext.current = NSGraphicsContext(cgContext: canvas, flipped: false)
-                defer { NSGraphicsContext.restoreGraphicsState() }
-                strip.draw(on: canvas)
-                guard let labeled = canvas.makeImage() else { return nil }
-                result = labeled
-            }
         }
         var density: CGFloat = 1
         let longSide = max(result.width, result.height)

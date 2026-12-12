@@ -142,7 +142,7 @@ struct FrameEditor: View {
         case .product: "Product"
         case .mobileScreen: "Device frame"
         case .errorMessage: "Documentation"
-        case .other: "Adaptive Studio"
+        case .other: "Adaptive"
         }
     }
 

@@ -7,7 +7,7 @@ final class ShelfExports {
     static var options: Annotator.Options {
         Annotator.Options(context: UserDefaults.standard.on(Setting.contextStrip), shrink: false,
                           presentation: true, branding: UserDefaults.standard.on(Setting.branding),
-                          assets: StyleLibrary.shared.folder)
+                          blendStrip: UserDefaults.standard.on(Setting.blendStrip), assets: StyleLibrary.shared.folder)
     }
 
     /// Only read the isolated wallpaper layer. A burst shares a single snapshot.

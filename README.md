@@ -97,7 +97,7 @@ A recording cannot be covered. One from a site or app set to be hidden is not co
 
 ## What goes out with a capture
 
-Snapario keeps each new capture as a full-resolution PNG. Copy and drag include the current sharing style. Window captures and smart selections of cards and dialogs use the desktop wallpaper. Small controls use a Studio gradient based on the covered picture. Photos, text and hand-drawn areas start without a background. These defaults also apply when you pick several things from one freeze.
+Snapario keeps each new capture as a full-resolution PNG. Copy and drag include the current sharing style. Windows start with the desktop wallpaper. New smart selections of cards, dialogs and controls start with Adaptive. It samples the covered picture, finds a complementary hue and contrasts the brightness of the frame with the picture’s edges. Photos, text and hand-drawn areas start without a background. These defaults also apply when you pick several things from one freeze.
 
 In **Settings → Sharing**, choose a preset or click **Customize** for windows, cards and controls, or text, photos and areas. Each category has its own default for new captures. Automatic restores the original behavior. The preview uses a sample picture.
 
@@ -107,7 +107,7 @@ Press Space over a thumbnail and choose **Style**. Star backgrounds you like, im
 
 Use **Beautify** to try another look. The editor can suggest a style using the app and picture shape. If enabled under Sharing, Apple’s on-device model can also suggest one from visible text on unprotected pictures. For a group, right-click a set and choose **Style Set**, or ⌘-click pictures and choose **Style Selection**. Step through the previews and choose **Apply to All**. Each picture keeps its own content, notes and privacy covers.
 
-The automatic info strip skips small crops when it would take up too much space. It can include the window title, page, app, project and time. With something hidden, only the app and the site remain, and it says that parts were covered or replaced. Turn off “Show info strip” in Settings → Sharing to hide it by default.
+On framed pictures, the background continues behind the source details and Snapario logo. The lettering changes from light to dark to stay readable. Turn off **Blend info strip into background** in Settings → Sharing for a separate dark strip. Clean and transparent pictures always use a separate strip when one is shown. The automatic info strip skips small crops when it would take up too much space. It can include the window title, page, app, project and time. With something hidden, only the app and the site remain, and it says that parts were covered or replaced. Turn off “Show info strip” in Settings → Sharing to hide it by default.
 
 <img src="site/assets/shared.png" width="640" alt="A shared capture: two numbered notes on the page, and the strip below saying which page it shows">
 
