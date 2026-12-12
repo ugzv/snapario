@@ -113,7 +113,8 @@ export const newItem = (item) => ({ id: ++ids, hidden: false, used: false, ...it
 export class Shelf {
   /**
    * `sets` are shelf rows, newest first: `{ id, origin, age, icon, title, items }`.
-   * An item is `{ id, project, w, h, node() }`; `earlier` are files listed by name.
+   * An item is `{ id, project, w, h, node() }`; `earlier` are older files, listed by name
+   * below the sets.
    */
   constructor(root, { sets, earlier = [], width = 328, on = {} }) {
     this.root = root;
@@ -127,7 +128,6 @@ export class Shelf {
     this.sets = this.initial.sets.map((set) => ({ ...set, items: set.items.map((item) => ({ ...item })) }));
     this.earlier = this.initial.earlier.map((item) => ({ ...item }));
     this.project = null;
-    this.tab = "recent";
     this.toast = "";
     clearTimeout(this.toastTimer);
     this.render();
@@ -162,7 +162,6 @@ export class Shelf {
     }
     set.items.unshift(item);
     this.project = null;
-    this.tab = "recent";
     this.render();
   }
 
@@ -291,52 +290,32 @@ export class Shelf {
 
   footer() {
     const foot = el("div", "shelf-foot");
-    const tabs = el("div", "tabs");
-    const recentCount = this.sets.reduce((sum, set) => sum + set.items.length, 0);
-    for (const [name, label, count] of [["recent", "Recent", recentCount], ["earlier", "Earlier", this.earlier.length]]) {
-      const tab = el("button", "", label, el("small", "", String(count)));
-      tab.type = "button";
-      tab.setAttribute("aria-pressed", String(this.tab === name));
-      tab.addEventListener("click", () => {
-        this.tab = name;
-        this.show();
-      });
-      tabs.append(tab);
-    }
-    foot.append(tabs);
-    if (this.tab === "earlier" && this.earlier.some((item) => item.used)) {
-      const clear = el("button", "clear", "Clear Used");
-      clear.type = "button";
-      clear.addEventListener("click", () => {
-        this.earlier = this.earlier.filter((item) => !item.used);
-        this.render();
-      });
-      foot.append(clear);
-    }
+    const clear = el("button", "clear", "Clear Used");
+    clear.type = "button";
+    clear.addEventListener("click", () => {
+      this.earlier = this.earlier.filter((item) => !item.used);
+      this.render();
+    });
+    foot.append(clear);
     return foot;
   }
 
   render() {
-    if (!this.earlier.length) this.tab = "recent";
     const list = el("div", "shelf-list");
     const projects = this.projectBar();
-    // A project's items show together, whether recent or earlier.
+    // The newest sets come first, then older files below them. A project shows all of its own.
     const inView = (item) => !this.project || item.project === this.project;
-    if (this.tab === "recent" || this.project) {
-      for (const set of this.sets) {
-        const items = set.items.filter(inView);
-        if (items.length) list.append(this.row(set, items));
-      }
+    for (const set of this.sets) {
+      const items = set.items.filter(inView);
+      if (items.length) list.append(this.row(set, items));
     }
-    if (this.tab === "earlier" || this.project) {
-      const files = this.earlier.filter(inView);
-      if (files.length) list.append(el("div", "set used", ...files.map((item) => this.fileLine(item))));
-    }
-    if (!list.childElementCount) list.append(el("p", "shelf-toast", this.items.length ? "No recent items." : "No items on this shelf."));
+    const files = this.earlier.filter(inView);
+    if (files.length) list.append(el("div", "set used", ...files.map((item) => this.fileLine(item))));
+    if (!list.childElementCount) list.append(el("p", "shelf-toast", "No items on this shelf."));
 
     const parts = [this.header(), projects.childElementCount ? projects : null, list];
     if (this.toast) parts.push(el("p", "shelf-toast", this.toast));
-    parts.push(this.earlier.length && !this.project ? this.footer() : el("div", "shelf-pad"));
+    parts.push(this.earlier.some((item) => item.used) && !this.project ? this.footer() : el("div", "shelf-pad"));
     this.root.replaceChildren(...parts.filter(Boolean));
   }
 }
