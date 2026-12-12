@@ -501,3 +501,25 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
     try #require(!levels.isEmpty)
     #expect(levels[SmartSelect.likely(levels)].rect.isClose(to: button, within: 3))
 }
+
+@Test func adaptiveExportRemovesOnlyThePageOutsideMatchingRoundedCorners() throws {
+    var frame = CaptureFrame(.adaptive)
+    func card(_ bounds: CGRect, radius: CGFloat, extra: Bool = false) -> CGImage {
+        canvas { context in
+            context.setFillColor(CGColor(gray: 0.3, alpha: 1))
+            context.addPath(CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil))
+            context.fillPath()
+            if extra { context.fill(CGRect(x: 2, y: 80, width: 4, height: 6)) }
+        }
+    }
+    for bounds in [CGRect(x: 0, y: 0, width: 599, height: 300), CGRect(x: 26, y: 12, width: 568, height: 276)] {
+        let fit = try #require(frame.roundedSubject(in: card(bounds, radius: 12)))
+        #expect(fit.rect == bounds)
+        #expect(abs(fit.radius - 12) <= 2)
+        #expect(frame.roundedSubject(in: card(bounds, radius: 0)) == nil)
+    }
+    let inset = CGRect(x: 12, y: 12, width: 576, height: 276)
+    #expect(frame.roundedSubject(in: card(inset, radius: 12, extra: true)) == nil)
+    frame.rounding = 0
+    #expect(frame.roundedSubject(in: card(inset, radius: 12)) == nil)
+}

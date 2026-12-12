@@ -194,6 +194,52 @@ public struct CaptureFrame: Codable, Hashable, Sendable {
 
     public func radius(shortSide: CGFloat) -> CGFloat { min(0.5, max(0, rounding ?? cornerShare)) * shortSide }
 
+    /// A screen crop can include the page behind a rounded photo. Measure the
+    /// covered copy at pixel resolution, including any extra row or column.
+    public func roundedSubject(in image: CGImage) -> (rect: CGRect, radius: CGFloat)? {
+        let w = image.width, h = image.height, stride = image.bytesPerRow
+        guard background == .adaptive, rounding == nil, min(w, h) >= 16,
+              image.bitsPerPixel == 32, let data = image.dataProvider?.data as Data?,
+              stride >= w * 4, data.count / stride >= h else { return nil }
+        return data.withUnsafeBytes { bytes in
+            // Only equality matters here, so the channel order doesn't matter.
+            func pixel(_ x: Int, _ y: Int) -> UInt32 {
+                bytes.loadUnaligned(fromByteOffset: y * stride + x * 4, as: UInt32.self)
+            }
+            let page = pixel(0, 0)
+            guard pixel(w - 1, 0) == page, pixel(0, h - 1) == page, pixel(w - 1, h - 1) == page else { return nil }
+
+            // Only skip entirely blank margins. Keep any mark outside the card.
+            func column(_ x: Int) -> Bool { (0..<h).contains { pixel(x, $0) != page } }
+            func row(_ y: Int) -> Bool { (0..<w).contains { pixel($0, y) != page } }
+            guard let left = (0...w / 16).first(where: column),
+                  let right = (0...w / 16).first(where: { column(w - 1 - $0) }),
+                  let top = (0...h / 16).first(where: row),
+                  let bottom = (0...h / 16).first(where: { row(h - 1 - $0) }) else { return nil }
+            let rect = CGRect(x: left, y: top, width: w - left - right, height: h - top - bottom)
+            let corners = [(left, top, 1, 1), (w - right - 1, top, -1, 1),
+                           (left, h - bottom - 1, 1, -1), (w - right - 1, h - bottom - 1, -1, -1)]
+            // The diagonal meets a circle at (1 - 1/√2) times its radius.
+            let half = Int(min(rect.width, rect.height)) / 2
+            guard let d = (0..<half).first(where: { pixel(left + $0, top + $0) != page }), d >= 2 else { return nil }
+            let radius = (CGFloat(d) + 0.5) / (1 - 1 / CGFloat(2).squareRoot())
+            guard radius <= CGFloat(half) + 2 else { return nil }
+            // Trace both halves of each arc. The first non-page pixel on
+            // every scan line must be within two pixels of the same circle.
+            for (x, y, dx, dy) in corners {
+                for i in 0...d {
+                    func follows(_ at: (Int) -> UInt32) -> Bool {
+                        guard let j = (0...Int(radius)).first(where: { at($0) != page }) else { return false }
+                        return abs(hypot(radius - CGFloat(i) - 0.5, radius - CGFloat(j) - 0.5) - radius) <= 2
+                    }
+                    guard follows({ pixel(x + $0 * dx, y + i * dy) }),
+                          follows({ pixel(x + i * dx, y + $0 * dy) }) else { return nil }
+                }
+            }
+            return (rect, min(CGFloat(half), radius + 1))
+        }
+    }
+
     public func inset(shortSide: CGFloat) -> CGFloat {
         guard background != .clean else { return 0 }
         if let insetShare { return (min(0.5, max(0, insetShare)) * shortSide).rounded() }

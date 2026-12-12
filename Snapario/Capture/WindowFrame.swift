@@ -26,10 +26,20 @@ nonisolated enum WindowFrame {
         }
         context.restoreGState()
         let darkInk = strip?.prepareBackground(on: context)
-        let rect = plan.picture
+        var rect = plan.picture
+        var picture = image
+        var detectedRadius: CGFloat?
+        if let fit = frame.roundedSubject(in: image), let crop = image.cropping(to: fit.rect) {
+            // Keep the original scale and centre the card on whole pixels.
+            let scale = rect.width / CGFloat(image.width)
+            let w = fit.rect.width * scale, h = fit.rect.height * scale
+            rect = CGRect(x: floor(rect.midX - w / 2), y: floor(rect.midY - h / 2), width: w, height: h)
+            picture = crop
+            detectedRadius = fit.radius * scale
+        }
         let short = min(rect.width, rect.height)
         let bezel = frame.device == true ? min(plan.gap * 0.6, short * 0.029) : 0
-        let radius = frame.background == .clean ? 0 : max(frame.radius(shortSide: short), bezel * 3)
+        let radius = frame.background == .clean ? 0 : max(detectedRadius ?? frame.radius(shortSide: short), bezel * 3)
         let path = CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil)
         context.saveGState()
         if strip != nil { context.clip(to: content) }
@@ -46,7 +56,7 @@ nonisolated enum WindowFrame {
             context.fillPath()
         }
         if radius > 0 { context.addPath(path); context.clip() }
-        context.draw(image, in: rect)
+        context.draw(picture, in: rect)
         if frame.background != .clean, let border = frame.border, border > 0 {
             context.addPath(path)
             context.setLineWidth(border * 2)
