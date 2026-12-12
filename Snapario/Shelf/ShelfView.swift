@@ -103,6 +103,7 @@ struct ShelfView: View {
                         // Each list starts at its own top.
                         .id("\(arrivals) \(chosen ?? "")")
                 }
+                if let id = store.undoID { undoBar(id) }
                 if !store.selected.isEmpty { selectionBar }
                 if let toast = store.toast {
                     Text(toast)
@@ -142,6 +143,7 @@ struct ShelfView: View {
             }
             .animation(.snappy(duration: 0.22), value: project)
             .animation(.snappy(duration: 0.22), value: store.toast)
+            .animation(.snappy(duration: 0.22), value: store.undoID)
             .animation(.snappy(duration: 0.22), value: current.map(\.id))
             .animation(.easeOut(duration: 0.12), value: store.dragging)
             .dropDestination(for: URL.self) { urls, _ in
@@ -257,28 +259,39 @@ struct ShelfView: View {
         .frame(height: 40)
     }
 
+    /// For a few seconds after a screenshot, the way to take it back. It has a row of its own,
+    /// so the header never gives up room to it. The pill drains as the time runs out. Click it,
+    /// or swipe it left.
+    private func undoBar(_ id: UUID) -> some View {
+        Button { store.undoCapture(id) } label: {
+            Label("Undo Screenshot", systemImage: "arrow.uturn.backward")
+                .font(.callout.weight(.medium))
+                .foregroundStyle(Brand.orange)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background { UndoTimer(seconds: ShelfStore.undoSeconds) }
+                .clipShape(.capsule)
+                .contentShape(.capsule)
+        }
+        .buttonStyle(.plain)
+        .help("Move the screenshot to the Trash. Click or swipe left.")
+        .checkpoint("undoCapture")
+        .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { drag in
+            if drag.translation.width < -28, abs(drag.translation.height) < 20 { store.undoCapture(id) }
+        })
+        .padding(.horizontal, 10)
+        .padding(.top, 8)
+        .transition(.opacity)
+        .id(id)
+    }
+
     /// The strip along the top: close on the left, the grabber that moves the shelf, and on
     /// the right what makes something new.
     private var header: some View {
         HStack(spacing: 6) {
             ShelfButton(title: "Hide Shelf", symbol: "xmark", action: onClose)
                 .checkpoint("hide")
-            if let id = store.undoID {
-                Button { store.undoCapture(id) } label: {
-                    Label("Undo", systemImage: "arrow.uturn.backward")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Brand.orange)
-                        .frame(height: 24)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .help("Move the last screenshot to the Trash. Click or swipe left.")
-                .checkpoint("undoCapture")
-                .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { drag in
-                    if drag.translation.width < -28, abs(drag.translation.height) < 20 { store.undoCapture(id) }
-                })
-                .id(id)
-            }
             Spacer(minLength: 0)
                 .overlay {
                     Capsule()
@@ -315,6 +328,20 @@ struct ShelfView: View {
         .padding(.horizontal, 10)
         .frame(height: 40)
         .background(WindowDragArea())
+    }
+}
+
+/// The pill behind the Undo row: full when it appears, empty when Undo is gone.
+private struct UndoTimer: View {
+    let seconds: Double
+    @State private var left = 1.0
+
+    var body: some View {
+        GeometryReader { box in
+            Color.primary.opacity(0.06)
+            Brand.orange.opacity(0.13).frame(width: box.size.width * left)
+        }
+        .onAppear { withAnimation(.linear(duration: seconds)) { left = 0 } }
     }
 }
 

@@ -84,7 +84,7 @@ Click **Compare** on a **Before & After** pair, or ⌘-click pictures and choose
 
 ### Keep or remove items
 
-For up to ten seconds after a single screenshot, click **Undo** or swipe left on that button to move the screenshot to the Trash. This leaves anything you copied afterward on the clipboard.
+For up to ten seconds after a single screenshot, a row at the bottom of the shelf offers **Undo Screenshot**. Click it or swipe it left to move the screenshot to the Trash. The row drains as the time runs out. This leaves anything you copied afterward on the clipboard.
 
 | Action | What happens |
 |---|---|

@@ -245,6 +245,8 @@ final class ShelfStore {
     // MARK: Removing
 
     private var lastShot: UUID?
+    /// How long a new screenshot can be taken back.
+    static let undoSeconds = 10.0
     var undoID: UUID? {
         guard let id = lastShot, let shot = items.last, shot.id == id, shot.source == .snapario,
               shot.ownsFile, shot.kind == .image, shot.usedAt == nil, shot.markedUpAt == nil,
@@ -255,7 +257,7 @@ final class ShelfStore {
     func offerUndo(_ id: UUID) {
         lastShot = id
         Task { [weak self] in
-            try? await Task.sleep(for: .seconds(10))
+            try? await Task.sleep(for: .seconds(Self.undoSeconds))
             if self?.lastShot == id { self?.lastShot = nil }
         }
     }
