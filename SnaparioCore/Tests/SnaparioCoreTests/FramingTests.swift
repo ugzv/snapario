@@ -237,38 +237,32 @@ func rowsOfASet(aspects: [CGFloat], rows: Int, expected: [Int]) {
     #expect(CaptureFrame.Preset.agent.frame.footer == false)
 }
 
-@Test func adaptiveBackgroundContrastsWithTheEdgesAndIgnoresTransparentPixels() {
+@Test func adaptiveTakesItsHueFromThePictureAndIgnoresTransparentPixels() {
     let blue: [UInt8] = [50, 165, 255, 255]
     let black: [UInt8] = [10, 10, 10, 255]
-    let dark = AdaptivePalette(rgba: Array(repeating: blue, count: 25).flatMap { $0 }, side: 5)
-    #expect((0.5...0.68).contains(dark.hue) && dark.dark)
+    #expect((0.5...0.68).contains(AdaptivePalette(rgba: Array(repeating: blue, count: 25).flatMap { $0 }, side: 5).hue))
     let orange: [UInt8] = [175, 70, 5, 255]
-    let light = AdaptivePalette(rgba: (orange + [0, 0, 0, 0] + black + orange), side: 2)
-    #expect(light.hue < 0.16 && !light.dark)
-    var white = Array(repeating: UInt8(255), count: 100)
-    for y in 1...3 {
-        for x in 1...3 {
-            let start = (y * 5 + x) * 4
-            white.replaceSubrange(start..<(start + 4), with: black)
-        }
-    }
-    #expect(AdaptivePalette(rgba: white, side: 5).dark)
-    #expect(!AdaptivePalette(rgba: black, side: 1).dark)
-    #expect(AdaptivePalette(rgba: [0, 0, 0, 0] + blue + blue + blue, side: 2).dark)
+    #expect(AdaptivePalette(rgba: orange + [0, 0, 0, 0] + black + orange, side: 2).hue < 0.16)
 }
 
-@Test func adaptivePatternUsesVisibleColorAcrossHuesAndIgnoresSmallAccents() {
-    let white: [UInt8] = [255, 255, 255, 255]
-    let red: [UInt8] = [255, 0, 0, 255]
-    let blue: [UInt8] = [0, 0, 255, 255]
-    let clear: [UInt8] = [0, 0, 0, 0]
-    func pattern(_ pixels: [[UInt8]]) -> AdaptivePalette.Pattern {
-        AdaptivePalette(rgba: pixels.flatMap { $0 }, side: 10).pattern
+/// Orange captures used to get brown edges, and white ones a smear of near black.
+@Test(arguments: [false, true])
+func backdropsStayColourfulAndBrightForEveryHue(deep: Bool) {
+    for step in 0..<36 {
+        let color = Tint(lightness: 0.7, chroma: 0.1, hue: Double(step) / 36).shown
+        let rgb = Tint.linear(color.lab)
+        let pixel = (0..<3).map { UInt8(255 * pow(min(1, max(0, rgb[$0])), 1 / 2.2)) } + [255]
+        let picture = Array(repeating: pixel, count: 16).flatMap { $0 }
+        for flow in [0, 0.5, 1] {
+            let pixels = Backdrop(AdaptivePalette(rgba: picture, side: 4), deep: deep).pixels(width: 24, height: 24, flow: flow)
+            for at in stride(from: 0, to: pixels.count, by: 4) {
+                let seen = Tint(red: Double(pixels[at]) / 255, green: Double(pixels[at + 1]) / 255, blue: Double(pixels[at + 2]) / 255)
+                #expect(seen.chroma > 0.04 && seen.lightness > (deep ? 0.45 : 0.64))
+                // Under the picture, where the footer's dark type goes.
+                if !deep, flow <= 0.5, at / 4 >= 22 * 24 { #expect(seen.lightness > 0.76) }
+            }
+        }
     }
-    #expect(pattern([red] + Array(repeating: white, count: 99)) == .mist)
-    #expect(pattern(Array(repeating: [red, blue], count: 50).flatMap { $0 }) == .wash)
-    #expect(pattern([red] + Array(repeating: clear, count: 99)) == .wash)
-    #expect(pattern(Array(repeating: clear, count: 100)) == .mist)
 }
 
 @Test func adaptiveKeepsPurpleCardsPurpleAndVariesTheFrameWithCoverage() {
@@ -280,9 +274,8 @@ func rowsOfASet(aspects: [CGFloat], rows: Int, expected: [Int]) {
         return AdaptivePalette(rgba: pixels.flatMap { $0 }, side: 10, icon: yellow)
     }
     let card = frame(12), banner = frame(84)
-    #expect((0.63...0.72).contains(card.hue) && card.dark)
-    #expect((0.63...0.72).contains(banner.hue) && !banner.dark)
-    #expect(card.pattern != banner.pattern)
+    #expect((0.63...0.72).contains(card.hue) && (0.63...0.72).contains(banner.hue))
+    #expect(card.intensity < banner.intensity)
 }
 
 @Test func adaptiveRecognizesPaleCreamOnAnOtherwiseWhitePage() {
@@ -329,7 +322,7 @@ func rowsOfASet(aspects: [CGFloat], rows: Int, expected: [Int]) {
     let red: [UInt8] = [255, 0, 0, 255]
     let plain = AdaptivePalette(rgba: white, side: 2)
     let page = AdaptivePalette(rgba: white, side: 2, icon: red)
-    #expect(page.dark && page.hue == plain.hue)
+    #expect(page.hue == plain.hue)
     #expect(abs(page.secondary - plain.secondary) <= 6 / 360.0)
     #expect(AdaptivePalette(rgba: white, side: 2, icon: white).hue == plain.hue)
 }

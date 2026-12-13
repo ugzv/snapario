@@ -2,35 +2,33 @@ import Foundation
 
 /// Measured on the covered picture, in premultiplied RGBA.
 public struct AdaptivePalette: Sendable {
-    public enum Pattern: Sendable { case mist, halftone, wash }
-
     public let hue: CGFloat
     public let secondary: CGFloat
     public let intensity: CGFloat
     public let center: CGPoint
-    public let dark: Bool
-    public let sparse: Bool
-    public let pattern: Pattern
+
+    /// The two hues as the eye spaces them, for mixing in a `Backdrop`.
+    var tintHue: Double { Self.tintHue(hue) }
+    var secondTintHue: Double { Self.tintHue(secondary) }
+
+    private static func tintHue(_ hue: CGFloat) -> Double {
+        func channel(_ offset: Double) -> Double {
+            min(1, max(0, abs((Double(hue) * 6 + offset).truncatingRemainder(dividingBy: 6) - 3) - 1))
+        }
+        return Tint(red: channel(0), green: channel(4), blue: channel(2)).hue
+    }
 
     public init(rgba: [UInt8], side: Int, icon: [UInt8] = []) {
         let picture = Sample(rgba, side: side)
-        dark = picture.dark
         // Neutral pages range from warm paper to cool graphite as the ink coverage grows.
         let hue = picture.hue ?? (picture.brightness > 0.88 ? CGFloat(0.095) : 0.45)
         self.hue = hue
         intensity = min(1, sqrt(picture.energy) * 2)
         center = picture.center
-        if picture.energy > 0.1 {
-            pattern = .wash
-        } else if picture.energy > 0.01 && picture.concentration > 0.6 {
-            pattern = .halftone
-        } else {
-            pattern = .mist
-        }
 
         // On mostly neutral screens a smaller accent can be far from the main
-        // hue. Keep it in the light and shadow stops, with a soft transition.
-        sparse = picture.energy < 0.01
+        // hue. Keep both, so the colours run from one to the other.
+        let sparse = picture.energy < 0.01
         let distances: ClosedRange<CGFloat> = sparse ? 0.1...0.5 : 0.05...0.21
         let neighbor = picture.votes.indices.filter {
             distances.contains(abs(Self.delta(CGFloat($0) / CGFloat(Self.binCount) - hue)))
@@ -54,10 +52,8 @@ public struct AdaptivePalette: Sendable {
         var hue: CGFloat?
         var total: CGFloat = 0
         var energy: CGFloat = 0
-        var concentration: CGFloat = 0
         var center = CGPoint(x: 0.5, y: 0.5)
         var brightness: CGFloat = 1
-        var dark: Bool { brightness >= 0.57 }
 
         init(_ rgba: [UInt8], side: Int) {
             guard side > 0 else { return }
@@ -98,7 +94,6 @@ public struct AdaptivePalette: Sendable {
             energy = total / area
             center = CGPoint(x: moment.x / total / CGFloat(side), y: moment.y / total / CGFloat(side))
             let strongest = votes.indices.max { votes[$0] < votes[$1] } ?? 0
-            concentration = votes[strongest] / total
             // Even a light cream panel can carry a consistent tint.
             if energy > 0.001 { hue = CGFloat(strongest) / CGFloat(votes.count) }
         }

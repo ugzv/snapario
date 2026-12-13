@@ -142,7 +142,7 @@ In **Settings → Sharing**, choose a preset or **Customize** for each type of c
 
 Star a background to save it as a favorite. You can also choose a solid color, transparency or an imported image. Snapario saves wallpaper copies and imported images locally. Identical images share a file. Removing an image from the gallery leaves existing designs intact.
 
-Adaptive uses the position and brightness of colors in the picture to place washes, clouds or fading dots. A website icon can shift the secondary hue by up to six degrees. Browser and app icons don’t affect the palette. Set **Pattern** to zero for a plain gradient.
+Adaptive takes two hues from the picture and blends the bright, clean colors between them around its edges. The strongest color goes to the side that has the most of it in the picture. A website icon can shift the second hue by up to six degrees. Browser and app icons don’t affect the palette. Use **Flow** to bend the colors, or set it to zero for straight blends.
 
 Adaptive keeps detected corners. If all four corners are plain and opaque, it rounds them by 1.2% of the shorter side. Set **Frame → Corners** to zero for square corners. **Frame** also controls padding, border, tone, device frame and shadow. The automatic shadow adjusts to the surrounding brightness and available space.
 

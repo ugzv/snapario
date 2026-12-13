@@ -51,7 +51,7 @@ struct StyleControls: View {
                     ColorPicker("Color", selection: solidColor, supportsOpacity: false)
                 }
                 if frame.background == .adaptive {
-                    slider("Pattern", $frame.patternStrength, fallback: CaptureFrame.defaultPatternStrength, range: 0...1)
+                    slider("Flow", $frame.patternStrength, fallback: CaptureFrame.defaultPatternStrength, range: 0...1)
                 }
                 if frame.background == .desktop || frame.background == .custom {
                     slider("Blur", $frame.blur, fallback: 0, range: 0...0.065)
@@ -148,7 +148,7 @@ struct StyleControls: View {
         if !favoritesOnly || favorite {
             StyleTile(
                 title: asset?.name ?? style.rawValue.capitalized,
-                help: style == .adaptive ? "Use colors from this picture for the gradient and pattern" : nil,
+                help: style == .adaptive ? "Build a gradient from the colors in this picture" : nil,
                 selected: style == frame.background && asset?.id == frame.wallpaper && frame.agent != true,
                 favorite: favorite,
                 choose: { choose(style, id: asset?.id) },
