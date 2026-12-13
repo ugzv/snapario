@@ -11,6 +11,8 @@ public struct ScreenBox: Hashable, Sendable {
         case label
         /// A photo or another picture, which is one thing however much is in it.
         case picture
+        /// Things that belong together by the space around them, such as a photo with its caption.
+        case group
     }
 
     var isDetail: Bool { kind == .content || kind == .label }
@@ -179,9 +181,20 @@ public enum ScreenBoxes {
         }
         // A frame holding a picture and next to nothing else, such as a photo with a plain
         // backdrop, is seen as one picture.
-        let frames = surfaces.map(\.rect).filter {
+        func color(_ x: Int, _ y: Int) -> SIMD3<Int> {
+            let at = (y * scale * pixelsWide + x * scale) * 4
+            return SIMD3(Int(rgba[at]), Int(rgba[at + 1]), Int(rgba[at + 2]))
+        }
+        let edges = zip(left, above).map { $0 || $1 }
+        let frames = surfaces.map(\.rect).filter { card in
             // A surface as large as the picture is the page, not a frame.
-            $0.width * $0.height < CGFloat(width * height) / 2 && isFrame($0, of: pictures, writing: writing, width: width)
+            guard card.width * card.height < CGFloat(width * height) / 2 else { return false }
+            if isFrame(card, of: pictures, writing: writing, width: width) { return true }
+            let backdrop = color(Int(card.midX), Int(card.minY) + 3)
+            return Groups.isOnePicture(card, edges: edges, width: width) { x, y in
+                let off = color(x, y) &- backdrop
+                return max(abs(off.x), abs(off.y), abs(off.z)) <= 8
+            }
         }
         let seen = icons + frames + pictures.filter { picture in !frames.contains { $0.insetBy(dx: -3, dy: -3).contains(picture) } }
         let apart = whole.filter { piece in
@@ -195,12 +208,21 @@ public enum ScreenBoxes {
         let inside = apart.filter { piece in
             !posts.contains { $0.minY == 0 && piece.rect.minY < $0.maxY && piece.rect.maxY > $0.maxY + 10 }
         }
-        let boxes = distinct(captions + seen.map { ScreenBox($0, .picture) } + loose + inside + posts.map { ScreenBox($0, .surface) })
-        return boxes.map { box in
-            guard !box.isDetail else { return box }
+        let groups = Groups.find(writing: writing, cards: loose.map(\.rect), pictures: seen, width: width, height: height)
+        let boxes = distinct(captions + seen.map { ScreenBox($0, .picture) } + loose + inside
+            + posts.map { ScreenBox($0, .surface) } + groups.map { ScreenBox($0, .group) })
+        /// Whether letters go on right beside a box, so it is cut out of a word.
+        func isMidWord(_ rect: CGRect) -> Bool {
+            let rows = max(0, Int(rect.minY))..<min(height, Int(rect.maxY))
+            return [Int(rect.minX) - 4..<Int(rect.minX) - 1, Int(rect.maxX) + 1..<Int(rect.maxX) + 4].allSatisfy { side in
+                side.clamped(to: 0..<width).contains { x in rows.contains { writing[$0 * width + x] } }
+            }
+        }
+        return boxes.compactMap { box in
+            guard !box.isDetail, box.kind != .group else { return box }
             // Very short strips of solid ink are often the outline of an underlined word.
             if box.kind == .surface, box.rect.height <= 18, box.rect.width > box.rect.height * 2 {
-                return ScreenBox(box.rect, .label)
+                return isMidWord(box.rect) ? nil : ScreenBox(box.rect, .label)
             }
             var fitted = box
             fitted.cornerRadius = cornerRadius(of: box.rect, left: left, above: above, width: width)
@@ -605,7 +627,7 @@ public enum ScreenBoxes {
     /// One box for each spot: where two have every side within a few points, the surface
     /// stays, or else the larger.
     private static func distinct(_ boxes: [ScreenBox]) -> [ScreenBox] {
-        func rank(_ kind: ScreenBox.Kind) -> Int { kind == .picture ? 0 : kind == .surface ? 1 : kind == .label ? 2 : 3 }
+        func rank(_ kind: ScreenBox.Kind) -> Int { kind == .picture ? 0 : kind == .surface ? 1 : kind == .label ? 2 : kind == .content ? 3 : 4 }
         let ordered = boxes.sorted { a, b in
             if a.kind != b.kind { return rank(a.kind) < rank(b.kind) }
             return a.rect.width * a.rect.height > b.rect.width * b.rect.height

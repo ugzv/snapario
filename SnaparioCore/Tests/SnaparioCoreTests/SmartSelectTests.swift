@@ -15,6 +15,10 @@ private func picture(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGF
     ScreenBox(CGRect(x: x, y: y, width: width, height: height), .picture)
 }
 
+private func group(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) -> ScreenBox {
+    ScreenBox(CGRect(x: x, y: y, width: width, height: height), .group)
+}
+
 private let card = surface(100, 100, 600, 300)
 
 /// Each case: what is on screen, where the pointer is, and what a click should take.
@@ -66,6 +70,17 @@ private let pickCases: [(String, [ScreenBox], CGPoint, CGRect)] = [
      CGPoint(x: 250, y: 200), CGRect(x: 100, y: 140, width: 300, height: 140)),
     ("a large photo does not select the card and its caption", [card, picture(115, 115, 570, 210)],
      CGPoint(x: 250, y: 200), CGRect(x: 115, y: 115, width: 570, height: 210)),
+    // Prevents: the words of two pills close together being picked across both.
+    ("a pill beside another is itself", [surface(100, 100, 60, 24), surface(162, 100, 60, 24), content(110, 106, 102, 12), content(110, 106, 40, 12)],
+     CGPoint(x: 130, y: 112), CGRect(x: 100, y: 100, width: 60, height: 24)),
+    // Prevents: one short word picked out of a sentence because it has no tall letters.
+    ("a low word is part of its line", [content(300, 154, 24, 8), content(120, 150, 480, 17)],
+     CGPoint(x: 310, y: 158), CGRect(x: 120, y: 150, width: 480, height: 17)),
+    // Prevents: the blank between things taking only some of a small card, or all of a large one.
+    ("the blank in a small card is the card", [surface(0, 0, 1440, 900), card, group(120, 120, 400, 160), content(120, 120, 150, 12), content(110, 360, 150, 12)],
+     CGPoint(x: 300, y: 200), card.rect),
+    ("the blank in a group of a large card is the group", [surface(0, 0, 1440, 900), card, group(120, 120, 200, 60), content(120, 120, 150, 12), content(120, 168, 150, 12)],
+     CGPoint(x: 200, y: 150), CGRect(x: 120, y: 120, width: 200, height: 60)),
     // Prevents: a click on a card's empty space taking something inside it.
     ("empty space is the card", [card, content(120, 150, 400, 12)], CGPoint(x: 600, y: 350), card.rect),
 ]

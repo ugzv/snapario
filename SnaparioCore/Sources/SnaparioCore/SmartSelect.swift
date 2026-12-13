@@ -47,13 +47,27 @@ public enum SmartSelect {
     /// itself is the last level.
     public static func levels(at point: CGPoint, in boxes: [ScreenBox], window: CGRect?) -> [ScreenBox] {
         let room = window?.insetBy(dx: -3, dy: -3) ?? .infinite
-        let under = boxes
+        let here = boxes
             .filter { $0.contains(point) && room.contains($0.rect) }
             .sorted { area($0.rect) < area($1.rect) }
+        // Words in neighbouring pills can run together across a narrow gap. The pill round its
+        // own word is what is seen.
+        let pills = here.filter { pill in
+            pill.kind == .surface && (18...64).contains(pill.rect.height) && here.contains {
+                $0.isDetail && pill.rect.insetBy(dx: 2, dy: 2).contains($0.rect) && $0.rect.width * 4 >= pill.rect.width
+            }
+        }
+        let under = here.filter { box in
+            !box.isDetail || !pills.contains { pill in
+                box.rect.height <= pill.rect.height && (box.rect.minX < pill.rect.minX - 3 || box.rect.maxX > pill.rect.maxX + 3)
+            }
+        }
+        let groups = under.filter { $0.kind == .group }
         // Whitespace sometimes joins a link to part of the preceding word. Keep
         // smaller words only when they fit inside the stronger visual boundary.
         let label = under.first { $0.kind == .label }?.rect
         var levels: [ScreenBox] = under.reduce(into: []) { levels, box in
+            if box.kind == .group { return }
             if box.kind == .content, let label {
                 if area(box.rect) < area(label) * 1.25,
                    area(box.rect) * 1.25 > area(label) || !label.insetBy(dx: -3, dy: -3).contains(box.rect) { return }
@@ -66,11 +80,32 @@ public enum SmartSelect {
             if box.kind == .surface, box.rect.height <= 24, (box.cornerRadius ?? 0) <= 5,
                under.contains(where: { $0.isDetail && $0.rect.width >= box.rect.width * 1.6
                    && abs($0.rect.midY - box.rect.midY) <= 3 && $0.rect.height <= box.rect.height + 5 }) { return }
+            // So can two letters of a tightly set heading that touch. A control has a label.
+            if box.kind == .surface, box.rect.height <= 48, box.rect.width <= box.rect.height * 3,
+               under.contains(where: { $0.isDetail && $0.rect.width >= box.rect.width * 2 && $0.rect.height <= box.rect.height * 1.7
+                   && $0.rect.insetBy(dx: -2, dy: -2).contains(box.rect) }),
+               !boxes.contains(where: { $0.isDetail && box.rect.contains($0.rect) }) { return }
             if let last = levels.last {
                 guard area(box.rect) >= area(last.rect) * 1.25,
                       box.rect.insetBy(dx: -3, dy: -3).contains(last.rect) else { return }
             }
             levels.append(box)
+        }
+        // Groups fill the steps between what has an edge or words of its own.
+        for group in groups {
+            let next = levels.firstIndex { area($0.rect) > area(group.rect) } ?? levels.count
+            if next > 0, !isStep(from: levels[next - 1].rect, to: group.rect)
+                || !group.rect.insetBy(dx: -3, dy: -3).contains(levels[next - 1].rect) { continue }
+            if next < levels.count, area(levels[next].rect) < area(group.rect) * 1.25
+                || !levels[next].rect.insetBy(dx: -3, dy: -3).contains(group.rect) { continue }
+            // Some of the words of one line are not a group.
+            if next < levels.count, levels[next].isDetail, levels[next].rect.height <= group.rect.height * 1.5 { continue }
+            // All there is in a card is the card, so it is not a step of its own.
+            if next < levels.count, levels[next].kind == .surface, area(levels[next].rect) <= area(group.rect) * 2.5 {
+                let card = levels[next].rect.insetBy(dx: 2, dy: 2), all = group.rect.insetBy(dx: -3, dy: -3)
+                if !boxes.contains(where: { $0.kind != .group && card.contains($0.rect) && !all.contains($0.rect) }) { continue }
+            }
+            levels.insert(group, at: next)
         }
         guard let window else { return levels }
         // What is all but the window is the window.
@@ -107,11 +142,13 @@ public enum SmartSelect {
     /// round it, kept inside what holds it.
     public static func cut(_ index: Int, of levels: [ScreenBox]) -> CGRect {
         let box = levels[index]
-        guard box.isDetail else { return box.rect }
+        guard box.isDetail || box.kind == .group else { return box.rect }
         // Preserve the clear space around a large isolated wordmark or icon.
         let rect = box.rect
         let padding: CGFloat
-        if isIcon(rect) {
+        if box.kind == .group {
+            padding = air
+        } else if isIcon(rect) {
             padding = max(2, (20 - min(rect.width, rect.height)) / 2)
         } else if box.kind == .content, (36...54).contains(rect.height), rect.width <= rect.height * 4 {
             padding = 2
@@ -147,16 +184,28 @@ public enum SmartSelect {
         // Once we have a column or a complete line, widening it to include
         // another column or a whole grid loses what the pointer singled out.
         if block.height > 32, block.width > part.width * 1.6, part.width >= 160 || block.height > part.height * 1.5 { return false }
-        if block.width > part.width * 4, block.height > part.height * 1.6, block.width > 360 { return false }
+        // One line is taller than a word of it with no tall letters, such as "one".
+        if block.width > part.width * 4, block.height > max(part.height * 1.6, 22), block.width > 360 { return false }
         if part.height > 48, block.height > part.height * 1.5 { return false }
         if block.width > 500, block.width > part.width * 5, part.width >= 60, part.height >= 20 { return false }
         return block.height <= 48 || block.height <= tallestBlock && block.width >= narrowestProse
+    }
+
+    /// Whether a group is seen to be more than what is in it. One line under a photo adds
+    /// little to its size and is still a caption.
+    private static func isStep(from inner: CGRect, to outer: CGRect) -> Bool {
+        area(outer) >= area(inner) * 1.25
+            || outer.height - inner.height >= max(16, inner.height * 0.1)
+            || outer.width - inner.width >= max(16, inner.width * 0.1)
     }
 
     /// The level a person most likely means: the button rather than its label, the paragraph
     /// rather than a word or a line of it.
     public static func likely(_ levels: [ScreenBox]) -> Int {
         var index = 0
+        // In the blank between things, a card near that size is meant before its contents.
+        if levels.first?.kind == .group, let holder = levels.dropLast().firstIndex(where: { $0.kind == .surface }),
+           area(levels[holder].rect) <= area(levels[0].rect) * 4 { return holder }
         // A picture in a frame of its own, such as one on a soft backdrop, is seen as the frame.
         if levels.count > 1, levels[0].kind == .picture, levels[1].kind == .surface {
             let photo = levels[0].rect, frame = levels[1].rect
@@ -170,21 +219,22 @@ public enum SmartSelect {
             let control = (index + 1..<levels.count).first { above in
                 let rect = levels[above].rect
                 let inset: CGFloat = levels[above].cornerRadius == rect.height / 2 ? 1 : 3
-                let row = levels.dropFirst(above + 1).first?.rect
+                let row = levels.dropFirst(above + 1).first { $0.kind != .group }?.rect
                 let split = row.map { abs($0.width - rect.width) <= 3 && $0.height >= rect.height * 1.5 && $0.height <= 78 } == true
                 return levels[above].kind == .surface && rect.height <= 64
-                    && (rect.height <= 44 || levels[above].cornerRadius != 0 || rect.width < rect.height * 1.4)
+                    && (levels[above].cornerRadius != 0 || rect.width < rect.height * 1.4 || rect.height <= 44 && rect.width <= 480)
                     && (split || rect.width <= max(now.width * 3, rect.height * 4) && area(rect) <= max(area(now) * 9, 40 * 40))
                     && rect.insetBy(dx: inset, dy: inset).contains(now)
             }
-            let next = levels[index + 1]
+            guard let above = levels.indices.dropFirst(index + 1).first(where: { levels[$0].kind != .group }) else { break }
+            let next = levels[above]
             if let control {
                 index = control
             } else if isIcon(now), next.rect.width > now.width * 6 {
                 break
             } else if levels[index].kind == .content,
                       next.kind == .label || next.kind == .content && isOneThing(next.rect, around: now) {
-                index += 1
+                index = above
             } else {
                 break
             }
@@ -222,6 +272,8 @@ public enum SmartSelect {
         bounds: CGRect? = nil
     ) -> (rect: CGRect, guides: [Guide], suggestion: CGPoint?) {
         let raw = CGRect(from: anchor, to: point)
+        // A group ends where the things in it do, so they are enough to catch on.
+        let boxes = boxes.filter { $0.kind != .group }
         var guides: [Guide] = []
         func side(_ edge: Side) -> CGFloat {
             let wanted = edge.of(raw)

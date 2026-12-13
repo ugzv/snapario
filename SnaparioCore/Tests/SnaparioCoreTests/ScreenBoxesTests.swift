@@ -287,6 +287,81 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
     #expect(widest < 120, "widest \(widest)")
 }
 
+/// Strokes the size of letters. Every word has one letter more than the last, from two to seven.
+private func write(_ context: CGContext, _ x: Int, _ y: Int, words: Int, letter: Double = 7, space: Double = 5) {
+    context.setFillColor(CGColor(gray: 0.1, alpha: 1))
+    var at = Double(x)
+    for word in 0..<words {
+        for _ in 0..<(2 + word % 6) {
+            context.fill(CGRect(x: at.rounded(), y: Double(y), width: 5, height: 11))
+            at += letter
+        }
+        at += space
+    }
+}
+
+/// Prevents: a photo and its caption on a plain page only being reachable as the whole page.
+@Test func photoWithItsCaptionIsReachable() {
+    let image = canvas { context in
+        for x in [40, 230, 420] {
+            grain(context, CGRect(x: x, y: 40, width: 140, height: 100))
+            write(context, x, 152, words: 3)
+        }
+    }
+    let levels = SmartSelect.levels(at: CGPoint(x: 300, y: 90), in: seen(image), window: nil)
+    #expect(levels.first?.kind == .picture)
+    #expect(levels.contains { $0.rect.isClose(to: CGRect(x: 230, y: 40, width: 140, height: 123), within: 3) }, "\(levels)")
+}
+
+/// Prevents: a product on a plain tile picked as one piece of the product.
+@Test func productOnAPlainTileIsThePicture() {
+    let tile = CGRect(x: 60, y: 40, width: 200, height: 200)
+    let image = canvas { context in
+        context.setFillColor(CGColor(gray: 0.95, alpha: 1))
+        context.addPath(CGPath(roundedRect: tile, cornerWidth: 12, cornerHeight: 12, transform: nil))
+        context.fillPath()
+        // A box seen from its corner: a top and two sides, each of one colour.
+        for (grey, corners) in [(0.75, [(100, 90), (170, 70), (225, 95), (150, 120)]), (0.35, [(100, 90), (150, 120), (152, 215), (104, 180)]),
+                                (0.2, [(150, 120), (225, 95), (220, 185), (152, 215)])] {
+            context.setFillColor(CGColor(gray: grey, alpha: 1))
+            context.addLines(between: corners.map { CGPoint(x: $0.0, y: $0.1) })
+            context.fillPath()
+        }
+    }
+    let levels = SmartSelect.levels(at: CGPoint(x: 160, y: 140), in: seen(image), window: nil)
+    #expect(levels[SmartSelect.likely(levels)].rect.isClose(to: tile, within: 2), "\(levels)")
+}
+
+/// Prevents: two neighbouring rows of a list, or the whole list, picked for one of them. Rows
+/// with no capitals or no descenders leave uneven blanks between evenly set lines.
+@Test func rowsOfAListAreApart() {
+    let rows = [3, 6, 2, 4, 3, 6]
+    let image = canvas { context in
+        for (row, words) in rows.enumerated() {
+            write(context, 60, 40 + row * 20, words: words)
+            if row % 2 == 0 { context.fill(CGRect(x: 74, y: 40 + row * 20, width: 4, height: 15)) }
+        }
+    }
+    let boxes = seen(image)
+    for row in rows.indices {
+        let levels = SmartSelect.levels(at: CGPoint(x: 70, y: 45 + row * 20), in: boxes, window: nil)
+        #expect(levels[SmartSelect.likely(levels)].rect.height <= 16, "row \(row): \(levels)")
+    }
+}
+
+/// Prevents: a line in a terminal picked one word at a time. Its spaces are as wide as a
+/// letter, which on a page is enough to part two links.
+@Test func terminalLineIsWhole() {
+    let image = canvas { context in
+        for line in 0..<8 { write(context, 24 + line % 3 * 8, 20 + line * 34, words: 10 - line % 2, letter: 8, space: 8) }
+    }
+    let boxes = seen(image)
+    for x in [40, 120, 300] {
+        let levels = SmartSelect.levels(at: CGPoint(x: x, y: 25), in: boxes, window: nil)
+        #expect(levels[SmartSelect.likely(levels)].rect.width > 380, "\(x): \(levels)")
+    }
+}
+
 /// A link in prose, a title beside a muted source, and a time beside a separator
 /// should each be selectable without the rest of the line.
 @Test func inlineLabelsKeepTheirOwnBoundaries() {

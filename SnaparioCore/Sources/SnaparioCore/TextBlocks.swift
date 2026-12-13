@@ -1,4 +1,4 @@
-import CoreGraphics
+import Foundation
 
 /// Reads the layout of what is written on a picture the way a person does, by its blank
 /// gaps: columns, then blocks of lines set close together, then lines, then words.
@@ -46,6 +46,9 @@ enum TextBlocks {
 
         private let rgba: [UInt8]
         private let scale: Int
+        /// The least blank that parts two things on a line. In a terminal a single space after a
+        /// comma is wider than in a page, and two spaces are a column.
+        private var leastGap = 0
 
         init(_ detail: [Bool], width: Int, height: Int, rgba: [UInt8], scale: Int) {
             self.rgba = rgba
@@ -59,6 +62,7 @@ enum TextBlocks {
                     sums[(y + 1) * stride + x + 1] = sums[y * stride + x + 1] + run
                 }
             }
+            if let letter = Self.letterWidth(self, width: width, height: height) { leastGap = Int(letter * 1.95) }
         }
 
         private func count(_ x: Range<Int>, _ y: Range<Int>) -> Int32 {
@@ -90,6 +94,17 @@ enum TextBlocks {
         /// under a tab.
         private func lines(_ region: Region) -> [Range<Int>] {
             rows(region).filter { $0.count >= 6 }
+        }
+
+        /// The lines of a paragraph nearly all reach its far side. Those of a list end where
+        /// their words do, and each is a thing of its own.
+        private func isList(_ widths: [CGFloat]) -> Bool {
+            guard widths.count >= 3, let widest = widths.max() else { return false }
+            return widths.dropLast().count { $0 < widest * 0.7 } * 3 >= widths.count - 1
+        }
+
+        private func widths(_ region: Region) -> [CGFloat] {
+            lines(region).compactMap { trimmed(Region(x: region.x, y: $0)).map { CGFloat($0.x.count) } }
         }
 
         private func columns(_ region: Region) -> [Range<Int>] {
@@ -167,7 +182,8 @@ enum TextBlocks {
                 let strip = Region(x: x..<x + 32, y: 1..<height)
                 for y in lines(strip) where (9...72).contains(y.count) && bands.insert(y).inserted {
                     let band = Region(x: 1..<width, y: y)
-                    for span in joined(columns(band), under: { _, _ in max(10, y.count * 3 / 4) }) where span.count >= 40 {
+                    let gap = max(10, y.count * 3 / 4, leastGap)
+                    for span in joined(columns(band), under: { _, _ in gap }) where span.count >= 40 {
                         // Only accept a line with clear space immediately above and below it.
                         // The strip might cut off ascenders or descenders.
                         guard let top = (1...5).map({ y.lowerBound - $0 }).first(where: { $0 >= 0 && count(span, $0..<$0+1) == 0 }),
@@ -207,7 +223,7 @@ enum TextBlocks {
                 guard first.width >= 140, first.height <= 36 else { continue }
                 var block = first, last = first
                 var spacing: CGFloat?
-                var lines = 1
+                var widths = [first.width]
                 for j in rows.indices.dropFirst(i + 1) {
                     let row = rows[j]
                     let gap = row.midY - last.midY
@@ -219,10 +235,12 @@ enum TextBlocks {
                     spacing = spacing ?? gap
                     block = block.union(row)
                     last = row
-                    lines += 1
+                    widths.append(row.width)
                     used.insert(j)
                 }
-                if lines >= 3, block.width >= 200 {
+                if isList(widths) {
+                    found.append(ScreenBox(block, .group))
+                } else if widths.count >= 3, block.width >= 200 {
                     // A shorter, overlapping run of the same lines is a partial paragraph.
                     found.removeAll { $0.kind == .content && $0.rect.height > first.height * 2.3
                         && block.insetBy(dx: -3, dy: -3).contains($0.rect) && $0.rect.width > block.width * 0.8 }
@@ -240,7 +258,7 @@ enum TextBlocks {
                 for part in parts {
                     guard let part = trimmed(part) else { continue }
                     // A row of things set well apart is not one thing.
-                    if adding, !isRowOfThings(part) { add(part, to: &found) }
+                    if adding, !isRowOfThings(part) { add(part, kind: isList(widths(part)) ? .group : .content, to: &found) }
                     read(part, into: &found, depth: depth + 1)
                 }
             }
@@ -252,6 +270,14 @@ enum TextBlocks {
 
             let lines = lines(region)
             if lines.count > 1 {
+                // Evenly spaced lines of a list would otherwise pair up by chance, where one
+                // has no descenders and the next no capitals.
+                let steps = zip(lines, lines.dropFirst()).map { $1.lowerBound + $1.upperBound - $0.lowerBound - $0.upperBound }
+                if let least = steps.min(), let most = steps.max(), most - least <= 8,
+                   isList(widths(region)) {
+                    add(region, kind: .group, to: &found)
+                    return take(lines.map { Region(x: region.x, y: $0) })
+                }
                 let blocks = joined(lines) { last, next in
                     // By the height of one line, which a block already joined has many of.
                     let line = lines.last { $0.upperBound == last.upperBound }?.count ?? next.count
@@ -319,7 +345,7 @@ enum TextBlocks {
                     && glyphs[i + 1].lowerBound - glyph.upperBound >= 2
                     && count(glyph, line.y) >= line.y.count * 3 / 2
                 let colour = bar ? Ink.divider : ink(glyph)
-                let separate = i > 0 && glyph.lowerBound - glyphs[i - 1].upperBound >= max(6, line.y.count / 2)
+                let separate = i > 0 && glyph.lowerBound - glyphs[i - 1].upperBound >= max(6, line.y.count / 2, leastGap)
                 if let last = parts.last, last.ink == colour, !separate {
                     parts[parts.count - 1].span = last.span.lowerBound..<glyph.upperBound
                 } else {
@@ -363,7 +389,29 @@ enum TextBlocks {
             let height = heights[heights.count / 2]
             // Large writing has wide spaces, yet less of them for its size.
             let apart = height > 28 ? max(height / 2, 22) : max(height * 4 / 5, 10)
-            return joined(glyphs) { _, _ in apart }
+            return joined(glyphs) { _, _ in max(apart, leastGap) }
+        }
+
+        /// How wide one letter is in a terminal, where each has the same room, or nil on a page.
+        /// Words all over the window then start on one grid, which in other fonts they never do.
+        private static func letterWidth(_ page: Page, width: Int, height: Int) -> Double? {
+            var starts = Set<Int>()
+            for x in Swift.stride(from: 32, to: width - 32, by: max(32, width / 12)) {
+                for y in page.lines(Region(x: x..<x + 32, y: 1..<height)) where (7...30).contains(y.count) {
+                    let glyphs = page.columns(Region(x: 1..<width, y: y))
+                    for (a, b) in zip(glyphs, glyphs.dropFirst()) where b.lowerBound - a.upperBound >= 4 { starts.insert(b.lowerBound) }
+                }
+            }
+            guard starts.count >= 20 else { return nil }
+            var best = (letter: 0.0, fit: 0.0)
+            for letter in Swift.stride(from: 6.0, through: 12, by: 0.01) {
+                let turns = starts.map { 2 * Double.pi * Double($0) / letter }
+                let fit = hypot(turns.reduce(0) { $0 + cos($1) }, turns.reduce(0) { $0 + sin($1) }) / Double(turns.count)
+                if fit > best.fit { best = (letter, fit) }
+            }
+            // Terminals measured 0.62 and up, web pages and other apps 0.31 and down. Few words
+            // can line up by chance, so they have to fit better.
+            return best.fit > 0.45 && best.fit * best.fit * Double(starts.count) > 12 ? best.letter : nil
         }
 
         private func isRowOfThings(_ region: Region) -> Bool {
