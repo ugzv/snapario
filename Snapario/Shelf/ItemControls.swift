@@ -115,17 +115,17 @@ private struct ControlButton: View {
     }
 }
 
-// MARK: Dark glass, for what sits on a picture
+// MARK: Dark chips, for what sits on a picture
 
-/// The dark glass that buttons on a picture sit in, so they read on any picture.
+/// The dark bar that buttons on a picture sit in, so they read on any picture.
 private struct ControlBar<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
         HStack(spacing: 0) { content }
             .padding(1.5)
-            .background(.black.opacity(0.4), in: .capsule)
-            .background(.ultraThinMaterial, in: .capsule)
+            // A flat dark, not a material: on the shelf's glass that takes the desktop's colour.
+            .background(.black.opacity(0.66), in: .capsule)
             .overlay { Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 0.5) }
             .shadow(color: .black.opacity(0.3), radius: 4, y: 1)
             .environment(\.colorScheme, .dark)
@@ -135,16 +135,18 @@ private struct ControlBar<Content: View>: View {
 /// What is so about a picture, said in its corner. Dark like the controls that take its
 /// place on hover, so it reads on any picture.
 struct CornerMark<Content: View>: View {
+    /// A lone symbol sits in a circle.
+    var round = false
     @ViewBuilder let content: Content
 
     var body: some View {
         ControlBar {
             HStack(spacing: 3) { content }
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: round ? 8 : 9, weight: round ? .bold : .semibold))
                 .foregroundStyle(.white)
-                .padding(.horizontal, 4)
-                .frame(minWidth: 14, minHeight: 14)
+                .padding(.horizontal, round ? 0 : 4)
+                .frame(minWidth: 13, minHeight: 13)
         }
-        .padding(4)
+        .padding(3)
     }
 }

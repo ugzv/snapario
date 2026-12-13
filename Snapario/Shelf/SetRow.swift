@@ -76,11 +76,13 @@ struct SetRow: View {
                             .transition(.scale(scale: 0.6).combined(with: .opacity))
                     }
                 }
+                // A line's ring reaches past it, so its picture lines up with those of other rows.
+                .padding(-FileLine.ringGap)
             } else {
                 JustifiedLayout(rows: thumbnailRows, maxHeight: compact ? 48 : thumbnailHeight, spacing: 5) {
                     // Newest first, like the sets themselves: the picture just taken is top left.
                     ForEach(visible.reversed()) { item in
-                        ItemCell(item: item, store: store, ringed: ringed(item), lifted: hoveredItem == item.id, showsSource: mixedApps)
+                        ItemCell(item: item, store: store, ringed: ringed(item), lifted: hoveredItem == item.id, showsSource: mixedApps, compact: compact)
                             .transition(.scale(scale: 0.6).combined(with: .opacity))
                     }
                 }
@@ -88,11 +90,6 @@ struct SetRow: View {
         }
         .padding(8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: 12)
-                .fill(.quaternary.opacity(wholeSetTargeted ? 0.9 : 0.45))
-                .animation(.easeOut(duration: 0.12), value: wholeSetTargeted)
-        }
         // On top of the whole row, so a drag can start anywhere in it, label included.
         .overlay { DragSurface(items: group.items, store: store) { hover = $0 } }
         // A pointer on the row may be about to drag it: get its pictures ready to hand out.
@@ -115,34 +112,17 @@ struct SetRow: View {
             if showsClear {
                 Button("Clear") { store.remove(group.items.map(\.id)) }
                     .help(group.items.removalSummary ?? "Remove this set from the shelf")
-                    .buttonStyle(.plain)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 8)
-                    .frame(height: Self.headerHeight)
-                    .background(.quaternary, in: .capsule)
+                    .buttonStyle(.pill)
                     .padding(.top, 8)
                     .padding(.trailing, 8)
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 2) {
-            if group.items.count == 2, Grouper.sameFrame(group.items[0], group.items[1]), PictureBoard.available(group.items) {
-                Button("Compare", systemImage: "rectangle.split.2x1") {
-                    PictureBoardView.open(group.items, store: store, compare: true)
-                }
-                .buttonStyle(.plain)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(Brand.orange)
-                .padding(.bottom, 3)
-            }
-            if !folded.isEmpty, !store.searching {
-                Button(expanded ? "Collapse Similar" : "Show \(folded.count) Similar",
-                       systemImage: "square.stack.3d.up") { expanded.toggle() }
-                    .buttonStyle(.plain)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.bottom, 3)
-            }
+        // Below the drag surface, which would take their clicks, and still on the row's card.
+        .safeAreaInset(edge: .bottom, spacing: 0) { extras }
+        .background {
+            RoundedRectangle(cornerRadius: 14)
+                .fill(.quaternary.opacity(wholeSetTargeted ? 0.9 : 0.45))
+                .animation(.easeOut(duration: 0.12), value: wholeSetTargeted)
         }
         .task(id: group.items) {
             let items = group.items
@@ -158,15 +138,34 @@ struct SetRow: View {
             hover = .item(group.items[min(n, group.items.count) - 1].id)
         }
         #endif
-        // A set used moments ago stays in the main list, only slightly faded: still at hand.
-        .opacity(group.isUsed ? (compact ? 0.6 : 0.85) : 1)
+    }
+
+    /// What can be done with pictures that are nearly the same.
+    @ViewBuilder private var extras: some View {
+        let pair = group.items.count == 2 && Grouper.sameFrame(group.items[0], group.items[1]) && PictureBoard.available(group.items)
+        let stacked = !folded.isEmpty && !store.searching
+        if pair || stacked {
+            HStack(spacing: 6) {
+                if pair {
+                    Button("Compare", systemImage: "rectangle.split.2x1") {
+                        PictureBoardView.open(group.items, store: store, compare: true)
+                    }
+                }
+                if stacked {
+                    Button(expanded ? "Hide Similar" : "Show \(folded.count) Similar",
+                           systemImage: "square.stack.3d.up") { expanded.toggle() }
+                }
+            }
+            .buttonStyle(.pill)
+            .padding(.bottom, 8)
+        }
     }
 
     /// Tall enough for "Clear", so nothing moves when it appears.
-    private static let headerHeight: CGFloat = 20
+    private static let headerHeight = PillButtonStyle.height
 
     private var header: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 6) {
             if group.isPinned {
                 Image(systemName: "pin.fill").foregroundStyle(Brand.orange)
             } else if mixedApps {
@@ -175,27 +174,43 @@ struct SetRow: View {
                     .frame(width: 16, height: 16)
             } else {
                 SourceIcon(item: group.items[0])
+                    .opacity(group.isUsed ? 0.6 : 1)
             }
-            Text(title)
-                .fontWeight(.medium)
-                .lineLimit(1)
-                .truncationMode(.middle)
-            // A narrow header has no room for the site beside "Clear".
-            if let origin, !(narrow && showsClear) {
-                Text("· \(origin)")
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+            // A narrow header names the site only when that leaves the title whole.
+            ViewThatFits(in: .horizontal) {
+                heading(origin: origin)
+                heading(origin: narrow ? nil : origin)
             }
-            Text("· \(age)")
-                .foregroundStyle(.secondary)
-                .fixedSize()
             Spacer(minLength: 0)
         }
         .font(.callout)
         // Room for "Clear", so it never covers the text.
         .padding(.trailing, showsClear ? 52 : 0)
         .frame(height: Self.headerHeight)
+    }
+
+    private func heading(origin: String?) -> some View {
+        HStack(spacing: 4) {
+            Text(title)
+                .fontWeight(.medium)
+                .foregroundStyle(group.isUsed ? .secondary : .primary)
+                .lineLimit(1)
+                .truncationMode(group.items[0].nameTruncation)
+            Group {
+                if let origin {
+                    Text("·")
+                    Text(origin)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: 130)
+                        .fixedSize()
+                }
+                Text("·")
+                Text(age)
+                    .fixedSize()
+            }
+            .foregroundStyle(.secondary)
+        }
     }
 
     /// The name of the item in focus, or else what the whole set is.
@@ -239,29 +254,39 @@ private struct FileLine: View {
     let ringed: Bool
     let compact: Bool
 
+    /// The space between the line and the ring round it.
+    static let ringGap: CGFloat = 3
+    private static let corner: CGFloat = 5
+
     var body: some View {
         HStack(spacing: 8) {
-            ItemCell(item: item, store: store, ringed: false, lifted: false, showsSource: false)
+            ItemCell(item: item, store: store, ringed: false, lifted: false, showsSource: false, compact: compact, corner: Self.corner)
                 // A document stands upright, a capture lies on its side.
                 .frame(width: item.kind == .file ? (compact ? 26 : 36) : 50, height: compact ? 32 : 46)
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.displayName)
                     .fontWeight(.medium)
+                    .foregroundStyle(item.usedAt == nil ? .primary : .secondary)
+                    .truncationMode(item.nameTruncation)
                 if let detail {
                     Text(detail).foregroundStyle(.secondary)
                 }
             }
             .font(.callout)
             .lineLimit(1)
-            .truncationMode(.middle)
             Spacer(minLength: 0)
         }
-        .padding(3)
+        .padding(Self.ringGap)
         // Room for the remove button.
         .padding(.trailing, 24)
-        .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(.tint, lineWidth: ringed ? 2 : 0) }
+        .overlay { RoundedRectangle(cornerRadius: Self.corner + Self.ringGap).strokeBorder(.tint, lineWidth: ringed ? 2 : 0) }
         .overlay { CellMarker(id: item.id, line: true) }
         // The whole line, not just its small picture, is where the controls go.
         .anchorPreference(key: CellBoundsKey.self, value: .bounds) { [item.id: $0] }
     }
+}
+
+private extension ShelfItem {
+    /// A title is cut at its end. A file's name is cut in the middle, which keeps its ending.
+    var nameTruncation: Text.TruncationMode { source.isCapture ? .tail : .middle }
 }

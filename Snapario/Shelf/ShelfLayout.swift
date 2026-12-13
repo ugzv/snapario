@@ -11,6 +11,8 @@ import Observation
 
     /// The shelf's glass.
     var width: CGFloat { small ? 236 : 328 }
+    /// The space between the shelf's edge and everything in it.
+    static let inset: CGFloat = 8
     /// The tallest a row of pictures may be.
     /// Tall enough on either size that an ordinary screenshot fills the row's width.
     var thumbnailHeight: CGFloat { small ? 128 : Self.largestCell.height }

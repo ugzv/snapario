@@ -51,6 +51,40 @@ struct BrandButtonStyle: ButtonStyle {
     }
 }
 
+/// The shelf's small round-ended button. The main one, or the one that is on, is orange.
+struct PillButtonStyle: ButtonStyle {
+    var lit = false
+
+    static let height: CGFloat = 22
+
+    func makeBody(configuration: Configuration) -> some View {
+        Pill(configuration: configuration, lit: lit)
+    }
+
+    private struct Pill: View {
+        let configuration: ButtonStyleConfiguration
+        let lit: Bool
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .font(.caption.weight(lit ? .semibold : .medium))
+                .lineLimit(1)
+                .foregroundStyle(lit ? AnyShapeStyle(.white) : hovering ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                .padding(.horizontal, 9)
+                .frame(height: PillButtonStyle.height)
+                .background(fill, in: .capsule)
+                .contentShape(.capsule)
+                .onHover { hovering = $0 }
+        }
+
+        private var fill: Color {
+            if lit { return Brand.orange.opacity(configuration.isPressed ? 0.8 : hovering ? 0.92 : 1) }
+            return .primary.opacity(configuration.isPressed ? 0.2 : hovering ? 0.16 : 0.07)
+        }
+    }
+}
+
 /// A text-only action that sits beside a heading: grey until the pointer is over it.
 struct SubtleButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
@@ -92,6 +126,11 @@ extension ButtonStyle where Self == QuietButtonStyle {
 
 extension ButtonStyle where Self == BrandButtonStyle {
     static var brand: BrandButtonStyle { BrandButtonStyle() }
+}
+
+extension ButtonStyle where Self == PillButtonStyle {
+    static var pill: PillButtonStyle { PillButtonStyle() }
+    static func pill(lit: Bool) -> PillButtonStyle { PillButtonStyle(lit: lit) }
 }
 
 extension ButtonStyle where Self == SubtleButtonStyle {

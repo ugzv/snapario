@@ -14,7 +14,7 @@ struct ProjectBar: View {
                 HStack(spacing: 4) {
                     ForEach(projects, id: \.name) { chip($0.name, count: $0.count) }
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, ShelfLayout.inset)
             }
             .scrollIndicators(.never)
             .onChange(of: chosen) { if let chosen { scroll.scrollTo(chosen) } }
@@ -41,14 +41,8 @@ struct ProjectBar: View {
                     Text("\(count)").monospacedDigit().foregroundStyle(.tertiary)
                 }
             }
-            .font(.caption.weight(.medium))
-            .foregroundStyle(on ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
-            .padding(.horizontal, 9)
-            .frame(height: 22)
-            .background(on ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary.opacity(0.07)), in: .capsule)
-            .contentShape(.capsule)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pill(lit: on))
         .help(on ? "Show all projects" : "Show only \(name)")
         .accessibilityAddTraits(on ? .isSelected : [])
         .checkpoint("project \(name)")

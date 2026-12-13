@@ -28,7 +28,7 @@ struct ShelfView: View {
     @State private var project: String?
 
     /// A list longer than this always runs past the tallest the shelf gets, since no row is
-    /// shorter than 54 points. So it takes that height outright and builds only the rows in
+    /// shorter than 48 points. So it takes that height outright and builds only the rows in
     /// view. A shorter one is measured, which means building all of it.
     private static let lazyAfter = 12
 
@@ -67,17 +67,14 @@ struct ShelfView: View {
                             store.dismissTask()
                         } label: {
                             Label("Review \(related.count) related captures", systemImage: "square.stack")
-                                .lineLimit(1).minimumScaleFactor(0.82)
+                                .minimumScaleFactor(0.82)
                         }
+                        .buttonStyle(.pill)
                         .help(related.compactMap { $0.sourceApp }.joined(separator: " · "))
                         Spacer(minLength: 0)
-                        Button("Dismiss", systemImage: "xmark", action: store.dismissTask)
-                            .labelStyle(.iconOnly)
+                        ShelfButton(title: "Dismiss", symbol: "xmark", action: store.dismissTask)
                     }
-                    .buttonStyle(.plain)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(Brand.orange)
-                    .padding(.horizontal, 15).padding(.bottom, 8)
+                    .padding(.horizontal, ShelfLayout.inset).padding(.bottom, 6)
                 }
                 if !projects.isEmpty {
                     ProjectBar(projects: projects, chosen: $project, narrow: layout.small)
@@ -100,7 +97,6 @@ struct ShelfView: View {
                     .padding(.bottom, 14)
                 } else {
                     list(shown, now: timeline.date) { !Grouper.isCurrent($0, now: timeline.date) }
-                        .tint(Brand.orange)
                         // Each list starts at its own top.
                         .id("\(arrivals) \(chosen ?? "")")
                 }
@@ -109,7 +105,7 @@ struct ShelfView: View {
                     Text(toast)
                         .font(.callout.weight(.medium))
                         .foregroundStyle(.secondary)
-                        .padding(.horizontal, 14)
+                        .padding(.horizontal, ShelfLayout.inset * 2)
                         .padding(.top, 8)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .transition(.opacity)
@@ -117,7 +113,7 @@ struct ShelfView: View {
                 if clearable {
                     clearBar
                 } else {
-                    Color.clear.frame(height: shown.isEmpty ? 0 : 8)
+                    Color.clear.frame(height: shown.isEmpty ? 0 : ShelfLayout.inset)
                 }
             }
             .frame(width: width)
@@ -126,6 +122,7 @@ struct ShelfView: View {
             .clipShape(.rect(cornerRadius: Self.cornerRadius))
             .glassEffect(.regular, in: .rect(cornerRadius: Self.cornerRadius))
             .fontDesign(.rounded)
+            .tint(Brand.orange)
             .onHover { _ in onPointedAt() }
             .onChange(of: store.searching) {
                 store.onSearch?(store.searching)
@@ -170,10 +167,11 @@ struct ShelfView: View {
             }
             // Held at the shelf's width whatever a row asks for. Left to itself the list
             // takes its widest row's width and centres, which cuts every row at both sides.
-            .frame(width: width - 16, alignment: .leading)
-            .padding(.horizontal, 8)
+            .frame(width: width - 2 * ShelfLayout.inset, alignment: .leading)
+            .padding(.horizontal, ShelfLayout.inset)
         }
         .scrollIndicators(.never)
+        .modifier(SoftEnds())
         .onScrollPhaseChange { _, phase in onScrolling(phase != .idle) }
         .onDisappear { onScrolling(false) }
         .frame(height: long ? layout.listHeight : nil)
@@ -196,14 +194,14 @@ struct ShelfView: View {
                 .onExitCommand { store.searching = false }
             if reading { ProgressView().controlSize(.small) }
             Button("Close Search", systemImage: "xmark.circle.fill") { store.searching = false }
-                .buttonStyle(.plain)
+                .buttonStyle(.subtle)
                 .labelStyle(.iconOnly)
         }
         .font(.callout)
         .padding(.horizontal, 10)
         .frame(height: 30)
-        .background(.primary.opacity(0.06), in: .capsule)
-        .padding(.horizontal, 10)
+        .background(.primary.opacity(0.07), in: .capsule)
+        .padding(.horizontal, ShelfLayout.inset)
         .padding(.bottom, 6)
         .task(id: readable.map(\.id)) {
             let ids = Set(readable.map(\.id))
@@ -224,7 +222,7 @@ struct ShelfView: View {
     private var selectionBar: some View {
         let picked = store.selection
         let strip = ScrollView(.horizontal) {
-            HStack(spacing: 3) {
+            HStack(spacing: 4) {
                 ForEach(picked) { item in
                     Button { store.toggleSelection(item.id) } label: {
                         DragPreview(item: item).id(item)
@@ -235,56 +233,54 @@ struct ShelfView: View {
             }
         }
         .scrollIndicators(.hidden)
-        let count = Text("\(picked.count)").monospacedDigit()
-        let deselect = Button("Deselect All", systemImage: "xmark") { store.selected = [] }
-            .labelStyle(.iconOnly)
-        let actions = HStack(spacing: 6) {
+        .clipShape(.rect(cornerRadius: DragPreview.corner))
+        let deselect = ShelfButton(title: "Deselect All", symbol: "xmark") { store.selected = [] }
+        let tools = HStack(spacing: 6) {
             if PictureBoard.available(picked) {
-                Button("Style Selection", systemImage: "paintpalette") { FrameEditor.open(picked, store: store) }
-                    .labelStyle(.iconOnly)
-                    .help("Apply a style to all selected pictures")
-                Button("Compare & Combine", systemImage: "rectangle.split.2x1") {
+                ShelfButton(title: "Apply a style to all selected pictures", symbol: "paintpalette") { FrameEditor.open(picked, store: store) }
+                ShelfButton(title: picked.count == 2 ? "Compare or combine pictures" : "Combine pictures", symbol: "rectangle.split.2x1") {
                     PictureBoardView.open(picked, store: store, compare: picked.count == 2)
                 }
-                .labelStyle(.iconOnly)
-                .help(picked.count == 2 ? "Compare or combine pictures" : "Combine pictures")
             }
+        }
+        let actions = HStack(spacing: 6) {
             if picked.count > 1, picked.allSatisfy({ $0.source.isCapture }) {
                 Button("Group") { store.group(picked, together: true) }
+                    .buttonStyle(.pill)
             }
-            Button("Copy") { store.copy(picked) }
+            Button(picked.count > 1 ? "Copy \(picked.count)" : "Copy") { store.copy(picked) }
+                .buttonStyle(.pill(lit: true))
         }
+        // The pictures give way, never the words on the buttons.
+        .fixedSize()
         return Group {
             if layout.small {
                 // Too narrow for the pictures and every button on one line: the buttons get their own.
                 VStack(spacing: 6) {
-                    HStack(spacing: 6) { strip; count; deselect }
-                    HStack(spacing: 6) { actions; Spacer(minLength: 0) }
+                    HStack(spacing: 6) { deselect; strip }
+                    HStack(spacing: 6) { tools; Spacer(minLength: 0); actions }
                 }
-                .padding(.vertical, 6)
             } else {
-                HStack(spacing: 6) { strip; count; actions; deselect }
-                    .frame(height: 40)
+                HStack(spacing: 6) { deselect; strip; tools; actions }
             }
         }
-        .font(.caption.weight(.medium))
-        .controlSize(.small)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, ShelfLayout.inset)
+        .padding(.top, 8)
     }
 
     /// The strip along the top: close on the left, the grabber that moves the shelf, and on
     /// the right what makes something new.
     private var header: some View {
-        HStack(spacing: 6) {
+        let grabber = Capsule()
+            .fill(.tertiary)
+            .frame(width: 32, height: 4)
+            .allowsHitTesting(false)
+        return HStack(spacing: 6) {
             ShelfButton(title: "Hide Shelf", symbol: "xmark", action: onClose)
                 .checkpoint("hide")
             Spacer(minLength: 0)
-                .overlay {
-                    Capsule()
-                        .fill(.tertiary)
-                        .frame(maxWidth: 32, maxHeight: 4)
-                        .allowsHitTesting(false)
-                }
+                // The narrow shelf has no room for it in the middle.
+                .overlay { if layout.small { grabber } }
             ShelfButton(title: "Search", symbol: "magnifyingglass") { store.searching.toggle() }
                 .checkpoint("search")
             ShelfButton(title: "Screenshot (\(Shortcut.capture.label))", symbol: "camera", action: actions.capture)
@@ -292,7 +288,8 @@ struct ShelfView: View {
                 .checkpoint("shelfVideo")
             ShelfButton(title: "More", symbol: "ellipsis", action: actions.more)
         }
-        .padding(.horizontal, 10)
+        .overlay { if !layout.small { grabber } }
+        .padding(.horizontal, ShelfLayout.inset)
         .frame(height: 40)
         .background(WindowDragArea())
     }
@@ -302,22 +299,47 @@ struct ShelfView: View {
         HStack {
             Spacer(minLength: 0)
             Button(layout.small ? "Clear" : "Clear Used") { store.clearUsed() }
-                .fixedSize()
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 10)
-                .frame(height: 24)
-                .background(.primary.opacity(0.06), in: .capsule)
+                .buttonStyle(.pill)
                 .help("Clear used items. Pinned sets stay.")
         }
-        .font(.callout.weight(.medium))
-        .padding(.horizontal, 10)
-        .frame(height: 40)
+        .padding(.horizontal, ShelfLayout.inset)
+        .frame(height: PillButtonStyle.height + 2 * ShelfLayout.inset)
         .background(WindowDragArea())
     }
 }
 
-/// A round button in the shelf's header.
+/// Fades a list out where it runs on past its top or bottom, instead of cutting a row in two.
+private struct SoftEnds: ViewModifier {
+    private struct Ends: Equatable {
+        var above = false
+        var below = false
+    }
+
+    private static let fade: CGFloat = 16
+    @State private var runsOn = Ends()
+
+    func body(content: Content) -> some View {
+        content
+            .onScrollGeometryChange(for: Ends.self) { list in
+                Ends(above: list.visibleRect.minY > 1, below: list.visibleRect.maxY < list.contentSize.height - 1)
+            } action: { runsOn = $1 }
+            .mask {
+                VStack(spacing: 0) {
+                    end(faded: runsOn.above, from: .top)
+                    Color.black
+                    end(faded: runsOn.below, from: .bottom)
+                }
+                .animation(.easeOut(duration: 0.15), value: runsOn)
+            }
+    }
+
+    private func end(faded: Bool, from edge: UnitPoint) -> some View {
+        LinearGradient(colors: [.black.opacity(faded ? 0 : 1), .black], startPoint: edge, endPoint: edge == .top ? .bottom : .top)
+            .frame(height: Self.fade)
+    }
+}
+
+/// A round button on the shelf itself.
 private struct ShelfButton: View {
     let title: String
     let symbol: String
@@ -342,16 +364,18 @@ private struct ShelfButton: View {
 }
 
 private struct DragPreview: View {
+    static let corner: CGFloat = 5
     let item: ShelfItem
     @State private var image: NSImage?
 
     var body: some View {
         Group {
-            if let image { Image(nsImage: image).resizable().scaledToFit() }
+            if let image { Image(nsImage: image).resizable().scaledToFill() }
             else { Image(systemName: "photo") }
         }
-        .frame(width: 32, height: 28)
-        .clipShape(.rect(cornerRadius: 4))
+        .frame(width: 28, height: 28)
+        .clipShape(.rect(cornerRadius: Self.corner))
+        .contentShape(.rect)
         .task {
             guard item.awaitingCheck != true else { return }
             image = await ThumbnailCache.shared.preview(.init(url: item.url, kind: item.kind, hiding: item.covered, pixels: 96)).image

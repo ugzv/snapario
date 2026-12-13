@@ -10,6 +10,9 @@ struct ItemCell: View {
     let lifted: Bool
     /// Shows the source app's icon on the thumbnail.
     let showsSource: Bool
+    /// Among the older sets, where a used picture steps further back.
+    let compact: Bool
+    var corner: CGFloat = 7
 
     /// The screen's pixels to a point. It changes when the shelf moves to another screen.
     @Environment(\.displayScale) private var displayScale
@@ -54,12 +57,12 @@ struct ItemCell: View {
                     made = latest
                 }
             }
-            .clipShape(.rect(cornerRadius: 7))
+            .clipShape(.rect(cornerRadius: corner))
             .anchorPreference(key: CellBoundsKey.self, value: .bounds) { [item.id: $0] }
             .overlay(alignment: .bottomLeading) {
                 // Only a changed picture is marked: one that hides nothing needs no sign.
                 if !item.covered.isEmpty && !lifted {
-                    CornerMark { Image(systemName: "eye.slash.fill") }
+                    CornerMark(round: true) { Image(systemName: "eye.slash.fill") }
                         .help("Hidden areas stay covered when you share this picture")
                 }
             }
@@ -85,12 +88,12 @@ struct ItemCell: View {
                             }
                         }
                         .frame(minWidth: 80, alignment: .leading)
-                        CornerMark { Image(systemName: "play.fill") }
+                        CornerMark(round: true) { Image(systemName: "play.fill") }
                     }
                 }
             }
             // Dimmed while its preview is in the air, so it reads as lifted out.
-            .opacity(store.dragging.contains(item.id) ? 0.25 : item.usedAt != nil ? 0.85 : 1)
+            .opacity(store.dragging.contains(item.id) ? 0.25 : item.usedAt == nil ? 1 : compact ? 0.5 : 0.75)
             .overlay(alignment: .bottomTrailing) {
                 if showsSource, !lifted, item.sourceBundleID != nil || item.sourceHost != nil {
                     SourceIcon(item: item)
@@ -134,13 +137,13 @@ struct ItemCell: View {
                             Text("Used")
                         }
                         .frame(minWidth: 110, alignment: .trailing)
-                        CornerMark { Image(systemName: "checkmark") }
+                        CornerMark(round: true) { Image(systemName: "checkmark") }
                     }
                     .help("Used in a copy, paste, drag or agent request")
                 }
             }
             .overlay {
-                RoundedRectangle(cornerRadius: 7)
+                RoundedRectangle(cornerRadius: corner)
                     .strokeBorder(ringed ? AnyShapeStyle(.tint) : AnyShapeStyle(.separator), lineWidth: ringed ? 2 : 0.5)
             }
             .shadow(color: .black.opacity(lifted ? 0.28 : 0.14), radius: lifted ? 5 : 1.5, y: lifted ? 2 : 0.5)
