@@ -81,11 +81,12 @@ struct PictureBoardView: View {
                 }
                 Spacer()
                 Button(ids.count == 2 ? "Swap" : "Reverse", systemImage: "arrow.left.arrow.right") { ids.reverse() }
+                    .buttonStyle(.quiet)
                 if mode != .wipe {
                     Button("Save to Shelf") {
                         if let current, let result { save(result.image, for: current) }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.brand)
                     .disabled(result == nil || rendered != current || current == nil)
                 }
             }
