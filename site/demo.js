@@ -366,9 +366,21 @@ function syncBar() {
   }
 }
 
-function badgeAt(r, text, levels = false) {
+/** A box for each thing scrolling goes through, smallest first, with the selected one in orange. */
+function levelSteps({ levels, level }) {
+  const steps = el("span", "steps");
+  steps.append(...levels.map((_, i) => {
+    const box = el("i", i === level ? "on" : "");
+    const share = i / (levels.length - 1);
+    box.style.cssText = `width: ${5 + 8 * share}px; height: ${4 + 6 * share}px`;
+    return box;
+  }));
+  return steps;
+}
+
+function badgeAt(r, ...content) {
   const { w } = size();
-  sizeBadge.replaceChildren(text, ...(levels ? [el("small", "", "↑↓")] : []));
+  sizeBadge.replaceChildren(...content);
   // Below it, or above where the screen ends, or else inside.
   const room = size().h - 90; // The bar along the bottom is in the way.
   const top = r.y + r.h + 34 < room ? r.y + r.h + 10 : r.y - 34 > 4 ? r.y - 34 : r.y + 10;
@@ -398,7 +410,7 @@ function setPick(rect, from = { x: size().w / 2, y: size().h / 2 }, fit = false)
   if (real && !picking.marks) badgeAt(r, `${Math.round(r.w)} × ${Math.round(r.h)}`);
 }
 
-/** What a click would take: the screen dims round it, a frame glides to it and a label says what size it is. */
+/** What a click would take: the screen dims round it, a frame glides to it and a label shows what scrolling goes to. */
 function lightUp(target, kind = "take", pointer = at) {
   const marking = kind === "mark";
   hoverBox.hidden = !target;
@@ -411,9 +423,12 @@ function lightUp(target, kind = "take", pointer = at) {
   if (!target || marking) sizeBadge.hidden = true;
   if (!target) return;
   const { x, y, w, h } = target.rect;
+  const label = [target.window && target.name, !picking.window && picking.levels.length > 1 && levelSteps(picking)].filter(Boolean);
   hoverBox.className = "hover-window" + (target.window ? " window" : "") + (marking ? " mark" : "");
   place(hoverBox, marking ? { left: x, top: y, width: w, height: h } : { left: x - 2, top: y - 2, width: w + 4, height: h + 4 });
-  if (!marking) badgeAt(target.rect, `${target.window ? target.name + " · " : ""}${Math.round(w)} × ${Math.round(h)}`, picking.levels.length > 1 && !picking.window);
+  if (marking) return;
+  if (label.length) badgeAt(target.rect, ...label);
+  else sizeBadge.hidden = true;
 }
 
 /** The pointer moved over the frozen screen: light up what is under it, smallest thing first. */

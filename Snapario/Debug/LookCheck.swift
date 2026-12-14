@@ -88,7 +88,17 @@ extension SelfCheck {
         }
         let button = CGRect(x: 746, y: 34, width: 120, height: 40)
         await shoot("selection-target", size) {
-            overlay(state { $0.target = .init(rect: button, cornerRadius: 10, hasLevels: true) })
+            overlay(state {
+                $0.target = .init(rect: button, cornerRadius: 10)
+                $0.levels = (1, 6)
+            })
+        }
+        await shoot("selection-window", size) {
+            overlay(state {
+                $0.target = .init(rect: CGRect(x: 60, y: 20, width: 780, height: 520), cornerRadius: 12,
+                                  window: .init(id: 0, name: "Safari", pid: getpid()))
+                $0.levels = (11, 12)
+            })
         }
         await shoot("selection-drag", size) {
             overlay(state {

@@ -28,6 +28,9 @@ final class SelectionState {
     var windowMode = false
     /// What a click would take: the thing under the pointer, or in window mode its window.
     var target: Target?
+    /// Where the target is among the things scrolling goes through, smallest first. Apart from
+    /// the target, as it can change while the target stays.
+    var levels = (index: 0, count: 1)
     /// A possible end for the drag, separate from the area that will be saved.
     var suggestion: CGPoint?
     /// Where the choices along the edge of the screen are, when they show.
@@ -116,8 +119,6 @@ final class SelectionState {
         var window: Window?
         var source: FrozenPicks.Source?
         var sourceRect: CGRect?
-        /// True when scrolling goes to something larger or smaller.
-        var hasLevels = false
         var frame: CaptureFrame?
         var correction: PickHistory.Choice?
         var learned = false

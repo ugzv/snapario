@@ -206,10 +206,10 @@ final class SelectionView: NSView {
             cornerRadius: card?.radius ?? levels[index].cornerRadius,
             window: whole ? hovered.map { .init(id: $0.id, name: $0.ownerName, pid: $0.pid) } : nil,
             source: source, sourceRect: source == nil ? nil : hovered.map { local($0.bounds) },
-            hasLevels: levels.count > 1,
             frame: .selection(levels[index]),
             correction: cursor.adjusted && window != nil ? PickHistory.Choice(levels, selected: index) : nil,
             learned: preference == index, stepped: step != 0)
+        state.levels = (index, levels.count)
         sure = whole || SmartSelect.isSure(levels[index])
         // At the last level a step changes nothing, and is not felt.
         if step != 0, rect != before { tap(on: rect, for: .stepped) }
