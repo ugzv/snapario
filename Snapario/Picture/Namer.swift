@@ -58,11 +58,16 @@ enum Namer {
             instructions: "You name screenshots so a person can tell them apart at a glance.")
         let request = app.map { "Name this screenshot. It was taken in \($0)." } ?? "Name this screenshot."
         do {
-            let response = try await session.respond(generating: CaptureName.self) {
-                request
-                Attachment(imageURL: url)
+            if #available(macOS 27, *) {
+                let response = try await session.respond(generating: CaptureName.self) {
+                    request
+                    Attachment(imageURL: url)
+                }
+                return fileSafe(response.content.name)
             }
-            return fileSafe(response.content.name)
+            // Before macOS 27 the model takes no pictures, so it is told what this one says.
+            guard let text = await Task.detached(priority: .utility, operation: { PrivateDetails.text(in: url) }).value, !text.isEmpty else { return nil }
+            return fileSafe(try await session.respond(to: "\(request) It reads:\n\n\(text.prefix(2000))", generating: CaptureName.self).content.name)
         } catch {
             return nil
         }

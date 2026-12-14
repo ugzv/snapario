@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The app needs macOS 27; the package with its rules builds on 26, which runners have.
+  # The app needs the macOS 27 SDK; the package with its rules builds on 26, which runners have.
   core:
     runs-on: macos-26
     timeout-minutes: 15

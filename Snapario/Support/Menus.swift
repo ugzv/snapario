@@ -8,12 +8,12 @@ private final class MenuAction: NSObject {
 }
 
 extension NSMenuItem {
-    /// Gives the item a symbol and has it drawn: macOS hides a menu item's image unless the
+    /// Gives the item a symbol and has it drawn: macOS 27 hides a menu item's image unless the
     /// item asks for it.
     func show(symbol: String, tint: NSColor? = nil) {
         image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         if let tint { image = image?.withSymbolConfiguration(.init(paletteColors: [tint, .labelColor])) }
-        preferredImageVisibility = .visible
+        if #available(macOS 27, *) { preferredImageVisibility = .visible }
     }
 }
 
