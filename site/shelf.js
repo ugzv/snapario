@@ -128,6 +128,7 @@ export class Shelf {
     this.sets = this.initial.sets.map((set) => ({ ...set, items: set.items.map((item) => ({ ...item })) }));
     this.earlier = this.initial.earlier.map((item) => ({ ...item }));
     this.project = null;
+    this.query = null; // What is being searched for, or null while not searching.
     this.toast = "";
     clearTimeout(this.toastTimer);
     this.render();
@@ -191,11 +192,50 @@ export class Shelf {
   header() {
     const head = el("div", "shelf-head", this.button("Hide Shelf", "x", () => this.on.hide?.()), el("span", "spacer"));
     head.append(
+      this.button("Search", "search", () => this.search(this.query === null ? "" : null)),
       this.button("Screenshot (⌘3)", "camera", () => this.on.capture?.()),
       this.button("Record Video (⌘4)", "video", () => this.on.record?.()),
       this.button("More", "more", () => this.on.more?.()),
     );
     return head;
+  }
+
+  search(query) {
+    this.query = query;
+    this.show();
+    $(".shelf-search input", this.root)?.focus({ preventScroll: true });
+  }
+
+  /** The field stays the same one while the list under it changes, so typing is not interrupted. */
+  searchBar() {
+    if (this.query === null) return null;
+    if (!this.searching) {
+      const field = el("input");
+      field.type = "text";
+      field.placeholder = "Search files and screenshot text";
+      field.autocomplete = "off";
+      field.spellcheck = false;
+      field.setAttribute("aria-label", field.placeholder);
+      field.addEventListener("input", () => {
+        this.query = field.value;
+        this.render();
+        field.focus({ preventScroll: true });
+      });
+      field.addEventListener("keydown", (event) => {
+        event.stopPropagation();
+        if (event.key === "Escape") this.search(null);
+      });
+      this.searching = el("div", "shelf-search", field, this.button("Close Search", "x", () => this.search(null), ""));
+    }
+    const field = $("input", this.searching);
+    if (field.value !== this.query) field.value = this.query;
+    return this.searching;
+  }
+
+  /** Finds a word in an item's name, where it is from or what its picture says. */
+  matches(item, origin = "") {
+    const words = (this.query ?? "").trim().toLowerCase();
+    return !words || [item.label, item.title, item.detail, item.words, origin].join(" ").toLowerCase().includes(words);
   }
 
   projectBar() {
@@ -306,14 +346,14 @@ export class Shelf {
     // The newest sets come first, then older files below them. A project shows all of its own.
     const inView = (item) => !this.project || item.project === this.project;
     for (const set of this.sets) {
-      const items = set.items.filter(inView);
+      const items = set.items.filter((item) => inView(item) && this.matches(item, set.origin));
       if (items.length) list.append(this.row(set, items));
     }
-    const files = this.earlier.filter(inView);
+    const files = this.earlier.filter((item) => inView(item) && this.matches(item));
     if (files.length) list.append(el("div", "set used", ...files.map((item) => this.fileLine(item))));
-    if (!list.childElementCount) list.append(el("p", "shelf-toast", "No items on this shelf."));
+    if (!list.childElementCount) list.append(el("p", "shelf-toast", this.query ? "No matches" : "No items on this shelf."));
 
-    const parts = [this.header(), projects.childElementCount ? projects : null, list];
+    const parts = [this.header(), this.searchBar(), projects.childElementCount ? projects : null, list];
     if (this.toast) parts.push(el("p", "shelf-toast", this.toast));
     parts.push(this.earlier.some((item) => item.used) && !this.project ? this.footer() : el("div", "shelf-pad"));
     this.root.replaceChildren(...parts.filter(Boolean));
@@ -322,22 +362,24 @@ export class Shelf {
 
 /** The pictures a demo shelf starts with. `youtube` adds two already taken from the video. */
 export function sampleShelf({ youtube = false } = {}) {
-  const shot = (icon, strip, name, w, h) =>
-    newItem({ icon, strip, title: strip[0], w, h, node: () => picture(name), label: strip[0], kind: name });
+  const shot = (icon, strip, name, w, h) => {
+    const node = () => picture(name);
+    return newItem({ icon, strip, title: strip[0], w, h, node, label: strip[0], kind: name, words: node().textContent });
+  };
   const at = (app, time) => `${app} · ${time}`;
   const stay = (name, title, time) => shot("stay", [title, "airbnb.com", at("Safari", time)], name, 360, 320);
   const sets = [
     {
       id: "maps", origin: "Maps", age: "6m", icon: "map",
-      items: [shot("map", ["Alfama walking route", "", at("Maps", "14:54")], "map", 420, 300)],
+      items: [shot("map", ["Alfama walking route", "", at("Maps", "20:56")], "map", 420, 300)],
     },
     {
       id: "stays", origin: "airbnb.com", age: "22m", icon: "stay",
-      items: [stay("flat", "Sunny flat in Alfama", "14:38"), stay("loft", "Loft with a terrace", "14:37")],
+      items: [stay("flat", "Sunny flat in Alfama", "20:40"), stay("loft", "Loft with a terrace", "20:39")],
     },
   ];
   if (youtube) {
-    const strip = ["48 hours in Lisbon - YouTube", "youtube.com/watch", at("Safari", "15:00")];
+    const strip = ["48 hours in Lisbon - YouTube", "youtube.com/watch", at("Safari", "21:02")];
     sets.unshift({
       id: "youtube", origin: "youtube.com", age: "now", icon: "yt",
       items: [shot("yt", strip, "scene", 640, 360), shot("yt", strip, "viewpoint", 640, 360)],

@@ -194,7 +194,7 @@ const shelf = new Shelf(shelfRoot, {
   },
 });
 
-const showRecording = () => $('[data-art="record"]').scrollIntoView({ block: "center" });
+const showRecording = () => $("#record").scrollIntoView({ block: "center" });
 
 /* ---------- Taking a picture ---------- */
 
@@ -216,10 +216,10 @@ function describe(rect) {
   };
   const mostlyIn = (node) => overlap(rect, rectOf(node)) > 0.5 * rect.w * rect.h;
   const about = { spot: holds(spot), frame: holds(frame), video: mostlyIn(browser), chat: mostlyIn(slack) };
-  const when = "15:00";
+  const when = "21:02";
   if (about.video)
     return { ...about, origin: "youtube.com", icon: "yt", strip: ["48 hours in Lisbon - YouTube", "youtube.com/watch", "Safari · " + when] };
-  if (about.chat) return { ...about, origin: "Slack", icon: "slack", strip: ["# offsite - Acme", "", "Slack · " + when] };
+  if (about.chat) return { ...about, origin: "Slack", icon: "slack", strip: ["# may-trip - Flatmates", "", "Slack · " + when] };
   return { ...about, origin: "Desktop", icon: "desk", strip: ["Screenshot", "", when] };
 }
 
@@ -749,13 +749,13 @@ function chatter(item) {
     const { spot: onSpot, frame: onFrame, video, chat } = item.about;
     if (onSpot && item.marks) return ["Lisbon? We can take this tram to the viewpoint.", "I’m in."];
     if (onSpot) return ["That tram. Lisbon?", "yes please."];
-    if (onFrame) return ["Offsite idea: Lisbon.", "booking flights."];
+    if (onFrame) return ["May trip idea: Lisbon.", "booking flights."];
     if (video) return ["Found a good Lisbon video.", "watching it tonight."];
     if (chat) return ["A screenshot of this very channel.", "very meta."];
     return ["Here is what I mean.", "got it."];
   }
   return {
-    scene: ["Offsite idea: Lisbon.", "booking flights."],
+    scene: ["May trip idea: Lisbon.", "booking flights."],
     viewpoint: ["Sunset spot for night one.", "I’m so there."],
     map: ["The walking route for day one.", "all downhill? love it."],
     flat: ["This flat has the best view.", "book it."],
@@ -822,7 +822,7 @@ async function send(item, posted) {
   post.classList.add("pressed");
   await sleep(140);
   if (stale()) return;
-  log.append(message("sam", "Sam Rivera", "15:00", el("p", "", text), sentPicture(item)));
+  log.append(message("sam", "Sam Rivera", "21:02", el("p", "", text), sentPicture(item)));
   clearComposer();
   item.used = true;
   shelf.render();
@@ -830,7 +830,7 @@ async function send(item, posted) {
   while (log.children.length > 6) log.firstElementChild.remove();
   await sleep(1300);
   if (stale()) return;
-  const answer = message("maya", "Maya Chen", "15:01", el("p", "", reply));
+  const answer = message("maya", "Maya Chen", "21:03", el("p", "", reply));
   log.append(answer);
   await sleep(750);
   if (stale()) return;

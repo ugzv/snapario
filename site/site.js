@@ -1,16 +1,16 @@
 // Everything around the demo Mac. Without it the page still reads: nothing waits to arrive, the
-// story stacks, the pile is already tidy and the command can be selected.
-import { $, $$, el, place, still, cover, picture, markNodes, Shelf, sampleShelf } from "./shelf.js";
+// editor shows a finished picture, the pile is already tidy and the command can be selected.
+import { $, $$, el, place, still, cover, picture, Shelf, sampleShelf } from "./shelf.js";
 
 const clamp = (value, low = 0, high = 1) => Math.min(Math.max(value, low), high);
 
-/** Calls `enter` the first time `node` is on screen. */
-function once(node, enter, threshold = 0.4) {
+/** Calls `enter` the first time `node` is on screen, or within `margin` of it. */
+function once(node, enter, threshold = 0.4, margin = "0px") {
   const observer = new IntersectionObserver(([entry]) => {
     if (!entry.isIntersecting) return;
     observer.disconnect();
     enter();
-  }, { threshold });
+  }, { threshold, rootMargin: margin });
   observer.observe(node);
 }
 
@@ -89,317 +89,91 @@ for (const link of $$("[data-send]")) {
   });
 }
 
-/* ---------- The story: words scroll past one stage ---------- */
+/* ---------- The editor: each tool shows the picture as the app draws it ---------- */
 
-const story = $("[data-story]");
-const stage = $("[data-story-stage]");
-const steps = $$("[data-step]", story);
-const arts = steps.map((step) => $("[data-art]", step));
-const wide = matchMedia("(min-width: 981px) and (min-height: 640px)");
-const pinned = () => story.classList.contains("pinned");
-let current = -1;
-
-// Each picture hears "shown" when the visitor gets to it.
-const atMiddle = new IntersectionObserver((entries) => {
-  for (const entry of entries) {
-    if (!entry.isIntersecting || !pinned()) continue;
-    const index = steps.indexOf(entry.target);
-    if (index === current) continue;
-    current = index;
-    arts.forEach((art, i) => art.classList.toggle("on", i === index));
-    arts[index].dispatchEvent(new Event("shown"));
-  }
-}, { rootMargin: "-50% 0px -50% 0px" });
-const inView = new IntersectionObserver((entries) => {
-  for (const entry of entries) if (entry.isIntersecting && !pinned()) entry.target.dispatchEvent(new Event("shown"));
-}, { threshold: 0.5 });
-
-function arrange() {
-  story.classList.toggle("pinned", wide.matches);
-  arts.forEach((art, i) => (wide.matches ? stage : steps[i]).append(art));
-  current = -1;
-  arts.forEach((art, i) => art.classList.toggle("on", i === 0));
-}
-arrange();
-wide.addEventListener("change", arrange);
-steps.forEach((step) => atMiddle.observe(step));
-arts.forEach((art) => inView.observe(art));
-
-/* ---------- Capture: point at the frozen screen ---------- */
-
-// The app's pick in small: what is under the pointer lights up, scrolling or ↑ ↓ makes it larger or
-// smaller, and a click takes it. With ⌥, or Mark, a click boxes it instead and a note can be typed.
-const frozen = $("[data-frozen]");
-const frozenMarks = $("[data-frozen-marks]");
-const frozenSay = $("[data-frozen-say]");
-const frozenBar = $("[data-frozen-bar]");
-const lit = $("[data-lit]", frozen);
-const noteField = $("[data-note]", frozen);
-const noteInput = $("input", noteField);
-const markButton = $('[data-act="mark"]', frozenBar);
-const touch = matchMedia("(pointer: coarse)").matches;
-const TAKE = touch ? "Tap to capture" : "Click to capture";
-const MARK = touch ? "Tap to add a note" : "Click or drag, then type";
-let marks = []; // As shares of the picture, so they hold when it is resized: `{ x, y, w, h, note }`.
-let markOn = false; // Mark was pressed.
-let byFinger = touch;
-frozenSay.textContent = TAKE;
-let mark = false; // Marking, by Mark or by ⌥ held.
-let editing = null;
-let levels = []; // What is under the pointer, smallest first.
-let level = 0;
-let over = false;
-let touched = false;
-let sayTimer;
-
-const area = (box) => box.w * box.h;
-const shareAt = (event) => {
-  const r = frozen.getBoundingClientRect();
-  return { x: clamp((event.clientX - r.left) / r.width), y: clamp((event.clientY - r.top) / r.height) };
+const editor = $("[data-editor]");
+const stage = $("[data-stage]", editor);
+const sayLine = $("[data-editor-say]", editor);
+const looks = $("[data-looks]", editor);
+const toolButtons = $$("[data-tool]", editor);
+const lookButtons = $$("[data-look]", looks);
+// What the app's own bar says for each tool.
+const hints = {
+  mark: "Click or drag over anything, and type what you want to say.",
+  arrow: "Click where it should point, and type what you want to say.",
+  hide: "Click or drag over anything to hide it.",
+  crop: "The original stays on the shelf.",
 };
-const boxFrom = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) });
-const inPixels = (share) => ({ x: share.x * frozen.clientWidth, y: share.y * frozen.clientHeight, w: share.w * frozen.clientWidth, h: share.h * frozen.clientHeight });
-const inShares = (box, by = 0) => ({ x: (box.x - by) / frozen.clientWidth, y: (box.y - by) / frozen.clientHeight, w: (box.w + by * 2) / frozen.clientWidth, h: (box.h + by * 2) / frozen.clientHeight });
+let look = "adaptive";
+let turn = 0; // A later choice wins over a picture still loading.
+let showing = "arrow";
 
-/** Where a part of the frozen page is, in pixels from its corner. */
-function boxOf(node) {
-  let x = 0;
-  let y = 0;
-  for (let n = node; n && n !== frozen; n = n.offsetParent) {
-    x += n.offsetLeft;
-    y += n.offsetTop;
-  }
-  return { x, y, w: node.offsetWidth, h: node.offsetHeight };
+/** Fades to the picture `name`, once it is there to fade to. */
+async function showMade(name) {
+  if (name === showing) return;
+  showing = name;
+  const mine = ++turn;
+  const old = $$("img", stage);
+  const next = old.at(-1).cloneNode();
+  next.src = `/assets/made/edit-${name}.webp`;
+  next.alt = "The sample listing as this tool leaves it";
+  next.loading = "eager";
+  await next.decode().catch(() => {});
+  if (mine !== turn) return;
+  stage.append(next);
+  if (still) return old.forEach((image) => image.remove());
+  next.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: "ease-out" }).finished.then(() => old.forEach((image) => image.remove()));
 }
 
-/** The things at `node`, smallest first: it and what holds it, each noticeably larger than the last. */
-function thingsFrom(node) {
-  const found = [];
-  for (let n = node.closest("[data-thing]"); n && frozen.contains(n); n = n.parentElement?.closest("[data-thing]")) {
-    const box = boxOf(n);
-    if (!found.length || area(box) >= area(found.at(-1).box) * 1.25) found.push({ node: n, box });
-  }
-  return found;
+function useTool(tool) {
+  for (const button of toolButtons) button.setAttribute("aria-pressed", String(button.dataset.tool === tool));
+  const background = tool === "background";
+  looks.hidden = !background;
+  sayLine.hidden = background;
+  if (!background) sayLine.textContent = hints[tool];
+  showMade(background ? (look === "adaptive" ? "hide" : look) : tool);
 }
 
-const status = () => (mark ? (marks.length ? `${marks.length} marked` : MARK) : TAKE);
-function say(words, ms = 0) {
-  frozenSay.textContent = words;
-  clearTimeout(sayTimer);
-  if (ms) sayTimer = setTimeout(() => (frozenSay.textContent = status()), ms);
+function useLook(name) {
+  look = name;
+  for (const button of lookButtons) button.setAttribute("aria-pressed", String(button.dataset.look === name));
+  $("[data-tool-look]", editor).src = $(`[data-look="${name}"] img`, looks).src;
+  useTool("background");
 }
 
-function drawMarks(draft) {
-  const shown = marks.map((m, i) => (i === editing ? { ...m, note: "" } : m));
-  frozenMarks.replaceChildren(...markNodes((draft ? [...shown, draft] : shown).map((m) => ({ ...inPixels(m), note: m.note }))));
-  say(status());
-}
+let editing = 0; // The visitor, or a newer show, ends the one that is playing.
+for (const button of toolButtons) button.addEventListener("click", () => useTool(button.dataset.tool));
+for (const button of lookButtons) button.addEventListener("click", () => useLook(button.dataset.look));
+for (const type of ["pointerdown", "keydown"]) editor.addEventListener(type, () => editing++);
 
-/** The frame on what a click would take: orange to take it, dashed red to box it. */
-function lightUp() {
-  const thing = levels[level];
-  lit.hidden = !thing;
-  if (!thing) return;
-  const { x, y, w, h } = thing.box;
-  lit.className = "lit" + (mark ? " marking" : "") + (y + h + 40 > frozen.clientHeight ? " flip" : "");
-  place(lit, mark ? { left: x, top: y, width: w, height: h } : { left: x - 2, top: y - 2, width: w + 4, height: h + 4 });
-  lit.dataset.size = `${Math.round(w)} × ${Math.round(h)}${levels.length > 1 ? "  ↑↓" : ""}`;
-}
-
-function aimAt(node) {
-  const next = thingsFrom(node);
-  if (next[0]?.node !== levels[0]?.node) level = 0;
-  levels = next;
-  level = Math.min(level, Math.max(levels.length - 1, 0));
-  lightUp();
-}
-
-function bump(dir) {
-  if (level + dir < 0 || level + dir >= levels.length) return false;
-  level += dir;
-  lightUp();
-  return true;
-}
-
-function setMark(on) {
-  if (on === mark) return;
-  mark = on;
-  markButton.classList.toggle("on", on);
-  say(status());
-  lightUp();
-}
-
-function take(box) {
-  place(lit, { left: box.x, top: box.y, width: box.w, height: box.h });
-  lit.className = "lit taken";
-  lit.hidden = false;
-  lit.dataset.size = "";
-  say(`Captured · ${Math.round(box.w)} × ${Math.round(box.h)}`, 2400);
-}
-
-function addMark(share) {
-  finishNote();
-  marks.push({ ...share, note: "" });
-  editing = marks.length - 1;
-  drawMarks();
-  const { x, y, w, h } = inPixels(share);
-  const box = w > 4 && h > 4;
-  place(noteField, { left: (box ? x - 7 : x) + 14, top: (box ? y - 7 : y) - 11 });
-  noteInput.value = "";
-  noteField.hidden = false;
-  if (!byFinger) noteInput.focus({ preventScroll: true });
-}
-
-function finishNote() {
-  if (editing === null) return;
-  marks[editing].note = noteInput.value.trim();
-  editing = null;
-  noteField.hidden = true;
-  noteInput.value = "";
-  drawMarks();
-}
-
-function clearMarks() {
-  editing = null;
-  noteField.hidden = true;
-  noteInput.value = "";
-  marks = [];
-  drawMarks();
-}
-
-frozen.addEventListener("pointerdown", (event) => {
-  if (event.button !== 0 || event.target.closest(".mark-input")) return;
-  touched = true;
-  byFinger = event.pointerType === "touch";
-  setMark(markOn || event.altKey);
-  aimAt(event.target);
-  const start = shareAt(event);
-  let dragging = false;
-  const moved = (e) => {
-    const there = shareAt(e);
-    const away = Math.hypot((there.x - start.x) * frozen.clientWidth, (there.y - start.y) * frozen.clientHeight);
-    if (!dragging && away < 6) return; // A slip of the hand is still a click.
-    dragging = true;
-    lit.hidden = true;
-    if (mark) return drawMarks(boxFrom(start, there));
-    const { x, y, w, h } = inPixels(boxFrom(start, there));
-    place(lit, { left: x, top: y, width: w, height: h });
-    lit.className = "lit area";
-    lit.hidden = false;
-    lit.dataset.size = `${Math.round(w)} × ${Math.round(h)}`;
-  };
-  const ended = (e) => {
-    removeEventListener("pointermove", moved);
-    removeEventListener("pointerup", ended);
-    removeEventListener("pointercancel", ended);
-    if (e.type === "pointercancel") {
-      lit.hidden = true;
-      return drawMarks();
+if (!still) {
+  // Nearly there: start from the untouched picture, and fetch the ones the show goes through.
+  once(editor, () => {
+    showMade("plain");
+    for (const name of ["mark", "hide", "ember", "tide"]) new Image().src = `/assets/made/edit-${name}.webp`;
+  }, 0, "600px");
+  once(editor, async () => {
+    const mine = ++editing;
+    const steps = [[900, () => useTool("mark")], [2200, () => useTool("arrow")], [2200, () => useTool("hide")], [2200, () => useLook("ember")], [1500, () => useLook("tide")], [1500, () => useLook("adaptive")]];
+    for (const [ms, step] of steps) {
+      await new Promise((done) => setTimeout(done, ms));
+      if (mine !== editing) return;
+      step();
     }
-    const box = boxFrom(start, shareAt(e));
-    if (dragging) return mark ? addMark(box) : take(inPixels(box));
-    const thing = levels[level];
-    if (mark) addMark(thing ? inShares(thing.box, 4) : { ...start, w: 0, h: 0 });
-    else if (thing) take(thing.box);
-  };
-  addEventListener("pointermove", moved);
-  addEventListener("pointerup", ended);
-  addEventListener("pointercancel", ended);
-});
-
-frozen.addEventListener("pointermove", (event) => {
-  if (event.buttons) return;
-  touched = true;
-  setMark(markOn || event.altKey);
-  aimAt(event.target);
-});
-frozen.addEventListener("pointerenter", () => (over = true));
-frozen.addEventListener("pointerleave", () => {
-  over = false;
-  levels = [];
-  lit.hidden = true;
-  setMark(markOn);
-});
-
-// Scrolling over the frozen page goes larger or smaller. At either end the page scrolls as usual.
-let spun = 0;
-frozen.addEventListener("wheel", (event) => {
-  const next = level + (event.deltaY < 0 ? 1 : -1);
-  if (!levels.length || next < 0 || next >= levels.length) return;
-  event.preventDefault();
-  spun -= event.deltaY;
-  if (Math.abs(spun) < 24) return;
-  bump(spun > 0 ? 1 : -1);
-  spun = 0;
-}, { passive: false });
-
-addEventListener("keydown", (event) => {
-  if (event.target === noteInput) {
-    // Return finishes a note. Escape drops the marks.
-    if (event.key === "Enter") {
-      event.preventDefault();
-      finishNote();
-    } else if (event.key === "Escape") clearMarks();
-    return;
-  }
-  if (!over) return;
-  if (event.key === "Alt") setMark(true);
-  else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
-    if (bump(event.key === "ArrowUp" ? 1 : -1)) event.preventDefault();
-  } else if (event.key === "Backspace" && marks.length) {
-    finishNote();
-    marks.pop();
-    drawMarks();
-  } else if (event.key === "Escape") clearMarks();
-});
-addEventListener("keyup", (event) => {
-  if (over && event.key === "Alt") setMark(markOn);
-});
-
-frozenBar.addEventListener("click", (event) => {
-  const act = event.target.closest("[data-act]")?.dataset.act;
-  if (!act) return;
-  touched = true;
-  if (act === "mark") {
-    markOn = !markOn;
-    setMark(markOn);
-  }
-  if (act === "undo") {
-    finishNote();
-    marks.pop();
-    drawMarks();
-  }
-  if (act === "cancel") clearMarks();
-});
-
-// Shown to a visitor who has not touched it: the pick lights Top rated, then the whole menu.
-arts[0].addEventListener("shown", () => {
-  const tease = (node, up, ms) => setTimeout(() => {
-    if (touched) return;
-    levels = thingsFrom(node);
-    level = up;
-    lightUp();
-  }, still ? 0 : ms);
-  const item = $(".mini-menu li.on", frozen);
-  tease(item, 0, 600);
-  if (!still) tease(item, 1, 2000);
-}, { once: true });
-addEventListener("resize", () => {
-  drawMarks();
-  lightUp();
-});
+  }, 0.6);
+}
 
 /* ---------- Shelf ---------- */
 
 const shelfRoot = $("[data-shelf-story]");
-const widthFor = () => clamp(arts[1].clientWidth - 40, 240, 328);
+const widthFor = () => clamp(shelfRoot.parentElement.clientWidth - 40, 240, 328);
 const shelf = new Shelf(shelfRoot, {
   ...sampleShelf({ youtube: true }),
   width: widthFor(),
   on: {
     hide: () => shelf.say("In the Mac app, this hides the shelf."),
     capture: () => shelf.say("Try the screenshot demo at the top of the page."),
-    record: () => shelf.say("Try the recording demo below."),
+    record: () => shelf.say("In the Mac app, this starts a recording."),
     more: () => shelf.say("Open capture controls and settings in the Mac app."),
     send: () => shelf.say("In the Mac app, drag this into a message."),
   },
@@ -413,91 +187,18 @@ addEventListener("resize", () => {
   shelf.render();
 });
 
-/* ---------- Context: the strip ---------- */
+/* ---------- Compare ---------- */
 
-const stripSwitch = $("[data-strip-switch]");
-const shared = $("[data-shared]");
-stripSwitch.addEventListener("click", () => {
-  const on = stripSwitch.getAttribute("aria-checked") !== "true";
-  stripSwitch.setAttribute("aria-checked", String(on));
-  shared.classList.toggle("bare", !on);
-});
-
-/* ---------- Record ---------- */
-
-const recArt = arts[3];
-const recStart = $("[data-rec-start]");
-const recStop = $("[data-rec-stop]");
-const recDrop = $("[data-rec-drop]");
-const recTime = $("[data-rec-time]");
-const recMeter = $("[data-rec-meter]");
-const recSteps = $$("[data-rec-list] li");
-const recStep = $("[data-rec-step]");
-const recPage = $(".deploy", recArt);
-const frames = $("[data-frames] div");
-const framesSay = $("[data-frames-say]");
-const LENGTH = 6000;
-let recording = null;
-
-function progress(ms) {
-  const done = Math.min(Math.floor(ms / (LENGTH / recSteps.length)), recSteps.length);
-  place(recMeter, { width: `${8 + 92 * clamp(ms / LENGTH)}%` });
-  recSteps.forEach((step, i) => step.classList.toggle("done", i < done));
-  recPage.classList.toggle("chosen", done > 0);
-  recStep.textContent = done === recSteps.length ? "Done" : `Step ${done + 1} of ${recSteps.length}`;
-  return done;
+const versus = $("[data-versus]");
+const versusAt = $("[data-versus-at]", versus);
+const slideTo = (value) => place(versus, { "--at": `${value}%` });
+versusAt.addEventListener("input", () => slideTo(versusAt.value));
+for (const button of $$("[data-mode]", versus)) {
+  button.addEventListener("click", () => {
+    for (const other of $$("[data-mode]", versus)) other.setAttribute("aria-pressed", String(other === button));
+    versus.classList.toggle("row", button.dataset.mode === "row");
+  });
 }
-
-/** A key frame: the window as it is at a change. */
-function keepFrame() {
-  const copy = recPage.cloneNode(true);
-  const frame = el("span", "frame", copy);
-  frames.append(frame);
-  if (frames.children.length > 4) frames.children[1].remove();
-  place($("[data-rec-meter]", copy), { width: recMeter.style.width });
-  place(copy, { width: recPage.offsetWidth, transform: `scale(${frame.clientWidth / recPage.offsetWidth})` });
-}
-
-function recordingState(on) {
-  recArt.classList.toggle("recording", on);
-  recStart.hidden = on;
-  for (const node of [recTime, recStop, recDrop]) node.hidden = !on;
-}
-
-function stopRecording(words) {
-  clearInterval(recording);
-  recording = null;
-  recordingState(false);
-  framesSay.textContent = words;
-}
-
-recStart.addEventListener("click", () => {
-  if (recording) return;
-  const began = performance.now();
-  let seen = -1;
-  frames.replaceChildren();
-  framesSay.textContent = "Recording the sample steps…";
-  recordingState(true);
-  const tick = () => {
-    const ms = performance.now() - began;
-    const done = progress(ms);
-    if (done !== seen) {
-      seen = done;
-      keepFrame();
-    }
-    $("b", recTime).textContent = `0:${String(Math.floor(ms / 1000)).padStart(2, "0")}`;
-    if (ms > LENGTH + 1200) stopRecording("Key frames from the sample recording");
-  };
-  recording = setInterval(tick, 100);
-  tick();
-});
-recStop.addEventListener("click", () => stopRecording("Key frames from the sample recording"));
-recDrop.addEventListener("click", () => {
-  stopRecording("Recording discarded.");
-  frames.replaceChildren();
-  progress(0);
-});
-if (!still) recArt.addEventListener("shown", () => recStart.click(), { once: true });
 
 /* ---------- For people who build: what the agent is handed ---------- */
 
@@ -698,12 +399,4 @@ if (!still) {
   addEventListener("resize", scatter);
   // A moment to see the mess, then it gathers.
   once(field, () => setTimeout(() => pile.classList.remove("messy"), 900), 0.75);
-}
-
-/* ---------- The close: the capture settles onto its box ---------- */
-
-const end = $("[data-end]");
-if (!still) {
-  end.classList.add("waiting");
-  once(end, () => end.classList.remove("waiting"), 0.45);
 }
