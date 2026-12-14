@@ -9,7 +9,7 @@ Needs macOS 26 and Xcode 27, or later.
 ```bash
 xcodebuild -project Snapario.xcodeproj -scheme Snapario -derivedDataPath .build/xcode build
 swift test --package-path SnaparioCore          # the logic, in a few seconds
-Tools/check.sh                                  # the app on a made-up shelf, in half a minute
+Tools/check.sh                                  # the app on a made-up shelf, in ten seconds
 Tools/check.sh look [folder]                    # draws every window and export to pictures
 Tools/check.sh clicks                           # clicks through the app
 Tools/install.sh                                # builds the last commit into /Applications

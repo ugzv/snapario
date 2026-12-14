@@ -116,6 +116,13 @@ private let cell = CGSize(width: 200, height: 100)
     #expect(frame.background == .adaptive && frame.rounding == 0.2)
 }
 
+/// Version 0.1.123 drops a whole item when one of these is missing. Its agent server can still be
+/// running after an update.
+@Test func anEarlierVersionCanReadASavedFrame() throws {
+    let saved = try JSONSerialization.jsonObject(with: JSONEncoder().encode(CaptureFrame(.studio))) as? [String: Any]
+    #expect(saved?["padding"] as? String == "regular" && saved?["shadow"] as? Bool == true && saved?["cornerShare"] is Double)
+}
+
 @Test func footerDropsTheWholeCreditBeforeTakingSpaceFromTheMetadata() {
     let frame = CaptureFrame(.adaptive)
     let exact = frame.footerLayout(available: 300, title: 100, details: 230, credit: 70)

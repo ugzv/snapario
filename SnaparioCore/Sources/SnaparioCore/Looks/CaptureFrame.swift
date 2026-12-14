@@ -48,6 +48,9 @@ public struct CaptureFrame: Codable, Hashable, Sendable {
     public var position: Position?
     /// The corner that was measured when the picture was taken.
     private var cornerShare: CGFloat = 0
+    /// No longer choices. Version 0.1.123 and earlier can't read a saved frame without them.
+    private var padding: String? = "regular"
+    private var shadow: Bool? = true
 
     public init(_ background: Background = .clean) { self.background = background }
 

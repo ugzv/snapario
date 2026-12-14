@@ -48,7 +48,7 @@ export function markNodes(marks, origin = { x: 0, y: 0 }, numbered = true) {
   });
 }
 
-// The thumbnail rows, as `Framing` and `SetRow` size them in the app.
+// The thumbnail rows, as `Cells` and `SetRow` size them in the app.
 const clampAspect = (aspect) => Math.min(Math.max(aspect, 0.6), 2.4);
 
 function rowCounts(aspects, rows) {
