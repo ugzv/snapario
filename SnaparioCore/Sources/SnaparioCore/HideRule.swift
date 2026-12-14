@@ -12,19 +12,11 @@ public struct HideRule: Codable, Hashable, Sendable, Identifiable {
     public var source: Source
     /// What the shelf calls it, such as "Slack" or "mail.google.com".
     public var name: String
-    /// What is hidden: private details, other people's names, or both.
-    public var levels: Levels
+    public var levels: PrivacyLevel
 
     public var id: Source { source }
 
-    public struct Levels: OptionSet, Codable, Hashable, Sendable {
-        public let rawValue: Int
-        public init(rawValue: Int) { self.rawValue = rawValue }
-        public static let details = Levels(rawValue: 1)
-        public static let people = Levels(rawValue: 2)
-    }
-
-    public init(source: Source, name: String, levels: Levels) {
+    public init(source: Source, name: String, levels: PrivacyLevel) {
         self.source = source
         self.name = name
         self.levels = levels
@@ -45,8 +37,8 @@ public extension [HideRule] {
     /// A browser whose site could not be read may be showing any of the chosen sites, so
     /// it gets what they all ask for: hiding too much is one click to undo, and a picture
     /// already sent is not.
-    func levels(app: String?, site: String?, isBrowser: Bool) -> HideRule.Levels {
-        reduce(into: HideRule.Levels()) { levels, rule in
+    func levels(app: String?, site: String?, isBrowser: Bool) -> PrivacyLevel {
+        reduce(into: PrivacyLevel()) { levels, rule in
             switch rule.source {
             case .app(let id) where id == app: levels.formUnion(rule.levels)
             // Only a browser shows a site, which keeps this in step with `mightCover`.
@@ -76,7 +68,7 @@ public extension [HideRule] {
 
     /// The rules with one level of a source switched on or off. A rule left with nothing to
     /// hide is dropped.
-    func setting(_ level: HideRule.Levels, on: Bool, for source: HideRule.Source, named name: String) -> [HideRule] {
+    func setting(_ level: PrivacyLevel, on: Bool, for source: HideRule.Source, named name: String) -> [HideRule] {
         var rule = first { $0.source == source } ?? HideRule(source: source, name: name, levels: [])
         if on { rule.levels.insert(level) } else { rule.levels.remove(level) }
         return filter { $0.source != source } + (rule.levels.isEmpty ? [] : [rule])

@@ -3,48 +3,50 @@ import SnaparioCore
 
 /// Finding and covering private details, by hand or by the rule for a site or app.
 extension ShelfStore {
-    /// Hides the private details in a picture, or shows them again when they are hidden.
-    /// The boxes stay on file either way, so going back and forth is instant. With `people`
-    /// it does the same for the other level: other people's names.
-    func togglePrivateDetails(in id: UUID, people: Bool = false) {
+    /// Hides what is private in a picture at one level, or shows it again when it is hidden.
+    /// The boxes stay on file either way, so going back and forth is instant. With `onlyFound`
+    /// covers drawn by hand are left as they are.
+    func togglePrivateDetails(in id: UUID, _ level: PrivacyLevel = .details, onlyFound: Bool = false) {
         guard let item = item(id), item.kind == .image else { return }
-        switch people ? item.peopleStep : item.privacyStep {
+        switch item.privacyStep(level, onlyFound: onlyFound) {
         case .show:
             update(id) {
-                $0.hidden = $0.hidden?.all(off: true, people: people)
+                let areas = $0.hidden ?? []
+                $0.hidden = areas.switching(areas.at(level, onlyFound: onlyFound), off: true)
                 // Asking to see it all again lets its words out too.
                 $0.guarded = nil
                 $0.stampMarkup()
             }
-            show(toast: people ? "Names revealed." : "Private details revealed.")
-        case .hide:
-            update(id) {
-                $0.hidden = $0.hidden?.all(off: false, people: people)
-                $0.stampMarkup()
-            }
-            let count = (item.hidden ?? []).level(people: people).count
-            show(toast: count == 1 ? "1 area hidden." : "\(count) areas hidden.")
+            show(toast: level == .people ? "Names revealed." : "Private details revealed.")
         case .search:
-            searchForPrivate(id, people: people, thenHide: true)
-        case .nothing:
-            show(toast: people ? "No other names found." : "No private details detected.")
+            searchForPrivate(id, level, thenHide: true)
+        case .hide, .nothing:
+            hidePrivateDetails(in: id, level, onlyFound: onlyFound)
         }
     }
 
-    /// Finds the private details in a picture and keeps their boxes, switched off. Done as
-    /// each picture arrives, so hiding them later takes no time. Other people's names are
-    /// looked for only when asked: that search goes over the whole picture for faces, which
-    /// takes a few seconds.
-    func searchForPrivate(_ id: UUID, people: Bool = false, thenHide: Bool = false) {
-        guard let item = item(id), item.kind == .image,
-              (people ? item.searchedForPeople : item.searchedForPrivate) != true
-        else { return }
-        if people { show(toast: "Looking for names…") }
+    /// Covers all that is on file at this level.
+    private func hidePrivateDetails(in id: UUID, _ level: PrivacyLevel, onlyFound: Bool) {
+        let areas = (item(id)?.hidden ?? []).at(level, onlyFound: onlyFound)
+        guard !areas.isEmpty else {
+            return show(toast: level == .people ? "No other names found." : "No private details detected.")
+        }
+        update(id) {
+            $0.hidden = $0.hidden?.switching(areas, off: false)
+            $0.stampMarkup()
+        }
+        show(toast: areas.count == 1 ? "1 area hidden." : "\(areas.count) areas hidden.")
+    }
+
+    /// Finds what is private in a picture and keeps the boxes, switched off. Done as each
+    /// picture arrives, so hiding them later takes no time. Other people's names are looked for
+    /// only when asked: that search goes over the whole picture for faces, which takes a few
+    /// seconds.
+    func searchForPrivate(_ id: UUID, _ level: PrivacyLevel = .details, thenHide: Bool = false) {
+        guard let item = item(id), item.kind == .image, !item.searched.contains(level) else { return }
+        if level == .people { show(toast: "Looking for names…") }
         Task {
-            let url = item.url
-            let found = people
-                ? await PrivateDetails.findPeople(in: url)
-                : await Task.detached(priority: thenHide ? .userInitiated : .utility) { PrivateDetails.find(in: url) }.value
+            let found = await Self.find(level, in: item.url, priority: thenHide ? .userInitiated : .utility)
             guard let found, let current = self.item(id) else {
                 if thenHide { show(toast: "Couldn’t check the picture. Nothing new was hidden.") }
                 return
@@ -52,14 +54,21 @@ extension ShelfStore {
             let known = current.hidden ?? []
             let fresh = known.new(in: found)
             // New finds join the state the picture is in: covered when its level already is.
-            let hiding = (people ? current.peopleStep : current.privacyStep) == .show
+            let hiding = current.privacyStep(level) == .show
             record(id) {
-                if people { $0.searchedForPeople = true } else { $0.searchedForPrivate = true }
-                if !fresh.isEmpty { $0.hidden = known + fresh.all(off: !hiding) }
+                $0.searched.insert(level)
+                if !fresh.isEmpty { $0.hidden = known + fresh.switching(fresh, off: !hiding) }
             }
-            if hiding, !fresh.isEmpty { refreshExport(id) }
-            if thenHide { togglePrivateDetails(in: id, people: people) }
+            if thenHide {
+                hidePrivateDetails(in: id, level, onlyFound: true)
+            } else if hiding, !fresh.isEmpty {
+                refreshExport(id)
+            }
         }
+    }
+
+    private static func find(_ levels: PrivacyLevel, in url: URL, priority: TaskPriority) async -> [HiddenArea]? {
+        await Task.detached(priority: priority) { await PrivateDetails.find(levels, in: url) }.value
     }
 
     /// Decides what a held capture needs, hides it, and only then copies it.
@@ -76,30 +85,20 @@ extension ShelfStore {
             return
         }
         Task {
-            let url = item.url
-            var found: [HiddenArea] = []
-            var read = true
-            if levels.contains(.details) {
-                let details = await Task.detached(priority: .userInitiated) { PrivateDetails.find(in: url) }.value
-                if let details { found += details } else { read = false }
-            }
-            if levels.contains(.people) {
-                if let people = await PrivateDetails.findPeople(in: url) { found += people } else { read = false }
-            }
+            let found = await Self.find(levels, in: item.url, priority: .userInitiated)
             guard let current = self.item(id) else { return }
             // Not checked is not clean: it stays held, and is checked again at the next launch.
-            guard read else {
+            guard let found else {
                 show(toast: "Privacy check failed. Quit and reopen Snapario to retry.")
                 return
             }
             let known = current.hidden ?? []
-            let fresh = known.new(in: found)
+            let areas = known + known.new(in: found)
             // Through `update`, so a picture still being drawn from before the check is
             // overtaken and never reaches the clipboard.
             update(id) {
-                $0.hidden = (known + fresh).isEmpty ? nil : known + fresh.all(off: false)
-                if levels.contains(.details) { $0.searchedForPrivate = true }
-                if levels.contains(.people) { $0.searchedForPeople = true }
+                $0.hidden = areas.isEmpty ? nil : areas
+                $0.searched.formUnion(levels)
                 $0.guarded = true
                 $0.awaitingCheck = nil
             }

@@ -41,19 +41,23 @@ private func privacyToggle(_ example: PrivacyCase) {
     var item = ShelfItem(url: URL(fileURLWithPath: "/tmp/a.png"), kind: .image, source: .snapario, createdAt: Date())
     let areas = example.off.map { HiddenArea(x: 0, y: 0, width: 0.1, height: 0.1, off: $0 ? true : nil) }
     item.hidden = areas.isEmpty ? nil : areas
-    item.searchedForPrivate = example.searched ? true : nil
-    #expect(item.privacyStep == example.step)
+    item.searched = example.searched ? .details : []
+    #expect(item.privacyStep() == example.step)
     #expect(item.covered.count == example.off.filter { !$0 }.count)
-    #expect(areas.all(off: false).covered.count == areas.count)
-    #expect(areas.all(off: true).covered.isEmpty)
+    #expect(areas.switching(areas, off: false).covered.count == areas.count)
+    #expect(areas.switching(areas, off: true).covered.isEmpty)
 
     // Prevents: the main hide button covering or uncovering other people's names, which are
     // a level of their own.
-    item.hidden = areas + [HiddenArea(x: 0.5, y: 0.5, width: 0.1, height: 0.1, standIn: "Person 1", off: true, person: true)]
-    #expect(item.privacyStep == example.step)
-    #expect(item.peopleStep == .hide)
-    #expect(item.hidden?.all(off: false, people: false).last?.off == true)
-    #expect(item.hidden?.all(off: false, people: true).covered.count == item.covered.count + 1)
+    let person = HiddenArea(x: 0.5, y: 0.5, width: 0.1, height: 0.1, standIn: "Person 1", off: true, person: true)
+    let all = areas + [person]
+    item.hidden = all
+    #expect(item.privacyStep() == example.step)
+    #expect(item.privacyStep(.people) == .hide)
+    #expect(all.switching(all.at(.details), off: false).last?.off == true)
+    #expect(all.switching(all.at(.people), off: false).covered.count == item.covered.count + 1)
+    // Covers drawn by hand are not what was found.
+    #expect(all.at(.details, onlyFound: true).isEmpty && all.at(.people, onlyFound: true) == [person])
 }
 
 /// Export and resizing a saved capture must all preserve the marked pill.

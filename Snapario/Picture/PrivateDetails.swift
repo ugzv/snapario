@@ -65,16 +65,16 @@ nonisolated enum PrivateDetails {
     private static func area(
         around range: Range<String.Index>, in text: VNRecognizedText, of pixels: Pixels, standIn: String, person: Bool? = nil
     ) -> HiddenArea? {
-        // Vision measures from the bottom left; the shelf measures from the top left.
         guard let found = try? text.boundingBox(for: range)?.boundingBox else { return nil }
-        var box = CGRect(x: found.minX, y: 1 - found.maxY, width: found.width, height: found.height)
+        var box = found.upsideDown
         // Text recognition gives the same word a box 29 pixels high in one place and 42 in
         // another, and the stand-in is sized from the box. So the height is measured from
         // the letters themselves, and set to what a full line takes: from the bottom of a
         // hanging "g" to the top of a capital, whichever of those the word has.
         if let image = pixels.image {
             let height = CGFloat(image.height)
-            let near = CGRect(x: box.minX * CGFloat(image.width), y: (box.minY - box.height * 0.3) * height, width: box.width * CGFloat(image.width), height: box.height * 1.6 * height)
+            let near = CGRect(x: box.minX, y: box.minY - box.height * 0.3, width: box.width, height: box.height * 1.6)
+                .scaled(to: CGSize(width: image.width, height: image.height))
             if let letters = PictureMeasure.inkRows(in: near, of: image) {
                 let word = text.string[range]
                 let above = word.contains(where: { !lowLetters.contains($0) }) ? tallShare : lowShare
@@ -89,12 +89,20 @@ nonisolated enum PrivateDetails {
         return HiddenArea(x: grown.minX, y: grown.minY, width: grown.width, height: grown.height, standIn: standIn, person: person)
     }
 
-    /// Boxes around every private detail found in the picture, or nil when it cannot be
-    /// read, which is not the same as finding nothing.
-    static func find(in url: URL) -> [HiddenArea]? {
+    /// Boxes around everything these levels hide in the picture, or nil when it cannot be read,
+    /// which is not the same as finding nothing.
+    static func find(_ levels: PrivacyLevel, in url: URL) async -> [HiddenArea]? {
         let started = Date()
         guard let lines = lines(in: url) else { return nil }
         let pixels = Pixels(url)
+        var areas: [HiddenArea] = []
+        if levels.contains(.details) { areas += details(in: lines, of: pixels) }
+        if levels.contains(.people) { areas += await people(in: lines, of: pixels) }
+        log.info("Read \(lines.count) lines, found \(areas.count) areas in \(Date().timeIntervalSince(started), format: .fixed(precision: 1)) s")
+        return areas
+    }
+
+    private static func details(in lines: [VNRecognizedText], of pixels: Pixels) -> [HiddenArea] {
         var areas: [HiddenArea] = []
         var names: [HiddenArea] = []
         for text in lines {
@@ -105,21 +113,16 @@ nonisolated enum PrivateDetails {
                 if match.kind == .name { names.append(area) }
             }
         }
-        areas += avatars(beside: names, in: pixels)
-        log.info("Read \(lines.count) lines, found \(areas.count) private details in \(Date().timeIntervalSince(started), format: .fixed(precision: 1)) s")
-        return areas
+        return areas + avatars(beside: names, in: pixels)
     }
 
-    /// Boxes around other people's names, each to be shown as "Person 1", "Person 2" and so
-    /// on, the same person always with the same number.
+    /// Other people's names, each to be shown as "Person 1", "Person 2" and so on, the same
+    /// person always with the same number.
     ///
     /// Who is a person comes from two places. The line beside a profile photo is nearly
     /// always that person's name, and needs nothing but the picture. Names in running text
     /// take a model that reads the words, which is used when the Mac has it ready.
-    static func findPeople(in url: URL) async -> [HiddenArea]? {
-        let started = Date()
-        guard let lines = lines(in: url) else { return nil }
-        let pixels = Pixels(url)
+    private static func people(in lines: [VNRecognizedText], of pixels: Pixels) async -> [HiddenArea] {
         // What the first level already hides, the user's own name included, is not a person.
         let people = (namesBesidePhotos(lines, in: pixels) + (await Namer.people(in: lines.map(\.string)) ?? []).map { [$0] })
             .map { names in names.filter { PrivateText.matches(in: $0, own: ownNames).isEmpty } }
@@ -131,7 +134,6 @@ nonisolated enum PrivateDetails {
                     area(around: mention.range, in: text, of: pixels, standIn: PrivateText.standIn(forPerson: mention.person, original: String(text.string[mention.range])), person: true)
                 }
         }
-        log.info("Named \(people.count) people, found in \(areas.count) places, in \(Date().timeIntervalSince(started), format: .fixed(precision: 1)) s")
         return areas + avatars(beside: areas, in: pixels, person: true)
     }
 }

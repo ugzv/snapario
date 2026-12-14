@@ -1,0 +1,92 @@
+import CoreGraphics
+import Foundation
+
+/// What can be hidden on its own: private details, or other people's names. The main hide button
+/// is for the first. One value can also stand for both.
+public struct PrivacyLevel: OptionSet, Codable, Hashable, Sendable {
+    public let rawValue: Int
+    public init(rawValue: Int) { self.rawValue = rawValue }
+    public static let details = PrivacyLevel(rawValue: 1)
+    public static let people = PrivacyLevel(rawValue: 2)
+
+    public static let each: [PrivacyLevel] = [.details, .people]
+}
+
+/// A box on a picture that is covered up before the picture is handed out.
+public struct HiddenArea: Identifiable, Codable, Hashable, Sendable {
+    public var id: UUID
+    /// The box in shares of the picture.
+    public var x: Double
+    public var y: Double
+    public var width: Double
+    public var height: Double
+    /// Harmless text to show in place of what was there, such as "name@example.com". Without
+    /// one, the box is pixelated.
+    public var standIn: String?
+    /// True while the part is shown after all. The box is kept, so it can be hidden again.
+    public var off: Bool?
+    /// True for another person's name, which is a level of its own.
+    public var person: Bool?
+    /// True for the profile picture beside a hidden name. It is shown melted into a few soft
+    /// patches of colour, and belongs to the same level as the name.
+    public var face: Bool?
+    /// A blur drawn by hand covers the full rectangle, including its corners.
+    public var blur: Bool?
+
+    public var level: PrivacyLevel { person == true ? .people : .details }
+
+    /// Found by Snapario, not drawn by hand.
+    public var wasFound: Bool { standIn != nil || face == true }
+
+    /// In shares of the picture.
+    public var rect: CGRect { CGRect(x: x, y: y, width: width, height: height) }
+
+    /// True when two boxes cover mostly the same spot, so the same detail is not hidden twice.
+    public func overlaps(_ other: HiddenArea) -> Bool {
+        let shared = rect.intersection(other.rect)
+        guard !shared.isNull else { return false }
+        return shared.width * shared.height > 0.5 * min(width * height, other.width * other.height)
+    }
+
+    public init(
+        id: UUID = UUID(), x: Double, y: Double, width: Double, height: Double,
+        standIn: String? = nil, off: Bool? = nil, person: Bool? = nil, face: Bool? = nil
+    ) {
+        self.standIn = standIn
+        self.off = off
+        self.person = person
+        self.face = face
+        self.id = id
+        self.x = x
+        self.y = y
+        self.width = width
+        self.height = height
+    }
+}
+
+public extension [HiddenArea] {
+    /// Of what a search found, the areas not on file here yet.
+    func new(in found: [HiddenArea]) -> [HiddenArea] {
+        found.filter { area in !contains { $0.overlaps(area) } }
+    }
+
+    /// The areas that are covered right now.
+    var covered: [HiddenArea] { filter { $0.off != true } }
+
+    /// What one hide button is about: the areas of its level, with `onlyFound` without those
+    /// drawn by hand.
+    func at(_ level: PrivacyLevel, onlyFound: Bool = false) -> [HiddenArea] {
+        filter { level.contains($0.level) && ($0.wasFound || !onlyFound) }
+    }
+
+    /// The same list with all of `some` switched on or off.
+    func switching(_ some: [HiddenArea], off: Bool) -> [HiddenArea] {
+        let ids = Set(some.map(\.id))
+        return map { area in
+            guard ids.contains(area.id) else { return area }
+            var area = area
+            area.off = off ? true : nil
+            return area
+        }
+    }
+}

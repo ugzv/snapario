@@ -15,7 +15,7 @@ private let unruledHost = "example.org"
 private enum Want: Sendable {
     case nothing, details, people, both
 
-    var levels: HideRule.Levels {
+    var levels: PrivacyLevel {
         switch self {
         case .nothing: []
         case .details: .details
@@ -25,11 +25,11 @@ private enum Want: Sendable {
     }
 }
 
-private func appRule(_ id: String, _ levels: HideRule.Levels) -> HideRule {
+private func appRule(_ id: String, _ levels: PrivacyLevel) -> HideRule {
     HideRule(source: .app(id), name: id, levels: levels)
 }
 
-private func siteRule(_ host: String, _ levels: HideRule.Levels) -> HideRule {
+private func siteRule(_ host: String, _ levels: PrivacyLevel) -> HideRule {
     HideRule(source: .site(host), name: host, levels: levels)
 }
 
@@ -143,7 +143,7 @@ private func settingChangesOneThing(targetIsSite: Bool) {
     // Same text, other kind: an app and a site must not be taken for each other.
     let twin = targetIsSite ? appRule(id, [.details, .people]) : siteRule(id, [.details, .people])
     let others = [twin] + appRules + siteRules
-    let steps: [(level: HideRule.Levels, on: Bool, left: HideRule.Levels)] = [
+    let steps: [(level: PrivacyLevel, on: Bool, left: PrivacyLevel)] = [
         (.details, false, []),  // off with no rule yet
         (.details, true, .details),
         (.details, true, .details),

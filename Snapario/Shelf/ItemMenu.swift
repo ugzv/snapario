@@ -56,10 +56,10 @@ enum ItemMenu {
                 menu.addItem(actionItem("Edit Picture…", symbol: "square.and.pencil") {
                     MarkerEditor.open(item, store: store)
                 })
-                for people in [false, true] {
-                    let privacy = PrivacyToggle(people: people, hiding: (people ? item.peopleStep : item.privacyStep) == .show)
+                for level in PrivacyLevel.each {
+                    let privacy = PrivacyToggle(level, hiding: item.privacyStep(level) == .show)
                     menu.addItem(actionItem(privacy.title, symbol: privacy.symbol) {
-                        store.togglePrivateDetails(in: item.id, people: people)
+                        store.togglePrivateDetails(in: item.id, level)
                     })
                 }
             }
@@ -162,8 +162,8 @@ enum ItemMenu {
         let parent = NSMenuItem(title: "Always Hide on \(name)", action: nil, keyEquivalent: "")
         parent.show(symbol: "eye.slash.circle")
         parent.submenu = NSMenu()
-        for (title, level) in [("Private Details", HideRule.Levels.details), ("Other People’s Names", .people)] {
-            parent.submenu?.addItem(actionItem(title, isOn: on.contains(level)) {
+        for level in PrivacyLevel.each {
+            parent.submenu?.addItem(actionItem(level.title, isOn: on.contains(level)) {
                 store.setRule(level, on: !on.contains(level), for: source, named: name, applyingTo: item.id)
             })
         }
@@ -177,11 +177,14 @@ struct PrivacyToggle {
     let title: String
     let symbol: String
 
-    /// With `people`, the second level: other people's names.
-    init(people: Bool = false, hiding: Bool) {
-        title = "\(hiding ? "Show" : "Hide") \(people ? "Other People’s Names" : "Private Details")"
-        symbol = people ? (hiding ? "person" : "person.slash") : (hiding ? "eye" : "eye.slash")
+    init(_ level: PrivacyLevel = .details, hiding: Bool) {
+        title = "\(hiding ? "Show" : "Hide") \(level.title)"
+        symbol = level == .people ? (hiding ? "person" : "person.slash") : (hiding ? "eye" : "eye.slash")
     }
+}
+
+extension PrivacyLevel {
+    var title: String { self == .people ? "Other People’s Names" : "Private Details" }
 }
 
 extension [ShelfItem] {

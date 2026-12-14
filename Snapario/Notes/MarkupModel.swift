@@ -181,7 +181,8 @@ final class MarkupModel {
         editing = nil
         markers = []
         // Boxes drawn by hand go. Found details stay known, switched off.
-        hidden = hidden.filter(\.wasFound).all(off: true)
+        let found = hidden.filter(\.wasFound)
+        hidden = found.switching(found, off: true)
         save()
     }
 
@@ -217,7 +218,7 @@ final class MarkupModel {
             return written && target == nil && !free ? .finish : .arrow(.pointing(to: point, in: size, note: Self.noteRoom))
         case .hide:
             let spot = CGPoint(x: point.x / size.width, y: point.y / size.height)
-            if let known = hidden.first(where: { $0.off == true && $0.contains(spot) }) { return .hideAgain(known.id) }
+            if let known = hidden.first(where: { $0.off == true && $0.rect.contains(spot) }) { return .hideAgain(known.id) }
             return target.map(Click.hide) ?? .nothing
         case .crop:
             return target.map(Click.keep) ?? .nothing
@@ -363,11 +364,11 @@ final class MarkupModel {
 
     // MARK: Hiding
 
-    /// Hides or shows one level, as the shelf's button does. The change comes back through
-    /// the store.
-    func toggleHiding(people: Bool = false) {
+    /// Hides or shows what was found at one level. A cover drawn by hand stays: a click on it
+    /// takes it away. The change comes back through the store.
+    func toggleHiding(_ level: PrivacyLevel = .details) {
         save()
-        store.togglePrivateDetails(in: item.id, people: people)
+        store.togglePrivateDetails(in: item.id, level, onlyFound: true)
     }
 
     /// Shows a covered part again. A found detail stays known, so it can be hidden again;

@@ -52,10 +52,10 @@ struct ItemControls: View {
                 Action(title: "Copy Key Frames", symbol: "photo.stack") { store.copyKeyFrames(of: item.id) },
             ]
         }
-        let privacy = PrivacyToggle(hiding: item.privacyStep == .show)
+        let privacy = PrivacyToggle(hiding: item.privacyStep() == .show)
         var list = [
             Action(title: "Edit Picture", symbol: "pencil") { MarkerEditor.open(store.item(item.id) ?? item, store: store) },
-            Action(title: privacy.title, symbol: privacy.symbol, dimmed: item.privacyStep == .nothing) {
+            Action(title: privacy.title, symbol: privacy.symbol, dimmed: item.privacyStep() == .nothing) {
                 store.togglePrivateDetails(in: item.id)
             },
         ]

@@ -46,10 +46,21 @@ public struct ShelfItem: Identifiable, Codable, Hashable, Sendable {
     /// Areas that are switched off stay on file, so showing them again and hiding them again
     /// are both one click.
     public var hidden: [HiddenArea]?
-    /// True once the picture has been searched for private details.
-    public var searchedForPrivate: Bool?
-    /// True once the picture has been searched for other people's names.
-    public var searchedForPeople: Bool?
+    private var searchedForPrivate: Bool?
+    private var searchedForPeople: Bool?
+    /// The levels the picture has been searched for.
+    public var searched: PrivacyLevel {
+        get {
+            var levels: PrivacyLevel = []
+            if searchedForPrivate == true { levels.insert(.details) }
+            if searchedForPeople == true { levels.insert(.people) }
+            return levels
+        }
+        set {
+            searchedForPrivate = newValue.contains(.details) ? true : nil
+            searchedForPeople = newValue.contains(.people) ? true : nil
+        }
+    }
     /// True while a capture from a source set to be hidden is still being checked. Nothing
     /// of it goes out until then.
     public var awaitingCheck: Bool?
@@ -136,15 +147,10 @@ public extension ShelfItem {
         case nothing
     }
 
-    var privacyStep: PrivacyStep { step(people: false, searched: searchedForPrivate) }
-
-    /// The same for the other level, other people's names.
-    var peopleStep: PrivacyStep { step(people: true, searched: searchedForPeople) }
-
-    private func step(people: Bool, searched: Bool?) -> PrivacyStep {
-        let areas = (hidden ?? []).level(people: people)
+    func privacyStep(_ level: PrivacyLevel = .details, onlyFound: Bool = false) -> PrivacyStep {
+        let areas = (hidden ?? []).at(level, onlyFound: onlyFound)
         if !areas.covered.isEmpty { return .show }
         if !areas.isEmpty { return .hide }
-        return searched == true ? .nothing : .search
+        return searched.contains(level) ? .nothing : .search
     }
 }

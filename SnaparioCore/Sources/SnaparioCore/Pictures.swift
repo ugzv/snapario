@@ -17,9 +17,7 @@ enum Pictures {
         do { try VNImageRequestHandler(cgImage: image).perform([request]) } catch { return [] }
         let controls = boxes.filter { $0.kind == .surface && $0.rect.height <= 88 && $0.rect.width <= 440 }
         let rows = (request.results ?? []).map { observation in
-            let rect = observation.boundingBox
-            return CGRect(x: rect.minX * size.width, y: (1 - rect.maxY) * size.height,
-                          width: rect.width * size.width, height: rect.height * size.height).integral
+            observation.boundingBox.upsideDown.scaled(to: size).integral
         }
         let free = rows.filter { row in
             !controls.contains { $0.rect.insetBy(dx: -3, dy: -3).contains(row) }

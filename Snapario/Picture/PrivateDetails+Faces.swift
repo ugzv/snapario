@@ -29,7 +29,7 @@ nonisolated extension PrivateDetails {
         // Each line with its box in the picture's pixels, from the top left.
         let placed = lines.compactMap { line -> (text: String, box: CGRect)? in
             guard let box = try? line.boundingBox(for: line.string.startIndex..<line.string.endIndex)?.boundingBox else { return nil }
-            return (line.string, CGRect(x: box.minX * width, y: (1 - box.maxY) * height, width: box.width * width, height: box.height * height))
+            return (line.string, box.upsideDown.scaled(to: CGSize(width: width, height: height)))
         }
         return photos.map { photo -> [String] in
             let belonging = placed.filter { photo.isAvatar(of: $0.box) }
@@ -53,7 +53,7 @@ nonisolated extension PrivateDetails {
         let width = CGFloat(image.width), height = CGFloat(image.height)
         var found: [CGRect] = []
         for name in names {
-            let box = CGRect(x: name.x * width, y: name.y * height, width: name.width * width, height: name.height * height)
+            let box = name.rect.scaled(to: CGSize(width: width, height: height))
             // Where its picture would be: to its left and above it, or further along its row.
             let line = box.height
             let places = [
@@ -133,11 +133,8 @@ nonisolated extension PrivateDetails {
         let request = VNDetectFaceRectanglesRequest()
         try? VNImageRequestHandler(cgImage: close).perform([request])
         return (request.results ?? []).compactMap { face in
-            // Vision measures from the bottom left, in shares of what it was shown.
-            let box = face.boundingBox
-            return PictureMeasure.pictureBounds(around: CGRect(
-                x: part.minX + box.minX * part.width, y: part.minY + (1 - box.maxY) * part.height,
-                width: box.width * part.width, height: box.height * part.height), in: image)
+            let box = face.boundingBox.upsideDown.scaled(to: part.size)
+            return PictureMeasure.pictureBounds(around: box.offsetBy(dx: part.minX, dy: part.minY), in: image)
         }
     }
 }

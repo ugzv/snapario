@@ -12,6 +12,7 @@ extension SelfCheck {
         checkBoard()
         await checkFrames()
         await checkStyles()
+        await checkCovers()
         checkEditorTools()
         await checkProjects()
     }
@@ -171,6 +172,28 @@ extension SelfCheck {
     }
 
     /// Prevents a capture of one terminal tab being filed under the project of another.
+    /// A cover drawn by hand stays through anything that looks for private details.
+    func checkCovers() async {
+        guard let image = NSBitmapImageRep(data: Self.picture(wide: true))?.cgImage,
+              let id = store.addCapture(Capture(image: image, scale: 1, area: .zero, windowID: nil, marks: []), window: nil, hold: false)
+        else { return expect(false, "cover fixture is added") }
+        _ = await wait { self.store.item(id)?.searched == .details }
+        let drawn = HiddenArea(x: 0.4, y: 0.4, width: 0.2, height: 0.2)
+        store.setMarkup(markers: [], hidden: [drawn], for: id)
+        // As after an update that finds more than before.
+        store.record(id) { $0.searched = [] }
+        store.searchForPrivate(id, thenHide: true)
+        _ = await wait { self.store.item(id)?.searched == .details }
+        await pause(0.3)
+        expect(store.item(id)?.covered == [drawn], "searching again never takes off a cover drawn by hand")
+        let found = HiddenArea(x: 0.1, y: 0.1, width: 0.2, height: 0.1, standIn: "name@example.com")
+        store.setMarkup(markers: [], hidden: [found, drawn], for: id)
+        guard let item = store.item(id) else { return }
+        MarkupModel(item: item, store: store).toggleHiding()
+        expect(store.item(id)?.covered == [drawn], "the editor shows found details and keeps a cover drawn by hand")
+        store.remove([id])
+    }
+
     func checkProjects() async {
         let files = FileManager.default
         let root = ProjectFolders.roots[0], worktree = Self.folder.appendingPathComponent("elsewhere/fix")

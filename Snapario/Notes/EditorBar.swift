@@ -156,13 +156,14 @@ struct EditorBar: View {
                     .help("Remove this mark and its note")
             }
         case .hide:
-            ForEach([false, true], id: \.self) { people in
-                let count = model.hidden.level(people: people).filter { people || $0.wasFound }.covered.count
-                Button { model.toggleHiding(people: people) } label: {
-                    Label((people ? "Names" : "Private Details") + (count > 0 ? " · \(count)" : ""), systemImage: people ? "person" : "lock")
+            ForEach(PrivacyLevel.each, id: \.self) { level in
+                let count = model.hidden.at(level, onlyFound: true).covered.count
+                Button { model.toggleHiding(level) } label: {
+                    Label((level == .people ? "Names" : "Private Details") + (count > 0 ? " · \(count)" : ""),
+                          systemImage: level == .people ? "person" : "lock")
                 }
                 .buttonStyle(.pill(tinted: count > 0))
-                .help(PrivacyToggle(people: people, hiding: count > 0).title)
+                .help(PrivacyToggle(level, hiding: count > 0).title)
             }
         case .crop:
             Button("Cancel", action: model.endCrop).buttonStyle(.pill)

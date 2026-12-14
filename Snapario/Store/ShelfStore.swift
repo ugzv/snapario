@@ -116,12 +116,12 @@ final class ShelfStore {
         var again: [UUID: Bool] = [:]
         guard UserDefaults.standard.integer(forKey: Self.searchRulesKey) < Self.searchRules else { return again }
         for index in items.indices {
-            items[index].searchedForPrivate = nil
+            items[index].searched.remove(.details)
             // What older rules found may be the wrong size, or the wrong person's photo.
             // It is dropped and looked for again right away, and hidden again if it was.
-            guard items[index].hidden?.contains(where: { $0.wasFound && $0.person != true }) == true else { continue }
-            again[items[index].id] = items[index].privacyStep == .show
-            items[index].hidden?.removeAll { $0.wasFound && $0.person != true }
+            guard !(items[index].hidden ?? []).at(.details, onlyFound: true).isEmpty else { continue }
+            again[items[index].id] = items[index].privacyStep(onlyFound: true) == .show
+            items[index].hidden?.removeAll { $0.wasFound && $0.level == .details }
         }
         UserDefaults.standard.set(Self.searchRules, forKey: Self.searchRulesKey)
         save()
@@ -207,13 +207,12 @@ final class ShelfStore {
 
     /// Switches hiding as a rule on or off for one level of a source. Switched on from an
     /// item, that item is hidden right away.
-    func setRule(_ level: HideRule.Levels, on: Bool, for source: HideRule.Source, named name: String, applyingTo id: UUID? = nil) {
+    func setRule(_ level: PrivacyLevel, on: Bool, for source: HideRule.Source, named name: String, applyingTo id: UUID? = nil) {
         hideRules = hideRules.setting(level, on: on, for: source, named: name)
         ShelfDisk.save(hideRules)
         guard on, let id, let item = self.item(id) else { return }
         update(id) { $0.guarded = true }
-        let people = level == .people
-        if (people ? item.peopleStep : item.privacyStep) != .show { togglePrivateDetails(in: id, people: people) }
+        if item.privacyStep(level) != .show { togglePrivateDetails(in: id, level) }
     }
 
     /// Gives every capture of a site to a project, from now on, or takes that back with nil.
