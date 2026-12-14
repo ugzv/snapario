@@ -357,7 +357,10 @@ func backdropsStayColourfulAndBrightForEveryHue(deep: Bool, room: Int) {
         var seen: [[CGPoint]] = []
         for color in [[230, 46, 46, 255], [46, 230, 46, 255], [46, 46, 230, 255]] as [[UInt8]] {
             for left in [true, false] {
-                let picture = (0..<(16 * 16)).flatMap { $0 / 16 < 6 && ($0 % 16 < 8) == left ? color : white }
+                let picture = (0..<(16 * 16)).flatMap { pixel -> [UInt8] in
+                    let isTop = pixel / 16 < 6, isLeft = pixel % 16 < 8
+                    return isTop && isLeft == left ? color : white
+                }
                 let backdrop = Backdrop(AdaptivePalette(rgba: picture, side: 16), room: count)
                 let sheets = backdrop.layers(side: 4, flow: 0.5).compactMap(\.outline)
                 #expect(sheets.count == count)
