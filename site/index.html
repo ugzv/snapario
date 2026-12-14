@@ -50,6 +50,8 @@
   <symbol id="i-crop" viewBox="0 0 24 24"><path d="M7 2.5V14a3 3 0 0 0 3 3h11.5M2.5 7H14a3 3 0 0 1 3 3v11.5"/></symbol>
   <symbol id="i-save" viewBox="0 0 24 24"><path d="M8 9.5H6.5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2H16M12 3v11m0 0-3.2-3.2M12 14l3.2-3.2"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 12v6.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V12"/></symbol>
+  <symbol id="i-stack" viewBox="0 0 24 24"><rect x="4" y="9.5" width="16" height="11" rx="3"/><path d="M6.5 6.5h11M9 3.5h6"/></symbol>
+  <symbol id="i-compare" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M12 2.5v19"/></symbol>
   <symbol id="i-glyph" viewBox="16.08 16.08 67.85 67.85"><path class="solid" d="M75.93 54.11l1.89-11.97c1.23-7.71-4.04-14.95-11.75-16.17l-23.93-3.79c-7.71-1.23-14.95 4.04-16.17 11.75l-3.79 23.93c-1.23 7.71 4.04 14.95 11.75 16.17l23.93 3.79c7.71 1.23 14.95-4.04 16.17-11.75Z"/></symbol>
 </svg>
 
@@ -269,6 +271,9 @@
       <li data-reveal><h3>Click what you want.</h3><p>Point at a button, a photo or a paragraph and Snapario finds its edges. Scroll to take more or less.</p></li>
       <li data-reveal><h3>Or drag roughly.</h3><p>The frame glides to a clean fit, with the same margin on every side where there is room. Hold <kbd>⌘</kbd> to drag freely.</p></li>
       <li data-reveal><h3>Or take several.</h3><p>Shift-click one thing after another, even on a second display. They arrive together, in the order you picked.</p></li>
+      <li data-reveal><h3>Catch what won’t hold still.</h3><p>The whole screen freezes, so an open menu, a tooltip or one frame of a video stays put while you pick.</p></li>
+      <li data-reveal><h3>Get the edge exactly.</h3><p>A magnifier follows the corner you drag, and a light tap on the trackpad tells you the frame has settled.</p></li>
+      <li data-reveal><h3>It learns your eye.</h3><p>Correct its pick the same way twice, and it can start there next time on that site. What it learns stays on your Mac.</p></li>
     </ul>
   </section>
 
@@ -294,7 +299,9 @@
       <p>Everything you capture lands on a small shelf at the edge of your screen. Drag out one picture, or grab the heading and take the whole set.</p>
       <ul class="points">
         <li>Search finds the words inside your screenshots</li>
-        <li>Recordings and downloads wait here too</li>
+        <li>Hold <kbd>⌘</kbd> and click pictures from any set to send them together</li>
+        <li>Point at a picture and press <kbd>Space</kbd> for a closer look</li>
+        <li>Recordings, downloads and any file you drop on it wait here too</li>
         <li><span class="combo"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd></span> copies the newest set you haven’t used</li>
       </ul>
     </div>
@@ -354,6 +361,16 @@
         <h3>The letter you’d rather not decode.</h3>
         <p>Cover your name and plate number, then ask Claude or ChatGPT what it wants.</p>
       </li>
+      <li class="moment" data-reveal>
+        <div class="vignette v-photo v-wifi"><img src="/assets/photos/flat.webp" width="1200" height="800" alt="A bright flat with its balcony doors open over the rooftops of Lisbon" loading="lazy"><img class="pop at1 wide" src="/assets/made/wall-wifi.webp" width="800" height="528" alt="A welcome card with the Wi-Fi name and a long password" loading="lazy"><p class="pasted pop at3" aria-hidden="true"><span>Password</span><mark>s4rdinh4-AzuL-0O7-lil</mark></p></div>
+        <h3>The password nobody can type.</h3>
+        <p>Open the picture and choose Copy Text. Every word in it is ready to paste.</p>
+      </li>
+      <li class="moment" data-reveal>
+        <div class="vignette v-strip"><img src="/assets/made/wall-clip.webp" width="1200" height="832" alt="A yellow tram in Lisbon. The strip under it says 48 hours in Lisbon, YouTube, Safari, 21:02." loading="lazy"><p class="bubble theirs pop at2" aria-hidden="true">Wait, where is this?</p><p class="bubble theirs pop at4" aria-hidden="true">Never mind, found it!</p></div>
+        <h3>It says where it came from.</h3>
+        <p>The page, the site and the time go along when there is room. Logins and tracking codes never do.</p>
+      </li>
     </ul>
   </section>
 
@@ -396,6 +413,27 @@
         </div>
         <h3>No pile to feel guilty about.</h3>
         <p>Pin what you want to keep. The rest clears itself, and files in your own folders are never touched.</p>
+      </li>
+      <li class="tile tile-half" data-reveal>
+        <div class="tile-art leaves" aria-hidden="true">
+          <p><i><svg class="ico"><use href="#i-glyph"/></svg></i><span>Thu 21:02</span></p>
+          <div><img src="/assets/photos/tram.jpg" width="1280" height="720" alt="" loading="lazy"><img src="/assets/photos/loft.jpg" width="768" height="512" alt="" loading="lazy"><img src="/assets/photos/sardines.jpg" width="768" height="512" alt="" loading="lazy"></div>
+        </div>
+        <h3>It knows when to leave.</h3>
+        <p>The shelf opens when something lands and slips away once you’ve used it. A dot on its icon in the menu bar means something is still waiting.</p>
+      </li>
+      <li class="tile tile-half" data-reveal>
+        <div class="tile-art belongs" aria-hidden="true">
+          <ul>
+            <li class="pop at1"><img src="/assets/photos/tram.jpg" width="1280" height="720" alt="" loading="lazy"><i class="src yt"></i></li>
+            <li class="pop at2"><img src="/assets/map.webp" width="420" height="300" alt="" loading="lazy"><i class="src map"></i></li>
+            <li class="pop at3"><img src="/assets/photos/loft.jpg" width="768" height="512" alt="" loading="lazy"><i class="src stay"></i></li>
+            <li class="pop at4"><img src="/assets/made/shot-ticket.webp" width="480" height="196" alt="" loading="lazy"><i class="src mail"></i></li>
+          </ul>
+          <p><svg class="ico"><use href="#i-stack"/></svg>Review 4 related captures</p>
+        </div>
+        <h3>It spots what belongs together.</h3>
+        <p>The video, the map, the loft and the tickets came from four places. On your Mac, Apple Intelligence can tell they’re one trip. You decide whether to group them.</p>
       </li>
       <li class="tile tile-full" id="keys" data-keys data-reveal>
         <div class="tile-head">
@@ -456,6 +494,7 @@
         <button type="button" data-tool="background"><img src="/assets/made/look-adaptive.webp" width="128" height="85" alt="" data-tool-look>Background</button>
       </div>
     </div>
+    <p class="aside wrap" data-reveal>Undo takes back anything, even a crop, and your original is never touched. Copy the result, or save it as a PNG or JPEG.</p>
   </section>
 
   <!-- All on the same background setting, each drawn by the app from the photo itself. -->
@@ -474,6 +513,25 @@
     </div>
   </section>
 
+  <!-- One listing in four shapes, each drawn by the app on another kind of background. -->
+  <section class="shapes" aria-labelledby="shapes-title">
+    <header class="head wrap" data-reveal>
+      <h2 id="shapes-title">Biscuit needs a home.</h2>
+      <p>So he has to look good everywhere. Tall for a story, wide for a slide, square for a post. Snapario makes room around the picture and never cuts into it.</p>
+    </header>
+    <div class="shapes-grid wrap">
+      <figure data-reveal><img src="/assets/made/shape-story.webp" width="900" height="1600" alt="Biscuit, a sandy dog looking for a home, in a tall picture on layers of pink and peach" loading="lazy"><figcaption><b>9:16</b> <span>Adaptive</span></figcaption></figure>
+      <figure data-reveal><img src="/assets/made/shape-wide.webp" width="1400" height="788" alt="The same listing in a wide picture, on a blurred photo of a beach" loading="lazy"><figcaption><b>16:9</b> <span>Your photo</span></figcaption></figure>
+      <figure data-reveal><img src="/assets/made/shape-portrait.webp" width="800" height="1000" alt="The same listing in an upright picture, on deep orange" loading="lazy"><figcaption><b>4:5</b> <span>Ember</span></figcaption></figure>
+      <figure data-reveal><img src="/assets/made/shape-square.webp" width="800" height="800" alt="The same listing in a square picture, on plain green" loading="lazy"><figcaption><b>1:1</b> <span>Your color</span></figcaption></figure>
+    </div>
+    <ul class="ways wrap">
+      <li data-reveal><h3>Your own backdrop.</h3><p>Put it on your wallpaper, a photo of yours, one plain color or nothing at all.</p></li>
+      <li data-reveal><h3>Your logo in the corner.</h3><p>Add it once and choose where it sits. Save the whole look as a preset for next time.</p></li>
+      <li data-reveal><h3>All of them at once.</h3><p>Give a whole set the same background in one go. Every picture keeps its own notes and covers.</p></li>
+    </ul>
+  </section>
+
   <section class="compare" aria-labelledby="compare-title">
     <header class="head wrap" data-reveal>
       <h2 id="compare-title">White or green? Show both.</h2>
@@ -483,12 +541,18 @@
       <div class="versus-pair">
         <img src="/assets/photos/wall-white.webp" width="1536" height="1024" alt="A living room with a white wall behind a leather sofa" loading="lazy">
         <img src="/assets/photos/wall-green.webp" width="1536" height="1024" alt="The same room with the wall painted dark green" loading="lazy">
+        <img class="changed" src="/assets/made/changes.webp" width="1536" height="1024" alt="The room in gray, with the repainted wall in orange" loading="lazy">
         <i aria-hidden="true"></i>
         <label><span class="sr-only">Show more white or more green</span><input type="range" min="0" max="100" value="50" data-versus-at></label>
       </div>
       <div class="versus-chat" aria-hidden="true"><p class="bubble theirs">Green. Don’t even ask.</p><p class="bubble theirs">Green!!</p></div>
-      <div class="modes" role="group" aria-label="Layout"><button type="button" data-mode="slider" aria-pressed="true">Slider</button><button type="button" data-mode="row">Side by Side</button></div>
+      <div class="modes" role="group" aria-label="Layout"><button type="button" data-mode="slider" aria-pressed="true">Slider</button><button type="button" data-mode="changes">Changes</button><button type="button" data-mode="row">Side by Side</button></div>
     </div>
+    <ul class="ways wrap">
+      <li data-reveal><h3>The same spot, twice.</h3><p><span class="combo"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>3</kbd></span> takes exactly what you took last time. The shelf calls the two Before &amp; After and offers to compare them.</p></li>
+      <li data-reveal><h3>Spot the difference.</h3><p>Choose Changes, and whatever isn’t the same in both pictures turns orange.</p></li>
+      <li data-reveal><h3>Room for more than two.</h3><p>Stack them, line them up or lay them out in a grid, then save it all as one picture.</p></li>
+    </ul>
   </section>
 
   <section class="dad wrap" id="record" aria-labelledby="dad-title">
@@ -502,7 +566,8 @@
       <p>Some things need to be shown moving. Press <span class="combo"><kbd>⌘</kbd><kbd>4</kbd></span> and record a window, an area or the whole screen.</p>
       <ul class="points">
         <li>Silent MP4 videos that play anywhere</li>
-        <li>Recording stops by itself, so you never send an hour</li>
+        <li>It stops by itself at the limit you set, so you never send an hour</li>
+        <li>Or click the timer in the menu bar to stop and save</li>
         <li>Copy Key Frames turns a video into up to eight stills</li>
       </ul>
     </div>
@@ -547,7 +612,8 @@
         <p class="kicker">For developers</p>
         <h2>Ask about a screenshot.</h2>
         <p>Connect your coding agent through MCP. Ask about a build error and it can read the screenshot, its source and your notes directly from the shelf.</p>
-        <p>The agent can also find captures by project. Snapario matches local pages to their server folders and GitHub pages to cloned repositories.</p>
+        <p>Snapario matches local pages to their server folders and GitHub pages to cloned repositories. So your agent can find captures by project, and one click on the shelf shows you only that project.</p>
+        <p>Rather paste it? Copy for Agent puts one screenshot on the clipboard with your notes on it and the background left off.</p>
         <div class="command">
           <span>Connect Claude Code once</span>
           <code id="mcp">claude mcp add --scope user snapario -- <wbr>/Applications/<wbr>Snapario.app/<wbr>Contents/<wbr>MacOS/<wbr>Snapario mcp</code>
@@ -581,6 +647,8 @@
       <details name="faq"><summary>Which Macs does it run on?</summary><p>Any Mac running macOS 27 or later.</p></details>
       <details name="faq"><summary>What does macOS ask me to allow?</summary><p>Screen Recording lets Snapario take screenshots and record video. macOS may also ask for access to screenshot and download folders, or permission to read the active browser tab’s address and title.</p></details>
       <details name="faq"><summary>Does anything leave my Mac?</summary><p>Snapario processes captures on your Mac. Other apps can read the clipboard, and agents you connect can request shelf items. Snapario may contact websites to download their icons. <a href="/privacy">How privacy works</a>.</p></details>
+      <details name="faq"><summary>Does editing change my original?</summary><p>No. Notes, covers and backgrounds go on the copy you share, and a crop becomes a new picture. The original stays as it was, a full-size PNG.</p></details>
+      <details name="faq"><summary>Can I leave out the details under a picture?</summary><p>Yes. Turn off the info strip under Background → Adjust for one picture, or in Settings → Sharing for all new ones. You can also keep the strip and hide only the Snapario logo.</p></details>
       <details name="faq"><summary>Which AI assistants can read the shelf?</summary><p>An assistant that supports local MCP servers can run Snapario with the <code>mcp</code> argument. You can also use Copy for Agent and paste a screenshot into a chat that accepts images.</p></details>
       <details name="faq"><summary>Do ⌘3 and ⌘4 still work in my browser?</summary><p>If Snapario registers these shortcuts, they open its capture controls instead of switching browser tabs. Quit Snapario to use them in your browser again.</p></details>
       <details name="faq"><summary>What happens to captures I remove?</summary><p>Removing a Snapario capture or clipboard image moves it to the Trash. Automatic cleanup deletes these files a day after use and moves unused ones to the Trash after a week. Pin a set to skip cleanup. Files in other folders stay put.</p></details>

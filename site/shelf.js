@@ -130,6 +130,7 @@ export class Shelf {
     this.project = null;
     this.query = null; // What is being searched for, or null while not searching.
     this.toast = "";
+    this.selected = []; // What was ⌘-clicked, in that order.
     clearTimeout(this.toastTimer);
     this.render();
   }
@@ -171,6 +172,20 @@ export class Shelf {
     this.sets = this.sets.filter((set) => set.items.length);
     this.earlier = this.earlier.filter((item) => item.id !== id);
     this.render();
+  }
+
+  /** ⌘-click: adds an item to the selection, or takes it out again. */
+  toggle(id) {
+    this.selected = this.selected.includes(id) ? this.selected.filter((other) => other !== id) : [...this.selected, id];
+    this.render();
+  }
+
+  /** Keeps what is selected together, as one set on top. */
+  group(items) {
+    for (const item of items) this.remove(item.id);
+    this.sets.unshift({ id: "set" + ++ids, origin: "", age: "now", icon: "stack", items });
+    this.selected = [];
+    this.show();
   }
 
   cell(id) {
@@ -260,7 +275,7 @@ export class Shelf {
 
   /** One thumbnail, with the controls the app draws on it while pointed at. */
   thumbnail(item, frame) {
-    const cell = el("div", "cell" + (item.arriving ? " arriving" : ""));
+    const cell = el("div", "cell" + (item.arriving ? " arriving" : "") + (this.selected.includes(item.id) ? " picked-out" : ""));
     cell.dataset.item = item.id;
     cell.tabIndex = 0;
     cell.setAttribute("role", "button");
@@ -290,17 +305,19 @@ export class Shelf {
     if (item.hidden) cell.append(el("span", "corner-mark", icon("eye-off")));
     if (item.used) cell.append(el("span", "corner-mark used", icon("check"), "Used"));
 
+    // Only a shelf that can copy several lets them be selected.
+    const use = (event) => (this.on.copy && (event.metaKey || event.ctrlKey) ? this.toggle(item.id) : this.on.send?.(item));
     if (this.on.press) cell.addEventListener("pointerdown", (event) => this.on.press(item, cell, event));
     // A click or a tap sends it too. A drag that ends over the cell is not a click.
     cell.addEventListener("click", (event) => {
       if (event.target.closest("button")) return;
       if (cell.dataset.dragged) delete cell.dataset.dragged;
-      else this.on.send?.(item);
+      else use(event);
     });
     cell.addEventListener("keydown", (event) => {
       if (event.target === cell && (event.key === "Enter" || event.key === " ")) {
         event.preventDefault();
-        this.on.send?.(item);
+        use(event);
       }
     });
     return cell;
@@ -310,8 +327,8 @@ export class Shelf {
     const row = el("div", "set" + (items.every((item) => item.used) ? " used" : ""));
     const noun = items.length === 1 ? items[0].title || "Screenshot" : items.length + " screenshots";
     row.append(
-      el("div", "set-head", el("i", "src " + set.icon), el("b", "", noun),
-        el("span", "", "· " + set.origin), el("span", "", "· " + set.age)),
+      el("div", "set-head", set.icon === "stack" ? icon("stack") : el("i", "src " + set.icon), el("b", "", noun),
+        set.origin ? el("span", "", "· " + set.origin) : null, el("span", "", "· " + set.age)),
     );
     // The list less its padding, less the row's.
     const { frames, height } = justify(items, this.width - 32, 176, 5);
@@ -328,6 +345,44 @@ export class Shelf {
     return line;
   }
 
+  /** The selected pictures in the order they go out, and what can be done with them. */
+  selectionBar() {
+    const items = this.selected.map((id) => this.items.find((item) => item.id === id)).filter(Boolean);
+    if (!items.length) return null;
+    const chips = items.map((item) => {
+      const face = item.node();
+      cover(face, item.w, item.h, 28, 28);
+      const chip = el("button", "chip", face);
+      chip.type = "button";
+      chip.title = "Remove from selection";
+      chip.setAttribute("aria-label", `Remove ${item.label} from selection`);
+      chip.addEventListener("click", () => this.toggle(item.id));
+      return chip;
+    });
+    const pill = (className, words, act) => {
+      const button = el("button", className, words);
+      button.type = "button";
+      button.addEventListener("click", act);
+      return button;
+    };
+    const bar = el("div", "shelf-picked", this.button("Deselect All", "x", () => {
+      this.selected = [];
+      this.render();
+    }), el("div", "", ...chips));
+    if (items.length > 1) {
+      bar.append(
+        this.button(items.length === 2 ? "Compare or combine pictures" : "Combine pictures", "compare", () => this.on.combine?.()),
+        pill("clear", "Group", () => this.group(items)),
+      );
+    }
+    bar.append(pill("clear send", items.length > 1 ? `Copy ${items.length}` : "Copy", () => {
+      for (const item of items) item.used = true;
+      this.selected = [];
+      this.on.copy(items);
+    }));
+    return bar;
+  }
+
   footer() {
     const foot = el("div", "shelf-foot");
     const clear = el("button", "clear", "Clear Used");
@@ -341,6 +396,7 @@ export class Shelf {
   }
 
   render() {
+    const scrolled = $(".shelf-list", this.root)?.scrollTop ?? 0;
     const list = el("div", "shelf-list");
     const projects = this.projectBar();
     // The newest sets come first, then older files below them. A project shows all of its own.
@@ -353,10 +409,12 @@ export class Shelf {
     if (files.length) list.append(el("div", "set used", ...files.map((item) => this.fileLine(item))));
     if (!list.childElementCount) list.append(el("p", "shelf-toast", this.query ? "No matches" : "No items on this shelf."));
 
-    const parts = [this.header(), this.searchBar(), projects.childElementCount ? projects : null, list];
+    const parts = [this.header(), this.searchBar(), projects.childElementCount ? projects : null, list, this.selectionBar()];
     if (this.toast) parts.push(el("p", "shelf-toast", this.toast));
     parts.push(this.earlier.some((item) => item.used) && !this.project ? this.footer() : el("div", "shelf-pad"));
     this.root.replaceChildren(...parts.filter(Boolean));
+    // Selecting something further down leaves the list where it is.
+    if (this.selected.length) list.scrollTop = scrolled;
   }
 }
 

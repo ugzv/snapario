@@ -176,6 +176,8 @@ const shelf = new Shelf(shelfRoot, {
     record: () => shelf.say("In the Mac app, this starts a recording."),
     more: () => shelf.say("Open capture controls and settings in the Mac app."),
     send: () => shelf.say("In the Mac app, drag this into a message."),
+    combine: () => $(".compare").scrollIntoView(),
+    copy: (items) => shelf.say(items.length > 1 ? `In the Mac app, one paste now drops ${items.length > 2 ? "all " + items.length : "both"}.` : "In the Mac app, this is ready to paste."),
   },
 });
 place(shelfRoot, { width: shelf.width });
@@ -187,6 +189,19 @@ addEventListener("resize", () => {
   shelf.render();
 });
 
+// Once, it picks three pictures from three sets, unless the visitor is already at it.
+if (!still) {
+  let shelfTouched = false;
+  for (const type of ["pointerdown", "keydown"]) shelfRoot.addEventListener(type, () => (shelfTouched = true));
+  once(shelfRoot, async () => {
+    for (const set of [...shelf.sets]) {
+      await new Promise((done) => setTimeout(done, 1000));
+      if (shelfTouched) return;
+      shelf.toggle(set.items[0].id);
+    }
+  }, 0.7);
+}
+
 /* ---------- Compare ---------- */
 
 const versus = $("[data-versus]");
@@ -196,7 +211,7 @@ versusAt.addEventListener("input", () => slideTo(versusAt.value));
 for (const button of $$("[data-mode]", versus)) {
   button.addEventListener("click", () => {
     for (const other of $$("[data-mode]", versus)) other.setAttribute("aria-pressed", String(other === button));
-    versus.classList.toggle("row", button.dataset.mode === "row");
+    for (const mode of ["changes", "row"]) versus.classList.toggle(mode, button.dataset.mode === mode);
   });
 }
 
