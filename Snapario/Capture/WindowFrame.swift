@@ -179,7 +179,9 @@ nonisolated struct WindowFrame {
             let sample = subject?.rgbaBytes(width: side, height: side, quality: .high) ?? []
             let icon = source?.site == true ? source?.image.cgImage(forProposedRect: nil, context: nil, hints: nil) : nil
             let palette = AdaptivePalette(rgba: sample, side: side, icon: icon?.rgbaBytes(width: side, height: side, quality: .high) ?? [])
-            paint(Backdrop(palette, deep: frame.background == .studio),
+            // The gallery shows the style itself, not what suits a picture.
+            let sheets = subject == nil ? Backdrop.mostSheets : Backdrop.sheetCount(shortSide: min(canvas.width, canvas.height))
+            paint(Backdrop(palette, deep: frame.background == .studio, sheets: sheets),
                   flow: Double(frame.patternStrength ?? CaptureFrame.defaultPatternStrength), in: context, canvas: canvas)
         }
         if let tone = frame.tone, tone != .natural {

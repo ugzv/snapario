@@ -89,6 +89,8 @@ public struct Backdrop: Sendable {
     private let spots: [Spot]
     /// Largest first. A named background has none.
     private let sheets: [Sheet]
+    /// From the edge of one sheet to the next.
+    private let sheetWidth: Double
     /// The point the sheets are rings round.
     private let origin: SIMD2<Double>
     /// How far each colour reaches before the next takes over.
@@ -103,6 +105,7 @@ public struct Backdrop: Sendable {
             Spot(x: Double(i) / last, y: Double(i) / last, tint: Tint(hex: hex), lit: Tint(hex: hex))
         }
         sheets = []
+        sheetWidth = 1
         origin = .zero
         reach = 0.7 / last
         phase = Double(ramp.first ?? 0).truncatingRemainder(dividingBy: 6)
@@ -110,7 +113,7 @@ public struct Backdrop: Sendable {
 
     /// Colours that go with a picture: its own hue, the second one in it and the hues between.
     /// `deep` is a stronger, darker set.
-    public init(_ palette: AdaptivePalette, deep: Bool = false) {
+    public init(_ palette: AdaptivePalette, deep: Bool = false, sheets count: Int = Backdrop.mostSheets) {
         func turn(_ hue: Double) -> Double { hue - hue.rounded() }
         let main = palette.tintHue
         let toSecond = turn(palette.secondTintHue - main)
@@ -153,14 +156,22 @@ public struct Backdrop: Sendable {
         // The sheets rise from below the other side and stop short of the strongest corner.
         let aside = 1.02 + 0.13 * sin(phase * 2)
         origin = SIMD2(left ? aside : 1 - aside, 1.2)
-        let largest = hypot(aside, 1.2) - 0.2
-        sheets = (0..<Self.sheetCount).map { i in
-            Sheet(radius: largest - Self.sheetWidth * Double(i), phase: phase + 0.7 * Double(i))
+        // Fewer sheets are further apart, so they still cross the whole canvas.
+        let width = 1.2 / Double(max(count, 1))
+        let largest = hypot(aside, 1.2) - width * 2 / 3
+        sheets = (0..<count).map { i in
+            Sheet(radius: largest - width * Double(i), phase: phase + 0.7 * Double(i))
         }
+        sheetWidth = width
     }
 
-    private static let sheetCount = 4
-    private static let sheetWidth = 0.3
+    public static let mostSheets = 4
+
+    /// How many sheets suit a canvas this many pixels on its shorter side. Round a button they
+    /// are only noise in a thin margin, so it gets none, and a small card gets one or two.
+    public static func sheetCount(shortSide: CGFloat) -> Int {
+        min(mostSheets, max(0, Int(shortSide / 160) - 1))
+    }
 
     /// How far from the origin the edge of a sheet is in this direction.
     private func edge(_ sheet: Sheet, _ angle: Double, _ flow: Double) -> Double {
@@ -195,8 +206,9 @@ public struct Backdrop: Sendable {
                 let x = u + flow * (0.34 * sin(4.2 * v + phase) + 0.12 * sin(7.5 * v - 3 * u + 2 * phase))
                 let y = v + flow * (0.34 * sin(3.8 * u - phase) + 0.12 * cos(6.5 * u + 3 * v + phase))
                 let angle = atan2(v - origin.y, u - origin.x), away = hypot(u - origin.x, v - origin.y)
-                // Light falls along the sheet's own edge, and the next one shades it.
-                let glow = sheet.map { exp(-2.4 * max(0, edge($0, angle, flow) - away) / Self.sheetWidth) } ?? 0
+                // Light falls along the sheet's own edge, and the next one shades it. Without any
+                // sheets it is even, which keeps a small canvas calm.
+                let glow = sheet.map { exp(-2.4 * max(0, edge($0, angle, flow) - away) / sheetWidth) } ?? (sheets.isEmpty ? 0.5 : 0)
                 let shade = above.map { exp(-max(0, away - edge($0, angle, flow)) / 0.035) } ?? 0
                 var mixed = SIMD3<Double>.zero, total = 0.0
                 for i in spots.indices {

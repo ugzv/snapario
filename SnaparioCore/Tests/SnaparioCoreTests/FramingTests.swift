@@ -246,14 +246,14 @@ func rowsOfASet(aspects: [CGFloat], rows: Int, expected: [Int]) {
 }
 
 /// Orange captures used to get brown edges, yellow ones khaki and white ones a smear of near black.
-@Test(arguments: [false, true])
-func backdropsStayColourfulAndBrightForEveryHue(deep: Bool) {
+@Test(arguments: [false, true], [0, 1, Backdrop.mostSheets])
+func backdropsStayColourfulAndBrightForEveryHue(deep: Bool, sheets: Int) {
     for step in 0..<36 {
         let color = Tint(lightness: 0.7, chroma: 0.1, hue: Double(step) / 36).shown
         let rgb = Tint.linear(color.lab)
         let pixel = (0..<3).map { UInt8(255 * pow(min(1, max(0, rgb[$0])), 1 / 2.2)) } + [255]
         let picture = Array(repeating: pixel, count: 16).flatMap { $0 }
-        let backdrop = Backdrop(AdaptivePalette(rgba: picture, side: 4), deep: deep)
+        let backdrop = Backdrop(AdaptivePalette(rgba: picture, side: 4), deep: deep, sheets: sheets)
         for flow in [0, 0.5, 1] {
             let side = 24
             let layers = backdrop.layers(side: side, flow: flow).map { layer in
@@ -283,23 +283,36 @@ func backdropsStayColourfulAndBrightForEveryHue(deep: Bool) {
 
 /// Sheets that miss the canvas leave a flat blend, and the same ones for all look like a stock picture.
 @Test func everyPictureGetsItsOwnSheetsAcrossTheEdges() {
-    func outlines(_ rgba: [UInt8]) -> [[CGPoint]] {
-        Backdrop(AdaptivePalette(rgba: rgba, side: 2)).layers(side: 4, flow: 0.5).compactMap(\.outline)
-    }
     let paper: [UInt8] = [250, 250, 250, 255]
-    var seen: [[CGPoint]] = []
-    for color in [[230, 46, 46, 255], [46, 230, 46, 255], [46, 46, 230, 255]] as [[UInt8]] {
-        for picture in [color + paper + paper + paper, paper + color + paper + paper] {
-            let sheets = outlines(picture)
-            #expect(sheets.count > 1)
-            for sheet in sheets {
-                #expect(sheet.contains { (0...1).contains($0.x) && (0...1).contains($0.y) })
+    for count in 1...Backdrop.mostSheets {
+        var seen: [[CGPoint]] = []
+        for color in [[230, 46, 46, 255], [46, 230, 46, 255], [46, 46, 230, 255]] as [[UInt8]] {
+            for picture in [color + paper + paper + paper, paper + color + paper + paper] {
+                let backdrop = Backdrop(AdaptivePalette(rgba: picture, side: 2), sheets: count)
+                let sheets = backdrop.layers(side: 4, flow: 0.5).compactMap(\.outline)
+                #expect(sheets.count == count)
+                for sheet in sheets {
+                    #expect(sheet.contains { (0...1).contains($0.x) && (0...1).contains($0.y) })
+                }
+                #expect(!seen.contains(sheets[0]))
+                seen.append(sheets[0])
             }
-            #expect(!seen.contains(sheets[0]))
-            seen.append(sheets[0])
         }
     }
     #expect(Backdrop(ramp: [0xffffff, 0]).layers(side: 4, flow: 0.5).count == 1)
+}
+
+/// Folds round a button are noise in a thin margin, and a dialog without them looks flat.
+@Test func sheetsComeWithTheRoomRoundThePicture() throws {
+    func count(_ width: CGFloat, _ height: CGFloat) throws -> Int {
+        let canvas = try #require(CaptureFrame(.adaptive).layout(for: CGSize(width: width, height: height))).size
+        return Backdrop.sheetCount(shortSide: min(canvas.width, canvas.height))
+    }
+    #expect(try count(216, 72) == 0)
+    #expect(try count(1500, 96) == 0)
+    #expect((1..<Backdrop.mostSheets).contains(try count(640, 360)))
+    #expect(try count(1300, 900) == Backdrop.mostSheets)
+    #expect(try count(12, 8) == 0)
 }
 
 @Test func adaptiveKeepsPurpleCardsPurpleAndVariesTheFrameWithCoverage() {
