@@ -2,8 +2,8 @@ import AppKit
 import CoreText
 
 // Draws the Snapario logo and writes everything made from it: the app icon, the menu bar glyph
-// and the logo on shared captures into the asset catalog, and the logo, favicon, touch icon and
-// social picture into the website.
+// and the logo on shared captures into the asset catalog, and the logo, favicon and touch icon
+// into the website.
 //
 //     swift Tools/RenderIcon.swift
 //
@@ -116,17 +116,15 @@ func outline(_ word: String, size: CGFloat, squared: Bool = false) -> (path: CGP
 
 // MARK: The logo
 
-/// The name in `ink` with its i dotted by the orange capture, and ".com" fainter when `address`
-/// is wanted.
+/// The name in `ink` with its i dotted by the orange capture.
 struct Logo {
     let width: CGFloat
     let height: CGFloat
     let pieces: [(path: CGPath, color: NSColor)]
 
-    init(ink: NSColor, address: Bool) {
+    init(ink: NSColor) {
         // Set with a dotless i, where the capture takes the dot's place.
         let name = outline("Snapar\u{131}o", size: 100, squared: true)
-        let domain = outline(".com", size: 100)
         let font = CTFontCreateWithFontDescriptor(face, 100, nil)
         var character = UniChar(("i" as Character).utf16.first!), glyph = CGGlyph()
         CTFontGetGlyphsForCharacters(font, &character, &glyph, 1)
@@ -139,14 +137,8 @@ struct Logo {
         var baseline = CGAffineTransform(translationX: left, y: low + pad)
         var pieces: [(path: CGPath, color: NSColor)] = [(name.path.copy(using: &baseline)!, ink)]
         pieces.append((capture(CGPoint(x: left + before + dotted.midX, y: low + pad + dotted.maxY - dot * 0.45), dot), persimmon))
-        var end = left + name.width
-        if address {
-            var after = CGAffineTransform(translationX: end, y: low + pad)
-            pieces.append((domain.path.copy(using: &after)!, ink.withAlphaComponent(0.5)))
-            end += domain.width
-        }
         self.pieces = pieces
-        width = (end + pad).rounded(.up)
+        width = (left + name.width + pad).rounded(.up)
         height = (dotted.maxY + dot * 0.2 + low + pad * 2).rounded(.up)
     }
 
@@ -228,7 +220,7 @@ for (side, name) in [(18, "glyph.png"), (36, "glyph@2x.png")] {
 
 // Soften the letters only. Keep the orange dot at full strength.
 for (name, color) in [("Lockup", NSColor.white), ("LockupDarkInk", ink)] {
-    let signature = Logo(ink: color.withAlphaComponent(0.60), address: false)
+    let signature = Logo(ink: color.withAlphaComponent(0.60))
     var page = CGRect(x: 0, y: 0, width: signature.width, height: signature.height)
     let file = root.appendingPathComponent("\(assets)/\(name).imageset/lockup.pdf")
     let pdf = CGContext(file as CFURL, mediaBox: &page, nil)!
@@ -239,7 +231,7 @@ for (name, color) in [("Lockup", NSColor.white), ("LockupDarkInk", ink)] {
 }
 
 for (name, color) in [("logo-on-dark", NSColor.white), ("logo-on-light", ink)] {
-    let logo = Logo(ink: color, address: false)
+    let logo = Logo(ink: color)
     svg(logo.width, logo.height, logo.pieces.map { svgShape($0.path, $0.color, height: logo.height) }, to: "site/assets/\(name).svg")
     print("\(name).svg is \(Int(logo.width)) × \(Int(logo.height))")
 }
@@ -247,22 +239,8 @@ svg(100, 100, [
     svgShape(rounded(CGRect(x: 0, y: 0, width: 100, height: 100), 23), persimmon, height: 100),
     svgShape(capturePath(share: 0.56, side: 100), .white, height: 100),
 ], to: "site/assets/favicon.svg")
-write(appIcon(512), "site/assets/icon-512.png")
 // iOS rounds the corners itself.
 write(png(180, 180) { canvas in
     fill(canvas, CGPath(rect: CGRect(x: 0, y: 0, width: 180, height: 180), transform: nil), persimmon)
     fill(canvas, capturePath(share: 0.52, side: 180), .white)
 }, "site/assets/icon-180.png")
-// The picture shown where a link to the site is shared: the name, and what it is.
-write(png(1200, 630) { canvas in
-    fill(canvas, CGPath(rect: CGRect(x: 0, y: 0, width: 1200, height: 630), transform: nil), ink)
-    let logo = Logo(ink: .white, address: true), scale = 900 / logo.width
-    let line = outline("The free screenshot shelf for Mac", size: 50)
-    canvas.saveGState()
-    canvas.translateBy(x: 150, y: 372 - logo.height * scale / 2)
-    canvas.scaleBy(x: scale, y: scale)
-    logo.draw(canvas)
-    canvas.restoreGState()
-    canvas.translateBy(x: 600 - line.width / 2, y: 172)
-    fill(canvas, line.path, NSColor.white.withAlphaComponent(0.78))
-}, "site/assets/og.png")
