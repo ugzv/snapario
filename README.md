@@ -59,7 +59,7 @@ Return finishes a note. Press Return again to copy the picture, or press ⌘Retu
 
 After you make the same adjustment twice, Snapario can start at that selection level on similar layouts in the same app or site. A target icon marks a learned selection. Snapario skips protected captures.
 
-The history stays on your Mac. It stores hashed source identifiers and shape categories for up to 200 corrections and ignores entries older than 30 days. Pause learning or forget all corrections in **Settings → Capture**.
+The history stays on your Mac. It stores hashed source identifiers and shape categories for up to 200 corrections and ignores entries older than 30 days. Pause learning or forget all corrections in **Settings → Advanced**.
 
 ## Use the shelf
 
@@ -179,7 +179,7 @@ Videos can’t be covered. If a privacy rule might apply, Snapario saves the rec
 
 Click a project on the shelf to show only its items. Click it again to show everything. Right-click a capture and choose **Project** to assign it yourself. **New Project…** makes one that needs no folder, such as a trip or a client. To remember a site, assign a project first, then reopen **Project** and choose **Always for…**.
 
-Every folder in your projects folder is a project. Snapario finds that folder by itself: any folder in your home folder, up to two levels down, that holds at least three Git repositories. It leaves out places macOS guards, such as Desktop and Documents. If yours is there, or isn’t found, choose it in **Settings → Shelf**. You can choose several.
+Every folder in your projects folder is a project. Snapario finds that folder by itself: any folder in your home folder, up to two levels down, that holds at least three Git repositories. It leaves out places macOS guards, such as Desktop and Documents. If yours is there, or isn’t found, choose it in **Settings → Advanced**. You can choose several.
 
 Snapario checks these clues in order and leaves uncertain matches unassigned.
 
@@ -193,7 +193,7 @@ Snapario checks these clues in order and leaves uncertain matches unassigned.
 
 ## Let a coding agent read the shelf
 
-For a single screenshot, right-click and choose **Copy for Agent**, then paste it into your chat. To let a coding agent request items directly, connect Snapario as a local MCP server. For Claude Code, run this once.
+For a single screenshot, right-click and choose **Copy for Agent**, then paste it into your chat. To let a coding agent request items directly, connect Snapario as a local MCP server. For Claude Code, run this once. **Settings → Advanced** has a button that copies it.
 
 ```bash
 claude mcp add --scope user snapario -- /Applications/Snapario.app/Contents/MacOS/Snapario mcp
@@ -203,7 +203,7 @@ Ask “Look at my last screenshots” or “Find the build error from GitHub.”
 
 The server returns file paths, source details and notes as text and structured data. Note coordinates are fractions of the picture’s width and height, measured from the top left. Boxes use the same units. The `numbered` field tells the agent whether numbers appear in the picture.
 
-Agent copies keep notes and privacy covers and omit added backgrounds, shadows, branding and the info strip. Large screenshots default to 2000 pixels on the longer side. Turn off shrinking in **Settings → Sharing**. For recordings, agents get the video path and key frames unless a privacy rule applies.
+Agent copies keep notes and privacy covers and omit added backgrounds, shadows, branding and the info strip. Large screenshots default to 2000 pixels on the longer side. Turn off shrinking in **Settings → Advanced**. For recordings, agents get the video path and key frames unless a privacy rule applies.
 
 ## Settings
 
@@ -211,12 +211,13 @@ Right-click the menu bar icon and choose **Settings**, or press ⌘, while a Sna
 
 | Page | What you can change |
 |---|---|
-| General | Open at login, update automatically, collect clipboard images, watch screenshot and download folders, name untitled pictures |
-| Capture | Learn from selections, snap to edges, show the magnifier, feel trackpad feedback, include the pointer in videos, set a recording limit |
-| Shelf | Control when the shelf opens and hides, reset its position, choose your projects folder, manage suggestions and website assignments |
-| Sharing | Set default backgrounds, customize the info strip, shrink screenshots for agents |
-| Privacy | Check screen access, control website icon downloads, review privacy rules |
+| General | Check screen access, open at login, update automatically |
+| Capture | Snap to edges, show the magnifier, feel trackpad feedback, include the pointer in videos, set a recording limit |
+| Shelf | Choose what is added automatically, control when the shelf opens and hides, reset its position, name untitled pictures, suggest related captures |
+| Sharing | Set default backgrounds, customize the info strip |
+| Privacy | Review privacy rules, control website icon downloads |
 | Shortcuts | Look up shortcuts and see which ones macOS couldn’t register |
+| Advanced | Choose your projects folder, manage website assignments, connect a coding agent, shrink its screenshots, learn from selections |
 
 Turning off a source keeps existing items. Turning it back on adds only new arrivals. Snapario still adds its own captures and files you drop on the shelf.
 

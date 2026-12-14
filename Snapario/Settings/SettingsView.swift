@@ -23,6 +23,7 @@ struct SettingsView: View {
         case sharing = "Sharing"
         case privacy = "Privacy"
         case shortcuts = "Shortcuts"
+        case advanced = "Advanced"
 
         var symbol: String {
             switch self {
@@ -32,6 +33,7 @@ struct SettingsView: View {
             case .sharing: "square.and.arrow.up"
             case .privacy: "hand.raised"
             case .shortcuts: "keyboard"
+            case .advanced: "slider.horizontal.3"
             }
         }
     }
@@ -53,6 +55,7 @@ struct SettingsView: View {
                 .padding(.bottom, 6)
                 VStack(spacing: 2) {
                     ForEach(Page.allCases, id: \.self) { item in
+                        if item == .advanced { Divider().padding(.horizontal, 8).padding(.vertical, 6) }
                         SidebarRow(title: item.rawValue, symbol: item.symbol, selected: page == item) { page = item }
                     }
                 }
@@ -70,12 +73,13 @@ struct SettingsView: View {
                     .padding(.top, 14)
                 Form {
                     switch page {
-                    case .general: GeneralSettings(store: store, updateSources: updateSources)
+                    case .general: GeneralSettings()
                     case .capture: CaptureSettings()
-                    case .shelf: ShelfSettings(store: store)
+                    case .shelf: ShelfSettings(store: store, updateSources: updateSources)
                     case .sharing: SharingSettings(store: store)
                     case .privacy: PrivacySettings(store: store)
                     case .shortcuts: ShortcutGuide(unavailable: unavailable)
+                    case .advanced: AdvancedSettings(store: store)
                     }
                 }
                 .formStyle(.grouped)

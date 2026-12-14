@@ -2,17 +2,29 @@ import ServiceManagement
 import SwiftUI
 
 struct GeneralSettings: View {
-    let store: ShelfStore
-    let updateSources: () -> Void
-    @AppStorage(Setting.clipboard) private var clipboard = true
-    @AppStorage(Setting.downloads) private var downloads = true
-    @AppStorage(Setting.screenshots) private var screenshots = true
-    @AppStorage(Setting.nameImages) private var nameImages = true
+    @State private var allowed = CGPreflightScreenCaptureAccess()
     @State private var login = SMAppService.mainApp.status
     @State private var loginError: String?
     @State private var updates = Updater.isAutomatic
 
     var body: some View {
+        Section("Access") {
+            LabeledContent {
+                if allowed {
+                    Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                } else {
+                    Button("Open System Settings…") {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                }
+            } label: {
+                Text("Screen recording")
+                Text(allowed ? "Required for screenshots and video." : "Turn on Snapario, then quit and reopen it.")
+            }
+        }
+
         Section("Startup") {
             Toggle("Open Snapario at login", isOn: Binding(get: { login == .enabled }, set: setLogin))
                 .disabled(login == .requiresApproval)
@@ -27,6 +39,7 @@ struct GeneralSettings: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             login = SMAppService.mainApp.status
             loginError = nil
+            allowed = CGPreflightScreenCaptureAccess()
         }
 
         if Updater.isOn {
@@ -43,36 +56,6 @@ struct GeneralSettings: View {
                     if let last = Updater.lastCheck { Text("Last checked \(last.formatted(.relative(presentation: .named))).") }
                 }
             }
-        }
-
-        Section {
-            Toggle(isOn: $screenshots) {
-                Text("Captures from other apps")
-                Text("Include macOS screenshots and recordings, plus pictures and videos from your CleanShot or Screenshots folder.")
-            }
-            Toggle(isOn: $clipboard) {
-                Text("Clipboard images")
-                Text("Save a PNG when you copy just an image.")
-            }
-            Toggle(isOn: $downloads) {
-                Text("Downloads")
-                Text("Show new files from Downloads without moving them.")
-            }
-        } header: {
-            Text("Add to the shelf automatically")
-        } footer: {
-            Text("Turning a source off keeps existing items. Turning it back on adds only new items.")
-        }
-        .onChange(of: [screenshots, clipboard, downloads]) { updateSources() }
-
-        Section("Image titles") {
-            Toggle(isOn: $nameImages) {
-                Text("Name pictures from visible text")
-                Text(Namer.isReady
-                     ? "Apple Intelligence names untitled pictures on this Mac."
-                     : "Requires Apple Intelligence, which is currently unavailable.")
-            }
-            .onChange(of: nameImages) { if nameImages { store.nameUnnamed() } }
         }
     }
 

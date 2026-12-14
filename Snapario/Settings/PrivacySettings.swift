@@ -4,38 +4,9 @@ import SwiftUI
 struct PrivacySettings: View {
     let store: ShelfStore
     @AppStorage(Setting.siteIcons) private var siteIcons = true
-    @State private var allowed = CGPreflightScreenCaptureAccess()
     @State private var pendingRemoval: HideRule?
 
     var body: some View {
-        Section("Mac permissions") {
-            LabeledContent {
-                if allowed {
-                    Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                } else {
-                    Button("Open System Settings…") {
-                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-                            NSWorkspace.shared.open(url)
-                        }
-                    }
-                }
-            } label: {
-                Text("Screen recording")
-                Text(allowed ? "Required for screenshots and video." : "Turn on Snapario, then quit and reopen it.")
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            allowed = CGPreflightScreenCaptureAccess()
-        }
-
-        Section("Websites") {
-            Toggle(isOn: $siteIcons) {
-                Text("Download website icons")
-                Text("Snapario may contact sites you capture. Turn this off to use only icons already on your Mac.")
-            }
-            .onChange(of: siteIcons) { if !siteIcons { Favicons.shared.stopDownloads() } }
-        }
-
         Section {
             if store.hideRules.isEmpty {
                 Label("No apps or sites selected", systemImage: "eye.slash")
@@ -73,6 +44,14 @@ struct PrivacySettings: View {
             }
         } message: { rule in
             Text("Snapario will stop checking new screenshots from \(rule.name) against this rule. Connected agents may gain access to existing recordings.")
+        }
+
+        Section("Websites") {
+            Toggle(isOn: $siteIcons) {
+                Text("Download website icons")
+                Text("Snapario may contact sites you capture. Turn this off to use only icons already on your Mac.")
+            }
+            .onChange(of: siteIcons) { if !siteIcons { Favicons.shared.stopDownloads() } }
         }
     }
 }

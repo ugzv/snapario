@@ -8,7 +8,6 @@ struct SharingSettings: View {
     @AppStorage(Setting.contextStrip) private var strip = true
     @AppStorage(Setting.blendStrip) private var blendStrip = true
     @AppStorage(Setting.branding) private var logo = true
-    @AppStorage(Setting.shrinkCaptures) private var shrink = true
 
     var body: some View {
         Section {
@@ -46,32 +45,21 @@ struct SharingSettings: View {
             DefaultStyleEditor(slot: slot, initial: library.defaultFrame(for: slot) ?? slot.automatic)
         }
 
-        Section("Presentation") {
+        Section("Info strip") {
             Toggle(isOn: $strip) {
                 Text("Show info strip")
                 Text("Show the source, title, project and time when they fit.")
             }
             .onChange(of: strip) { store.refreshAllExports() }
-            Toggle(isOn: $blendStrip) {
-                Text("Blend info strip into background")
-                Text("A picture with no background keeps a separate strip.")
+            if strip {
+                Toggle(isOn: $blendStrip) {
+                    Text("Blend into the background")
+                    Text("A picture with no background keeps a separate strip.")
+                }
+                .onChange(of: blendStrip) { store.refreshAllExports() }
+                Toggle("Show the Snapario logo", isOn: $logo)
+                    .onChange(of: logo) { store.refreshAllExports() }
             }
-            .onChange(of: blendStrip) { store.refreshAllExports() }
-            Toggle("Show Snapario logo in the strip", isOn: Binding(
-                get: { strip && logo }, set: { logo = $0 }
-            ))
-            .disabled(!strip)
-            .onChange(of: logo) { store.refreshAllExports() }
-        }
-        Section {
-            Toggle(isOn: $shrink) {
-                Text("Shrink large screenshots")
-                Text("Limit the longer side to \(Annotator.maxLongSide) pixels.")
-            }
-        } header: {
-            Text("Agent copies")
-        } footer: {
-            Text("Agent copies include notes and keep private areas covered. They omit backgrounds, watermarks and the info strip.")
         }
     }
 
