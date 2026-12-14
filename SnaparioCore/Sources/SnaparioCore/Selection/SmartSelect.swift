@@ -28,7 +28,7 @@ public enum SmartSelect {
         let sample = area.insetBy(dx: -4, dy: -4).applying(scale).integral
         guard CGRect(x: 0, y: 0, width: image.width, height: image.height).contains(sample),
               let crop = image.cropping(to: sample),
-              let fit = CaptureFrame(.adaptive).roundedSubject(in: crop),
+              let fit = Card.find(in: crop)?.first,
               fit.rect.minX > 0, fit.rect.minY > 0, fit.rect.maxX < sample.width, fit.rect.maxY < sample.height else { return nil }
         let rect = fit.rect.offsetBy(dx: sample.minX, dy: sample.minY).applying(scale.inverted())
         guard rect.isClose(to: area, within: 3) else { return nil }

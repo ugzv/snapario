@@ -42,7 +42,7 @@ final class SubjectMask {
     enum Outline {
         case sharp
         case uncertain
-        case soft(SubjectMask, CaptureFrame.Card)
+        case soft(SubjectMask, Card)
     }
 
     /// A cast shadow changes gradually as we move in from the page. A
@@ -99,7 +99,7 @@ final class SubjectMask {
     }
 
     /// Reject leaking outlines, isolated text and extra marks in the margin.
-    private func singleSubject(distance: (Int) -> Int) -> CaptureFrame.Card? {
+    private func singleSubject(distance: (Int) -> Int) -> Card? {
         guard let start = coverage.firstIndex(where: { $0 != 0 }) else { return nil }
         var seen = coverage
         var pending = [start]
@@ -152,9 +152,9 @@ final class SubjectMask {
             let y0 = top + inset(top * width + midX, along: 1, inward: width, length: w)
             let y1 = bottom - inset(bottom * width + midX, along: 1, inward: -width, length: w)
             let fit = CGRect(x: x0, y: y0, width: x1 - x0 + 1, height: y1 - y0 + 1)
-            return (fit, min(radius, fit.width / 2, fit.height / 2))
+            return Card(rect: fit, radius: min(radius, fit.width / 2, fit.height / 2))
         }
-        return (rect.insetBy(dx: -1, dy: -1), 0)
+        return Card(rect: rect.insetBy(dx: -1, dy: -1), radius: 0)
     }
 
     /// Feather just the transition band. Preserve every covered interior
