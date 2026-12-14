@@ -679,6 +679,8 @@ final class SelfCheck {
 
     private func captureLands(_ card: Card) async {
         let count = store.items.count
+        // macOS lists a new window only after a moment.
+        await pause(0.5)
         capture.captureForTesting(window: card.id, bounds: card.bounds)
         guard await wait(until: { store.items.count > count }), let item = store.items.last else {
             return expect(false, "a capture lands on the shelf")
@@ -852,8 +854,7 @@ final class SelfCheck {
         let point = CGPoint(x: rect.midX, y: rect.midY)
         let scale = overlay.backingScaleFactor
         let count = store.items.count
-        mouse(.mouseMoved, at: point, in: overlay)
-        await pause(0.35)
+        await highlight(at: point, in: overlay)
         await snapshot("element")
         await drag(in: overlay, from: point, to: point)
         guard await wait(until: { store.items.count == count + 1 }), let item = store.items.last else {
@@ -888,6 +889,7 @@ final class SelfCheck {
                "batch window capture excludes the overlap and keeps the window for repeat")
 
         guard let marked = await openSelection() else { return }
+        await highlight(at: point, in: marked)
         await drag(in: marked, from: point, to: point, with: .option)
         guard await wait(until: { capture.isMarking }) else { return expect(false, "Option-click enters marking") }
         await snapshot("isolated-mark")
@@ -902,9 +904,7 @@ final class SelfCheck {
         overlap.setFrameOrigin(CGPoint(x: card.window.frame.minX + 104, y: card.window.frame.midY - 14))
         await pause(0.3)
         guard let partlyCovered = await openSelection() else { return }
-        let pointer = CGPoint(x: point.x, y: partlyCovered.frame.height - point.y)
-        (partlyCovered as? SelectionPanel)?.selectionView.pointerMoved(to: pointer)
-        await pause(0.35)
+        await highlight(at: point, in: partlyCovered)
         await snapshot("covered-control")
         await drag(in: partlyCovered, from: point, to: point)
         guard await wait(until: { store.items.count == count + 5 }), let control = store.items.last else {
@@ -1032,6 +1032,16 @@ final class SelfCheck {
     private func openSelection() async -> NSWindow? {
         capture.begin()
         _ = await wait { capture.overlayForTesting != nil }
+        // A busy Mac may not freeze the screen in time. It then opens on the live one, where
+        // only windows can be picked, which is not what is checked here.
+        for _ in 0..<5 {
+            guard let panel = capture.overlayForTesting as? SelectionPanel, panel.selectionView.frozenImage == nil else { break }
+            press("\u{1b}", code: Key.escape, in: panel)
+            _ = await wait { !capture.isSelecting }
+            await pause(1)
+            capture.begin()
+            _ = await wait { capture.overlayForTesting != nil }
+        }
         await pause(0.5)
         expect(capture.overlayForTesting != nil, "the selection opens")
         return capture.overlayForTesting
@@ -1089,6 +1099,15 @@ final class SelfCheck {
         }
     }
 
+    /// Points at a control and waits until it is found: until then a click takes its window.
+    private func highlight(at point: NSPoint, in overlay: NSWindow) async {
+        guard let view = (overlay as? SelectionPanel)?.selectionView else { return }
+        _ = await wait {
+            view.pointerMoved(to: CGPoint(x: point.x, y: overlay.frame.height - point.y))
+            return view.state.target.map { $0.window == nil } == true
+        }
+    }
+
     private func expect(_ ok: Bool, _ what: String) {
         if !ok { failures += 1 }
         print(ok ? "ok    \(what)" : "FAIL  \(what)")
@@ -1105,7 +1124,9 @@ final class SelfCheck {
 
     private var dragSurfaces: [DragSurfaceView] {
         func rows(in view: NSView) -> [DragSurfaceView] {
-            ((view as? DragSurfaceView).map { [$0] } ?? []) + view.subviews.flatMap(rows)
+            // A long list keeps rows it no longer shows, hidden.
+            if view.isHidden { return [] }
+            return ((view as? DragSurfaceView).map { [$0] } ?? []) + view.subviews.flatMap(rows)
         }
         return panel.contentView.map(rows) ?? []
     }
