@@ -25,12 +25,10 @@ nonisolated enum Setting {
     /// Paths, when the person has chosen them. Otherwise they are found.
     static let projectFolders = "projectFolders"
     static let learnPicks = "learnPicks"
-    static let smartFrames = "smartFrames"
     static let branding = "branding"
     static let blendStrip = "blendStrip"
     static let contextStrip = "contextStrip"
     static let shrinkCaptures = "shrinkCaptures"
-    static let frameWindowCaptures = "frameWindowCaptures"
 }
 
 extension UserDefaults {

@@ -5,8 +5,6 @@ struct SharingSettings: View {
     let store: ShelfStore
     private let library = StyleLibrary.shared
     @State private var editing: StyleLibrary.Slot?
-    @AppStorage(Setting.frameWindowCaptures) private var wallpaper = true
-    @AppStorage(Setting.smartFrames) private var smartFrames = true
     @AppStorage(Setting.contextStrip) private var strip = true
     @AppStorage(Setting.blendStrip) private var blendStrip = true
     @AppStorage(Setting.branding) private var logo = true
@@ -21,7 +19,7 @@ struct SharingSettings: View {
                     Text(slot.rawValue)
                     Spacer()
                     Menu(summary(slot, library.defaultFrame(for: slot))) {
-                        Button("Automatic") { reset(slot) }
+                        Button("Automatic") { library.setDefault(nil, for: slot) }
                         Divider()
                         ForEach(CaptureFrame.looks, id: \.self) { look in
                             Button(look.title) { library.setDefault(CaptureFrame(look), for: slot) }
@@ -45,7 +43,7 @@ struct SharingSettings: View {
             Text("Adaptive uses colors from the picture. Wallpaper saves a copy of yours on this Mac.")
         }
         .sheet(item: $editing) { slot in
-            DefaultStyleEditor(slot: slot, initial: library.defaultFrame(for: slot) ?? automatic(slot))
+            DefaultStyleEditor(slot: slot, initial: library.defaultFrame(for: slot) ?? slot.automatic)
         }
 
         Section("Presentation") {
@@ -85,20 +83,6 @@ struct SharingSettings: View {
         }
     }
 
-    private func automatic(_ slot: StyleLibrary.Slot) -> CaptureFrame {
-        switch slot {
-        case .window: CaptureFrame(wallpaper ? .desktop : .clean)
-        case .selection: CaptureFrame(smartFrames ? .adaptive : .clean)
-        case .plain: CaptureFrame()
-        }
-    }
-
-    private func reset(_ slot: StyleLibrary.Slot) {
-        if slot == .window { wallpaper = true }
-        if slot == .selection { smartFrames = true }
-        library.setDefault(nil, for: slot)
-    }
-
     private func summary(_ slot: StyleLibrary.Slot, _ saved: CaptureFrame?) -> String {
         if let saved {
             if let preset = library.presets.first(where: { $0.frame == saved }) { return preset.name }
@@ -106,7 +90,7 @@ struct SharingSettings: View {
             let shape = saved.canvas ?? .original
             return shape == .original ? name : "\(name) · \(shape.rawValue)"
         }
-        return "Automatic · " + automatic(slot).background.title
+        return "Automatic · " + slot.automatic.background.title
     }
 }
 

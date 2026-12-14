@@ -312,21 +312,18 @@ extension SelfCheck {
         expect(options.wallpaper != nil, "saved desktop resolves without a live display")
         first.frame = CaptureFrame(.transparent)
         first.frame?.footer = false
-        first.frame?.shadow = false
+        first.frame?.shadowStrength = 0
         let alpha = Annotator.render(first, ShelfExports.options)?.0.rgbaBytes(width: 100, height: 100)
         expect(alpha?[3] == 0 && alpha?[(50 * 100 + 50) * 4 + 3] == 255, "transparent padding keeps the subject opaque")
-        var device = CaptureFrame(.transparent)
-        device.device = true
-        device.padding = .compact
-        if let page = WindowFrame(original, frame: device).compose(wallpaper: nil, logo: nil, strip: nil),
+        if let page = FramedPicture(original, frame: CaptureFrame(.transparent)).compose(wallpaper: nil, logo: nil, strip: nil),
            let pixels = page.rgbaBytes(width: page.width, height: page.height) {
             let bottom = ((page.height - 1) * page.width + page.width / 2) * 4
-            expect(pixels[bottom + 3] <= 1, "the device shadow fades out before the canvas cuts it off")
-        } else { expect(false, "device frame renders") }
+            expect(pixels[bottom + 3] <= 1, "the shadow fades out before the canvas cuts it off")
+        } else { expect(false, "a transparent frame renders") }
         first.frame = CaptureFrame(.solid)
         first.frame?.color = 0xfff8ef
         first.frame?.footer = true
-        first.frame?.shadow = false
+        first.frame?.shadowStrength = 0
         first.frame?.canvas = .custom
         first.frame?.customSize = CGSize(width: 960, height: 600)
         first.title = "Example"
@@ -431,7 +428,7 @@ extension SelfCheck {
         if let plan = spacious.layout(for: size) {
             let strip = CaptureStrip(["Sample", "10:13"], source: icon, frame: spacious, width: plan.size.width,
                                      noteSize: 22, branding: true, inset: plan.gap)
-            let page = WindowFrame(original, frame: spacious).compose(wallpaper: nil, logo: nil, strip: strip)
+            let page = FramedPicture(original, frame: spacious).compose(wallpaper: nil, logo: nil, strip: strip)
             let band = Int(plan.gap + strip.height)
             if let page, let bytes = page.rgbaBytes(width: page.width, height: page.height) {
                 let rows = (0..<band).filter { row in

@@ -49,7 +49,7 @@ extension SelfCheck {
         (tuned.insetShare, tuned.rounding, tuned.shadowStrength, tuned.patternStrength) = (0.2, 0.05, 0.6, 0.9)
         export("export-tuned", tuned)
         var bare = CaptureFrame(.adaptive)
-        (bare.footer, bare.shadow) = (false, false)
+        (bare.footer, bare.shadowStrength) = (false, 0)
         export("export-bare", bare)
         export("export-agent", CaptureFrame(.studio), .agent)
     }

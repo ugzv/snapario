@@ -77,7 +77,7 @@ final class DragSurfaceView: NSView, NSDraggingSource {
     private func item(at point: NSPoint) -> ShelfItem? {
         // A file's whole line stands for it, and holds its small picture.
         let placed = items.compactMap { item in (frame(of: item, line: true) ?? frame(of: item)).map { (item, $0) } }
-        return Framing.cell(at: point, in: placed.map(\.1), yUp: !isFlipped).map { placed[$0].0 }
+        return Cells.cell(at: point, in: placed.map(\.1), yUp: !isFlipped).map { placed[$0].0 }
     }
 
     #if DEBUG
@@ -202,8 +202,8 @@ final class DragSurfaceView: NSView, NSDraggingSource {
     private static func preview(of item: ShelfItem, size: NSSize, scale: CGFloat) -> NSImage {
         let made = ThumbnailCache.shared.cached(for: item.url, hiding: item.covered)
         let source = made?.image ?? NSWorkspace.shared.icon(forFile: item.url.path)
-        let frame = made.flatMap { $0.isIcon ? nil : Framing.frame(of: CellShape(aspect: $0.aspect, trueSize: item.trueSize(scale: scale)), in: size) }
-            ?? Framing.iconFrame(in: size)
+        let frame = made.flatMap { $0.isIcon ? nil : Cells.frame(of: CellShape(aspect: $0.aspect, trueSize: item.trueSize(scale: scale)), in: size) }
+            ?? Cells.iconFrame(in: size)
         // Flipped, so the frame's top left origin means the same here as on the shelf.
         return NSImage(size: size, flipped: true) { rect in
             NSBezierPath(roundedRect: rect, xRadius: cornerRadius, yRadius: cornerRadius).addClip()

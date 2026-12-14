@@ -6,7 +6,7 @@ nonisolated struct ShapeKey: LayoutValueKey {
 }
 
 /// Lays pictures out in a set number of rows that fill the width edge to edge, like a photo
-/// grid. `Framing.row` sizes the cells of each row.
+/// grid. `Cells.row` sizes the cells of each row.
 struct JustifiedLayout: Layout {
     var rows: Int
     /// Rows never grow past this, so one or two narrow pictures do not balloon.
@@ -32,8 +32,8 @@ struct JustifiedLayout: Layout {
         var y: CGFloat = 0
         let shapes = subviews.map { $0[ShapeKey.self] }
         var first = 0
-        for count in Framing.rowCounts(shapes, rows: rows) {
-            let row = Framing.row(Array(shapes[first..<first + count]), width: width, maxHeight: maxHeight, spacing: spacing)
+        for count in Cells.rowCounts(shapes, rows: rows) {
+            let row = Cells.row(Array(shapes[first..<first + count]), width: width, maxHeight: maxHeight, spacing: spacing)
             frames += row.map { $0.offsetBy(dx: 0, dy: y) }
             y += (row.first?.height ?? 0) + spacing
             first += count

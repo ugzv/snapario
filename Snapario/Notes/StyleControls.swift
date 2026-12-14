@@ -47,7 +47,7 @@ struct StyleControls: View {
                 }
                 slider("Padding", $frame.insetShare, fallback: 0.1, range: 0...0.5)
                 slider("Corners", $frame.rounding, fallback: frame.radius(shortSide: 1), range: 0...0.5)
-                slider("Shadow", shadow, fallback: CaptureFrame.defaultShadowStrength, range: 0...1)
+                slider("Shadow", $frame.shadowStrength, fallback: CaptureFrame.defaultShadowStrength, range: 0...1)
                 if frame.background == .adaptive || frame.background == .studio {
                     slider("Flow", $frame.patternStrength, fallback: CaptureFrame.defaultPatternStrength, range: 0...1)
                 }
@@ -77,15 +77,6 @@ struct StyleControls: View {
                 if let id = await library.load(url, logo: true) { frame.watermark = id }
             }
         }
-    }
-
-    /// No strength is no shadow, so one slider says both.
-    private var shadow: Binding<CGFloat?> {
-        Binding(get: { frame.shadow ? frame.shadowStrength : 0 }, set: { value in
-            frame.shadow = value.map { $0 > 0.01 } ?? true
-            frame.shadowStrength = value
-            frame.softness = nil
-        })
     }
 
     private var solidColor: Binding<Color> {

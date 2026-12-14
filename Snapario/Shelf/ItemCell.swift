@@ -21,7 +21,7 @@ struct ItemCell: View {
         let size = item.trueSize(scale: 1)
         return ThumbnailCache.Request(
             url: item.url, kind: item.kind, hiding: item.covered,
-            pixels: Framing.pixelSide(
+            pixels: Cells.pixelSide(
                 aspect: size.map { $0.width / $0.height }, largestCell: ShelfLayout.largestCell, scale: displayScale))
     }
 
@@ -104,7 +104,7 @@ struct ItemCell: View {
                 // Each sits on its spot of the picture as drawn. One on a part the cell
                 // cuts off is left out.
                 GeometryReader { proxy in
-                    let picture = Framing.frame(of: shape, in: proxy.size)
+                    let picture = Cells.frame(of: shape, in: proxy.size)
                     let cell = CGRect(origin: .zero, size: proxy.size)
                     ForEach(item.markers ?? []) { marker in
                         let spot = CGPoint(x: picture.minX + marker.x * picture.width, y: picture.minY + marker.y * picture.height)
@@ -145,7 +145,7 @@ struct ItemCell: View {
                     .strokeBorder(ringed ? AnyShapeStyle(.tint) : AnyShapeStyle(.separator), lineWidth: ringed ? 2 : 0.5)
             }
             .shadow(color: .black.opacity(lifted ? 0.28 : 0.14), radius: lifted ? 5 : 1.5, y: lifted ? 2 : 0.5)
-            .scaleEffect(lifted ? Framing.lift : 1)
+            .scaleEffect(lifted ? Cells.lift : 1)
             .animation(.spring(duration: 0.22, bounce: 0.3), value: lifted)
             .animation(.easeOut(duration: 0.12), value: ringed)
             .zIndex(lifted ? 1 : 0)

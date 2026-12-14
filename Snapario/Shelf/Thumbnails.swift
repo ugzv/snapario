@@ -150,7 +150,7 @@ struct Thumbnail: View {
     var body: some View {
         GeometryReader { proxy in
             if let made {
-                let frame = made.isIcon ? Framing.iconFrame(in: proxy.size) : Framing.frame(of: shape, in: proxy.size)
+                let frame = made.isIcon ? Cells.iconFrame(in: proxy.size) : Cells.frame(of: shape, in: proxy.size)
                 Image(nsImage: made.image)
                     .resizable()
                     .interpolation(.high)

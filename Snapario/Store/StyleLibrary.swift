@@ -21,6 +21,15 @@ final class StyleLibrary {
     enum Slot: String, Codable, CaseIterable, Identifiable {
         var id: String { rawValue }
         case window = "Windows", selection = "Cards and controls", plain = "Text, photos and areas"
+
+        /// What such captures get until a default is picked for them.
+        var automatic: CaptureFrame {
+            switch self {
+            case .window: CaptureFrame(.desktop)
+            case .selection: CaptureFrame(.adaptive)
+            case .plain: CaptureFrame()
+            }
+        }
     }
     private struct Contents: Codable {
         var assets: [Asset] = []
@@ -80,14 +89,10 @@ final class StyleLibrary {
 
     func defaultFrame(for slot: Slot) -> CaptureFrame? { contents.defaults[slot] }
 
-    func frame(for capture: Capture) -> CaptureFrame? {
+    func frame(for capture: Capture) -> CaptureFrame {
         let slot: Slot = capture.windowID != nil ? .window :
             ((capture.frame?.background ?? .clean) == .clean ? .plain : .selection)
-        if let configured = contents.defaults[slot] { return configured.applying(to: capture.frame) }
-        if slot == .window { return CaptureFrame(UserDefaults.standard.on(Setting.frameWindowCaptures) ? .desktop : .clean) }
-        var frame = capture.frame
-        if !UserDefaults.standard.on(Setting.smartFrames) { frame?.background = .clean }
-        return frame
+        return (contents.defaults[slot] ?? slot.automatic).applying(to: capture.frame)
     }
 
     func url(_ id: UUID) -> URL { folder.appendingPathComponent(id.uuidString + ".png") }

@@ -58,7 +58,7 @@ struct SetRow: View {
     private var wholeSetTargeted: Bool { hover == .row && group.items.count > 1 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Framing.headingGap) {
+        VStack(alignment: .leading, spacing: Cells.headingGap) {
             if hasHeader { header }
             if listsByName {
                 VStack(spacing: 2) {

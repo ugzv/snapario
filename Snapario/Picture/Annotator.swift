@@ -103,7 +103,6 @@ nonisolated enum Annotator {
     private static func finish(_ item: ShelfItem, _ options: Options, example: CGImage? = nil, longSide: Int = .max)
         -> (image: CGImage, density: CGFloat, place: CGRect)? {
         guard item.awaitingCheck != true, let image = example ?? Upright.image(at: item.url) else { return nil }
-        let options: Options = options.presentation && item.frame?.agent == true ? .agent : options
         let markers = item.markers ?? []
         let width = CGFloat(image.width), height = CGFloat(image.height)
         let layout = NoteLayout(markers: markers, image: image, width: width, height: height,
@@ -126,7 +125,7 @@ nonisolated enum Annotator {
         }
         if options.presentation {
             let frame = item.frame ?? CaptureFrame()
-            let subject = WindowFrame(result, frame: frame)
+            let subject = FramedPicture(result, frame: frame)
             guard let plan = subject.layout() else { return nil }
             let showStrip = (frame.footer ?? options.context) && plan.size.width >= 160
             var source: CaptureStrip.SourceIcon?
@@ -141,7 +140,7 @@ nonisolated enum Annotator {
                 let blend = options.blendStrip && frame.background != .clean && frame.background != .transparent
                 let size = NoteLayout.fontSize(width: CGFloat(subject.image.width), scale: finishedScale(item, options))
                 let candidate = CaptureStrip(words, source: source, frame: frame, width: plan.size.width,
-                                             noteSize: size, branding: frame.branding ?? options.branding,
+                                             noteSize: size, branding: options.branding,
                                              inset: blend ? plan.gap : nil)
                 if frame.includesStrip(size: plan.size, height: candidate.height, enabled: options.context),
                    (frame.canvas ?? .original) == .original || candidate.height < plan.size.height * 0.65 {

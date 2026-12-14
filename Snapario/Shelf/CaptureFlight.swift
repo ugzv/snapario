@@ -65,7 +65,7 @@ struct CaptureFlight {
                     edge = NSColor.separatorColor.cgColor
                 }
                 let shape = CellShape(aspect: size.width / size.height, trueSize: item.trueSize(scale: panel.backingScaleFactor))
-                let flying = card.fly(into: Self.local(cell, on: screen), picture: Framing.frame(of: shape, in: cell.size), edgeColor: edge)
+                let flying = card.fly(into: Self.local(cell, on: screen), picture: Cells.frame(of: shape, in: cell.size), edgeColor: edge)
                 try? await Task.sleep(for: .seconds(flying))
                 card.setDown(ripple: NSColor(Brand.orange).cgColor)
                 try? await Task.sleep(for: .seconds(FlightCard.setDownTime))

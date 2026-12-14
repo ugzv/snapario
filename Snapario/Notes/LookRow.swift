@@ -189,8 +189,8 @@ struct LookSwatch: View {
                 let made = await Task.detached(priority: .userInitiated) { () -> CGImage? in
                     guard let context = CGContext.rgba(192, 130) else { return nil }
                     let wallpaper = file.flatMap { StyleLibrary.thumbnail($0, limit: 240) }
-                    WindowFrame.background(frame, in: context, canvas: CGRect(x: 0, y: 0, width: 192, height: 130),
-                                           wallpaper: wallpaper, subject: subject, swatch: true)
+                    FramedPicture.background(frame, in: context, canvas: CGRect(x: 0, y: 0, width: 192, height: 130),
+                                             wallpaper: wallpaper, subject: subject, swatch: true)
                     return context.makeImage()
                 }.value
                 if !Task.isCancelled { backdrop = made }
