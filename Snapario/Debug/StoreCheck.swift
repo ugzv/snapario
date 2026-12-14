@@ -9,6 +9,7 @@ extension SelfCheck {
     func checkStore() async {
         store.onNewItem = nil
         checkBatch()
+        await checkFreeze()
         checkBoard()
         await checkFrames()
         await checkStyles()
@@ -77,6 +78,60 @@ extension SelfCheck {
         view.mouseUp(with: event(.leftMouseUp, end))
         expect(collection.picks.items.last?.rect == balanced && view.state.area == nil, "release keeps the fitted crop")
         expect(NSPasteboard.shelf.changeCount == board, "collecting a batch preserves the clipboard")
+    }
+
+    /// Freezes and captures a small card that lies behind every window. Only that card is let into
+    /// the pictures.
+    func checkFreeze() async {
+        guard CGPreflightScreenCaptureAccess(), let screen = NSScreen.main else {
+            return print("--    captures not checked: no Screen Recording access")
+        }
+        let card = NSWindow(contentRect: NSRect(x: screen.frame.minX + 140, y: screen.frame.minY + 160, width: 200, height: 100),
+                            styleMask: .borderless, backing: .buffered, defer: false)
+        card.isReleasedWhenClosed = false
+        card.level = NSWindow.Level(Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+        card.backgroundColor = .red
+        let right = NSView(frame: NSRect(x: 100, y: 0, width: 100, height: 100))
+        right.wantsLayer = true
+        right.layer?.backgroundColor = CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)
+        card.contentView?.addSubview(right)
+        card.orderFrontRegardless()
+        defer { card.orderOut(nil) }
+        // macOS lists a new window only after a moment.
+        await pause(0.6)
+        let bounds = card.frame.flippedOnMainScreen, id = CGWindowID(card.windowNumber)
+        let window = WindowProbe.AppWindow(id: id, bounds: bounds, pid: ProcessInfo.processInfo.processIdentifier)
+        let half = CGRect(x: bounds.midX, y: bounds.minY, width: 100, height: 100)
+        func middle(_ capture: Capture?) -> [UInt8]? {
+            capture?.image.rgbaBytes(width: 3, height: 3).map { Array($0[16..<19]) }
+        }
+        func isBlue(_ capture: Capture?) -> Bool { middle(capture).map { $0[2] > 200 && $0[0] < 60 } ?? false }
+
+        let shooter = ScreenShooter()
+        shooter.onlyWindow = window
+        shooter.lookUp()
+        let frozen = await FrozenScreens.take([window], shooter: shooter)
+        right.layer?.backgroundColor = CGColor(srgbRed: 0, green: 1, blue: 0, alpha: 1)
+        await pause(0.3)
+        let part = await frozen.resolve(.area(screen.local(half)), on: screen)
+        expect(isBlue(part) && part?.area == half && part?.image.width == Int(100 * (part?.scale ?? 0)),
+               "an area is cut from the screen as it was frozen")
+        let whole = await frozen.resolve(.window(id, bounds), on: screen)
+        expect(whole?.windowID == id && whole?.image.width == Int(200 * (whole?.scale ?? 0)), "a picked window is taken whole")
+
+        var taken: [Capture] = []
+        let capture = AreaCapture { taken.append($0) }
+        capture.onlyWindow = window
+        capture.repeatCapture(of: half, window: nil, frame: nil)
+        _ = await wait { taken.count == 1 }
+        expect(taken.last?.area == half && !isBlue(taken.last) && middle(taken.last).map { $0[1] > 150 } == true,
+               "capturing a place again shows it as it is now")
+        capture.repeatLast()
+        _ = await wait { taken.count == 2 }
+        expect(taken.count == 2 && taken.last?.area == half, "the last place can be captured once more")
+        capture.repeatCapture(of: half, window: id, frame: nil)
+        _ = await wait { taken.count == 3 }
+        expect(taken.count == 3 && taken.last?.area == bounds && taken.last?.windowID == id, "a window captured before is followed")
     }
 
     func checkBoard() {

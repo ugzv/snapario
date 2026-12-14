@@ -39,7 +39,7 @@ struct CaptureFlight {
         sheet.wantsLayer = true
         window.contentView = sheet
 
-        let card = FlightCard(image, area: local(captured, on: screen), whole: local(whole, on: screen), on: stage, corner: release?.corner ?? 0)
+        let card = FlightCard(image, area: screen.local(area), whole: screen.local(whole.flippedOnMainScreen), on: stage, corner: release?.corner ?? 0)
         window.orderFrontRegardless()
         let colors = glow(of: image)
         card.lift(glow: colors[0])
@@ -65,7 +65,7 @@ struct CaptureFlight {
                     edge = NSColor.separatorColor.cgColor
                 }
                 let shape = CellShape(aspect: size.width / size.height, trueSize: item.trueSize(scale: panel.backingScaleFactor))
-                let flying = card.fly(into: Self.local(cell, on: screen), picture: Cells.frame(of: shape, in: cell.size), edgeColor: edge)
+                let flying = card.fly(into: screen.local(cell.flippedOnMainScreen), picture: Cells.frame(of: shape, in: cell.size), edgeColor: edge)
                 try? await Task.sleep(for: .seconds(flying))
                 card.setDown(ripple: NSColor(Brand.orange).cgColor)
                 try? await Task.sleep(for: .seconds(FlightCard.setDownTime))
@@ -88,11 +88,6 @@ struct CaptureFlight {
         let palette = AdaptivePalette(rgba: image.rgbaBytes(width: side, height: side) ?? [], side: side)
         let hues = palette.intensity < 0.15 ? [0.045, 0.93] : [palette.hue, palette.secondary]
         return hues.map { NSColor(colorSpace: .sRGB, hue: $0, saturation: 0.8, brightness: 1, alpha: 1).cgColor }
-    }
-
-    /// A screen rect as the flight's window draws it, from that screen's bottom left.
-    private static func local(_ rect: CGRect, on screen: NSScreen) -> CGRect {
-        rect.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
     }
 
     /// Where the item's picture sits on screen, when the shelf is up and showing it.

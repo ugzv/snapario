@@ -126,7 +126,7 @@ extension SelfCheck {
         let count = store.items.count
         // macOS lists a new window only after a moment.
         await pause(0.5)
-        capture.captureForTesting(window: card.id, bounds: card.bounds)
+        capture.repeatCapture(of: card.bounds, window: card.id, frame: nil)
         guard await wait(until: { store.items.count > count }), let item = store.items.last else {
             return expect(false, "a capture lands on the shelf")
         }

@@ -16,64 +16,18 @@ final class AreaCapture {
         case area(NSRect, CaptureFrame? = nil, CGWindowID? = nil)
         /// One window, with its bounds in global top-left-origin points.
         case window(CGWindowID, CGRect)
-    }
 
-    /// What was on screen as the selection opened, so a tooltip, a hover state or a moment of
-    /// motion is still there when the pick is made.
-    private final class Still {
-        var screens: [CGDirectDisplayID: Shot] = [:]
-        /// Windows picked whole: at first the one under the pointer and the front one, which
-        /// are the ones that can be showing something passing.
-        var windows: [CGWindowID: Shot] = [:]
-        var sources: [CGWindowID: WindowProbe.AppWindow] = [:]
-        var pending: [CGWindowID: Task<Shot?, Never>] = [:]
-
-        func picture(_ id: CGWindowID, shooter: ScreenShooter) async -> Shot? {
-            if let shot = windows[id] { return shot }
-            guard let source = sources[id] else { return nil }
-            if let task = pending[id] { return await task.value }
-            let task = Task<Shot?, Never> {
-                // A popup may have closed, or an app moved, since the freeze.
-                guard WindowProbe.bounds(of: id) == source.bounds else { return nil }
-                return await shooter.shot(ofWindow: id)
+        /// Where it is, in global top-left-origin points.
+        func place(on screen: NSScreen) -> CGRect {
+            switch self {
+            case .area(let rect, _, _): screen.global(rect)
+            case .window(_, let bounds): bounds
             }
-            pending[id] = task
-            return await task.value
-        }
-
-        func resolve(_ pick: Pick, on screen: NSScreen, shooter: ScreenShooter) async -> Capture? {
-            let rect: CGRect
-            let frame: CaptureFrame?
-            let source: CGWindowID?
-            switch pick {
-            case .window(let id, let bounds):
-                if let shot = await picture(id, shooter: shooter) {
-                    return Capture(image: shot.image, scale: shot.scale, area: bounds, windowID: id, marks: [])
-                }
-                // A vanished menu can still be recovered from the frozen display.
-                guard sources[id]?.isOrdinary == false else { return nil }
-                rect = bounds.flippedOnMainScreen.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
-                    .intersection(CGRect(origin: .zero, size: screen.frame.size))
-                frame = CaptureFrame(.adaptive)
-                source = nil
-            case .area(let area, let style, let id):
-                rect = area
-                frame = style
-                source = id
-            }
-            let area = AreaCapture.global(rect, on: screen)
-            var shot: Shot?
-            if let source, let window = sources[source] {
-                shot = await picture(source, shooter: shooter)?.portion(area, of: window.bounds)
-            }
-            if shot == nil { shot = screens[screen.displayID]?.cut(rect, height: screen.frame.height) }
-            guard let cut = shot?.isolated(frame) else { return nil }
-            return Capture(image: cut.image, scale: cut.scale, area: area, windowID: nil, marks: [], frame: frame)
         }
     }
 
     private let onCapture: (Capture) -> Void
-    private var still = Still()
+    private var frozen: FrozenScreens?
     /// The selection now waiting for the screens to be frozen, if one is.
     private var freezing: UUID?
     /// How long it waits before opening on the live screen instead, so a stalled capture
@@ -122,16 +76,15 @@ final class AreaCapture {
         if let session { return session.advance() }
         guard wholeScreen else { return begin(forRecording: true) }
         guard let screen = NSScreen.underPointer ?? NSScreen.main else { return }
-        let whole = NSRect(origin: .zero, size: screen.frame.size)
         if !panels.isEmpty {
             choose(recording: true)
             guard selectingForRecording else { return }
-            finish(.area(whole), marks: [], on: screen)
+            finish(.area(screen.whole), marks: [], on: screen)
         } else {
             // A whole-screen request can arrive while the picker is still opening.
             freezing = nil
             guard ready() else { return }
-            prepare(area: whole, on: screen)
+            prepare(.area(screen.whole), on: screen)
         }
     }
 
@@ -148,18 +101,17 @@ final class AreaCapture {
         // Windows cannot move under the overlay, so one reading serves every hover.
         let windows = windowsOnScreen()
         // The frozen screens or the limit, whichever comes first, opens it, once.
-        let open = { [weak self] (taken: Still) in
+        let open = { [weak self] (taken: FrozenScreens) in
             guard let self, freezing == turn else { return }
             freezing = nil
-            still = taken
-            for window in windows { still.sources[window.id] = window }
+            frozen = taken
             show(windows)
         }
         Task {
             try? await Task.sleep(for: Self.freezeLimit)
-            open(Still())
+            open(FrozenScreens(of: windows, shooter: shooter))
         }
-        Task { open(await freeze(windows)) }
+        Task { open(await FrozenScreens.take(windows, shooter: shooter)) }
     }
 
     private func windowsOnScreen() -> [WindowProbe.AppWindow] {
@@ -175,28 +127,10 @@ final class AreaCapture {
         return WindowProbe.appWindows(popups: true)
     }
 
-    /// Takes every screen, and the windows most likely to be picked, before the overlay
-    /// covers them and the app below sees the pointer leave. What cannot be taken now is
-    /// taken after the pick instead.
-    private func freeze(_ windows: [WindowProbe.AppWindow]) async -> Still {
-        let started = Date()
-        let quartz = NSEvent.mouseLocation.flippedOnMainScreen
-        let likely = Set([windows.first { $0.bounds.contains(quartz) }?.id, windows.first?.id].compactMap { $0 })
-        let screens = NSScreen.screens.map { screen in
-            (id: screen.displayID, shot: Task { await shooter.shot(of: NSRect(origin: .zero, size: screen.frame.size), on: screen) })
-        }
-        let picked = likely.map { id in (id: id, shot: Task { await shooter.shot(ofWindow: id) }) }
-        let still = Still()
-        for screen in screens { still.screens[screen.id] = await screen.shot.value }
-        for window in picked { still.windows[window.id] = await window.shot.value }
-        Self.log.notice("Froze \(still.screens.count) screens and \(still.windows.count) windows in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
-        return still
-    }
-
     private func show(_ windows: [WindowProbe.AppWindow]) {
         let batch = SelectionState.Batch()
         panels = NSScreen.screens.map { screen in
-            SelectionPanel(screen: screen, windows: windows, still: still.screens[screen.displayID]?.image,
+            SelectionPanel(screen: screen, windows: windows, still: frozen?.image(of: screen),
                            batch: batch, events: events(on: screen))
         }
         NSCursor.crosshair.push()
@@ -221,7 +155,7 @@ final class AreaCapture {
     /// Finds the things on a screen's frozen picture, to point at and to snap to, a window at
     /// a time. What arrives first is used first; until then the overlay knows only the windows.
     private func lookAt(_ screen: NSScreen, for view: SelectionView) {
-        guard let image = still.screens[screen.displayID]?.image else { return }
+        guard let image = frozen?.image(of: screen) else { return }
         let size = screen.frame.size
         let windows = view.windows.map { view.local($0.bounds) }
         let parts = ScreenBoxes.parts(of: CGRect(origin: .zero, size: size), windows: windows)
@@ -246,12 +180,11 @@ final class AreaCapture {
             windowMode: { [weak self] on in self?.panels.forEach { $0.selectionView.setWindowMode(on) } },
             toggleMarking: { [weak self] in self?.panels.forEach { $0.selectionView.state.markChosen.toggle() } },
             marking: { [weak self] view in self?.keepOnly(view) },
-            picture: { [weak self, weak still] id in
-                guard let self, let still, self.still === still else { return nil }
+            picture: { [weak self, weak frozen] id in
+                guard let self, let frozen, self.frozen === frozen else { return nil }
                 // Hold only the current preview and windows in the batch.
                 let picks = panels.first?.selectionView.state.batch.picks.items ?? []
-                still.pending = still.pending.filter { key, _ in key == id || picks.contains { $0.source?.id == key } }
-                return await still.picture(id, shooter: shooter)
+                return await frozen.picture(id, keeping: Set(picks.compactMap { $0.source?.id }))
             },
             done: { [weak self] pick, marks in self?.finish(pick, marks: marks, on: screen) },
             collect: { [weak self] on in self?.collect(on, screen: screen) },
@@ -260,7 +193,7 @@ final class AreaCapture {
 
     private func collect(_ on: Bool, screen: NSScreen) {
         guard !selectingForRecording, let batch = panels.first?.selectionView.state.batch,
-              still.screens[screen.displayID] != nil, batch.picks.items.isEmpty else { NSSound.beep(); return }
+              frozen?.image(of: screen) != nil, batch.picks.items.isEmpty else { NSSound.beep(); return }
         batch.collecting = on
         for panel in panels {
             panel.selectionView.state.markChosen = false
@@ -269,9 +202,8 @@ final class AreaCapture {
     }
 
     private func saveBatch(on screen: NSScreen) {
-        guard let picks = panels.first?.selectionView.state.batch.picks.items, !picks.isEmpty else { NSSound.beep(); return }
+        guard let picks = panels.first?.selectionView.state.batch.picks.items, !picks.isEmpty, let frozen else { NSSound.beep(); return }
         let batch = UUID()
-        let frozen = still
         Task {
             var captures: [Capture] = []
             for pick in picks {
@@ -284,14 +216,14 @@ final class AreaCapture {
                                       width: pick.rect.width, height: pick.rect.height)
                     selection = .area(rect, pick.frame, pick.source?.id)
                 }
-                guard var capture = await frozen.resolve(selection, on: display, shooter: shooter) else { NSSound.beep(); return }
+                guard var capture = await frozen.resolve(selection, on: display) else { NSSound.beep(); return }
                 capture.batch = batch
                 capture.correction = pick.correction
                 captures.append(capture)
             }
             // Keep the selection editable on failure. Never save a batch
             // that was canceled or changed while a window was loading.
-            guard still === frozen, panels.first?.selectionView.state.batch.picks.items == picks else { return }
+            guard self.frozen === frozen, panels.first?.selectionView.state.batch.picks.items == picks else { return }
             finish(nil, marks: [], on: screen)
             for capture in captures { deliver(capture) }
         }
@@ -316,8 +248,7 @@ final class AreaCapture {
     /// Captures the whole screen the pointer is on, with no selection step.
     func captureScreen() {
         guard ready(), let screen = NSScreen.underPointer ?? NSScreen.main else { return }
-        let whole = NSRect(origin: .zero, size: screen.frame.size)
-        Task { await capture(area: whole, on: screen) }
+        Task { await capture(.area(screen.whole), on: screen) }
     }
 
     /// Captures the same area or window as last time.
@@ -327,10 +258,7 @@ final class AreaCapture {
             NSSound.beep()
             return
         }
-        switch last.pick {
-        case .area(let rect, let frame, _): Task { await capture(area: rect, on: last.screen, frame: frame) }
-        case .window(let id, let bounds): Task { await capture(window: id, bounds: bounds) }
-        }
+        Task { await capture(last.pick, on: last.screen) }
     }
 
     /// Captures a place captured earlier: `area` in global top-left-origin points, and the
@@ -345,7 +273,7 @@ final class AreaCapture {
                 NSSound.beep()
                 return
             }
-            last = (.area(rect.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY), frame), screen)
+            last = (.area(screen.local(area), frame), screen)
         }
         repeatLast()
     }
@@ -387,12 +315,6 @@ final class AreaCapture {
     func markForTesting(window: WindowProbe.AppWindow) {
         panels.first { $0.frame.origin == .zero }?.selectionView.markWindow(window)
     }
-
-    /// Captures one window by itself, for the click-through check.
-    func captureForTesting(window id: CGWindowID, bounds: CGRect) {
-        guard ready() else { return }
-        Task { await capture(window: id, bounds: bounds) }
-    }
     #endif
 
     private func finish(_ pick: Pick?, marks: [Marker], on screen: NSScreen) {
@@ -406,64 +328,46 @@ final class AreaCapture {
         for panel in panels where panel !== staying { panel.orderOut(nil) }
         panels = []
         selectingForRecording = false
-        let still = still
         // The pictures are large, so they are not held past the pick.
-        self.still = Still()
-        switch pick {
-        case .area(let rect, _, _) where forRecording:
-            prepare(area: rect, on: screen)
-        case .window(let id, let bounds) where forRecording:
-            prepare(window: id, bounds: bounds)
-        case .some(let pick):
-            let area = switch pick {
-            case .area(let rect, _, _): Self.global(rect, on: screen)
-            case .window(_, let bounds): bounds
+        let frozen = frozen
+        self.frozen = nil
+        guard let pick else { return }
+        if forRecording { return prepare(pick, on: screen) }
+        let release = staying?.selectionView.finish(pick.place(on: screen))
+        Task {
+            var taken = await frozen?.resolve(pick, on: screen)
+            if taken == nil, case .area = pick { taken = await picture(of: pick, on: screen) }
+            guard var taken else {
+                staying?.leave(fading: false)
+                return NSSound.beep()
             }
-            let release = staying?.selectionView.finish(area)
-            Task {
-                var taken = await still.resolve(pick, on: screen, shooter: shooter)
-                if taken == nil, case .area(let rect, let frame, _) = pick {
-                    taken = await picture(of: rect, on: screen, frame: frame)
-                }
-                guard var taken else {
-                    staying?.leave(fading: false)
-                    return NSSound.beep()
-                }
-                taken.marks = marks
-                taken.correction = correction
-                taken.release = release
-                taken.selection = staying
-                deliver(taken)
-            }
-        case nil:
-            break
+            taken.marks = marks
+            taken.correction = correction
+            taken.release = release
+            taken.selection = staying
+            deliver(taken)
         }
     }
 
-    /// A screen's own points, from its bottom left, as global points from the top left.
-    private static func global(_ rect: NSRect, on screen: NSScreen) -> CGRect {
-        rect.offsetBy(dx: screen.frame.minX, dy: screen.frame.minY).flippedOnMainScreen
+    private func capture(_ pick: Pick, on screen: NSScreen) async {
+        if let taken = await picture(of: pick, on: screen) { deliver(taken) }
     }
 
-    private func capture(area rect: NSRect, on screen: NSScreen, frame: CaptureFrame? = nil) async {
-        if let taken = await picture(of: rect, on: screen, frame: frame) { deliver(taken) }
-    }
-
-    private func picture(of rect: NSRect, on screen: NSScreen, frame: CaptureFrame?) async -> Capture? {
-        guard let shot = await shooter.shot(of: rect, on: screen) else { return nil }
-        return Capture(image: shot.isolated(frame).image, scale: shot.scale, area: Self.global(rect, on: screen),
-                       windowID: nil, marks: [], frame: frame)
+    /// What is there now, not when the screen was frozen.
+    private func picture(of pick: Pick, on screen: NSScreen) async -> Capture? {
+        let place = pick.place(on: screen)
+        switch pick {
+        case .area(let rect, let frame, _):
+            return await shooter.shot(of: rect, on: screen).map { Capture($0.isolated(frame), area: place, frame: frame) }
+        case .window(let id, _):
+            return await shooter.shot(ofWindow: id).map { Capture($0, area: place, windowID: id) }
+        }
     }
 
     private func deliver(_ capture: Capture) {
         let area = capture.area
         if let screen = NSScreen.screens.first(where: { $0.frame.intersects(area.flippedOnMainScreen) }) {
-            if let id = capture.windowID {
-                last = (.window(id, area), screen)
-            } else {
-                let rect = area.flippedOnMainScreen.offsetBy(dx: -screen.frame.minX, dy: -screen.frame.minY)
-                last = (.area(rect, capture.frame), screen)
-            }
+            last = (capture.windowID.map { .window($0, area) } ?? .area(screen.local(area), capture.frame), screen)
         }
         Self.log.notice("Captured \(capture.image.width)x\(capture.image.height)\(capture.windowID == nil ? "" : " (window)", privacy: .public) with \(capture.marks.count) marks")
         onCapture(capture)
@@ -471,23 +375,22 @@ final class AreaCapture {
 
     // MARK: Recording
 
-    private func prepare(area rect: NSRect, on screen: NSScreen) {
-        let global = Self.global(rect, on: screen)
-        present(area: global, window: WindowProbe.window(under: global)) { [shooter] in
-            await shooter.recordingSource(of: rect, on: screen)
+    /// Puts up the controls for a recording of what was picked.
+    private func prepare(_ pick: Pick, on screen: NSScreen) {
+        let area = pick.place(on: screen)
+        var window: CapturedWindow?
+        let source: () async -> RecordingSession.Source?
+        switch pick {
+        case .area(let rect, _, _):
+            window = WindowProbe.window(under: area)
+            source = { [shooter] in await shooter.recordingSource(of: rect, on: screen) }
+        case .window(let id, _):
+            window = WindowProbe.window(id: id)
+            source = { [shooter] in await shooter.recordingSource(ofWindow: id) }
         }
-    }
-
-    private func prepare(window id: CGWindowID, bounds: CGRect) {
-        present(area: bounds, window: WindowProbe.window(id: id)) { [shooter] in
-            await shooter.recordingSource(ofWindow: id)
-        }
-    }
-
-    private func present(area: CGRect, window: CapturedWindow?, source: @escaping () async -> RecordingSession.Source?) {
         #if DEBUG
         // The check records its own card, even when it selects a display region.
-        let window = onlyWindow == nil ? window : nil
+        if onlyWindow != nil { window = nil }
         #endif
         let session = RecordingSession(
             area: area, window: window, source: source,
@@ -500,10 +403,5 @@ final class AreaCapture {
             })
         self.session = session
         session.present()
-    }
-
-    private func capture(window id: CGWindowID, bounds: CGRect) async {
-        guard let shot = await shooter.shot(ofWindow: id) else { return }
-        deliver(Capture(image: shot.image, scale: shot.scale, area: bounds, windowID: id, marks: []))
     }
 }

@@ -1,0 +1,86 @@
+import AppKit
+import os
+import SnaparioCore
+
+/// What was on screen as the selection opened, so a tooltip, a hover state or a moment of motion
+/// is still there when the pick is made. What was not taken then is taken after the pick.
+final class FrozenScreens {
+    let sources: [CGWindowID: WindowProbe.AppWindow]
+    private let shooter: ScreenShooter
+    private var screens: [CGDirectDisplayID: Shot] = [:]
+    /// Windows picked whole: at first the one under the pointer and the front one, which are the
+    /// ones that can be showing something passing.
+    private var windows: [CGWindowID: Shot] = [:]
+    private var pending: [CGWindowID: Task<Shot?, Never>] = [:]
+
+    /// With nothing taken yet.
+    init(of windows: [WindowProbe.AppWindow] = [], shooter: ScreenShooter) {
+        sources = Dictionary(windows.map { ($0.id, $0) }) { _, last in last }
+        self.shooter = shooter
+    }
+
+    /// Takes every screen, and the windows most likely to be picked, before the overlay covers
+    /// them and the app below sees the pointer leave.
+    static func take(_ windows: [WindowProbe.AppWindow], shooter: ScreenShooter) async -> FrozenScreens {
+        let started = Date()
+        let frozen = FrozenScreens(of: windows, shooter: shooter)
+        let pointer = NSEvent.mouseLocation.flippedOnMainScreen
+        let likely = Set([windows.first { $0.bounds.contains(pointer) }?.id, windows.first?.id].compactMap { $0 })
+        let screens = NSScreen.screens.map { screen in
+            (id: screen.displayID, shot: Task { await shooter.shot(of: screen.whole, on: screen) })
+        }
+        let picked = likely.map { id in (id: id, shot: Task { await shooter.shot(ofWindow: id) }) }
+        for screen in screens { frozen.screens[screen.id] = await screen.shot.value }
+        for window in picked { frozen.windows[window.id] = await window.shot.value }
+        Logger.snapario("capture").notice("Froze \(frozen.screens.count) screens and \(frozen.windows.count) windows in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+        return frozen
+    }
+
+    func image(of screen: NSScreen) -> CGImage? { screens[screen.displayID]?.image }
+
+    /// One window by itself, dropping what is still being taken of any not in `keeping`.
+    func picture(_ id: CGWindowID, keeping: Set<CGWindowID>) async -> Shot? {
+        pending = pending.filter { key, _ in key == id || keeping.contains(key) }
+        return await picture(id)
+    }
+
+    private func picture(_ id: CGWindowID) async -> Shot? {
+        if let shot = windows[id] { return shot }
+        guard let source = sources[id] else { return nil }
+        if let task = pending[id] { return await task.value }
+        let task = Task<Shot?, Never> {
+            // A popup may have closed, or an app moved, since the freeze.
+            guard WindowProbe.bounds(of: id) == source.bounds else { return nil }
+            return await shooter.shot(ofWindow: id)
+        }
+        pending[id] = task
+        return await task.value
+    }
+
+    /// The picture a pick stands for, or nil when it was not on screen.
+    func resolve(_ pick: AreaCapture.Pick, on screen: NSScreen) async -> Capture? {
+        let rect: CGRect
+        let frame: CaptureFrame?
+        let source: CGWindowID?
+        switch pick {
+        case .window(let id, let bounds):
+            if let shot = await picture(id) { return Capture(shot, area: bounds, windowID: id) }
+            // A vanished menu can still be recovered from the frozen display.
+            guard sources[id]?.isOrdinary == false else { return nil }
+            rect = screen.local(bounds).intersection(screen.whole)
+            frame = CaptureFrame(.adaptive)
+            source = nil
+        case .area(let area, let style, let id):
+            rect = area
+            frame = style
+            source = id
+        }
+        let area = screen.global(rect)
+        var shot: Shot?
+        if let source, let window = sources[source] {
+            shot = await picture(source)?.portion(area, of: window.bounds)
+        }
+        if shot == nil { shot = screens[screen.displayID]?.cut(rect, height: screen.frame.height) }
+        return shot.map { Capture($0.isolated(frame), area: area, frame: frame) }
+    }
+}

@@ -22,7 +22,7 @@ extension ShelfStore {
         item.sourceApp = window?.appName
         item.sourceBundleID = window?.bundleID
         item.title = title
-        item.capturedArea = Area(x: area.minX, y: area.minY, width: area.width, height: area.height)
+        item.capturedArea = Area(area)
         item.capturedWindow = capture.windowID
         item.frame = StyleLibrary.shared.frame(for: capture)
         item.markers = marks.isEmpty ? nil : marks

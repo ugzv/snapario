@@ -45,7 +45,7 @@ final class ShelfExports {
         #endif
         guard CGPreflightScreenCaptureAccess() else { return nil }
         guard let area = item.capturedArea else { return NSScreen.main }
-        let middle = CGPoint(x: area.x + area.width / 2, y: area.y + area.height / 2)
+        let middle = CGPoint(x: area.rect.midX, y: area.rect.midY)
         return NSScreen.screens.first { $0.frame.flippedOnMainScreen.contains(middle) }
     }
 

@@ -532,6 +532,8 @@ final class SelectionView: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
+        let undoes = event.keyCode == Key.backspace
+            || event.modifierFlags.contains(.command) && event.charactersIgnoringModifiers == "z"
         if finished {
             window?.orderOut(nil)
         } else if event.keyCode == Key.escape {
@@ -543,12 +545,9 @@ final class SelectionView: NSView {
             click()
         } else if state.batch.collecting && Key.returns.contains(event.keyCode) {
             events?.finishBatch()
-        } else if state.batch.collecting && (event.keyCode == Key.backspace ||
-            (event.modifierFlags.contains(.command) && event.charactersIgnoringModifiers == "z")) {
+        } else if state.batch.collecting && undoes {
             state.batch.picks.undo()
         } else if state.marking != nil {
-            let undoes = event.keyCode == Key.backspace
-                || event.modifierFlags.contains(.command) && event.charactersIgnoringModifiers == "z"
             if Key.returns.contains(event.keyCode) { copyMarked() } else if undoes { marking?.undo() }
         } else if event.keyCode == Key.space {
             // Pressed during a drag it moves the area, as it does in macOS. Repeats count:

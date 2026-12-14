@@ -132,7 +132,7 @@ func duplicates(name: String, a: ShelfItem, b: ShelfItem, expected: Bool) {
 
 @Test func beforeAndAfterNeedsTheSameSourceAndFrame() {
     var a = shot(0), b = shot(35)
-    a.capturedArea = Area(x: 120, y: 120, width: 250, height: 100)
+    a.capturedArea = Area(CGRect(x: 120, y: 120, width: 250, height: 100))
     b.capturedArea = a.capturedArea
     #expect(Grouper.sameFrame(a,b))
     b.sourceApp = "Preview"

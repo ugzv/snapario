@@ -168,8 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Captures the place an earlier capture showed once more.
     func captureAgain(_ item: ShelfItem) {
         guard let area = item.capturedArea else { return }
-        capture?.repeatCapture(
-            of: CGRect(x: area.x, y: area.y, width: area.width, height: area.height), window: item.capturedWindow, frame: item.frame)
+        capture?.repeatCapture(of: area.rect, window: item.capturedWindow, frame: item.frame)
     }
 
     /// Opens the notes editor for the newest picture on the shelf.

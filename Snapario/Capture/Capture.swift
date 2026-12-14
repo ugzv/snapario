@@ -13,7 +13,7 @@ struct Capture {
     /// same place again.
     var windowID: CGWindowID?
     /// The boxes drawn while capturing.
-    var marks: [Marker]
+    var marks: [Marker] = []
     var frame: CaptureFrame?
     var batch: UUID?
     var correction: PickHistory.Choice?
@@ -21,4 +21,10 @@ struct Capture {
     var release: Release?
     /// That selection, which stays on screen until the picture has lifted off it.
     var selection: SelectionPanel?
+}
+
+extension Capture {
+    init(_ shot: Shot, area: CGRect, windowID: CGWindowID? = nil, frame: CaptureFrame? = nil) {
+        self.init(image: shot.image, scale: shot.scale, area: area, windowID: windowID, frame: frame)
+    }
 }

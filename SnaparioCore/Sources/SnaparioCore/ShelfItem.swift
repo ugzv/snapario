@@ -115,12 +115,11 @@ public struct Area: Codable, Hashable, Sendable {
     public var width: Double
     public var height: Double
 
-    public init(x: Double, y: Double, width: Double, height: Double) {
-        self.x = x
-        self.y = y
-        self.width = width
-        self.height = height
+    public init(_ rect: CGRect) {
+        (x, y, width, height) = (rect.minX, rect.minY, rect.width, rect.height)
     }
+
+    public var rect: CGRect { CGRect(x: x, y: y, width: width, height: height) }
 }
 
 public extension ShelfItem {

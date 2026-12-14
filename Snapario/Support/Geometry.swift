@@ -17,6 +17,21 @@ extension NSScreen {
     var displayID: CGDirectDisplayID {
         deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID ?? 0
     }
+
+    // This screen's own points count from its bottom left.
+
+    /// All of it, in its own points.
+    var whole: CGRect { CGRect(origin: .zero, size: frame.size) }
+
+    /// Its own points as global ones from the top left.
+    func global(_ rect: CGRect) -> CGRect {
+        rect.offsetBy(dx: frame.minX, dy: frame.minY).flippedOnMainScreen
+    }
+
+    /// Global points from the top left as its own.
+    func local(_ rect: CGRect) -> CGRect {
+        rect.flippedOnMainScreen.offsetBy(dx: -frame.minX, dy: -frame.minY)
+    }
 }
 
 extension CGPoint {
