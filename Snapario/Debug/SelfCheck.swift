@@ -354,43 +354,64 @@ final class SelfCheck {
         let size = CGSize(width: 600, height: 460)
         let point = CGPoint(x: 260, y: 180)
         let model = MarkupModel(item: item, store: store)
-        model.tool = .mark(.arrow)
+        model.tool = .arrow
         model.click(at: point, in: size)
         expect(model.markers.last?.style == .arrow && model.editing == nil,
                "Arrow on blank pixels points to the click without opening a text field")
         let arrow = model.markers.last
         model.tool = .crop
         model.endCrop()
-        expect(model.tool == .mark(.arrow), "Canceling a crop restores the tool that was in use")
-        model.tool = .mark(.highlight)
-        expect(model.markers.last == arrow, "Picking Highlight leaves the previous arrow alone")
+        expect(model.tool == .arrow, "Canceling a crop restores the tool that was in use")
+        model.tool = .mark
+        expect(model.markers.last == arrow, "Picking Mark leaves the previous arrow alone")
         model.undo()
-        let original = model.markers
-        for tool in [MarkupModel.Tool.blur, .hide, .mark(.outline), .mark(.highlight)] {
+        let (markers, hidden) = (model.markers, model.hidden)
+        for tool in [MarkupModel.Tool.hide, .crop, .background] {
             model.tool = tool
             model.click(at: point, in: size)
-            expect(model.markers == original && model.editing == nil, "A bare click with \(tool) never drops a note")
+            expect(model.markers == markers && model.hidden == hidden && model.editing == nil, "A bare click with \(tool) changes nothing")
         }
         let box = ScreenBox(CGRect(x: 200, y: 120, width: 130, height: 75), .surface)
+        model.tool = .mark
         model.click(at: point, in: size, target: box)
-        expect(model.markers.last?.style == .highlight && model.editing == nil,
-               "Clicking a highlight preview saves the mark without editing a note")
-        model.tool = .note
+        expect(model.markers.last?.width != nil && model.markForTyping != nil && model.editing == nil,
+               "Clicking a thing boxes it and waits for typing, without opening a field")
         let count = model.markers.count
-        model.click(at: point, in: size)
+        model.click(at: point, in: size, target: box)
         expect(model.markers.count == count && model.editing == model.markers.last?.id,
-               "The Note tool writes about the highlight under the click, not a second mark")
+               "A second click on the same thing writes about its box, not a second one")
+        if let id = model.markers.last?.id { model.toggleHighlight(id) }
+        model.editing = nil
+        model.click(at: point, in: size)
+        expect(model.markers.count == count && model.markers.last?.style == .highlight && model.editing == model.markers.last?.id,
+               "A click inside a highlight writes about it")
         model.editing = nil
         model.click(at: CGPoint(x: 40, y: 430), in: size)
         expect(model.editing != nil && model.markers.last?.id == model.editing && model.markers.count == count + 1,
-               "The Note tool still opens a text field at a bare spot")
-        model.editing = nil
-        model.tool = .mark(.arrow)
+               "A bare spot gets a note of its own")
+        if let id = model.editing { model.text(of: id).wrappedValue = "Here" }
         model.click(at: CGPoint(x: 480, y: 100), in: size)
-        expect(model.markForTyping?.id == model.markers.last?.id && model.editing == nil,
-               "A mark just placed is the one typing writes a note for, without opening a field")
-        model.tool = .mark(.outline)
+        expect(model.editing == nil && model.markers.count == count + 1, "A click away from a written note only finishes it")
+        model.tool = .hide
         expect(model.markForTyping == nil, "Switching tools leaves nothing for typing to write to")
+        model.click(at: point, in: size, target: box)
+        expect(model.hidden.covered.count == hidden.covered.count + 1, "Clicking a thing with Hide covers it")
+        model.hidden = hidden
+        model.save()
+        checkLooks(model)
+    }
+
+    /// Changing the background in the editor: kept at once, and one step to undo.
+    private func checkLooks(_ model: MarkupModel) {
+        let before = store.item(model.item.id)?.frame
+        model.look = model.look.on(.ember)
+        for share in stride(from: CGFloat(0.1), to: 0.3, by: 0.02) { model.look.insetShare = share }
+        model.keepLook()
+        let dragged = store.item(model.item.id)?.frame
+        expect(dragged?.background == .ember && dragged?.insetShare == model.look.insetShare, "A background picked in the editor is kept without applying it")
+        model.undo()
+        expect(store.item(model.item.id)?.frame == before && model.look == before ?? CaptureFrame(),
+               "One Undo takes back the background and the slider drag with it")
     }
 
     private func checkFrames() async {
@@ -400,11 +421,13 @@ final class SelfCheck {
         let model = MarkupModel(item: item, store: store)
         var style = CaptureFrame(.studio)
         style.footer = false
-        model.apply(style)
+        model.look = style
+        model.keepLook()
         expect(ShelfDisk.items().first(where: { $0.id == item.id })?.frame == style, "framing survives a shelf reload")
         model.undo()
         expect(store.item(item.id)?.frame == item.frame, "Undo restores a legacy capture with no frame")
-        model.apply(style)
+        model.look = style
+        model.keepLook()
         item.frame = style
         let box = CGRect(x: 60, y: 50, width: 110, height: 48)
         item.markers = [Marker(box, on: size, cornerRadius: 9)]
@@ -419,6 +442,14 @@ final class SelfCheck {
         let offset = (shared.width - image.width) / 2
         expect(offset > 0 && shared.height == image.height + 2 * offset, "sharing adds an even frame without a footer")
         expect(clean.width == image.width && clean.height == image.height, "agent omits the background and strip")
+        let stage = Annotator.stage(item, options)
+        let place = stage.map { $0.place.applying(CGAffineTransform(scaleX: CGFloat($0.image.width), y: CGFloat($0.image.height))) }
+        expect(place.map { abs($0.minX - CGFloat(offset)) < 0.5 && abs($0.minY - CGFloat(offset)) < 0.5
+            && abs($0.width - size.width) < 0.5 && abs($0.height - size.height) < 0.5 } == true,
+               "the editor knows where the picture lies on its background")
+        let corner = CGRect(x: 0, y: 0, width: offset / 2, height: offset / 2)
+        expect(stage?.image.cropping(to: corner)?.rgbaBytes(width: 8, height: 8) == shared.cropping(to: corner)?.rgbaBytes(width: 8, height: 8),
+               "marks leave the background as it was")
         let aligned = shared.cropping(to: size.offsetBy(dx: CGFloat(offset), dy: CGFloat(offset)))
         let expected = clean.rgbaBytes(width: clean.width, height: clean.height)
         expect(aligned?.rgbaBytes(width: clean.width, height: clean.height) == expected, "frame preserves every covered and marked pixel")
@@ -460,11 +491,10 @@ final class SelfCheck {
         design.customSize = CGSize(width: 720, height: 480)
         design.footer = true
         library.save(design, named: "Example")
-        library.favorite(asset.uuidString)
         library.setDefault(design, for: .window)
         let loaded = StyleLibrary(folder: Self.folder)
-        expect(loaded.presets.first?.frame == design && loaded.favorites.contains(asset.uuidString)
-               && loaded.defaultFrame(for: .window) == design, "custom presets, favorites and defaults survive restart")
+        expect(loaded.presets.first?.frame == design && loaded.defaultFrame(for: .window) == design,
+               "custom presets and defaults survive restart")
         let fixture = Capture(image: original, scale: 1, area: .zero, windowID: 1, marks: [])
         expect(loaded.frame(for: fixture) == design, "window default is used at capture time")
         let ids = [first.id, second.id]
@@ -651,14 +681,11 @@ final class SelfCheck {
         first.sourceHost = "other.example.test"
         let sibling = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
         expect(sibling == browser, "a subdomain cannot inherit a different project’s icon")
-        store.beautify(ids)
+        store.nextBackground(ids)
         let look = store.item(first.id)?.frame
-        store.beautify(ids)
+        store.nextBackground(ids)
         expect(look?.background != store.item(first.id)?.frame?.background &&
-               store.item(first.id)?.frame == store.item(second.id)?.frame, "Beautify cycles through coordinated group looks")
-        let adaptive = CaptureFrame(.adaptive)
-        expect(StyleSuggestions.next(.other, current: adaptive).background != adaptive.background,
-               "Beautify skips an already applied Adaptive background on the first click")
+               store.item(first.id)?.frame == store.item(second.id)?.frame, "Next Background moves a group on together")
         library.setDefault(nil, for: .window)
         library.cleanUp(items: ShelfDisk.items())
         expect(FileManager.default.fileExists(atPath: library.url(logo).path), "referenced artwork survives cleanup")

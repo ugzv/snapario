@@ -10,10 +10,8 @@ enum ItemMenu {
             store.copy(items)
         })
         if !items.isEmpty, items.allSatisfy({ $0.kind == .image && $0.awaitingCheck != true }) {
-            menu.addItem(actionItem("Apply Next Style", symbol: "sparkles") { store.beautify(items.map(\.id)) })
-            menu.addItem(actionItem(items.count == 1 ? "Style & Export…" : "Style Set…", symbol: "photo.artframe") {
-                FrameEditor.open(items, store: store)
-            })
+            menu.addItem(actionItem("Next Background", symbol: "sparkles") { store.nextBackground(items.map(\.id)) })
+            menu.addItem(actionItem("Choose Background…", symbol: "photo.artframe") { SetLooks.open(items, store: store) })
         }
         if PictureBoard.available(items) {
             if items.count == 2 {

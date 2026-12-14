@@ -197,7 +197,6 @@ public struct CaptureFrame: Codable, Hashable, Sendable {
     public var opacity: CGFloat?
     public var device: Bool?
     public var agent: Bool?
-    public var variation: Int?
     private var cornerShare: CGFloat = 0
 
     public init(_ background: Background = .clean) { self.background = background }
@@ -429,35 +428,26 @@ public extension CaptureFrame {
     enum Position: String, Codable, CaseIterable, Sendable {
         case topLeft = "Top left", topRight = "Top right", bottomLeft = "Bottom left", bottomRight = "Bottom right"
     }
-    enum Preset: String, Codable, CaseIterable, Sendable {
-        case developer, social, product, documentation, agent
-        public var frame: CaptureFrame {
-            var result = CaptureFrame()
-            result.footer = false
-            switch self {
-            case .developer:
-                result.background = .midnight
-                result.padding = .compact
-                result.border = 1
-            case .social:
-                result.background = .sunset
-                result.padding = .spacious
-                result.canvas = .portrait
-            case .product:
-                result.background = .ember
-                result.canvas = .wide
-                result.shadowStrength = 0.32
-            case .documentation:
-                result.background = .solid
-                result.color = 0xf2f4f7
-                result.shadow = false
-                result.border = 1
-                result.padding = .compact
-            case .agent:
-                result.agent = true
-            }
-            return result
-        }
+
+    /// The backgrounds to pick from, in the order they are shown. The others are still drawn for
+    /// the pictures and defaults that have them.
+    static let looks: [Background] = [.clean, .adaptive, .studio, .ember, .tide, .summit, .desktop]
+
+    /// The same design on another background, with `image` behind an imported one. A finish chosen
+    /// for the old background goes, as there is no control left that would take it off.
+    func on(_ background: Background, image: UUID? = nil) -> Self {
+        var copy = self
+        copy.background = background
+        copy.wallpaper = image
+        (copy.agent, copy.tone, copy.border, copy.device) = (nil, nil, nil, nil)
+        return copy
+    }
+
+    /// The next background that Snapario draws itself, for a button that steps through them.
+    var next: Self {
+        let drawn = Self.looks.filter { $0 != .clean && $0 != .desktop }
+        let at = drawn.firstIndex(of: background).map { ($0 + 1) % drawn.count } ?? 0
+        return on(drawn[at])
     }
 
     /// The detected corner is part of the subject, not the design.

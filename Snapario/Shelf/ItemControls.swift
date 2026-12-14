@@ -60,7 +60,7 @@ struct ItemControls: View {
             },
         ]
         if item.kind == .image, item.awaitingCheck != true {
-            list.insert(Action(title: "Apply Next Style", symbol: "sparkles") { store.beautify([item.id]) }, at: 0)
+            list.insert(Action(title: "Next Background", symbol: "sparkles") { store.nextBackground([item.id]) }, at: 0)
         }
         // Only captures that remember where they were taken can be taken again.
         if item.capturedArea != nil {

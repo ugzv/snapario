@@ -51,26 +51,29 @@ struct BrandButtonStyle: ButtonStyle {
     }
 }
 
-/// The shelf's small round-ended button. The main one, or the one that is on, is orange.
+/// The small round-ended button. The main one, or the one that is on, is orange. Where something
+/// else on screen is already solid orange, one that is on is only tinted.
 struct PillButtonStyle: ButtonStyle {
     var lit = false
+    var tinted = false
 
     static let height: CGFloat = 22
 
     func makeBody(configuration: Configuration) -> some View {
-        Pill(configuration: configuration, lit: lit)
+        Pill(configuration: configuration, lit: lit, tinted: tinted)
     }
 
     private struct Pill: View {
         let configuration: ButtonStyleConfiguration
         let lit: Bool
+        let tinted: Bool
         @State private var hovering = false
 
         var body: some View {
             configuration.label
-                .font(.caption.weight(lit ? .semibold : .medium))
+                .font(.caption.weight(lit || tinted ? .semibold : .medium))
                 .lineLimit(1)
-                .foregroundStyle(lit ? AnyShapeStyle(.white) : hovering ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                .foregroundStyle(lit ? AnyShapeStyle(.white) : tinted ? AnyShapeStyle(Brand.orange) : hovering ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                 .padding(.horizontal, 9)
                 .frame(height: PillButtonStyle.height)
                 .background(fill, in: .capsule)
@@ -80,6 +83,7 @@ struct PillButtonStyle: ButtonStyle {
 
         private var fill: Color {
             if lit { return Brand.orange.opacity(configuration.isPressed ? 0.8 : hovering ? 0.92 : 1) }
+            if tinted { return Brand.orange.opacity(configuration.isPressed ? 0.26 : hovering ? 0.2 : 0.14) }
             return .primary.opacity(configuration.isPressed ? 0.2 : hovering ? 0.16 : 0.07)
         }
     }
@@ -106,20 +110,6 @@ struct SubtleButtonStyle: ButtonStyle {
     }
 }
 
-/// The label of a quiet menu button, with the small chevron that says it opens a menu.
-struct MenuLabel: View {
-    let title: String
-    let symbol: String
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol)
-            Text(title)
-            Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).opacity(0.55)
-        }
-    }
-}
-
 extension ButtonStyle where Self == QuietButtonStyle {
     static var quiet: QuietButtonStyle { QuietButtonStyle() }
 }
@@ -131,6 +121,7 @@ extension ButtonStyle where Self == BrandButtonStyle {
 extension ButtonStyle where Self == PillButtonStyle {
     static var pill: PillButtonStyle { PillButtonStyle() }
     static func pill(lit: Bool) -> PillButtonStyle { PillButtonStyle(lit: lit) }
+    static func pill(tinted: Bool) -> PillButtonStyle { PillButtonStyle(tinted: tinted) }
 }
 
 extension ButtonStyle where Self == SubtleButtonStyle {

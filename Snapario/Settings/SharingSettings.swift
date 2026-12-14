@@ -11,44 +11,38 @@ struct SharingSettings: View {
     @AppStorage(Setting.blendStrip) private var blendStrip = true
     @AppStorage(Setting.branding) private var logo = true
     @AppStorage(Setting.shrinkCaptures) private var shrink = true
-    @AppStorage(Setting.recommendStyles) private var recommend = true
 
     var body: some View {
         Section {
             ForEach(StyleLibrary.Slot.allCases) { slot in
-                let saved = library.defaultFrame(for: slot)
                 HStack(spacing: 12) {
                     Image(systemName: icon(slot)).foregroundStyle(Brand.orange)
                         .font(.title3).frame(width: 26)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(slot.rawValue)
-                        Text(summary(slot, saved)).font(.caption).foregroundStyle(.secondary)
-                    }
+                    Text(slot.rawValue)
                     Spacer()
-                    Menu {
+                    Menu(summary(slot, library.defaultFrame(for: slot))) {
                         Button("Automatic") { reset(slot) }
-                        Button("Adaptive") { library.setDefault(CaptureFrame(.adaptive), for: slot) }
-                        Button("Clean") { library.setDefault(CaptureFrame(), for: slot) }
                         Divider()
-                        ForEach(CaptureFrame.Preset.allCases, id: \.self) { preset in
-                            Button(preset.rawValue.capitalized) { library.setDefault(preset.frame, for: slot) }
+                        ForEach(CaptureFrame.looks, id: \.self) { look in
+                            Button(look.title) { library.setDefault(CaptureFrame(look), for: slot) }
                         }
                         if !library.presets.isEmpty {
-                            Section("My presets") {
+                            Section("Presets") {
                                 ForEach(library.presets) { preset in
                                     Button(preset.name) { library.setDefault(preset.frame, for: slot) }
                                 }
                             }
                         }
-                    } label: { Image(systemName: "chevron.down.circle") }
-                    .menuIndicator(.hidden).fixedSize().help("Choose a preset or restore automatic styling")
-                    Button("Customize…") { editing = slot }
+                        Divider()
+                        Button("Customize…") { editing = slot }
+                    }
+                    .fixedSize()
                 }
             }
         } header: {
-            Text("Styles for new captures")
+            Text("Background for new captures")
         } footer: {
-            Text("Adaptive uses colors from the picture. Desktop saves a copy of your wallpaper on this Mac.")
+            Text("Adaptive uses colors from the picture. Wallpaper saves a copy of yours on this Mac.")
         }
         .sheet(item: $editing) { slot in
             DefaultStyleEditor(slot: slot, initial: library.defaultFrame(for: slot) ?? automatic(slot))
@@ -62,7 +56,7 @@ struct SharingSettings: View {
             .onChange(of: strip) { store.refreshAllExports() }
             Toggle(isOn: $blendStrip) {
                 Text("Blend info strip into background")
-                Text("Clean and transparent backgrounds keep a separate strip.")
+                Text("A picture with no background keeps a separate strip.")
             }
             .onChange(of: blendStrip) { store.refreshAllExports() }
             Toggle("Show Snapario logo in the strip", isOn: Binding(
@@ -70,10 +64,6 @@ struct SharingSettings: View {
             ))
             .disabled(!strip)
             .onChange(of: logo) { store.refreshAllExports() }
-            Toggle(isOn: $recommend) {
-                Text("Suggest styles from visible text")
-                Text("Apple Intelligence can suggest styles on this Mac. It skips protected pictures.")
-            }
         }
         Section {
             Toggle(isOn: $shrink) {
@@ -112,11 +102,11 @@ struct SharingSettings: View {
     private func summary(_ slot: StyleLibrary.Slot, _ saved: CaptureFrame?) -> String {
         if let saved {
             if let preset = library.presets.first(where: { $0.frame == saved }) { return preset.name }
-            if let preset = CaptureFrame.Preset.allCases.first(where: { $0.frame == saved }) { return preset.rawValue.capitalized }
-            let name = library.assets.first { $0.id == saved.wallpaper }?.name ?? saved.background.rawValue.capitalized
-            return name + " · " + (saved.canvas ?? .original).rawValue
+            let name = library.assets.first { $0.id == saved.wallpaper }?.name ?? saved.background.title
+            let shape = saved.canvas ?? .original
+            return shape == .original ? name : "\(name) · \(shape.rawValue)"
         }
-        return "Automatic · " + automatic(slot).background.rawValue.capitalized
+        return "Automatic · " + automatic(slot).background.title
     }
 }
 
@@ -146,7 +136,7 @@ private struct DefaultStyleEditor: View {
                     else if ready { Text("Check the canvas size and any imported images.") }
                     else { ProgressView() }
                 }
-                Text(fallback ? "Wallpaper unavailable. Showing Studio instead." : "Sample screenshot")
+                Text(fallback ? "Wallpaper unavailable. Showing Adaptive instead." : "Sample screenshot")
                     .font(.caption).foregroundStyle(.secondary)
                 HStack {
                     Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -159,7 +149,17 @@ private struct DefaultStyleEditor: View {
                     .disabled(!ready || preview == nil)
                 }
             }
-            StyleControls(frame: $frame)
+            ScrollView {
+                VStack(spacing: 16) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 10) {
+                        LookTiles(frame: $frame, thumbnail: sample)
+                    }
+                    StyleControls(frame: $frame, isDefault: true)
+                }
+                .padding(4)
+            }
+            .scrollIndicators(.never)
+            .frame(width: 306)
         }
         .padding(20).frame(width: 732, height: 548)
         .background(.background)

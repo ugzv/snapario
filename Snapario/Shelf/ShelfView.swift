@@ -237,7 +237,7 @@ struct ShelfView: View {
         let deselect = ShelfButton(title: "Deselect All", symbol: "xmark") { store.selected = [] }
         let tools = HStack(spacing: 6) {
             if PictureBoard.available(picked) {
-                ShelfButton(title: "Apply a style to all selected pictures", symbol: "paintpalette") { FrameEditor.open(picked, store: store) }
+                ShelfButton(title: "Choose a background for all selected pictures", symbol: "photo.artframe") { SetLooks.open(picked, store: store) }
                 ShelfButton(title: picked.count == 2 ? "Compare or combine pictures" : "Combine pictures", symbol: "rectangle.split.2x1") {
                     PictureBoardView.open(picked, store: store, compare: picked.count == 2)
                 }

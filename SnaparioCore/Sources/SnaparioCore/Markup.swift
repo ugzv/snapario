@@ -26,6 +26,10 @@ public struct HiddenArea: Identifiable, Codable, Hashable, Sendable {
     /// Found by Snapario, not drawn by hand.
     public var wasFound: Bool { standIn != nil || face == true }
 
+    public func contains(_ spot: CGPoint) -> Bool {
+        CGRect(x: x, y: y, width: width, height: height).contains(spot)
+    }
+
     /// True when two boxes cover mostly the same spot, so the same detail is not hidden twice.
     public func overlaps(_ other: HiddenArea) -> Bool {
         let first = CGRect(x: x, y: y, width: width, height: height)
@@ -225,15 +229,25 @@ public extension Marker {
         return hypot(point.x - (a.x + along * dx), point.y - (a.y + along * dy))
     }
 
-    /// A large background is not a target until the user steps up to it.
-    static func target(at point: CGPoint, in boxes: [ScreenBox], picture: CGRect) -> ScreenBox? {
+    /// What a click at this point means, or nil for a bare spot. A large background is not a
+    /// target. With `finest`, the smallest thing there, such as one line rather than its card.
+    static func target(at point: CGPoint, in boxes: [ScreenBox], picture: CGRect, finest: Bool = false) -> ScreenBox? {
         let levels = SmartSelect.levels(at: point, in: boxes, window: nil)
         guard !levels.isEmpty else { return nil }
-        let index = SmartSelect.likely(levels)
+        let index = finest ? 0 : SmartSelect.likely(levels)
         var target = levels[index]
         target.rect = SmartSelect.cut(index, of: levels).intersection(picture)
         guard !target.rect.isEmpty, target.rect.width * target.rect.height < picture.width * picture.height * 0.35 else { return nil }
         return target
+    }
+
+    /// The box already drawn round this, so a second click on a thing is about the first mark.
+    static func around(_ rect: CGRect, in size: CGSize, among markers: [Marker]) -> Marker? {
+        markers.last { marker in
+            guard let width = marker.width, let height = marker.height else { return false }
+            let box = CGRect(x: marker.x * size.width, y: marker.y * size.height, width: width * size.width, height: height * size.height)
+            return box.insetBy(dx: -3, dy: -3).contains(rect) && rect.insetBy(dx: -3, dy: -3).contains(box)
+        }
     }
 
     /// Match the toolbar icon unless the tail would fall outside the picture.

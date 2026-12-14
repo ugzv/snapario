@@ -1,6 +1,7 @@
 import AppKit
 import SnaparioCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// What is marked on one picture while its editor is open: the numbered notes and the hidden
 /// parts. Every change is saved as it is made, and can be taken back.
@@ -21,46 +22,110 @@ final class MarkupModel {
     private(set) var fresh: UUID?
     /// How far off a mark's line a click still counts as on it, in points on screen.
     static let hitReach: CGFloat = 12
-    enum Tool: Equatable {
-        case note, hide, blur, crop, mark(Marker.Style)
 
-        var boxStyle: Marker.Style? {
-            guard case .mark(let style) = self, style != .arrow else { return nil }
-            return style
-        }
+    enum Tool: CaseIterable {
+        case mark, arrow, hide, crop, background
+
+        /// Whether the marks answer to the pointer while this tool is in use.
+        var marks: Bool { self == .mark || self == .arrow }
     }
 
-    var tool = Tool.note {
+    var tool = Tool.mark {
         didSet {
             guard oldValue != tool else { return }
             editing = nil
             fresh = nil
-            if tool == .crop { beforeCrop = oldValue }
+            if oldValue == .crop { crop = nil } else if tool == .crop { beforeCrop = oldValue }
+            keepLook()
         }
     }
-    private var beforeCrop = Tool.note
+    private var beforeCrop = Tool.mark
+    /// The part to keep, in shares of the picture.
     var crop: CGRect?
 
-    func endCrop() {
-        crop = nil
-        tool = beforeCrop
+    func endCrop() { tool = beforeCrop }
+
+    /// How the next box is drawn. A mark switched to a highlight makes the next one a highlight too.
+    private(set) var boxStyle = Marker.Style.outline
+
+    /// What is in the picture: the things a click can mean. Found once, at `scanned` size.
+    private var things: [ScreenBox] = []
+    private var scanned = CGSize.zero
+
+    func learn(_ boxes: [ScreenBox], at size: CGSize) { (things, scanned) = (boxes, size) }
+
+    nonisolated static func things(in url: URL) -> (boxes: [ScreenBox], size: CGSize) {
+        guard let image = Upright.image(at: url) else { return ([], .zero) }
+        let factor = min(1, 1800 / CGFloat(max(image.width, image.height)))
+        let size = CGSize(width: CGFloat(image.width) * factor, height: CGFloat(image.height) * factor)
+        return (ScreenBoxes.find(in: image, size: size), size)
+    }
+
+    func things(in size: CGSize) -> [ScreenBox] {
+        guard scanned.width > 0, scanned.height > 0 else { return [] }
+        let fit = CGAffineTransform(scaleX: size.width / scanned.width, y: size.height / scanned.height)
+        return things.map { box in
+            var box = box
+            box.rect = box.rect.applying(fit)
+            box.cornerRadius = box.cornerRadius.map { $0 * min(fit.a, fit.d) }
+            return box
+        }
+    }
+
+    /// The background and frame on screen. A change is kept a moment after the last one, so a
+    /// slider leaves one step to undo, not fifty.
+    var look: CaptureFrame {
+        didSet {
+            guard look != oldValue else { return }
+            keeping?.cancel()
+            keeping = Task {
+                try? await Task.sleep(for: .milliseconds(350))
+                if !Task.isCancelled { keepLook() }
+            }
+        }
+    }
+    private var keeping: Task<Void, Never>?
+
+    /// Keeps a change that is still waiting, as one step to undo.
+    func keepLook() {
+        guard let waiting = keeping else { return }
+        waiting.cancel()
+        keeping = nil
+        guard let current = store.item(item.id), (current.frame ?? CaptureFrame()) != look else { return }
+        history.append(.frame(current.frame))
+        store.update(item.id) { $0.frame = self.look }
+        changed = true
+    }
+
+    /// The background was changed on the shelf. One still being chosen here wins.
+    func follow(_ frame: CaptureFrame?) {
+        guard keeping == nil, let frame, frame != look else { return }
+        look = frame
     }
 
     var processing = false
-    var styling = false
     /// True once anything was changed here, so the finished picture is copied on the way out.
     private(set) var changed = false
     /// The notes and hidden parts as they were before each change, newest last.
     private var history: [Step] = []
+    /// Leaves a cropped copy for the picture it was cut from. Undo does this once there is
+    /// nothing else to take back.
+    private let uncrop: (() -> Void)?
+    /// Moves the editor on to the copy just cropped.
+    @ObservationIgnored var onCropped: ((ShelfItem) -> Void)?
 
     private enum Step {
         case markup(markers: [Marker], hidden: [HiddenArea])
         case frame(CaptureFrame?)
     }
 
-    init(item: ShelfItem, store: ShelfStore) {
+    /// `uncrop` is given for a copy that was just cropped here, which is a change to copy on the way out.
+    init(item: ShelfItem, store: ShelfStore, uncrop: (() -> Void)? = nil) {
         self.item = item
         self.store = store
+        self.uncrop = uncrop
+        changed = uncrop != nil
+        look = item.frame ?? CaptureFrame()
         markers = item.markers ?? []
         hidden = item.hidden ?? []
         numbering = item.numbering
@@ -69,14 +134,16 @@ final class MarkupModel {
     /// Whether the marks carry numbers in this picture right now.
     var showsNumbers: Bool { Numbering.shows(numbering, markers: markers.count) }
 
-    func setNumbering(_ mode: Numbering?) {
-        guard mode != numbering else { return }
-        numbering = mode
-        store.update(item.id) { $0.numbering = mode }
+    /// Shows or leaves out the numbers. A choice the marks would make themselves is not kept, so
+    /// the picture goes on deciding by how many there are.
+    func toggleNumbers() {
+        let wanted = !showsNumbers
+        numbering = Numbering.shows(nil, markers: markers.count) == wanted ? nil : wanted ? .always : .never
+        store.update(item.id) { $0.numbering = self.numbering }
         changed = true
     }
 
-    var canUndo: Bool { !history.isEmpty }
+    var canUndo: Bool { !history.isEmpty || uncrop != nil || look != store.item(item.id)?.frame ?? CaptureFrame() }
 
     func save() {
         let before = store.item(item.id).map { Step.markup(markers: $0.markers ?? [], hidden: $0.hidden ?? []) }
@@ -85,26 +152,28 @@ final class MarkupModel {
         if let before { history.append(before) }
     }
 
-    func apply(_ frame: CaptureFrame) {
-        guard let current = store.item(item.id), (current.frame ?? CaptureFrame()) != frame else { return }
-        history.append(.frame(current.frame))
-        store.update(item.id) { $0.frame = frame }
-        changed = true
-    }
-
     /// Take back only the edited layer. Undoing a style never changes privacy covers.
     func undo() {
-        guard let step = history.popLast() else { return }
+        keepLook()
+        guard let step = history.popLast() else {
+            guard let uncrop else { return }
+            changed = false
+            return uncrop()
+        }
         editing = nil
         fresh = nil
         switch step {
         case .frame(let frame):
             store.update(item.id) { $0.frame = frame }
+            look = frame ?? CaptureFrame()
         case .markup(let previous, let covers):
             (markers, hidden) = (previous, covers)
             store.setMarkup(markers: markers, hidden: hidden, for: item.id)
         }
     }
+
+    /// Back here from a cropped copy: what was changed before the crop still counts.
+    func comeBack() { changed = !history.isEmpty }
 
     func clear() {
         editing = nil
@@ -117,28 +186,57 @@ final class MarkupModel {
 
     // MARK: Notes
 
+    /// What a click at this point would act on, drawn as a preview under the pointer.
+    func target(at point: CGPoint, in size: CGSize) -> ScreenBox? {
+        guard tool == .mark || tool == .hide || tool == .crop, !NSEvent.modifierFlags.contains(.command) else { return nil }
+        return Marker.target(at: point, in: things(in: size), picture: CGRect(origin: .zero, size: size), finest: tool == .hide)
+    }
+
+    /// The mark a click here is about, if it is one that is already on the picture.
+    func marked(at point: CGPoint, in size: CGSize, target: ScreenBox? = nil) -> Marker? {
+        Marker.hit(at: point, in: size, among: markers, reach: Self.hitReach)
+            ?? target.flatMap { Marker.around($0.rect, in: size, among: markers) }
+    }
+
     func click(at point: CGPoint, in size: CGSize, target: ScreenBox? = nil) {
+        // A click away from a written note only finishes it.
+        if tool.marks, let id = editing, markers.contains(where: { $0.id == id && !$0.note.isEmpty }) {
+            editing = nil
+            return
+        }
         switch tool {
-        case .note:
-            if let id = editing, markers.contains(where: { $0.id == id && !$0.note.isEmpty }) {
-                editing = nil
-                return
-            }
-            // A click on an arrow or a box is about that mark, not a second one beside it.
-            if let marked = Marker.hit(at: point, in: size, among: markers, reach: Self.hitReach) {
-                editing = marked.id
-                return
-            }
-            let marker = Marker(x: point.x / size.width, y: point.y / size.height)
-            markers.append(marker)
-            editing = marker.id
-        case .mark(.arrow):
-            addArrow(to: point, in: size)
         case .mark:
-            if let target { addBox(target.rect, corner: target.cornerRadius, in: size) }
-        case .blur, .hide, .crop:
+            // A click on an arrow or a box is about that mark, not a second one beside it.
+            if let marked = marked(at: point, in: size, target: target) {
+                editing = marked.id
+            } else if let target {
+                addBox(target.rect, corner: target.cornerRadius, in: size)
+            } else {
+                let marker = Marker(x: point.x / size.width, y: point.y / size.height)
+                markers.append(marker)
+                editing = marker.id
+            }
+        case .arrow:
+            addArrow(to: point, in: size)
+        case .hide:
+            let spot = CGPoint(x: point.x / size.width, y: point.y / size.height)
+            if let known = hidden.firstIndex(where: { $0.off == true && $0.contains(spot) }) {
+                hidden[known].off = nil
+            } else if let target {
+                cover(target.rect, in: size)
+            }
+        case .crop:
+            if let target { keep(target.rect, in: size) }
+        case .background:
             break
         }
+    }
+
+    /// Picks the part a crop keeps.
+    func keep(_ rect: CGRect, in size: CGSize) {
+        let part = rect.intersection(CGRect(origin: .zero, size: size))
+        guard part.width > 4, part.height > 4 else { return }
+        crop = part.applying(CGAffineTransform(scaleX: 1 / size.width, y: 1 / size.height))
     }
 
     func addArrow(to tip: CGPoint, from start: CGPoint? = nil, in size: CGSize) {
@@ -151,11 +249,19 @@ final class MarkupModel {
     func addBox(_ rect: CGRect, corner: CGFloat?, in size: CGSize) {
         let bounds = CGRect(origin: .zero, size: size)
         let cut = rect.intersection(bounds)
-        guard let style = tool.boxStyle, !cut.isEmpty else { return }
+        guard !cut.isEmpty else { return }
         var marker = Marker(cut, on: bounds, cornerRadius: corner)
-        marker.style = style
+        marker.style = boxStyle
         markers.append(marker)
         fresh = marker.id
+        save()
+    }
+
+    /// Turns a box into a highlight, or back.
+    func toggleHighlight(_ id: UUID) {
+        guard let index = markers.firstIndex(where: { $0.id == id && $0.width != nil }) else { return }
+        boxStyle = markers[index].style == .highlight ? .outline : .highlight
+        markers[index].style = boxStyle
         save()
     }
 
@@ -245,14 +351,9 @@ final class MarkupModel {
     func cover(_ box: CGRect, in size: CGSize) {
         let box = box.intersection(CGRect(origin: .zero, size: size))
         guard box.width > 4, box.height > 4 else { return }
-        var drawn = HiddenArea(
+        let drawn = HiddenArea(
             x: box.minX / size.width, y: box.minY / size.height,
             width: box.width / size.width, height: box.height / size.height)
-        if tool == .blur {
-            drawn.blur = true
-            hidden.append(drawn)
-            return
-        }
         let known = hidden.indices.filter { hidden[$0].wasFound && hidden[$0].overlaps(drawn) }
         // Only when those details fill most of the box. A bigger box means more than them.
         let filled = known.reduce(0) { $0 + hidden[$1].width * hidden[$1].height }
@@ -294,9 +395,14 @@ extension MarkupModel {
                 copy.pageURL = current.pageURL
             }
             copy.markers = current.markers?.compactMap { $0.cropped(to: region) }
+            copy.numbering = current.numbering
+            copy.frame = current.frame?.applying(to: nil)
             store.add(copy)
+            store.show(toast: "Cropped. The original is still on the shelf.")
             endCrop()
-            store.show(toast: "Cropped copy saved to the shelf.")
+            // The copy is what gets shared from here, so the original is not put on the clipboard.
+            changed = false
+            onCropped?(copy)
         }
     }
 
@@ -310,6 +416,36 @@ extension MarkupModel {
         guard pixels.width > 1, pixels.height > 1, let cropped = image.cropping(to: pixels),
               let data = NSBitmapImageRep(cgImage: cropped).representation(using: .png, properties: [:]) else { return nil }
         return (data, pixels.applying(CGAffineTransform(scaleX: 1 / size.width, y: 1 / size.height)), cropped.width, cropped.height)
+    }
+
+    /// Saves the finished picture to a file. The shelf is left as it is.
+    func saveAs(from window: NSWindow?) {
+        guard let window else { return }
+        editing = nil
+        save()
+        keepLook()
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.png, .jpeg]
+        panel.showsContentTypes = true
+        panel.nameFieldStringValue = store.item(item.id)?.outgoingName ?? item.outgoingName
+        panel.beginSheetModal(for: window) { [self] response in
+            guard response == .OK, let url = panel.url, let latest = store.item(item.id) else { return }
+            let type = panel.currentContentType ?? .png
+            let target = url.resolvingSymlinksInPath().standardizedFileURL
+            let library = ShelfDisk.folder.resolvingSymlinksInPath().standardizedFileURL
+            guard !target.path.hasPrefix(library.path + "/"),
+                  !store.items.contains(where: { $0.url.resolvingSymlinksInPath().standardizedFileURL == target })
+            else { return store.show(toast: "That file is on the shelf. Choose another place.") }
+            Task {
+                let options = await ShelfExports.presentation(for: latest)
+                let data = await Task.detached(priority: .userInitiated) { Annotator.render(latest, options)?.0.encoded(as: type) }.value
+                do {
+                    guard let data else { throw CocoaError(.fileWriteUnknown) }
+                    try data.write(to: url, options: .atomic)
+                    store.show(toast: "Saved to \(url.deletingLastPathComponent().lastPathComponent).")
+                } catch { store.show(toast: "Couldn’t save the picture. \(error.localizedDescription)") }
+            }
+        }
     }
 
     func copyText() {

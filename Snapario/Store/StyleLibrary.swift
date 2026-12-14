@@ -25,7 +25,6 @@ final class StyleLibrary {
     private struct Contents: Codable {
         var assets: [Asset] = []
         var presets: [Preset] = []
-        var favorites = Set<String>()
         var defaults: [Slot: CaptureFrame] = [:]
     }
 
@@ -36,7 +35,6 @@ final class StyleLibrary {
     var error: String?
     var assets: [Asset] { contents.assets }
     var presets: [Preset] { contents.presets }
-    var favorites: Set<String> { contents.favorites }
 
     init(folder: URL) {
         self.folder = folder.appendingPathComponent("StyleImages", isDirectory: true)
@@ -56,10 +54,6 @@ final class StyleLibrary {
         } catch { self.error = "Couldn’t save your styles." }
     }
 
-    func favorite(_ key: String) {
-        change { if !$0.favorites.insert(key).inserted { $0.favorites.remove(key) } }
-    }
-
     func save(_ frame: CaptureFrame, named name: String) {
         let title = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(48))
         guard !title.isEmpty else { return }
@@ -77,10 +71,7 @@ final class StyleLibrary {
     func removePreset(_ id: UUID) { change { $0.presets.removeAll { $0.id == id } } }
 
     func removeAsset(_ asset: Asset) {
-        change {
-            $0.assets.removeAll { $0.id == asset.id && $0.logo == asset.logo }
-            $0.favorites.remove(asset.id.uuidString)
-        }
+        change { $0.assets.removeAll { $0.id == asset.id && $0.logo == asset.logo } }
     }
 
     func setDefault(_ frame: CaptureFrame?, for slot: Slot) {

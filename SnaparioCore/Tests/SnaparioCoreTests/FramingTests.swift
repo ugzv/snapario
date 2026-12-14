@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import SnaparioCore
 
@@ -231,10 +232,34 @@ func rowsOfASet(aspects: [CGFloat], rows: Int, expected: [Int]) {
     var card = ScreenBox(CGRect(x: 0, y: 0, width: 520, height: 160), .surface)
     card.cornerRadius = 16
     let frame = CaptureFrame.selection(card)
-    let design = CaptureFrame.Preset.social.frame
+    var design = CaptureFrame(.tide)
+    design.canvas = .portrait
     #expect(design.applying(to: frame).radius(shortSide: 160) == 16)
     #expect(design.applying(to: nil).radius(shortSide: 160) == 0)
-    #expect(CaptureFrame.Preset.agent.frame.footer == false)
+}
+
+/// Failure: the one-click button sticks on a background, or lands on one that is not offered.
+@Test func steppingThroughBackgroundsVisitsEachDrawnOneAndComesRound() {
+    for start in CaptureFrame.Background.allCases {
+        var frame = CaptureFrame(start), seen: [CaptureFrame.Background] = []
+        for _ in 0..<CaptureFrame.looks.count - 2 {
+            frame = frame.next
+            seen.append(frame.background)
+        }
+        #expect(Set(seen) == Set(CaptureFrame.looks).subtracting([.clean, .desktop]), "from \(start)")
+    }
+}
+
+/// Failure: changing the background loses the shape, or keeps a finish nothing can take off.
+@Test func anotherBackgroundKeepsTheDesignButNotTheOldFinish() {
+    var frame = CaptureFrame(.custom)
+    frame.wallpaper = UUID()
+    (frame.canvas, frame.insetShare, frame.footer, frame.watermark) = (.square, 0.2, false, UUID())
+    (frame.tone, frame.border, frame.device, frame.agent) = (.dark, 2, true, true)
+    var expected = frame
+    expected.background = .ember
+    (expected.wallpaper, expected.tone, expected.border, expected.device, expected.agent) = (nil, nil, nil, nil, nil)
+    #expect(frame.on(.ember) == expected)
 }
 
 @Test func adaptiveTakesItsHueFromThePictureAndIgnoresTransparentPixels() {

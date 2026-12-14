@@ -2,61 +2,85 @@ import AppKit
 import SnaparioCore
 import SwiftUI
 
-/// The notes window. Click a picture to drop a numbered note right where something is off,
-/// and type it in place. Drag to hide a part, or let one button hide and show the private
-/// details.
+/// The editor of one picture, which moves on to the copy when the picture is cropped.
+struct MarkerEditor: View {
+    /// The window this editor fills.
+    private weak var window: NSWindow?
+    private let preview: Bool
+    /// The picture being edited, last, after the ones it was cropped from.
+    @State private var models: [MarkupModel]
+
+    init(item: ShelfItem, store: ShelfStore, window: NSWindow?, preview: Bool = false, tool: MarkupModel.Tool = .mark) {
+        self.window = window
+        self.preview = preview
+        let model = MarkupModel(item: store.item(item.id) ?? item, store: store)
+        model.tool = tool
+        _models = State(initialValue: [model])
+    }
+
+    var body: some View {
+        if let model = models.last {
+            EditorCanvas(model: model, window: window, preview: preview)
+                .onAppear { model.onCropped = { goOn(to: $0, store: model.store) } }
+                .id(model.item.id)
+        }
+    }
+
+    private func goOn(to copy: ShelfItem, store: ShelfStore) {
+        models.append(MarkupModel(item: copy, store: store) {
+            models.removeLast()
+            models.last?.comeBack()
+            // Once the editor has left it, or it would close along with its picture.
+            DispatchQueue.main.async { store.remove([copy.id]) }
+        })
+    }
+}
+
+/// One picture on its background, just as it will be shared, with the tools under it. Click a
+/// thing to mark it and type what is off, hide what is private, or change the background.
 ///
 /// Every change is saved as it is made (`MarkupModel`), and changes made on the shelf show up
 /// here, so the window and the shelf never disagree.
-struct MarkerEditor: View {
-    let item: ShelfItem
-    let store: ShelfStore
-    /// The window this editor fills.
+private struct EditorCanvas: View {
+    let model: MarkupModel
     weak var window: NSWindow?
     let preview: Bool
 
-    @State private var model: MarkupModel
     @State private var zoom = PictureZoom()
-    @State private var image: NSImage?
+    @State private var stage: Stage?
+    /// A small copy of the picture, for the backgrounds to take their colours from.
+    @State private var thumbnail: CGImage?
+    @State private var drawing = false
+    @Environment(\.displayScale) private var density
     @FocusState private var focused: UUID?
     /// Watches the keys that end a note. The text field swallows them before SwiftUI sees them.
     @State private var keys: Any?
     /// The key that opened a note by typing, kept until the field has the keyboard, then sent on.
     @State private var firstKey: NSEvent?
 
-    init(item: ShelfItem, store: ShelfStore, window: NSWindow?, preview: Bool = false) {
-        self.preview = preview
-        self.item = item
-        self.store = store
-        self.window = window
-        _model = State(initialValue: MarkupModel(item: item, store: store))
-    }
+    private var item: ShelfItem { model.item }
+    private var store: ShelfStore { model.store }
 
     var body: some View {
-        // Keep the key monitor and copy-on-close attached while changing modes.
-        VStack(spacing: 0) {
-            if model.styling {
-                FrameEditor(model: model, window: window)
-            } else {
-                canvas
-                    .padding(.horizontal, 24)
-                    .padding(.top, 8)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .safeAreaInset(edge: .top, spacing: 4) {
-                        if model.tool != .crop {
-                            EditorActions(model: model, zoom: zoom, close: { window?.close() })
-                                .padding(.horizontal, 16).padding(.top, 6)
-                        }
-                    }
-                    .safeAreaInset(edge: .bottom, spacing: 12) {
-                        EditorBar(model: model).padding(.bottom, 12)
-                    }
+        canvas
+            .padding(.horizontal, 24)
+            .padding(.top, 8)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .safeAreaInset(edge: .top, spacing: 4) {
+                EditorActions(model: model, zoom: zoom, window: window)
+                    .padding(.horizontal, 16).padding(.top, 6)
             }
-        }
+            .safeAreaInset(edge: .bottom, spacing: 14) {
+                EditorBar(model: model, thumbnail: thumbnail).padding(.bottom, 14)
+            }
         .background(.background.secondary)
+        .tint(Brand.orange)
+        .onChange(of: request, initial: true) { draw() }
         .task {
-            image = NSImage(contentsOf: item.url)
-            zoom.picture = image?.size ?? .zero
+            let url = item.url
+            thumbnail = await Task.detached { StyleLibrary.thumbnail(url, limit: 320) }.value
+            let found = await Task.detached(priority: .userInitiated) { MarkupModel.things(in: url) }.value
+            model.learn(found.boxes, at: found.size)
         }
         .onAppear {
             keys = NSEvent.addLocalMonitorForEvents(matching: [
@@ -65,7 +89,7 @@ struct MarkerEditor: View {
             ]) { event in
                 // Every open notes window watches, and each is shown every window's
                 // events: only its own are its business.
-                guard event.window === window, !model.styling else { return event }
+                guard event.window === window else { return event }
                 let taken = switch event.type {
                 case .keyDown: pressed(event)
                 case .keyUp: zoom.keyUp(event)
@@ -91,14 +115,71 @@ struct MarkerEditor: View {
         }
         .onChange(of: model.hidden) { model.save() }
         // The shelf can hide and show details too, while this window is open.
-        .onChange(of: store.item(item.id)?.hidden) { _, saved in
+        .onChange(of: store.item(item.id)?.hidden, initial: true) { _, saved in
             if saved ?? [] != model.hidden { model.hidden = saved ?? [] }
         }
+        .onChange(of: store.item(item.id)?.frame, initial: true) { _, saved in model.follow(saved) }
         .onChange(of: store.item(item.id) == nil) { if store.item(item.id) == nil { window?.close() } }
         .onDisappear {
             keys.map(NSEvent.removeMonitor)
             model.save()
+            model.keepLook()
             if model.changed { store.copyFinishedPicture(of: item.id) }
+        }
+    }
+
+    /// All that changes how the picture is drawn. Marks are drawn on top, so they are not part of it.
+    private struct Request: Equatable {
+        let item: ShelfItem
+        /// A crop is picked from the whole picture, without its background.
+        let bare: Bool
+        let strip: [String]?
+        let hasSiteIcon: Bool
+        let pixels: Int
+
+        static func == (a: Self, b: Self) -> Bool {
+            a.item.covered == b.item.covered && a.item.frame == b.item.frame && a.item.desktopImage == b.item.desktopImage
+                && a.item.awaitingCheck == b.item.awaitingCheck
+                && a.bare == b.bare && a.strip == b.strip && a.hasSiteIcon == b.hasSiteIcon
+                && a.pixels == b.pixels
+        }
+    }
+
+    private var request: Request {
+        var item = store.item(item.id) ?? item
+        item.hidden = model.hidden
+        item.frame = model.look
+        return Request(item: item, bare: model.tool == .crop, strip: item.strip,
+                       hasSiteIcon: item.sourceHost.flatMap { Favicons.shared.images[$0] } != nil,
+                       pixels: zoom.pixels(density: density))
+    }
+
+    /// Draws the picture as it will be shared. While one is being drawn newer requests wait, and
+    /// only the last of them is drawn next, so it keeps up with a slider.
+    private func draw() {
+        guard !drawing else { return }
+        drawing = true
+        Task {
+            defer { drawing = false }
+            var done: Request?
+            while done != request {
+                let now = request
+                let options = await ShelfExports.presentation(for: now.item)
+                let made = await Task.detached(priority: .userInitiated) { () -> Stage? in
+                    let item = now.item
+                    if !now.bare, let made = Annotator.stage(item, options, longSide: now.pixels) {
+                        return Stage(image: made.image, place: made.place, covered: item.covered)
+                    }
+                    let plain = item.covered.isEmpty ? Upright.image(at: item.url) : Redactor.hiding(item.covered, in: item.url)
+                    return plain.map { Stage(image: $0, covered: item.covered) }
+                }.value
+                done = now
+                guard let made else { continue }
+                withAnimation(stage == nil ? nil : .snappy(duration: 0.25)) {
+                    stage = made
+                    zoom.picture = made.size
+                }
+            }
         }
     }
 
@@ -106,7 +187,10 @@ struct MarkerEditor: View {
     private func pressed(_ event: NSEvent) -> Bool {
         // While a note is being typed the keys are the field's, but for those that end it.
         guard model.editing == nil else { return model.endNote(on: event.keyCode) }
-        if model.tool == .crop, event.keyCode == Key.escape { return false }
+        if model.tool == .crop, event.keyCode == Key.escape {
+            model.endCrop()
+            return true
+        }
         if preview, event.keyCode == Key.escape || event.keyCode == Key.space && zoom.scale == 1 {
             if !event.isARepeat { window?.close() }
             return true
@@ -156,7 +240,7 @@ struct MarkerEditor: View {
     private var canvas: some View {
         GeometryReader { room in
             let fit = zoom.fitSize(in: room.size)
-            EditorPicture(model: model, image: image, focused: $focused)
+            EditorPicture(model: model, stage: stage, focused: $focused)
                 .frame(width: fit.width * zoom.scale, height: fit.height * zoom.scale)
                 .position(x: room.size.width / 2 + zoom.pan.width, y: room.size.height / 2 + zoom.pan.height)
         }
@@ -183,16 +267,16 @@ struct MarkerEditor: View {
 
 extension MarkerEditor {
     /// Opens the editor for an item, sized to the picture.
-    static func open(_ item: ShelfItem, store: ShelfStore) {
+    static func open(_ item: ShelfItem, store: ShelfStore, tool: MarkupModel.Tool = .mark) {
         guard item.kind == .image else {
             NSWorkspace.shared.open(item.url)
             return
         }
         let aspect = CGFloat(item.pixelWidth ?? 16) / CGFloat(max(item.pixelHeight ?? 10, 1))
         let pictureHeight: CGFloat = 600
-        let width = min(max(pictureHeight * aspect, 560), 1180) + 48
-        Windows.shared.show(title: item.title ?? "Notes", subtitle: item.caption, size: NSSize(width: width, height: pictureHeight + 120)) { window in
-            MarkerEditor(item: item, store: store, window: window)
+        let width = min(max(pictureHeight * aspect, 640), 1180) + 48
+        Windows.shared.show(title: item.title ?? "Edit Picture", subtitle: item.caption, size: NSSize(width: width, height: pictureHeight + 120)) { window in
+            MarkerEditor(item: item, store: store, window: window, tool: tool)
         }
     }
 }

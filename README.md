@@ -98,18 +98,21 @@ Automatic cleanup deletes Snapario captures and clipboard images a day after the
 
 Double-click a picture or choose **Edit Picture**. For **Quick Preview**, point at a picture and press Space within three seconds. Press Space again to close the preview at normal zoom.
 
+The picture sits on its background, just as it will look when you share it.
+
 | Tool | How to use it |
 |---|---|
-| Note | Click a bare spot to add a note, or click an arrow or box to write about it. Click a dot or number to edit, or drag it to move the mark. |
-| Arrow | Click to place the tip or drag from tail to tip. |
-| Outline or Highlight | Click the orange preview or drag around an area. |
-| Hide or Blur | Drag to cover an area. Click it with the same tool to reveal it. |
-| Privacy | Look for private details or other people’s names to hide. |
-| Crop | Select the part to keep, then choose **Save Cropped Copy**. The original stays on the shelf. |
+| Mark | Click a button, card or line of text to put a box around it, or drag around an area. Then type your note. Click a bare spot for a note without a box. |
+| Arrow | Click where it should point, or drag from tail to tip. Then type your note. |
+| Hide | Click something to cover it, or drag over an area. Click a cover to take it away. **Private Details** and **Names** find and cover those for you. |
+| Crop | Click or drag over the part to keep, then choose **Crop**. You go on with the cropped copy, and the original stays on the shelf. |
+| Background | Pick what the picture sits on. |
 
-Right after you place an arrow, outline or highlight, just start typing: the note opens with your first key. Or choose **Add Note** beside any mark. With the Note tool, click an arrow or box to write about it instead of dropping a second mark; click a bare spot for a new note. By default, two or more marks get numbers so you can refer to them in a message. One note gets a pin. Use the numbering menu to choose **Automatic**, **Always** or **Never** for this picture.
+Click a mark to write or change its note, and drag its number to move it. While you write about a box, the pencil turns it into a highlight and the trash removes it. Hold ⌘ to draw freely, or to put a note without a box on top of something.
 
-Edits save as you work. **Copy & Close** puts the edited picture on the clipboard. The **More** menu lets you clear marks or copy text from an unprotected picture. When you drag pictures with notes into another app, Snapario also copies their details and notes as text. Press ⌘V to paste them.
+Two or more marks get numbers, so you can refer to them in a message. **Numbers** shows or leaves them out for this picture.
+
+Edits save as you work, and **Undo** takes them back one by one, crops included. **Copy & Close** puts the finished picture on the clipboard. **Save As** writes it as a lossless PNG, or a JPEG with white behind transparent areas. The **More** menu lets you clear marks or copy text from an unprotected picture. When you drag pictures with notes into another app, Snapario also copies their details and notes as text. Press ⌘V to paste them.
 
 ## Record the screen
 
@@ -121,43 +124,38 @@ Snapario saves a silent H.264 MP4 at screen resolution. A still screen uses abou
 
 Click a recording on the shelf to play it. Escape closes the player. Choose **Copy Key Frames** to copy up to eight stills, including moments when the screen changed.
 
-## Style and export
+## Backgrounds
 
-Snapario keeps the original screenshot as a full-resolution PNG. Open **Style & Export** to preview the copy you’ll share.
+Snapario keeps the original screenshot as a full-resolution PNG and gives the copy you share a background. Choose **Background** in the editor to pick another. Each one is shown behind your own picture and applies at once.
 
-- **Apply Next Style** on the shelf immediately changes the background and frame. **Preview Next Style** in the editor lets you try a style before choosing **Apply Style** or **Cancel**.
-- **Save As** exports the current preview as a lossless PNG or a JPEG with white behind transparent areas. You can save the preview without applying the style to the shelf.
-- To style several pictures, right-click a set and choose **Style Set**, or ⌘-click pictures and choose **Style Selection**. Review the previews and choose **Apply to All**. Each picture keeps its notes and hidden areas.
+- **Next Background** on the shelf steps through them without opening the editor.
+- To change several pictures, right-click a set and choose **Choose Background…**, or ⌘-click pictures first. Review them and choose **Apply to All**. Each picture keeps its notes and hidden areas.
 
-The editor can suggest styles based on the app and picture shape. If enabled under Sharing, Apple Intelligence can also use visible text in unprotected pictures.
-
-### Backgrounds and frames
-
-In **Settings → Sharing**, choose a preset or **Customize** for each type of capture. **Automatic** restores the starting style for new captures, including multiple selections.
+In **Settings → Sharing**, choose a background or **Customize** for each type of capture. **Automatic** restores the starting one for new captures, including multiple selections.
 
 | Capture | Default |
 |---|---|
-| Window | **Desktop** uses your wallpaper. If it’s unavailable, Snapario uses **Studio**. |
+| Window | **Wallpaper** uses the one on your desktop. If it’s unavailable, Snapario uses **Studio**. |
 | Card, dialog or control | **Adaptive** builds layers of color from the picture after applying privacy covers. |
-| Text, photo or custom area | **Clean** adds no background. |
+| Text, photo or custom area | **None** adds no background. |
 
-Star a background to save it as a favorite. You can also choose a solid color, transparency or an imported image. Snapario saves wallpaper copies and imported images locally. Identical images share a file. Removing an image from the gallery leaves existing designs intact.
+**More** has a solid color, transparency and your own pictures. Snapario saves wallpaper copies and imported pictures locally. Identical ones share a file. Removing one from the list leaves pictures that use it as they are.
 
 Adaptive takes two hues from the picture and fills overlapping folds with the bright, clean colors between them. The strongest color goes to the side that has the most of it in the picture, and the folds rise from the other side. Their curves vary from picture to picture, and their number follows its size: none around a button or toolbar, one or two around a small card, up to three around a window.
 
 The background does less when the picture does more. A photo or a mix of strong colors gets closer hues, softer contrast and one or two folds, while a plain page gets the full range. A dark picture gets deeper colors. **Studio** uses deeper colors for every picture.
 
-A website icon can shift the second hue by up to six degrees. Browser and app icons don’t affect the palette. Use **Flow** to bend the folds and colors, or set it to zero for plain arcs.
+A website icon can shift the second hue by up to six degrees. Browser and app icons don’t affect the palette. Use **Adjust → Flow** to bend the folds and colors, or set it to zero for plain arcs.
 
-Adaptive keeps detected corners. If all four corners are plain and opaque, it rounds them by 1.2% of the shorter side. Set **Frame → Corners** to zero for square corners. **Frame** also controls padding, border, tone, device frame and shadow. The automatic shadow adjusts to the surrounding brightness and available space.
+Adaptive keeps detected corners. If all four corners are plain and opaque, it rounds them by 1.2% of the shorter side. Set **Adjust → Corners** to zero for square corners. **Adjust** also controls padding, shadow, the info strip and a watermark. The automatic shadow adjusts to the surrounding brightness and available space.
 
-Keep the original proportions or fit the picture inside a square, 4:5, 16:9, 9:16 or custom canvas. Each custom side can be 128 to 6144 pixels, including the info strip. **Brand** controls the strip, Snapario logo and watermark. Choose **Save Preset** to reuse a style.
+Keep the original proportions or fit the picture inside a square, 4:5, 16:9, 9:16 or custom canvas. Each custom side can be 128 to 6144 pixels, including the info strip. Choose **Save as Preset…** to add what you made to the backgrounds you can pick.
 
 ### What appears in the info strip
 
 The strip can show the title, app, page, time and project when they fit. Browser captures can use the site icon and tab title. Shared page addresses omit login details, query parameters and fragments. **Copy Details** includes the date and dimensions when available.
 
-The strip blends into framed backgrounds by default. Adaptive centers the details and drops the logo if space is tight. Clean and transparent pictures use a separate strip. Small crops can omit it automatically. Change these defaults in **Settings → Sharing**.
+The strip blends into framed backgrounds by default. Adaptive centers the details and drops the logo if space is tight. Pictures without a background use a separate strip. Small crops can omit it automatically. Change these defaults in **Settings → Sharing**.
 
 <img src="site/assets/shared.png" width="640" alt="A billing screenshot with two notes and an info strip showing the source">
 
@@ -209,7 +207,7 @@ Right-click the menu bar icon and choose **Settings**, or press ⌘, while a Sna
 | General | Open at login, collect clipboard images, watch screenshot and download folders, name untitled pictures |
 | Capture | Learn from selections, snap to edges, show the magnifier, feel trackpad feedback, include the pointer in videos, set a recording limit |
 | Shelf | Control when the shelf opens and hides, reset its position, manage suggestions and website assignments |
-| Sharing | Set default styles, customize the info strip, shrink screenshots for agents |
+| Sharing | Set default backgrounds, customize the info strip, shrink screenshots for agents |
 | Privacy | Check screen access, control website icon downloads, review privacy rules |
 | Shortcuts | Look up shortcuts and see which ones macOS couldn’t register |
 
@@ -254,7 +252,7 @@ Each folder in `Snapario/` covers one part of the app.
 | `Shelf/` | Floating panel, thumbnails, dragging, menus and picture comparison |
 | `Capture/` | Selection, ScreenCaptureKit, window and browser information |
 | `Record/` | Video recording and key frames |
-| `Notes/` | Picture editor and style controls |
+| `Notes/` | Picture editor and backgrounds |
 | `Picture/` | Rendering, annotations and private detail detection |
 | `Agent/` | The `Snapario mcp` server |
 | `Support/` | Shared helpers and keyboard shortcuts |

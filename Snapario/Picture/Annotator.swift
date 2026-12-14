@@ -94,6 +94,20 @@ nonisolated enum Annotator {
     /// Also used by Compare and Combine. Apply privacy and notes once, before
     /// any pixels are compared, resized or placed beside another picture.
     static func render(_ item: ShelfItem, _ options: Options, example: CGImage? = nil) -> (CGImage, CGFloat)? {
+        finish(item, options, example: example).map { ($0.image, $0.density) }
+    }
+
+    /// The picture as it will be shared but for its marks, which the editor draws on top, and
+    /// where the original lies in it, in shares from the top left. `longSide` is as many pixels as
+    /// the screen has room for.
+    static func stage(_ item: ShelfItem, _ options: Options, longSide: Int = .max) -> (image: CGImage, place: CGRect)? {
+        var bare = item
+        bare.markers = nil
+        return finish(bare, options, longSide: longSide).map { ($0.image, $0.place) }
+    }
+
+    private static func finish(_ item: ShelfItem, _ options: Options, example: CGImage? = nil, longSide: Int = .max)
+        -> (image: CGImage, density: CGFloat, place: CGRect)? {
         guard item.awaitingCheck != true, let image = example ?? Upright.image(at: item.url) else { return nil }
         let options: Options = options.presentation && item.frame?.agent == true ? .agent : options
         let markers = item.markers ?? []
@@ -101,6 +115,9 @@ nonisolated enum Annotator {
         let layout = NoteLayout(markers: markers, image: image, width: width, height: height,
                                 scale: finishedScale(item, options), numbered: item.showsNumbers)
         var result = image
+        // Marks must not change the background, or it would shift as they are added.
+        var unmarked: CGImage?
+        var place = CGRect(x: 0, y: 0, width: 1, height: 1)
         if !markers.isEmpty || !item.covered.isEmpty {
             guard let canvas = CGContext.rgba(image.width, image.height, space: image.colorSpace) else { return nil }
             canvas.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
@@ -108,6 +125,7 @@ nonisolated enum Annotator {
             NSGraphicsContext.current = NSGraphicsContext(cgContext: canvas, flipped: false)
             defer { NSGraphicsContext.restoreGraphicsState() }
             Redactor.hide(item.covered, of: image, in: canvas, raisedBy: 0)
+            if options.presentation, !markers.isEmpty { unmarked = canvas.makeImage() }
             draw(layout, markers: markers, on: canvas, pictureTop: height, size: CGSize(width: width, height: height))
             guard let covered = canvas.makeImage() else { return nil }
             result = covered
@@ -139,8 +157,10 @@ nonisolated enum Annotator {
             let wallpaper = frame.background == .custom ? options.asset(frame.wallpaper) : options.wallpaper
             let logo = options.asset(frame.watermark)
             guard frame.background != .custom || wallpaper != nil, frame.watermark == nil || logo != nil,
-                  let framed = subject.compose(wallpaper: wallpaper, logo: logo, strip: strip, source: source) else { return nil }
-            result = framed
+                  let framed = subject.compose(wallpaper: wallpaper, logo: logo, strip: strip, source: source,
+                                               colors: unmarked?.cropping(to: subject.part), longSide: longSide),
+                  let placed = subject.place(footer: strip?.height ?? 0) else { return nil }
+            (result, place) = (framed, placed)
         }
         var density: CGFloat = 1
         let longSide = max(result.width, result.height)
@@ -149,7 +169,7 @@ nonisolated enum Annotator {
             guard let shrunk = result.scaled(by: density) else { return nil }
             result = shrunk
         }
-        return (result, density)
+        return (result, density, place)
     }
 
     /// Draws the numbered notes. `pictureTop` is the picture's top edge on the canvas.

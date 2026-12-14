@@ -8,13 +8,19 @@ nonisolated struct WindowFrame {
     private static let ci = CIContext(options: [.cacheIntermediates: false])
 
     let image: CGImage
+    /// The part of the original that shows, in its pixels from the top left.
+    let part: CGRect
+    private let whole: CGSize
     private let frame: CaptureFrame
     private let detectedRadius: CGFloat?
 
     // Prepare the subject once, before sizing the canvas, shadow and footer.
     init(_ original: CGImage, frame: CaptureFrame) {
         self.frame = frame
-        if let cut = frame.exportCutout(in: original) {
+        whole = CGSize(width: original.width, height: original.height)
+        let cut = frame.exportCutout(in: original)
+        part = cut?.rect ?? CGRect(origin: .zero, size: whole)
+        if let cut {
             image = cut.image
             detectedRadius = (frame.border ?? 0) > 0 || frame.device == true ? cut.radius : 0
         } else if frame.rounding == nil, (frame.border ?? 0) == 0,
@@ -32,13 +38,28 @@ nonisolated struct WindowFrame {
         frame.layout(for: CGSize(width: image.width, height: image.height), footer: footer)
     }
 
+    /// Where the whole original lies on the finished picture, in shares of it from the top left.
+    /// Margins that were trimmed off reach past what shows.
+    func place(footer: CGFloat) -> CGRect? {
+        guard let plan = layout(footer: footer), part.width > 0 else { return nil }
+        let scale = plan.picture.width / part.width
+        return CGRect(x: (plan.picture.minX - part.minX * scale) / plan.size.width,
+                      y: (plan.size.height - plan.picture.maxY - part.minY * scale) / plan.size.height,
+                      width: whole.width * scale / plan.size.width, height: whole.height * scale / plan.size.height)
+    }
+
+    /// `colors` is the picture to take the background's colors from, when marks were drawn on this
+    /// one. `longSide` draws the same thing with fewer pixels, for a screen that shows no more.
     func compose(wallpaper: CGImage?, logo: CGImage?, strip: CaptureStrip?,
-                 source: CaptureStrip.SourceIcon? = nil) -> CGImage? {
+                 source: CaptureStrip.SourceIcon? = nil, colors: CGImage? = nil, longSide: Int = .max) -> CGImage? {
         guard frame.decorated || strip != nil else { return image }
         let footer = strip?.height ?? 0
         guard let plan = layout(footer: footer) else { return nil }
         let canvas = CGRect(origin: .zero, size: plan.size)
-        guard let context = CGContext.rgba(Int(canvas.width), Int(canvas.height), space: CGColorSpace(name: CGColorSpace.sRGB)) else { return nil }
+        let detail = min(1, CGFloat(longSide) / max(canvas.width, canvas.height))
+        guard let context = CGContext.rgba(Int((canvas.width * detail).rounded(.up)), Int((canvas.height * detail).rounded(.up)),
+                                           space: CGColorSpace(name: CGColorSpace.sRGB)) else { return nil }
+        context.scaleBy(x: CGFloat(context.width) / canvas.width, y: CGFloat(context.height) / canvas.height)
         context.interpolationQuality = .high
         let rect = plan.picture
         let short = min(rect.width, rect.height)
@@ -53,9 +74,9 @@ nonisolated struct WindowFrame {
         if let strip, !strip.integrated {
             context.clip(to: content)
             context.translateBy(x: 0, y: footer)
-            Self.background(frame, in: context, canvas: CGRect(origin: .zero, size: content.size), wallpaper: wallpaper, subject: image, source: source)
+            Self.background(frame, in: context, canvas: CGRect(origin: .zero, size: content.size), wallpaper: wallpaper, subject: colors ?? image, source: source)
         } else {
-            Self.background(frame, in: context, canvas: canvas, wallpaper: wallpaper, subject: image, source: source, footer: reserved)
+            Self.background(frame, in: context, canvas: canvas, wallpaper: wallpaper, subject: colors ?? image, source: source, footer: reserved)
         }
         context.restoreGState()
         let darkInk = strip?.prepareBackground(on: context, offset: offset)
@@ -70,15 +91,16 @@ nonisolated struct WindowFrame {
                                        backgroundLight: Self.backgroundLight(in: context, around: outer))
         if let shadow {
             // A soft cast shadow under a tighter contact shadow. Nest the layers
-            // so transparent windows and cutouts are only drawn once.
+            // so transparent windows and cutouts are only drawn once. Shadows are measured
+            // in pixels, whatever the scale.
             let cast = shadow.blur > 0 ? shadow.strength * 0.7 : shadow.strength
-            context.setShadow(offset: CGSize(width: 0, height: -shadow.drop), blur: shadow.blur,
+            context.setShadow(offset: CGSize(width: 0, height: -shadow.drop * detail), blur: shadow.blur * detail,
                               color: CGColor(gray: 0, alpha: cast))
             if shadow.blur > 0 {
                 context.beginTransparencyLayer(auxiliaryInfo: nil)
                 // Together the two layers reach the chosen strength where they overlap.
                 let contact = (shadow.strength - cast) / (1 - cast)
-                context.setShadow(offset: CGSize(width: 0, height: -shadow.drop * 0.2), blur: shadow.blur * 0.2,
+                context.setShadow(offset: CGSize(width: 0, height: -shadow.drop * detail * 0.2), blur: shadow.blur * detail * 0.2,
                                   color: CGColor(gray: 0, alpha: contact))
             }
         }
@@ -130,6 +152,7 @@ nonisolated struct WindowFrame {
     private static func backgroundLight(in context: CGContext, around rect: CGRect) -> CGFloat {
         guard let data = context.data else { return 0.5 }
         let bytes = data.assumingMemoryBound(to: UInt8.self)
+        let rect = rect.applying(context.ctm)
         func light(_ x: CGFloat, _ y: CGFloat) -> CGFloat {
             let row = context.height - 1 - min(context.height - 1, max(0, Int(y)))
             let i = row * context.bytesPerRow + min(context.width - 1, max(0, Int(x))) * 4
@@ -146,9 +169,10 @@ nonisolated struct WindowFrame {
         return total / CGFloat(4 * count)
     }
 
-    /// The gallery and full renderer share the same colors, crops and curves.
+    /// The swatches and the full renderer share the same colors, crops and curves. A swatch stands
+    /// for a large picture, so it shows every fold.
     static func background(_ frame: CaptureFrame, in context: CGContext, canvas: CGRect, wallpaper: CGImage?,
-                           subject: CGImage?, source: CaptureStrip.SourceIcon? = nil, footer: CGFloat = 0) {
+                           subject: CGImage?, source: CaptureStrip.SourceIcon? = nil, footer: CGFloat = 0, swatch: Bool = false) {
         guard frame.background != .transparent, frame.background != .clean else { context.clear(canvas); return }
         if (frame.background == .desktop || frame.background == .custom), let wallpaper {
             if frame.background == .custom && wallpaper.alphaInfo != .none {
@@ -179,8 +203,7 @@ nonisolated struct WindowFrame {
             let sample = subject?.rgbaBytes(width: side, height: side, quality: .high) ?? []
             let icon = source?.site == true ? source?.image.cgImage(forProposedRect: nil, context: nil, hints: nil) : nil
             let palette = AdaptivePalette(rgba: sample, side: side, icon: icon?.rgbaBytes(width: side, height: side, quality: .high) ?? [])
-            // The gallery shows the style itself, not what suits a picture.
-            let room = subject == nil ? Backdrop.mostSheets : Backdrop.sheetCount(shortSide: min(canvas.width, canvas.height))
+            let room = swatch ? Backdrop.mostSheets : Backdrop.sheetCount(shortSide: min(canvas.width, canvas.height))
             paint(Backdrop(palette, deep: frame.background == .studio, room: room),
                   flow: Double(frame.patternStrength ?? CaptureFrame.defaultPatternStrength), in: context, canvas: canvas)
         }

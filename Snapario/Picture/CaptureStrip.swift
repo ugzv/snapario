@@ -117,8 +117,9 @@ nonisolated struct CaptureStrip {
         }
         let bytes = data.assumingMemoryBound(to: UInt8.self)
         var low: CGFloat = 1, high: CGFloat = 0
-        let end = canvas.height - Int(offset)
-        for y in stride(from: end - Int(block), to: end, by: max(1, Int(block) / 40)) {
+        // In the canvas's own pixels, which can be fewer than the picture's.
+        let end = canvas.height - Int(offset * canvas.ctm.d), tall = Int(block * canvas.ctm.d)
+        for y in stride(from: max(0, end - tall), to: end, by: max(1, tall / 40)) {
             for x in stride(from: 0, to: canvas.width, by: max(1, canvas.width / 240)) {
                 let i = y * canvas.bytesPerRow + x * 4
                 let r = CGFloat(bytes[i]), g = CGFloat(bytes[i + 1]), b = CGFloat(bytes[i + 2])

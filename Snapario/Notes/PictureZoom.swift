@@ -32,6 +32,13 @@ final class PictureZoom {
         pan = clamped(pan, scale: scale)
     }
 
+    /// The pixels the picture's longer side needs to look sharp: what the room shows, in steps so
+    /// that resizing the window asks for few, or all there are once zoomed in.
+    func pixels(density: CGFloat) -> Int {
+        guard scale == 1 else { return .max }
+        return max(Int((max(room.width, room.height) * density / 512).rounded(.up)), 2) * 512
+    }
+
     /// The largest size at which the whole picture fits the room.
     func fitSize(in room: CGSize) -> CGSize {
         guard picture.width > 0, picture.height > 0, room.width > 0, room.height > 0 else { return room }

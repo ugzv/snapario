@@ -188,13 +188,11 @@ final class ShelfStore {
         return true
     }
 
-    func beautify(_ ids: [UUID]) {
+    /// Steps the pictures on to the next background, all of them to the same one.
+    func nextBackground(_ ids: [UUID]) {
         guard let id = ids.first, let item = item(id) else { return }
-        let subject: StyleSubject = ids.count > 1 ? .product : StyleSuggestions.local(item)
-        let frame = StyleSuggestions.next(subject, current: item.frame)
-        if applyStyle(frame, to: ids) {
-            show(toast: "\(frame.background.rawValue.capitalized) style applied.")
-        }
+        let frame = (item.frame ?? CaptureFrame()).next
+        if applyStyle(frame, to: ids) { show(toast: "\(frame.background.title) background.") }
     }
 
     /// Saves the notes and hidden areas on a picture. Returns false when nothing changed.
