@@ -361,11 +361,6 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .project small { font-size: 11px; color: rgb(0 0 0 / 0.36); }
 .project[aria-pressed="true"] { background: var(--blue); color: #fff; }
 .project .ico { width: 9px; height: 9px; stroke-width: 3.4; }
-.shelf-search { display: flex; align-items: center; gap: 5px; height: 30px; margin: 0 10px 6px; padding: 0 8px 0 12px; border-radius: 99px; background: rgb(0 0 0 / 0.07); }
-.shelf-search input { flex: 1; min-width: 0; border: 0; background: none; color: inherit; font: inherit; outline: 0; -webkit-user-select: text; user-select: text; }
-.shelf-search input::placeholder { color: rgb(0 0 0 / 0.5); }
-.shelf-search button { display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: rgb(0 0 0 / 0.4); color: #fff; font-size: 8px; }
-.shelf-search .ico { stroke-width: 3.4; }
 .shelf-list { display: flex; flex-direction: column; gap: 6px; padding: 0 8px; }
 .set { position: relative; padding: 8px; border-radius: 12px; background: rgb(0 0 0 / 0.048); }
 .set.used { opacity: 0.85; }

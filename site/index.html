@@ -44,7 +44,6 @@
   <symbol id="i-again" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19 3.5v4h-4"/></symbol>
   <symbol id="i-pause" viewBox="0 0 24 24"><g class="solid"><rect x="6" y="5" width="4" height="14" rx="1.2"/><rect x="14" y="5" width="4" height="14" rx="1.2"/></g></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path class="solid" d="M7 5.4v13.2c0 .8.9 1.3 1.6.9l10.2-6.6c.6-.4.6-1.4 0-1.8L8.6 4.5C7.9 4.1 7 4.6 7 5.4Z"/></symbol>
-  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></symbol>
   <symbol id="i-mark" viewBox="0 0 24 24"><path d="M19.5 11v5.5a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3H13M10 14l.6-2.8 7.6-7.6a1.6 1.6 0 0 1 2.2 2.2l-7.6 7.6Z"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5.5 18.5 18 6M8.5 5.5h10v10"/></symbol>
   <symbol id="i-crop" viewBox="0 0 24 24"><path d="M7 2.5V14a3 3 0 0 0 3 3h11.5M2.5 7H14a3 3 0 0 1 3 3v11.5"/></symbol>
@@ -94,7 +93,7 @@
           <!--email_off--><a class="btn btn-accent phone-send" href="mailto:?subject=Snapario%20for%20my%20Mac&amp;body=https%3A%2F%2Fsnapario.com%2F" data-send><svg class="ico"><use href="#i-send"/></svg>Send it to my Mac</a><!--/email_off-->
           <a class="btn btn-glass" href="#how">See how it works</a>
         </div>
-        <p class="note">Free and open source · macOS 27 or later</p>
+        <p class="note">Free and open source · macOS 26 or later</p>
       </div>
       <div class="hero-side" data-hero-side>
         <div class="shelf" data-hero-shelf role="group" aria-label="The Snapario shelf. Choose a picture to drop it into the chat."></div>
@@ -298,7 +297,7 @@
       <h2 id="keep-title">It waits here until you need it.</h2>
       <p>Everything you capture lands on a small shelf at the edge of your screen. Drag out one picture, or grab the heading and take the whole set.</p>
       <ul class="points">
-        <li>Search finds the words inside your screenshots</li>
+        <li>Give a trip or a client its own project, and one click shows only that</li>
         <li>Hold <kbd>⌘</kbd> and click pictures from any set to send them together</li>
         <li>Point at a picture and press <kbd>Space</kbd> for a closer look</li>
         <li>Recordings, downloads and any file you drop on it wait here too</li>
@@ -612,7 +611,7 @@
         <p class="kicker">For developers</p>
         <h2>Ask about a screenshot.</h2>
         <p>Connect your coding agent through MCP. Ask about a build error and it can read the screenshot, its source and your notes directly from the shelf.</p>
-        <p>Snapario matches local pages to their server folders and GitHub pages to cloned repositories. So your agent can find captures by project, and one click on the shelf shows you only that project.</p>
+        <p>Snapario matches terminal tabs to their folders, local pages to their servers and GitHub pages to cloned repositories. So your agent can find captures by project, and one click on the shelf shows you only that project.</p>
         <p>Rather paste it? Copy for Agent puts one screenshot on the clipboard with your notes on it and the background left off.</p>
         <div class="command">
           <span>Connect Claude Code once</span>
@@ -644,9 +643,10 @@
       <details name="faq"><summary>Is it only for developers?</summary><p>No. Anyone can take screenshots, add notes and share them. Projects and coding agents are optional.</p></details>
       <details name="faq"><summary>Do I have to change how I take screenshots?</summary><p>You can keep using the macOS screenshot tool or CleanShot. Snapario watches for new files in their screenshot folders. Change what it collects in Settings → General.</p></details>
       <details name="faq"><summary>How does Snapario know what I’m pointing at?</summary><p>Snapario finds buttons, text and pictures in the frozen screen image on your Mac. It works in terminals too, without Accessibility permission.</p></details>
-      <details name="faq"><summary>Which Macs does it run on?</summary><p>Any Mac running macOS 27 or later.</p></details>
+      <details name="faq"><summary>Which Macs does it run on?</summary><p>Any Mac running macOS 26 or later.</p></details>
+      <details name="faq"><summary>How does it stay up to date?</summary><p>Snapario looks for a new version once a day and installs it when you lock your Mac or quit the app. You can turn that off in Settings → General. Version 0.1.4 and older can’t do this yet, so download Snapario once more if you have one of those.</p></details>
       <details name="faq"><summary>What does macOS ask me to allow?</summary><p>Screen Recording lets Snapario take screenshots and record video. macOS may also ask for access to screenshot and download folders, or permission to read the active browser tab’s address and title.</p></details>
-      <details name="faq"><summary>Does anything leave my Mac?</summary><p>Snapario processes captures on your Mac. Other apps can read the clipboard, and agents you connect can request shelf items. Snapario may contact websites to download their icons. <a href="/privacy">How privacy works</a>.</p></details>
+      <details name="faq"><summary>Does anything leave my Mac?</summary><p>Snapario processes captures on your Mac. Other apps can read the clipboard, and agents you connect can request shelf items. Snapario may contact websites to download their icons, and asks GitHub once a day for a new version. <a href="/privacy">How privacy works</a>.</p></details>
       <details name="faq"><summary>Does editing change my original?</summary><p>No. Notes, covers and backgrounds go on the copy you share, and a crop becomes a new picture. The original stays as it was, a full-size PNG.</p></details>
       <details name="faq"><summary>Can I leave out the details under a picture?</summary><p>Yes. Turn off the info strip under Background → Adjust for one picture, or in Settings → Sharing for all new ones. You can also keep the strip and hide only the Snapario logo.</p></details>
       <details name="faq"><summary>Which AI assistants can read the shelf?</summary><p>An assistant that supports local MCP servers can run Snapario with the <code>mcp</code> argument. You can also use Copy for Agent and paste a screenshot into a chat that accepts images.</p></details>
