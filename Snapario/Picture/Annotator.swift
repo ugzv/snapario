@@ -53,16 +53,10 @@ nonisolated enum Annotator {
         return CGFloat(maxLongSide) / CGFloat(max(item.pixelWidth ?? maxLongSide, item.pixelHeight ?? maxLongSide))
     }
 
-    /// The colour and side of each note, worked out from a small copy of the picture, for
+    /// The colour and side of each note, worked out from a `small` copy of the picture, for
     /// the editor to show notes the way they will be sent.
-    static func noteLayout(for markers: [Marker], numbered: Bool, on item: ShelfItem, _ options: Options) -> NoteLayout? {
-        guard let source = CGImageSourceCreateWithURL(item.url as CFURL, nil),
-              let small = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: 480,
-              ] as CFDictionary),
-              let width = item.pixelWidth, let height = item.pixelHeight
-        else { return nil }
+    static func noteLayout(for markers: [Marker], numbered: Bool, on item: ShelfItem, small: CGImage, _ options: Options) -> NoteLayout? {
+        guard let width = item.pixelWidth, let height = item.pixelHeight else { return nil }
         return NoteLayout(markers: markers, image: small, width: CGFloat(width), height: CGFloat(height), scale: finishedScale(item, options), numbered: numbered)
     }
 
@@ -254,7 +248,7 @@ nonisolated enum Annotator {
                 number.draw(at: CGPoint(x: circle.midX - numberSize.width / 2, y: circle.midY - numberSize.height / 2))
             } else if note.box == nil && note.style != .arrow {
                 // No number: a bare spot keeps a small pin, so its note still has a place.
-                let pin = radius * NoteLayout.pinRadius
+                let pin = radius * NoteSpot.pinRadius
                 shape(CGPath(ellipseIn: CGRect(x: center.x - pin, y: center.y - pin, width: pin * 2, height: pin * 2), transform: nil))
             }
         }

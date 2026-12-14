@@ -102,13 +102,15 @@ The picture sits on its background, just as it will look when you share it.
 
 | Tool | How to use it |
 |---|---|
-| Mark | Click a button, card or line of text to put a box around it, or drag around an area. Then type your note. Click a bare spot for a note without a box. |
-| Arrow | Click where it should point, or drag from tail to tip. Then type your note. |
+| Mark | Click a button, card or line of text to put a box around it, or drag around an area. Its note opens right there, so just type. Click a bare spot for a note without a box. |
+| Arrow | Click where it should point, or drag from tail to tip. Then type what you want to say at its end. |
 | Hide | Click something to cover it, or drag over an area. Click a cover to take it away. **Private Details** and **Names** find and cover those for you. |
 | Crop | Click or drag over the part to keep, then choose **Crop**. You go on with the cropped copy, and the original stays on the shelf. |
 | Background | Pick what the picture sits on. |
 
-Click a mark to write or change its note, and drag its number to move it. While you write about a box, the pencil turns it into a highlight and the trash removes it. Hold ⌘ to draw freely, or to put a note without a box on top of something.
+A note is optional. Click the next thing to go on, and the words stay. Click a bare spot or press Return to finish. Backspace in an empty note removes the mark.
+
+Click a mark to write or change its note. While a note is open, **Highlight** colors the box in and **Remove** takes the mark away. Drag a number or an arrow’s note to move it: the arrow keeps pointing at the same thing, and the round handle at its tip points it somewhere else. Drag any other note to put it on another side. Hold ⌘ to draw freely, or to put a note without a box on top of something.
 
 Two or more marks get numbers, so you can refer to them in a message. **Numbers** shows or leaves them out for this picture.
 

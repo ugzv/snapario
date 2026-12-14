@@ -95,7 +95,7 @@ final class SelectionState {
 
         /// Where a mark's number sits, as in the finished picture: off a box's corner.
         func numberCentre(of mark: CGRect) -> CGPoint {
-            let off = mark.width > 0 ? Self.numberRadius * NoteLayout.numberOffset : 0
+            let off = mark.width > 0 ? Self.numberRadius * NoteSpot.numberOffset : 0
             return CGPoint(
                 x: max(mark.minX - off, rect.minX + Self.numberRadius),
                 y: max(mark.minY - off, rect.minY + Self.numberRadius))

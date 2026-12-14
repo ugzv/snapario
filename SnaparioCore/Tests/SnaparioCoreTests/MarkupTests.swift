@@ -163,20 +163,40 @@ func numbersShowWhenTheyHelp(mode: Numbering?, marks: Int, shown: Bool) {
     #expect(Marker.hit(at: CGPoint(x: 110, y: 100), in: size, among: [under, arrow], reach: 12)?.id == arrow.id)
 }
 
-/// A note being typed near the picture's right edge ran off it, and out of a snug window.
-@Test func aNoteGoesWhereItFitsOnScreen() {
-    let room = CGSize(width: 500, height: 300)
-    let bubble = CGSize(width: 256, height: 40)
-    func side(_ x: CGFloat, _ y: CGFloat, _ preferred: Marker.Side) -> Marker.Side {
-        .fitting(bubble, beside: CGPoint(x: x, y: y), reach: 19, in: room, preferring: preferred)
-    }
-    #expect(side(100, 150, .right) == .right)
-    // The preferred side runs off the right edge: take the one with room.
-    #expect(side(400, 150, .right) == .left)
-    #expect(side(80, 150, .left) == .right)
-    // Room on neither side, but a note centered above or below fits.
-    #expect(side(250, 150, .right) == .below)
-    // Too narrow for any side: stay as asked.
-    #expect(Marker.Side.fitting(CGSize(width: 600, height: 40), beside: CGPoint(x: 250, y: 150), reach: 19,
-                                in: room, preferring: .left) == .left)
+/// A note beside an arrow's tail lay across the arrow, or ran off the picture's edge.
+@Test(arguments: [
+    // Tip, tail, and the side that carries on from the tail.
+    (CGPoint(x: 300, y: 150), CGPoint(x: 250, y: 190), Marker.Side.left),
+    (CGPoint(x: 200, y: 150), CGPoint(x: 250, y: 190), .right),
+    (CGPoint(x: 250, y: 60), CGPoint(x: 252, y: 150), .below),
+    (CGPoint(x: 250, y: 240), CGPoint(x: 252, y: 150), .above),
+    // No room to the left of this tail: below it, still clear of the arrow.
+    (CGPoint(x: 90, y: 80), CGPoint(x: 50, y: 120), .below),
+])
+func anArrowsNoteLiesPastItsTail(tip: CGPoint, tail: CGPoint, side: Marker.Side) {
+    let size = CGSize(width: 500, height: 300), bubble = CGSize(width: 120, height: 30)
+    let spot = NoteSpot(.pointing(to: tip, from: tail, in: size), in: size, radius: 13, numbered: false)
+    #expect(spot.side(for: bubble, margin: 5) == side)
+    let place = spot.place(bubble, on: side, margin: 5)
+    #expect(CGRect(origin: .zero, size: size).contains(place) && !place.contains(tip) && !place.contains(spot.center))
+}
+
+/// A box's note covered the box, or its number, when the box was near an edge.
+@Test(arguments: [false, true], [CGPoint(x: 200, y: 120), CGPoint(x: 2, y: 2), CGPoint(x: 398, y: 2), CGPoint(x: 398, y: 258), CGPoint(x: 2, y: 258)])
+func aBoxesNoteStaysClearOfIt(numbered: Bool, corner: CGPoint) {
+    let size = CGSize(width: 500, height: 300), bubble = CGSize(width: 120, height: 30)
+    let box = CGRect(origin: corner, size: CGSize(width: 100, height: 40))
+    let spot = NoteSpot(Marker(box, on: CGRect(origin: .zero, size: size)), in: size, radius: 13, numbered: numbered)
+    let place = spot.place(bubble, on: spot.side(for: bubble, margin: 5), margin: 5)
+    #expect(CGRect(origin: .zero, size: size).contains(place) && !place.intersects(box))
+    #expect(!numbered || !place.contains(spot.center))
+}
+
+/// A click near the left edge put the arrow's tail, and the note with it, against that edge.
+@Test func aClickArrowLeavesRoomForItsNote() throws {
+    let size = CGSize(width: 1000, height: 600)
+    let tail = try #require(Marker.pointing(to: CGPoint(x: 150, y: 300), in: size, note: 120).arrowTail)
+    #expect(tail.x * size.width > 150)
+    let free = try #require(Marker.pointing(to: CGPoint(x: 500, y: 300), in: size, note: 120).arrowTail)
+    #expect(free.x < 0.5)
 }

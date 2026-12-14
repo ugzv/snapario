@@ -48,15 +48,11 @@ private struct EditorCanvas: View {
 
     @State private var zoom = PictureZoom()
     @State private var stage: Stage?
-    /// A small copy of the picture, for the backgrounds to take their colours from.
-    @State private var thumbnail: CGImage?
     @State private var drawing = false
     @Environment(\.displayScale) private var density
     @FocusState private var focused: UUID?
     /// Watches the keys that end a note. The text field swallows them before SwiftUI sees them.
     @State private var keys: Any?
-    /// The key that opened a note by typing, kept until the field has the keyboard, then sent on.
-    @State private var firstKey: NSEvent?
 
     private var item: ShelfItem { model.item }
     private var store: ShelfStore { model.store }
@@ -71,14 +67,14 @@ private struct EditorCanvas: View {
                     .padding(.horizontal, 16).padding(.top, 6)
             }
             .safeAreaInset(edge: .bottom, spacing: 14) {
-                EditorBar(model: model, thumbnail: thumbnail).padding(.bottom, 14)
+                EditorBar(model: model).padding(.bottom, 14)
             }
         .background(.background.secondary)
         .tint(Brand.orange)
         .onChange(of: request, initial: true) { draw() }
         .task {
             let url = item.url
-            thumbnail = await Task.detached { StyleLibrary.thumbnail(url, limit: 320) }.value
+            model.small = await Task.detached(priority: .userInitiated) { StyleLibrary.thumbnail(url, limit: 480) }.value
             let found = await Task.detached(priority: .userInitiated) { MarkupModel.things(in: url) }.value
             model.learn(found.boxes, at: found.size)
         }
@@ -101,17 +97,13 @@ private struct EditorCanvas: View {
         }
         .onChange(of: model.editing) { _, id in
             model.save()
-            if id == nil { firstKey = nil }
             // The field only exists after this update, so focus it on the next turn.
             DispatchQueue.main.async { focused = id }
         }
         .onChange(of: focused) { _, id in
-            // Typing started this note: the field has the keyboard now, so the key goes in.
-            guard let id, let key = firstKey else { return }
-            firstKey = nil
-            window?.sendEvent(key)
-            // Should the field not have taken it, write the character in, so it is never lost.
-            DispatchQueue.main.async { write(key, to: id) }
+            // A field selects its words as it opens, and the next key would replace them all.
+            guard id != nil else { return }
+            DispatchQueue.main.async { (window?.firstResponder as? NSTextView)?.moveToEndOfDocument(nil) }
         }
         .onChange(of: model.hidden) { model.save() }
         // The shelf can hide and show details too, while this window is open.
@@ -185,8 +177,13 @@ private struct EditorCanvas: View {
 
     /// True when the key was taken.
     private func pressed(_ event: NSEvent) -> Bool {
-        // While a note is being typed the keys are the field's, but for those that end it.
-        guard model.editing == nil else { return model.endNote(on: event.keyCode) }
+        if let open = model.markers.first(where: { $0.id == model.editing }) {
+            // While a note is being typed the keys are the field's, but for those that end it and
+            // those that zoom. Until it has words, Space and ⌘Z are about the picture.
+            let empty = open.note.isEmpty, command = event.modifierFlags.contains(.command)
+            let undoes = command && event.charactersIgnoringModifiers?.lowercased() == "z"
+            guard empty && (event.keyCode == Key.space || undoes) || command && !undoes else { return model.endNote(on: event.keyCode) }
+        }
         if model.tool == .crop, event.keyCode == Key.escape {
             model.endCrop()
             return true
@@ -203,36 +200,7 @@ private struct EditorCanvas: View {
             model.undo()
             return true
         }
-        // Typing right after placing a mark writes its note.
-        if let marker = model.markForTyping, Self.writesText(event) {
-            firstKey = event
-            model.editing = marker.id
-            // If the field never takes the keyboard, the character goes in all the same.
-            Task {
-                try? await Task.sleep(for: .milliseconds(300))
-                guard let key = firstKey, key === event else { return }
-                firstKey = nil
-                write(key, to: marker.id)
-            }
-            return true
-        }
         return false
-    }
-
-    /// Puts the character of a key into a note that is still empty.
-    private func write(_ key: NSEvent, to id: UUID) {
-        guard model.markers.first(where: { $0.id == id })?.note.isEmpty == true else { return }
-        model.text(of: id).wrappedValue = key.characters ?? ""
-    }
-
-    /// A key that types a character, as opposed to a shortcut, Return, Escape, Delete or an arrow.
-    private static func writesText(_ event: NSEvent) -> Bool {
-        guard event.modifierFlags.isDisjoint(with: [.command, .control]),
-              let first = event.characters?.unicodeScalars.first else { return false }
-        return !CharacterSet.controlCharacters.contains(first)
-            && !CharacterSet.whitespacesAndNewlines.contains(first)
-            // Arrows and function keys arrive as characters in this private range.
-            && !(0xF700...0xF8FF).contains(first.value)
     }
 
     /// The room the picture lives in. At first the picture fits it; zoomed in, the room
@@ -244,6 +212,9 @@ private struct EditorCanvas: View {
                 .frame(width: fit.width * zoom.scale, height: fit.height * zoom.scale)
                 .position(x: room.size.width / 2 + zoom.pan.width, y: room.size.height / 2 + zoom.pan.height)
         }
+        // A click beside the picture, or on its background, closes the open note.
+        .contentShape(.rect)
+        .onTapGesture { model.editing = nil }
         .onGeometryChange(for: CGSize.self, of: \.size) { zoom.fit(room: $0) }
         .onContinuousHover(coordinateSpace: .local) { phase in
             if case .active(let point) = phase { zoom.pointer = point } else { zoom.pointer = nil }

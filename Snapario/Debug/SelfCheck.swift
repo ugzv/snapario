@@ -356,8 +356,8 @@ final class SelfCheck {
         let model = MarkupModel(item: item, store: store)
         model.tool = .arrow
         model.click(at: point, in: size)
-        expect(model.markers.last?.style == .arrow && model.editing == nil,
-               "Arrow on blank pixels points to the click without opening a text field")
+        expect(model.markers.last?.style == .arrow && model.editing == model.markers.last?.id,
+               "An arrow opens its note as it is placed")
         let arrow = model.markers.last
         model.tool = .crop
         model.endCrop()
@@ -372,29 +372,36 @@ final class SelfCheck {
             expect(model.markers == markers && model.hidden == hidden && model.editing == nil, "A bare click with \(tool) changes nothing")
         }
         let box = ScreenBox(CGRect(x: 200, y: 120, width: 130, height: 75), .surface)
+        let other = ScreenBox(CGRect(x: 400, y: 300, width: 120, height: 60), .surface)
+        model.learn([box, other], at: size)
         model.tool = .mark
-        model.click(at: point, in: size, target: box)
-        expect(model.markers.last?.width != nil && model.markForTyping != nil && model.editing == nil,
-               "Clicking a thing boxes it and waits for typing, without opening a field")
+        model.click(at: point, in: size)
+        let boxed = model.markers.last
+        expect(boxed?.width != nil && model.editing == boxed?.id, "Clicking a thing boxes it and opens its note")
         let count = model.markers.count
-        model.click(at: point, in: size, target: box)
-        expect(model.markers.count == count && model.editing == model.markers.last?.id,
-               "A second click on the same thing writes about its box, not a second one")
-        if let id = model.markers.last?.id { model.toggleHighlight(id) }
         model.editing = nil
         model.click(at: point, in: size)
-        expect(model.markers.count == count && model.markers.last?.style == .highlight && model.editing == model.markers.last?.id,
-               "A click inside a highlight writes about it")
-        model.editing = nil
-        model.click(at: CGPoint(x: 40, y: 430), in: size)
-        expect(model.editing != nil && model.markers.last?.id == model.editing && model.markers.count == count + 1,
-               "A bare spot gets a note of its own")
+        expect(model.markers.count == count && model.editing == boxed?.id,
+               "A second click on the same thing writes about its box, not a second one")
+        model.toggleHighlight()
+        expect(model.markers.last?.style == .highlight, "Highlight changes the box whose note is open")
         if let id = model.editing { model.text(of: id).wrappedValue = "Here" }
-        model.click(at: CGPoint(x: 480, y: 100), in: size)
-        expect(model.editing == nil && model.markers.count == count + 1, "A click away from a written note only finishes it")
+        model.click(at: CGPoint(x: 460, y: 330), in: size)
+        expect(model.markers.count == count + 1 && model.editing == model.markers.last?.id && model.markers[count - 1].note == "Here",
+               "With a note open, a click on the next thing marks it and keeps the words")
+        let bare = CGPoint(x: 40, y: 430)
+        model.click(at: bare, in: size)
+        expect(model.editing == nil && model.markers.count == count + 1, "A click on a bare spot only closes the open note")
+        model.click(at: bare, in: size)
+        expect(model.editing == model.markers.last?.id && model.markers.count == count + 2, "A bare spot gets a note of its own")
+        _ = model.endNote(on: Key.escape)
+        expect(model.markers.count == count + 1, "Escape drops a spot that has no words")
+        model.tool = .arrow
+        model.click(at: bare, in: size)
+        model.undo()
+        expect(model.markers.count == count + 1 && model.editing == nil, "Undo takes back an arrow just placed")
         model.tool = .hide
-        expect(model.markForTyping == nil, "Switching tools leaves nothing for typing to write to")
-        model.click(at: point, in: size, target: box)
+        model.click(at: point, in: size)
         expect(model.hidden.covered.count == hidden.covered.count + 1, "Clicking a thing with Hide covers it")
         model.hidden = hidden
         model.save()

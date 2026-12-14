@@ -21,12 +21,17 @@ struct EditorPicture: View {
 
     private static let corner: CGFloat = 10
 
-    /// The box being drawn, in the picture's own points.
+    /// The box or arrow being drawn, in the picture's own points.
     @State private var draft: CGRect?
-    @State private var hover: ScreenBox?
-    /// Whether the pointer is on a mark that a click would write a note for.
-    @State private var overMark = false
-    @State private var arrow: Marker?
+    @State private var drawn: Marker?
+    /// What a click would do where the pointer is.
+    @State private var click = MarkupModel.Click.nothing
+    /// Where a mark was when it was picked up, so it does not jump to the pointer.
+    @State private var grabbed: CGPoint?
+    @Environment(\.accessibilityReduceMotion) private var calm
+    /// Half a number's size, which the rest is measured from.
+    private static let radius: CGFloat = 13
+    private nonisolated static let margin: CGFloat = 5
     /// The colour and side of each note, chosen from the picture as they will be when sent.
     @State private var layout: NoteLayout?
 
@@ -50,10 +55,11 @@ struct EditorPicture: View {
                 }
             }
         }
-        .task(id: LayoutKey(markers: model.markers, numbered: model.showsNumbers)) {
+        .task(id: LayoutKey(markers: model.markers, numbered: model.showsNumbers, ready: model.small != nil)) {
+            guard let small = model.small else { return }
             let (current, numbered, item, options) = (model.markers, model.showsNumbers, model.item, ShelfExports.options)
             let made = await Task.detached(priority: .userInitiated) {
-                Annotator.noteLayout(for: current, numbered: numbered, on: item, options)
+                Annotator.noteLayout(for: current, numbered: numbered, on: item, small: small, options)
             }.value
             if !Task.isCancelled { layout = made }
         }
@@ -62,6 +68,7 @@ struct EditorPicture: View {
     private struct LayoutKey: Equatable {
         let markers: [Marker]
         let numbered: Bool
+        let ready: Bool
     }
 
     /// Everything on top of the picture, which is `size` on screen.
@@ -70,18 +77,12 @@ struct EditorPicture: View {
             Color.clear
                 .contentShape(.rect)
                 .onTapGesture { point in
-                    model.click(at: point, in: size, target: model.target(at: point, in: size))
+                    model.click(at: point, in: size)
                     forget()
                 }
                 .onContinuousHover { phase in
-                    if case .active(let point) = phase, draft == nil {
-                        arrow = model.tool == .arrow ? .pointing(to: point, in: size) : nil
-                        let target = model.target(at: point, in: size)
-                        overMark = model.tool == .mark && model.marked(at: point, in: size, target: target) != nil
-                        hover = overMark ? nil : target
-                    } else if draft == nil {
-                        forget()
-                    }
+                    guard draft == nil, drawn == nil else { return }
+                    if case .active(let point) = phase { click = model.meaning(of: point, in: size) } else { forget() }
                 }
                 .onChange(of: model.tool) { forget() }
             ForEach(model.hidden) { area in
@@ -96,22 +97,30 @@ struct EditorPicture: View {
                 let corner = marker.cornerRadius(in: CGSize(width: width, height: height)) ?? 4
                 MarkShape(rect: CGRect(x: marker.x * size.width, y: marker.y * size.height, width: width, height: height),
                           bounds: CGRect(origin: .zero, size: size), style: marker.style ?? .outline,
-                          color: noteColor, unit: 13, corner: corner)
+                          color: noteColor, unit: Self.radius, corner: corner)
             }
-            ForEach(Array(model.markers.enumerated()), id: \.element.id) { index, marker in
-                if marker.arrowTail != nil { shaft(marker, in: size, color: noteColor) }
-                // Numbers answer to both marking tools, so any mark can get a note, be moved or be
-                // removed. Hiding leaves them alone, so a cover can start anywhere.
-                number(index + 1, of: marker, in: size)
-                    .allowsHitTesting(model.tool.marks)
+            // Numbers and notes answer to both marking tools, so any mark can get a note, be moved
+            // or be removed. Hiding leaves them alone, so a cover can start anywhere.
+            Group {
+                ForEach(Array(model.markers.enumerated()), id: \.element.id) { index, marker in
+                    if marker.arrowTail != nil { shaft(marker, in: size, color: noteColor) }
+                    number(index + 1, of: marker, in: size)
+                }
+                // On top of every mark, so no arrow crosses the words.
+                ForEach(model.markers) { marker in
+                    note(marker, in: size).zIndex(model.editing == marker.id ? 1 : 0)
+                }
+                if let open = model.markers.first(where: { $0.id == model.editing }), open.arrowTail != nil { tip(of: open, in: size) }
             }
+            .allowsHitTesting(model.tool.marks)
+            .animation(calm ? nil : .snappy(duration: 0.2), value: model.editing)
         }
         // On the whole layer, so a box can start anywhere, also on a part that is already
         // hidden. Numbers and notes keep their own drags.
         .gesture(DragGesture(minimumDistance: 6)
             .onChanged { drag in
                 switch model.tool {
-                case .arrow: arrow = .pointing(to: drag.location, from: drag.startLocation, in: size)
+                case .arrow: drawn = .pointing(to: drag.location, from: drag.startLocation, in: size)
                 case .mark, .crop: draft = fitted(drag, in: size)
                 // Never fitted to what is there: a cover must reach as far as it was drawn.
                 case .hide: draft = CGRect(from: drag.startLocation, to: drag.location)
@@ -135,11 +144,19 @@ struct EditorPicture: View {
             })
         .allowsHitTesting(model.tool != .background)
         .coordinateSpace(.named("picture"))
-        .pointerStyle(overMark ? .link : model.tool == .background ? .default : .rectSelection)
+        .pointerStyle(pointer)
+    }
+
+    private var pointer: PointerStyle {
+        switch click {
+        case .write: .link
+        case .finish: .default
+        default: model.tool == .background ? .default : .rectSelection
+        }
     }
 
     private func forget() {
-        (hover, arrow, draft, overMark) = (nil, nil, nil, false)
+        (draft, drawn, click) = (nil, nil, .nothing)
     }
 
     /// What was meant by a drag: the thing it went round, unless ⌘ is held.
@@ -152,27 +169,22 @@ struct EditorPicture: View {
     /// What a click or the drag under way would leave behind.
     @ViewBuilder private func preview(in size: CGSize) -> some View {
         let frame = CGRect(origin: .zero, size: size)
+        let hover: ScreenBox? = switch click {
+        case .box(let box), .hide(let box), .keep(let box): box
+        default: nil
+        }
         let rect = draft ?? hover?.rect
         let corner = draft == nil ? hover?.cornerRadius ?? 4 : 4
-        let numbered = Numbering.shows(model.numbering, markers: model.markers.count + 1)
         switch model.tool {
         case .mark:
             if let rect {
-                MarkShape(rect: rect, bounds: frame, style: model.boxStyle, color: Brand.orange, unit: 13, corner: corner)
-                if numbered {
-                    badge(model.markers.count + 1, color: Brand.orange)
-                        .position(x: rect.minX - 13 * NoteLayout.numberOffset, y: rect.minY - 13 * NoteLayout.numberOffset)
-                        .allowsHitTesting(false)
-                }
+                MarkShape(rect: rect, bounds: frame, style: model.boxStyle, color: Brand.orange, unit: Self.radius, corner: corner)
+                ghostNumber(of: Marker(rect, on: frame), in: size)
             }
         case .arrow:
-            if let arrow {
+            if let arrow = drawn ?? pointed {
                 shaft(arrow, in: size, color: Brand.orange)
-                if numbered {
-                    badge(model.markers.count + 1, color: Brand.orange)
-                        .position(x: arrow.anchor.x * size.width, y: arrow.anchor.y * size.height)
-                        .allowsHitTesting(false)
-                }
+                ghostNumber(of: arrow, in: size)
             }
         case .hide:
             if let rect {
@@ -201,6 +213,20 @@ struct EditorPicture: View {
         }
     }
 
+    private var pointed: Marker? {
+        if case .arrow(let marker) = click { marker } else { nil }
+    }
+
+    /// The number the next mark would get.
+    @ViewBuilder private func ghostNumber(of marker: Marker, in size: CGSize) -> some View {
+        let count = model.markers.count + 1
+        if Numbering.shows(model.numbering, markers: count) {
+            badge(count, color: Brand.orange)
+                .position(NoteSpot(marker, in: size, radius: Self.radius, numbered: true).center)
+                .allowsHitTesting(false)
+        }
+    }
+
     @ViewBuilder private func hiddenPart(_ area: HiddenArea) -> some View {
         if area.off == true {
             // Private details found but not hidden: one click away while hiding, and no
@@ -224,7 +250,7 @@ struct EditorPicture: View {
     }
 
     @ViewBuilder private func shaft(_ marker: Marker, in size: CGSize, color: Color) -> some View {
-        if let path = marker.arrowPath(in: size, unit: 13) {
+        if let path = marker.arrowPath(in: size, unit: Self.radius) {
             Path(path).fill(color).overlay { Path(path).stroke(.white, lineWidth: 1.5) }
                 .allowsHitTesting(false)
         }
@@ -240,138 +266,134 @@ struct EditorPicture: View {
             .shadow(color: .black.opacity(0.4), radius: 3, y: 1)
     }
 
-    /// A marker's number, with its note beside it. Without numbers it is a small handle in
-    /// the same place, to click or drag.
+    private func spot(of marker: Marker, in size: CGSize) -> NoteSpot {
+        NoteSpot(marker, in: size, radius: Self.radius, numbered: model.showsNumbers)
+    }
+
+    /// A marker's number. Without numbers it is a small handle in the same place, to click or drag.
     private func number(_ number: Int, of marker: Marker, in size: CGSize) -> some View {
-        // A box's number sits off its corner, as in the picture sent.
-        let off = marker.width == nil ? 0 : 13 * NoteLayout.numberOffset
-        let numbered = model.showsNumbers
-        let alignment: Alignment = switch side(of: marker, in: size) {
-        case .right: .leading
-        case .left: .trailing
-        case .below: .top
-        case .above: .bottom
-        }
-        let gap = numbered ? Self.numberedGap : Self.handleGap
-        return (numbered ? AnyView(badge(number, color: noteColor)) : AnyView(handle(of: marker)))
-            .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named("picture"))
-                .onChanged { model.move(marker.id, to: CGPoint(x: $0.location.x + off, y: $0.location.y + off), in: size) }
-                .onEnded { _ in model.save() })
+        (model.showsNumbers ? AnyView(badge(number, color: noteColor)) : AnyView(handle(of: marker)))
+            .gesture(carry(marker, in: size, start: 2))
             .onTapGesture { model.editing = marker.id }
-            // The note sits beside its number, as it will in the picture that gets sent,
-            // and is typed right there.
-            .overlay(alignment: alignment) {
-                note(marker, in: size)
-                    .fixedSize()
-                    .alignmentGuide(.leading) { $0[.leading] - gap }
-                    .alignmentGuide(.trailing) { $0[.trailing] + gap }
-                    .alignmentGuide(.top) { $0[.top] - gap }
-                    .alignmentGuide(.bottom) { $0[.bottom] + gap }
+            .help(marker.note.isEmpty ? "Click to add a note. Drag to move." : "Drag to move.")
+            .position(spot(of: marker, in: size).center)
+    }
+
+    /// Moves a mark by as much as the pointer moves.
+    private func carry(_ marker: Marker, in size: CGSize, start: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: start, coordinateSpace: .named("picture"))
+            .onChanged { drag in
+                let from = grabbed ?? CGPoint(x: marker.anchor.x * size.width, y: marker.anchor.y * size.height)
+                grabbed = from
+                model.move(marker.id, to: CGPoint(x: from.x + drag.translation.width, y: from.y + drag.translation.height), in: size)
             }
-            .animation(.snappy(duration: 0.2), value: alignment)
-            .position(x: marker.anchor.x * size.width - off, y: marker.anchor.y * size.height - off)
-            .zIndex(model.editing == marker.id ? 1 : 0)
+            .onEnded { _ in
+                grabbed = nil
+                model.save()
+            }
     }
 
     /// What stands in for a number: a solid pin where the picture sent has one, and a faint
-    /// dot on an arrow or a box, which the picture sent leaves bare, so there is still
-    /// something to grab.
+    /// dot on an arrow or a box without a note, which the picture sent leaves bare, so there is
+    /// still something to grab. A note is its own handle.
     private func handle(of marker: Marker) -> some View {
-        let spot = marker.width == nil && marker.arrowTail == nil
+        let pin = marker.width == nil && marker.arrowTail == nil
+        let bare = marker.note.isEmpty && model.editing != marker.id
         return Circle()
             .fill(noteColor)
-            .frame(width: 13, height: 13)
+            .frame(width: Self.radius, height: Self.radius)
             .overlay { Circle().strokeBorder(.white, lineWidth: 2) }
-            .shadow(color: .black.opacity(spot ? 0.35 : 0), radius: 2, y: 1)
-            .opacity(spot ? 1 : 0.6)
+            .shadow(color: .black.opacity(pin ? 0.35 : 0), radius: 2, y: 1)
+            .opacity(pin ? 1 : bare ? 0.6 : 0)
             .frame(width: 26, height: 26)
             .contentShape(.circle)
     }
 
-    /// A marker's note: a field while it is being typed, a label after.
+    /// The end of an arrow whose note is open, to point it at something else.
+    private func tip(of marker: Marker, in size: CGSize) -> some View {
+        Circle().fill(.white)
+            .strokeBorder(noteColor, lineWidth: 2.5)
+            .frame(width: 11, height: 11)
+            .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+            .frame(width: 24, height: 24)
+            .contentShape(.circle)
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .named("picture"))
+                .onChanged { model.aim(marker.id, at: $0.location, in: size) }
+                .onEnded { _ in model.save() })
+            .pointerStyle(.grabIdle)
+            .help("Drag to point at something else")
+            .position(x: marker.x * size.width, y: marker.y * size.height)
+    }
+
+    /// A marker's note, where the picture sent has it. It is typed in the very label it will be,
+    /// so nothing moves when it opens, grows or is done.
     @ViewBuilder private func note(_ marker: Marker, in size: CGSize) -> some View {
-        if model.editing == marker.id {
-            HStack(spacing: 6) {
-                TextField("", text: model.text(of: marker.id), prompt: Text("Add a note").foregroundStyle(.white.opacity(0.65)), axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .lineLimit(1...4)
-                    .frame(width: 210)
-                    .focused(focused, equals: marker.id)
-                    .onSubmit { model.editing = nil }
-                Group {
-                    if marker.width != nil {
-                        let lit = marker.style == .highlight
-                        Button("Highlight", systemImage: "highlighter") { model.toggleHighlight(marker.id) }
-                            .padding(3)
-                            .background(.white.opacity(lit ? 0.28 : 0), in: .rect(cornerRadius: 5))
-                            .help(lit ? "Draw as an outline" : "Draw as a highlight")
-                            .accessibilityAddTraits(lit ? .isSelected : [])
-                    }
-                    Button("Remove Mark", systemImage: "trash") { model.remove(marker) }
-                        .help("Remove this mark and its note")
+        let typing = model.editing == marker.id
+        if typing || !marker.note.isEmpty {
+            let spot = spot(of: marker, in: size), side = side(of: marker)
+            let place = { @Sendable (bubble: ViewDimensions) -> CGRect in
+                let bubble = CGSize(width: bubble.width, height: bubble.height)
+                return spot.place(bubble, on: side ?? spot.side(for: bubble, margin: Self.margin), margin: Self.margin)
+            }
+            Color.clear.overlay(alignment: .topLeading) {
+                Hug(width: layout.map { $0.widest / $0.radius * Self.radius } ?? 240) {
+                    Text(marker.note.isEmpty ? MarkupModel.prompt : marker.note)
+                        .opacity(typing ? 0 : 1)
+                        .padding(.trailing, 3)
+                        .overlay(alignment: .topLeading) { if typing { field(marker) } }
                 }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.plain)
-            }
-            .noteBubble(noteColor)
-        } else if !marker.note.isEmpty {
-            Text(marker.note)
-                .lineLimit(4)
-                .frame(maxWidth: 260, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
                 .noteBubble(noteColor)
+                .contentShape(.rect)
                 .onTapGesture { model.editing = marker.id }
-                // Drag the note around its number to put it on another side.
-                .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named("picture"))
-                    .onChanged { model.pull(marker.id, toward: $0.location, in: size) }
-                    .onEnded { _ in model.save() })
-                .help("Click to edit. Drag to reposition the note.")
-        } else if model.tool.marks {
-            // A number alone says nothing, so it offers its note. Seen here, never in the
-            // picture that is sent.
-            Button { model.editing = marker.id } label: {
-                Label(model.fresh == marker.id ? "Type a note" : "Add Note", systemImage: model.fresh == marker.id ? "keyboard" : "plus")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(noteColor)
-                    .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(.white.opacity(0.92), in: .capsule)
-                    .overlay { Capsule().strokeBorder(noteColor.opacity(0.55), style: StrokeStyle(lineWidth: 1, dash: [3, 2])) }
-                    .shadow(color: .black.opacity(0.18), radius: 3, y: 1)
+                .gesture(drag(noteOf: marker, at: spot, in: size))
+                .help(typing ? "" : marker.arrowTail != nil ? "Click to edit. Drag to move." : "Click to edit. Drag to another side.")
+                .alignmentGuide(.leading) { -place($0).minX }
+                .alignmentGuide(.top) { -place($0).minY }
             }
-            .buttonStyle(.plain)
+            .transition(.opacity)
         }
+    }
+
+    private func field(_ marker: Marker) -> some View {
+        TextField("", text: model.text(of: marker.id), prompt: Text(MarkupModel.prompt).foregroundStyle(.white.opacity(0.65)), axis: .vertical)
+            .textFieldStyle(.plain)
+            .focused(focused, equals: marker.id)
+            .onSubmit { model.editing = nil }
+    }
+
+    /// An arrow's note takes the tail with it. Any other goes to the side it is dragged to.
+    private func drag(noteOf marker: Marker, at spot: NoteSpot, in size: CGSize) -> AnyGesture<Void> {
+        if marker.arrowTail != nil { return AnyGesture(carry(marker, in: size, start: 4).map { _ in }) }
+        return AnyGesture(DragGesture(minimumDistance: 4, coordinateSpace: .named("picture"))
+            .onChanged { model.pull(marker.id, to: spot.side(toward: $0.location)) }
+            .onEnded { _ in model.save() }
+            .map { _ in })
+    }
+
+    /// The side it was typed on or dragged to, or else the one the picture sent uses. Nil for an
+    /// arrow being typed or moved, whose note goes wherever the arrow leaves it room.
+    private func side(of marker: Marker) -> Marker.Side? {
+        if let side = marker.side ?? (model.editing == marker.id ? model.openSide : nil) { return side }
+        if marker.arrowTail != nil, model.editing == marker.id || grabbed != nil { return nil }
+        guard let index = model.markers.firstIndex(where: { $0.id == marker.id }),
+              let note = layout?.notes[safe: index], note.label != nil else { return nil }
+        return note.side
     }
 
     private var noteColor: Color { Color(nsColor: layout?.color ?? Annotator.markerColor) }
+}
 
-    /// Which side of its number a note sits on. A side the user dragged it to stays. Otherwise
-    /// the side the picture sent uses, or, until the picture has been looked at, right, or left
-    /// near the right edge. Either gives way to a side where the note, as large as it is on
-    /// screen, stays inside the picture instead of running off it.
-    private func side(of marker: Marker, in size: CGSize) -> NoteLayout.Side {
-        if let chosen = marker.side { return chosen }
-        var preferred: NoteLayout.Side = marker.anchor.x > 0.62 ? .left : .right
-        if let index = model.markers.firstIndex(where: { $0.id == marker.id }), let note = layout?.notes[safe: index], note.label != nil {
-            preferred = note.side
-        }
-        let off = marker.width == nil ? 0 : 13 * NoteLayout.numberOffset
-        let center = CGPoint(x: marker.anchor.x * size.width - off, y: marker.anchor.y * size.height - off)
-        // The note starts `gap` from the middle of a 26-point number or handle, less its radius.
-        let reach = (model.showsNumbers ? Self.numberedGap : Self.handleGap) - 13
-        return Marker.Side.fitting(bubbleSize(of: marker), beside: center, reach: reach, in: size, preferring: preferred)
+/// As wide as its words, up to a width where they wrap.
+private struct Hug: Layout {
+    let width: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let free = subviews.first?.sizeThatFits(.unspecified) ?? .zero
+        return free.width <= width ? free : subviews.first?.sizeThatFits(ProposedViewSize(width: width, height: nil)) ?? .zero
     }
 
-    private static let numberedGap: CGFloat = 32
-    private static let handleGap: CGFloat = 17
-
-    /// How much room a marker's note takes on screen: the field while it is typed, the words
-    /// once written, or the Add Note chip.
-    private func bubbleSize(of marker: Marker) -> CGSize {
-        if model.editing == marker.id { return CGSize(width: marker.width == nil ? 256 : 284, height: 40) }
-        let words = marker.note.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty else { return CGSize(width: 120, height: 26) }
-        let measured = Annotator.size(Annotator.text(words, .systemFont(ofSize: 12, weight: .semibold), .white), width: 240)
-        return CGSize(width: measured.width + 20, height: measured.height + 12)
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 

@@ -55,7 +55,6 @@ struct EditorActions: View {
 /// few choices it has.
 struct EditorBar: View {
     let model: MarkupModel
-    let thumbnail: CGImage?
     @State private var hovering: MarkupModel.Tool?
     @Environment(\.accessibilityReduceMotion) private var calm
 
@@ -65,7 +64,7 @@ struct EditorBar: View {
                 if let message {
                     Text(message)
                 } else if model.tool == .background {
-                    LookRow(frame: Bindable(model).look, thumbnail: thumbnail)
+                    LookRow(frame: Bindable(model).look, thumbnail: model.small)
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                 } else {
                     HStack(spacing: 10) {
@@ -103,7 +102,7 @@ struct EditorBar: View {
                 Group {
                     // The background on screen right now stands for the choice of one.
                     if tool == .background, model.look.background != .clean {
-                        LookSwatch(frame: model.look, thumbnail: thumbnail)
+                        LookSwatch(frame: model.look, thumbnail: model.small)
                             .frame(width: 26, height: 18)
                             .clipShape(.rect(cornerRadius: 5))
                             .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.white.opacity(selected ? 0.9 : 0.35)) }
@@ -140,10 +139,21 @@ struct EditorBar: View {
     @ViewBuilder private var choices: some View {
         switch model.tool {
         case .mark, .arrow:
+            let open = model.markers.first { $0.id == model.editing }
+            if open.map({ $0.width != nil }) ?? (model.tool == .mark) {
+                Button("Highlight", systemImage: "highlighter", action: model.toggleHighlight)
+                    .buttonStyle(.pill(tinted: model.highlights))
+                    .help(model.highlights ? "Draw a box around things" : "Color things in, like a marker pen")
+            }
             if !model.markers.isEmpty {
                 Button("Numbers", systemImage: "number", action: model.toggleNumbers)
                     .buttonStyle(.pill(tinted: model.showsNumbers))
                     .help(model.showsNumbers ? "Leave out the numbers" : "Number the marks")
+            }
+            if let open {
+                Button("Remove", systemImage: "trash") { model.remove(open) }
+                    .buttonStyle(.pill)
+                    .help("Remove this mark and its note")
             }
         case .hide:
             ForEach([false, true], id: \.self) { people in
@@ -167,9 +177,10 @@ struct EditorBar: View {
     }
 
     private var hint: String {
-        switch model.tool {
-        case .mark: model.markForTyping == nil ? "Click or drag over anything, then type what you want to say." : "Type to add a note."
-        case .arrow: model.markForTyping == nil ? "Click where it should point, or drag from tail to tip." : "Type to add a note."
+        if model.editing != nil { return "Type a note, or click the next thing." }
+        return switch model.tool {
+        case .mark: "Click or drag over anything, and type what you want to say."
+        case .arrow: "Click where it should point, and type what you want to say."
         case .hide: "Click or drag over anything to hide it."
         case .crop: model.crop == nil ? "Click or drag over the part to keep." : "The original stays on the shelf."
         case .background: ""
@@ -179,7 +190,6 @@ struct EditorBar: View {
     /// A sentence that replaces the tool's own while something else is going on.
     private var message: String? {
         if model.processing { return model.tool == .crop ? "Cropping…" : "Reading text…" }
-        if model.editing != nil { return "Press Return when you’re done." }
         return model.tool == .background ? nil : model.store.toast
     }
 }

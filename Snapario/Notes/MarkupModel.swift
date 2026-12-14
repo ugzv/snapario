@@ -13,13 +13,17 @@ final class MarkupModel {
     var hidden: [HiddenArea]
     /// The picture's own choice of whether marks carry numbers. Nil leaves it to the marks.
     private(set) var numbering: Numbering?
-    /// The note being typed.
+    /// The mark whose note is open. A mark opens its own as it is placed, so there is nothing to
+    /// click before saying what is off, and one left empty is simply no note.
     var editing: UUID? {
-        didSet { if editing != nil { fresh = nil } }
+        didSet { if editing != oldValue { openSide = editing.flatMap(calmSide) } }
     }
-    /// The arrow or box just placed, until anything else happens. Typing then writes its note,
-    /// so a mark needs no click to start saying what is off.
-    private(set) var fresh: UUID?
+    /// Where the open note sits, settled as it opens so that it never moves while it is typed.
+    private(set) var openSide: Marker.Side?
+    /// What an open note says before it has words.
+    static let prompt = "Add a note"
+    /// A small copy of the picture, for notes to stay clear of what is in it.
+    var small: CGImage?
     /// How far off a mark's line a click still counts as on it, in points on screen.
     static let hitReach: CGFloat = 12
 
@@ -34,7 +38,6 @@ final class MarkupModel {
         didSet {
             guard oldValue != tool else { return }
             editing = nil
-            fresh = nil
             if oldValue == .crop { crop = nil } else if tool == .crop { beforeCrop = oldValue }
             keepLook()
         }
@@ -161,7 +164,6 @@ final class MarkupModel {
             return uncrop()
         }
         editing = nil
-        fresh = nil
         switch step {
         case .frame(let frame):
             store.update(item.id) { $0.frame = frame }
@@ -177,7 +179,6 @@ final class MarkupModel {
 
     func clear() {
         editing = nil
-        fresh = nil
         markers = []
         // Boxes drawn by hand go. Found details stay known, switched off.
         hidden = hidden.filter(\.wasFound).all(off: true)
@@ -186,50 +187,71 @@ final class MarkupModel {
 
     // MARK: Notes
 
-    /// What a click at this point would act on, drawn as a preview under the pointer.
-    func target(at point: CGPoint, in size: CGSize) -> ScreenBox? {
-        guard tool == .mark || tool == .hide || tool == .crop, !NSEvent.modifierFlags.contains(.command) else { return nil }
-        return Marker.target(at: point, in: things(in: size), picture: CGRect(origin: .zero, size: size), finest: tool == .hide)
+    /// What a click does. The preview under the pointer is drawn from the same answer, so a click
+    /// never does anything else than what was shown.
+    enum Click: Equatable {
+        /// Opens the note of a mark that is already there.
+        case write(UUID)
+        case box(ScreenBox), arrow(Marker), pin(Marker)
+        /// Only closes the open note.
+        case finish
+        case hide(ScreenBox), hideAgain(UUID)
+        case keep(ScreenBox)
+        case nothing
     }
 
-    /// The mark a click here is about, if it is one that is already on the picture.
-    func marked(at point: CGPoint, in size: CGSize, target: ScreenBox? = nil) -> Marker? {
-        Marker.hit(at: point, in: size, among: markers, reach: Self.hitReach)
-            ?? target.flatMap { Marker.around($0.rect, in: size, among: markers) }
-    }
-
-    func click(at point: CGPoint, in size: CGSize, target: ScreenBox? = nil) {
-        // A click away from a written note only finishes it.
-        if tool.marks, let id = editing, markers.contains(where: { $0.id == id && !$0.note.isEmpty }) {
-            editing = nil
-            return
-        }
+    func meaning(of point: CGPoint, in size: CGSize) -> Click {
+        let free = NSEvent.modifierFlags.contains(.command)
+        let target = free ? nil : Marker.target(at: point, in: things(in: size), picture: CGRect(origin: .zero, size: size), finest: tool == .hide)
         switch tool {
         case .mark:
             // A click on an arrow or a box is about that mark, not a second one beside it.
-            if let marked = marked(at: point, in: size, target: target) {
-                editing = marked.id
-            } else if let target {
-                addBox(target.rect, corner: target.cornerRadius, in: size)
-            } else {
-                let marker = Marker(x: point.x / size.width, y: point.y / size.height)
-                markers.append(marker)
-                editing = marker.id
-            }
+            if let there = Marker.hit(at: point, in: size, among: markers, reach: Self.hitReach)
+                ?? target.flatMap({ Marker.around($0.rect, in: size, among: markers) }) { return .write(there.id) }
+            if let target { return .box(target) }
+            return editing == nil || free ? .pin(Marker(x: point.x / size.width, y: point.y / size.height)) : .finish
         case .arrow:
-            addArrow(to: point, in: size)
+            // An arrow can point anywhere, so after a written note only a click on something is
+            // sure to mean another one.
+            let written = markers.contains { $0.id == editing && !$0.note.isEmpty }
+            return written && target == nil && !free ? .finish : .arrow(.pointing(to: point, in: size, note: Self.noteRoom))
         case .hide:
             let spot = CGPoint(x: point.x / size.width, y: point.y / size.height)
-            if let known = hidden.firstIndex(where: { $0.off == true && $0.contains(spot) }) {
-                hidden[known].off = nil
-            } else if let target {
-                cover(target.rect, in: size)
-            }
+            if let known = hidden.first(where: { $0.off == true && $0.contains(spot) }) { return .hideAgain(known.id) }
+            return target.map(Click.hide) ?? .nothing
         case .crop:
-            if let target { keep(target.rect, in: size) }
+            return target.map(Click.keep) ?? .nothing
         case .background:
-            break
+            return .nothing
         }
+    }
+
+    func click(at point: CGPoint, in size: CGSize) {
+        switch meaning(of: point, in: size) {
+        case .write(let id): editing = id
+        case .box(let box): addBox(box.rect, corner: box.cornerRadius, in: size)
+        case .arrow(let marker), .pin(let marker): place(marker)
+        case .finish: editing = nil
+        case .hide(let box): cover(box.rect, in: size)
+        case .hideAgain(let id): if let index = hidden.firstIndex(where: { $0.id == id }) { hidden[index].off = nil }
+        case .keep(let box): keep(box.rect, in: size)
+        case .nothing: break
+        }
+    }
+
+    /// Adds a mark and opens its note.
+    private func place(_ marker: Marker) {
+        markers.append(marker)
+        save()
+        editing = marker.id
+    }
+
+    /// The side where a mark's note covers the least. An arrow's follows the arrow instead.
+    private func calmSide(of id: UUID) -> Marker.Side? {
+        guard let small, let index = markers.firstIndex(where: { $0.id == id }), markers[index].arrowTail == nil else { return nil }
+        var markers = markers
+        if markers[index].note.isEmpty { markers[index].note = Self.prompt }
+        return Annotator.noteLayout(for: markers, numbered: showsNumbers, on: item, small: small, ShelfExports.options)?.notes[index].side
     }
 
     /// Picks the part a crop keeps.
@@ -239,11 +261,11 @@ final class MarkupModel {
         crop = part.applying(CGAffineTransform(scaleX: 1 / size.width, y: 1 / size.height))
     }
 
-    func addArrow(to tip: CGPoint, from start: CGPoint? = nil, in size: CGSize) {
-        let marker = Marker.pointing(to: tip, from: start, in: size)
-        markers.append(marker)
-        fresh = marker.id
-        save()
+    /// About how much room a note takes beside an arrow's tail, on screen.
+    private static let noteRoom: CGFloat = 120
+
+    func addArrow(to tip: CGPoint, from start: CGPoint, in size: CGSize) {
+        place(Marker.pointing(to: tip, from: start, in: size))
     }
 
     func addBox(_ rect: CGRect, corner: CGFloat?, in size: CGSize) {
@@ -252,27 +274,22 @@ final class MarkupModel {
         guard !cut.isEmpty else { return }
         var marker = Marker(cut, on: bounds, cornerRadius: corner)
         marker.style = boxStyle
-        markers.append(marker)
-        fresh = marker.id
-        save()
+        place(marker)
     }
 
-    /// Turns a box into a highlight, or back.
-    func toggleHighlight(_ id: UUID) {
-        guard let index = markers.firstIndex(where: { $0.id == id && $0.width != nil }) else { return }
-        boxStyle = markers[index].style == .highlight ? .outline : .highlight
+    /// Whether the open box, or the next one, is a highlight.
+    var highlights: Bool { (markers.first { $0.id == editing && $0.width != nil }?.style ?? boxStyle) == .highlight }
+
+    /// Turns the open box into a highlight or back, and the ones that follow with it.
+    func toggleHighlight() {
+        boxStyle = highlights ? .outline : .highlight
+        guard let index = markers.firstIndex(where: { $0.id == editing && $0.width != nil }) else { return }
         markers[index].style = boxStyle
         save()
     }
 
-    /// The mark that typing would write a note for: the one just placed, while it has no words.
-    var markForTyping: Marker? {
-        markers.first { $0.id == fresh && $0.note.isEmpty }
-    }
-
     func remove(_ marker: Marker) {
         editing = nil
-        fresh = nil
         markers.removeAll { $0.id == marker.id }
         save()
     }
@@ -299,34 +316,49 @@ final class MarkupModel {
         Binding(
             get: { self.markers.first { $0.id == id }?.note ?? "" },
             set: { text in
-                if let index = self.markers.firstIndex(where: { $0.id == id }) { self.markers[index].note = text }
+                // The field also sets its text as it opens, which changes nothing.
+                guard let index = self.markers.firstIndex(where: { $0.id == id }), self.markers[index].note != text else { return }
+                self.markers[index].note = text
+                // The note stays on the side it was typed on, in the picture sent too.
+                if self.markers[index].side == nil, id == self.editing { self.markers[index].side = self.openSide }
             })
     }
 
-    /// Puts a note on the side of its number that the pointer is on. `point` and `size` are
-    /// in the picture's own points on screen.
-    func pull(_ id: UUID, toward point: CGPoint, in size: CGSize) {
-        guard let index = markers.firstIndex(where: { $0.id == id }), size != .zero else { return }
-        let anchor = markers[index].anchor
-        let dx = point.x - anchor.x * size.width
-        let dy = point.y - anchor.y * size.height
-        markers[index].side = abs(dx) > abs(dy) ? (dx > 0 ? .right : .left) : (dy > 0 ? .below : .above)
+    /// Puts a note on the side of its mark that the pointer is on.
+    func pull(_ id: UUID, to side: Marker.Side) {
+        guard let index = markers.firstIndex(where: { $0.id == id }) else { return }
+        markers[index].side = side
+        if id == editing { openSide = side }
     }
 
+    /// Moves a pin, a box, or an arrow's tail with its note. The arrow goes on pointing at the same thing.
     func move(_ id: UUID, to point: CGPoint, in size: CGSize) {
         guard let index = markers.firstIndex(where: { $0.id == id }) else { return }
-        if let tail = markers[index].arrowTail {
-            let tip = CGPoint(x: markers[index].x, y: markers[index].y)
-            let dx = min(max(point.x / size.width - tail.x, -min(tail.x, tip.x)), 1 - max(tail.x, tip.x))
-            let dy = min(max(point.y / size.height - tail.y, -min(tail.y, tip.y)), 1 - max(tail.y, tip.y))
-            markers[index].arrowTail = CGPoint(x: tail.x + dx, y: tail.y + dy)
-            markers[index].x += dx
-            markers[index].y += dy
+        let x = point.x / size.width, y = point.y / size.height
+        if markers[index].arrowTail != nil {
+            let tail = CGPoint(x: min(max(x, 0), 1), y: min(max(y, 0), 1))
+            guard clears(tail, CGPoint(x: markers[index].x, y: markers[index].y), in: size) else { return }
+            markers[index].arrowTail = tail
+            markers[index].side = nil
             return
         }
-        // A box moves with its number, and stays on the picture.
-        markers[index].x = min(max(point.x / size.width, 0), 1 - (markers[index].width ?? 0))
-        markers[index].y = min(max(point.y / size.height, 0), 1 - (markers[index].height ?? 0))
+        // A box stays on the picture.
+        markers[index].x = min(max(x, 0), 1 - (markers[index].width ?? 0))
+        markers[index].y = min(max(y, 0), 1 - (markers[index].height ?? 0))
+    }
+
+    /// Points an arrow at something else. Its tail and its note stay.
+    func aim(_ id: UUID, at point: CGPoint, in size: CGSize) {
+        guard let index = markers.firstIndex(where: { $0.id == id }), let tail = markers[index].arrowTail else { return }
+        let tip = CGPoint(x: min(max(point.x / size.width, 0), 1), y: min(max(point.y / size.height, 0), 1))
+        guard clears(tail, tip, in: size) else { return }
+        (markers[index].x, markers[index].y) = (tip.x, tip.y)
+        markers[index].side = nil
+    }
+
+    /// An arrow shorter than this on screen is only a head.
+    private func clears(_ tail: CGPoint, _ tip: CGPoint, in size: CGSize) -> Bool {
+        hypot((tail.x - tip.x) * size.width, (tail.y - tip.y) * size.height) > 30
     }
 
     // MARK: Hiding

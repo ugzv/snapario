@@ -38,6 +38,8 @@ nonisolated struct NoteLayout {
     var color: NSColor
     var fontSize: CGFloat
     var radius: CGFloat
+    /// How wide a note's words run before they wrap.
+    var widest: CGFloat
     /// Space between a label's edge and its words.
     var inset: CGSize
     var notes: [Note] = []
@@ -49,12 +51,6 @@ nonisolated struct NoteLayout {
         min(max(width * scale / 52, finishedFont.lowerBound), finishedFont.upperBound) / scale
     }
 
-    /// How far off a box's corner its number sits, each way, in number radii: just enough
-    /// for the circle to touch the corner and stay out of the box.
-    static let numberOffset: CGFloat = 0.7
-    /// The pin that marks a bare spot with no number, in number radii.
-    static let pinRadius: CGFloat = 0.45
-
     /// `image` may be a small copy of the picture: it is only looked at, not drawn on.
     /// `width` and `height` are the full picture's pixels; `scale` is how much the finished
     /// picture is shrunk, 1 for not at all.
@@ -65,41 +61,28 @@ nonisolated struct NoteLayout {
         fontSize = Self.fontSize(width: width, scale: scale)
         radius = (fontSize * 0.95).rounded()
         inset = CGSize(width: (fontSize * 0.6).rounded(), height: (fontSize * 0.35).rounded())
-        let boxes = markers.map { marker -> CGRect? in
-            guard let w = marker.width, let h = marker.height else { return nil }
-            return CGRect(x: marker.x * width, y: marker.y * height, width: w * width, height: h * height)
-        }
-        // A box's number sits off its corner, so it never covers what the box is around. At
-        // the picture's edge it is pushed back inside.
-        let radius = self.radius
-        let spots = zip(markers, boxes).map { marker, box -> CGPoint in
-            guard let box else { return CGPoint(x: marker.anchor.x * width, y: marker.anchor.y * height) }
-            let off = radius * Self.numberOffset
-            return CGPoint(x: min(max(box.minX - off, radius), width - radius), y: min(max(box.minY - off, radius), height - radius))
-        }
         color = view.map { $0.clearestColor(near: markers.map { CGPoint(x: $0.x, y: $0.y) }) } ?? Self.palette[0]
+        let radius = radius
+        let spots = markers.map { NoteSpot($0, in: CGSize(width: width, height: height), radius: radius, numbered: numbered) }
 
         let bounds = CGRect(x: 0, y: 0, width: width, height: height)
         let margin = (fontSize * 0.4).rounded()
+        // A note right up against other words looks as bad as one on top of them.
+        let air = radius * 0.4
         // A small picture gives its notes a larger share of its width, or they wrap to slivers.
-        let widest = max(width * 0.42, min(width * 0.8, fontSize * 12))
-        // What sits on each spot: its number, a pin, or nothing when the shape speaks for itself.
-        let badges = markers.map { marker -> CGFloat in
-            if numbered { return radius }
-            return marker.width != nil || marker.arrowTail != nil ? 0 : radius * Self.pinRadius
-        }
-        var taken = zip(spots, badges).map { spot, badge in
-            CGRect(x: spot.x - max(badge, 1), y: spot.y - max(badge, 1), width: max(badge, 1) * 2, height: max(badge, 1) * 2)
+        widest = max(width * 0.42, min(width * 0.8, fontSize * 12))
+        var taken = spots.map { spot in
+            CGRect(origin: spot.center, size: .zero).insetBy(dx: -max(spot.badge, 1), dy: -max(spot.badge, 1))
         }
         // A note keeps off the boxes too: what is inside one is what it is about.
-        taken += boxes.compactMap { $0 }
+        taken += spots.compactMap(\.box)
 
         for (index, marker) in markers.enumerated() {
-            let center = spots[index]
-            let corner = boxes[index].flatMap { marker.cornerRadius(in: $0.size) }
+            let spot = spots[index]
+            let corner = spot.box.flatMap { marker.cornerRadius(in: $0.size) }
             let words = marker.note.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !words.isEmpty else {
-                notes.append(Note(number: index + 1, text: "", center: center, box: boxes[index], cornerRadius: corner, style: marker.style, label: nil, side: .right))
+                notes.append(Note(number: index + 1, text: "", center: spot.center, box: spot.box, cornerRadius: corner, style: marker.style, label: nil, side: .right))
                 continue
             }
             let measured = NSAttributedString(string: words, attributes: [.font: font])
@@ -107,33 +90,24 @@ nonisolated struct NoteLayout {
             let size = CGSize(
                 width: ceil(measured.width) + inset.width * 2,
                 height: max(ceil(measured.height) + inset.height * 2, radius * 2))
-            let reach = badges[index] + radius * 0.35
 
-            // Try each side of the number and keep the one that covers the least: no other
-            // note, and the calmest part of the picture, so text and controls stay visible.
+            // Try each side and keep the one that covers the least: no other note, and the
+            // calmest part of the picture, so text and controls stay visible. An arrow's note
+            // stays in line with it, and only gives way to the edge or to another mark.
             var best: (rect: CGRect, side: Side, cost: Double)?
-            // A side the user dragged the note to is kept as it is.
-            for (order, side) in (marker.side.map { [$0] } ?? Side.allCases).enumerated() {
-                var rect = CGRect(origin: .zero, size: size)
-                switch side {
-                case .right: rect.origin = CGPoint(x: center.x + reach, y: center.y - size.height / 2)
-                case .left: rect.origin = CGPoint(x: center.x - reach - size.width, y: center.y - size.height / 2)
-                case .below: rect.origin = CGPoint(x: center.x - size.width / 2, y: center.y + reach)
-                case .above: rect.origin = CGPoint(x: center.x - size.width / 2, y: center.y - reach - size.height)
-                }
-                // Slide along the edge it runs into, but never onto its own number.
-                let slid = CGRect(
-                    x: min(max(rect.minX, margin), max(width - size.width - margin, margin)),
-                    y: min(max(rect.minY, margin), max(height - size.height - margin, margin)),
-                    width: size.width, height: size.height)
+            // The side it was typed on or dragged to is kept as it is.
+            for (order, side) in (marker.side.map { [$0] } ?? spot.sides).enumerated() {
+                let slid = spot.place(size, on: side, margin: margin)
                 let own = taken[index]
-                var cost = (view?.busyness(of: slid, in: bounds) ?? 0) + Double(order) * 0.004
+                let pointed = marker.arrowTail != nil
+                var cost = (view?.busyness(of: slid.insetBy(dx: -air, dy: -air), in: bounds) ?? 0) + Double(order) * (pointed ? 0.5 : 0.004)
+                if pointed, !spot.fits(size, on: side, margin: margin) { cost += 0.75 }
                 if slid.intersects(own.insetBy(dx: -radius * 0.2, dy: -radius * 0.2)) { cost += 10 }
                 for (other, rect) in taken.enumerated() where other != index && rect.intersects(slid) { cost += 2 }
                 if best == nil || cost < best!.cost { best = (slid, side, cost) }
             }
             taken.append(best!.rect)
-            notes.append(Note(number: index + 1, text: words, center: center, box: boxes[index], cornerRadius: corner, style: marker.style, label: best!.rect, side: best!.side))
+            notes.append(Note(number: index + 1, text: words, center: spot.center, box: spot.box, cornerRadius: corner, style: marker.style, label: best!.rect, side: best!.side))
         }
     }
 }
