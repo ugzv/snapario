@@ -167,10 +167,8 @@ final class AreaCapture {
                 for await found in group { view?.boxes += found }
             }
             guard let boxes = view?.boxes else { return }
-            let complete = await Task.detached(priority: .userInitiated) {
-                ScreenBoxes.addingForeground(to: boxes, in: image, size: size)
-            }.value
-            view?.boxes = complete
+            let read = await ScreenBoxes.read(boxes, in: image, size: size, windows: windows)
+            view?.boxes = read
         }
     }
 

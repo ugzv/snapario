@@ -265,8 +265,10 @@ final class SelectionView: NSView {
                 guard let picture = await events?.picture(id)?.image, let rect = state.marking?.rect else { return }
                 state.marking?.picture = picture
                 // Its own things, without whatever was in front of it.
-                let found = await Task.detached(priority: .userInitiated) { ScreenBoxes.find(in: picture, size: rect.size) }.value
-                marking?.boxes = found.map { $0.offsetBy(dx: rect.minX, dy: rect.minY) }
+                let size = rect.size
+                let found = await Task.detached(priority: .userInitiated) { ScreenBoxes.find(in: picture, size: size) }.value
+                let read = await ScreenBoxes.read(found, in: picture, size: size)
+                marking?.boxes = read.map { $0.offsetBy(dx: rect.minX, dy: rect.minY) }
             }
         }
         if let thing { marking?.add(thing) }

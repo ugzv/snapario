@@ -1,59 +1,9 @@
 import CoreGraphics
-import Vision
 
 /// Finds photos and other pictures. Neighbouring pixels in them differ a little, across and
 /// down: more than the one step at a time of an interface's gradient, and far less than the
 /// edges of writing.
 enum Pictures {
-    /// Only large photo backgrounds get a second pass. Vision returns geometry
-    /// here. No recognized strings are retained or used for classification.
-    static func foreground(in image: CGImage, size: CGSize, boxes: [ScreenBox]) -> [ScreenBox] {
-        let banners = boxes.filter { $0.kind == .picture && isBanner($0.rect) }
-        guard !banners.isEmpty else { return [] }
-        let request = VNRecognizeTextRequest()
-        request.recognitionLevel = .fast
-        request.usesLanguageCorrection = false
-        request.minimumTextHeight = 0.008
-        do { try VNImageRequestHandler(cgImage: image).perform([request]) } catch { return [] }
-        let controls = boxes.filter { $0.kind == .surface && $0.rect.height <= 88 && $0.rect.width <= 440 }
-        let rows = (request.results ?? []).map { observation in
-            observation.boundingBox.upsideDown.scaled(to: size).integral
-        }
-        let free = rows.filter { row in
-            !controls.contains { $0.rect.insetBy(dx: -3, dy: -3).contains(row) }
-        }
-        return banners.flatMap { overlays(free, in: $0.rect) }
-    }
-
-    private static func isBanner(_ rect: CGRect) -> Bool { rect.width >= 480 && rect.height >= 180 }
-
-    static func overlays(_ rows: [CGRect], in picture: CGRect) -> [ScreenBox] {
-        guard isBanner(picture) else { return [] }
-        let lines = rows.filter {
-            $0.height >= 7 && $0.width >= max(32, $0.height * 1.5) && picture.contains($0)
-        }.sorted { $0.minY < $1.minY }
-        var groups: [CGRect] = []
-        var used = Set<Int>()
-        for i in lines.indices where !used.contains(i) {
-            var block = lines[i], last = block
-            for j in lines.indices.dropFirst(i + 1) where !used.contains(j) {
-                let next = lines[j]
-                let gap = next.minY - last.maxY
-                if gap > last.height { break }
-                let insetHeading = min(last.height, next.height) >= 36 && gap <= last.height / 4
-                    && next.minX >= last.minX && next.maxX <= last.maxX
-                guard gap >= -last.height / 4, abs(last.height - next.height) <= max(4, last.height / 3),
-                      abs(last.minX - next.minX) <= 10 || abs(last.midX - next.midX) <= 12 || insetHeading,
-                      next.maxY - block.minY < picture.height * 0.8 else { continue }
-                block = block.union(next)
-                last = next
-                used.insert(j)
-            }
-            groups.append(block)
-        }
-        return groups.map { ScreenBox($0, .label) }
-    }
-
     /// White lettering over a darkened photo footer. Require two aligned lines
     /// with a clear gutter to avoid turning bright patches into targets.
     static func caption(in photo: CGRect, rgba: [UInt8], width: Int, scale: Int) -> [ScreenBox] {

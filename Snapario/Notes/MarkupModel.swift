@@ -57,11 +57,11 @@ final class MarkupModel {
 
     func learn(_ boxes: [ScreenBox], at size: CGSize) { (things, scanned) = (boxes, size) }
 
-    nonisolated static func things(in url: URL) -> (boxes: [ScreenBox], size: CGSize) {
+    nonisolated static func things(in url: URL) async -> (boxes: [ScreenBox], size: CGSize) {
         guard let image = Upright.image(at: url) else { return ([], .zero) }
         let factor = min(1, 1800 / CGFloat(max(image.width, image.height)))
         let size = CGSize(width: CGFloat(image.width) * factor, height: CGFloat(image.height) * factor)
-        return (ScreenBoxes.find(in: image, size: size), size)
+        return (await ScreenBoxes.read(ScreenBoxes.find(in: image, size: size), in: image, size: size), size)
     }
 
     func things(in size: CGSize) -> [ScreenBox] {

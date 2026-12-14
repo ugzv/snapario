@@ -105,7 +105,7 @@ func thingsOnScreen(name: String, rect: CGRect, kind: ScreenBox.Kind) {
 // MARK: Photos and rows
 
 /// Fills `rect` with grain of the size a photo has, from a fixed seed.
-private func grain(_ context: CGContext, _ rect: CGRect, base: CGFloat = 0.5) {
+func grain(_ context: CGContext, _ rect: CGRect, base: CGFloat = 0.5) {
     var seed: UInt64 = 7
     for y in stride(from: Int(rect.minY), to: Int(rect.maxY), by: 1) {
         for x in stride(from: Int(rect.minX), to: Int(rect.maxX), by: 1) {
@@ -548,22 +548,6 @@ private func write(_ context: CGContext, _ x: Int, _ y: Int, words: Int, letter:
     let levels = SmartSelect.levels(at: CGPoint(x: 218, y: 80), in: boxes, window: nil)
     try #require(!levels.isEmpty)
     #expect(levels[SmartSelect.likely(levels)].rect.isClose(to: CGRect(x: 46, y: 58, width: 346, height: 55), within: 3), "\(boxes)")
-}
-
-@Test func bannerCaptionCombinesOnlyAlignedLinesAndLeavesThumbnailWhole() {
-    let banner = CGRect(x: 0, y: 80, width: 900, height: 310)
-    let heading = CGRect(x: 24, y: 100, width: 240, height: 48)
-    let second = CGRect(x: 25, y: 160, width: 340, height: 47)
-    let label = CGRect(x: 24, y: 240, width: 180, height: 14)
-    let words = [heading, second, label, CGRect(x: 660, y: 234, width: 118, height: 15)]
-    let found = Pictures.overlays(words, in: banner)
-    #expect(found.contains { $0.rect == heading.union(second) })
-    #expect(found.contains { $0.rect == label })
-    #expect(!found.contains { $0.rect.intersects(label) && $0.rect.intersects(heading) })
-    let inset = CGRect(x: 54, y: 146, width: 140, height: 38)
-    #expect(Pictures.overlays([heading, inset], in: banner).map(\.rect) == [heading.union(inset)])
-    let thumbnail = CGRect(x: 10, y: 180, width: 224, height: 104)
-    #expect(Pictures.overlays(words, in: thumbnail).isEmpty)
 }
 
 @Test func wideButtonOnLargePhotoIsNotMistakenForAStripOfBackground() throws {

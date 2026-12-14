@@ -73,6 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             timeout.hide(after: ShelfTimeout.unused)
         }
         self.capture = capture
+        if !isChecking { ScreenBoxes.warmUp() }
         hotKeys = isChecking ? [] : [
             HotKey(.record) { capture.toggleRecording() },
             HotKey(.recordScreen) { capture.toggleRecording(wholeScreen: true) },

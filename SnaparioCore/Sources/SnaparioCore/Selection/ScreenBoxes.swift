@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// One thing seen on a picture of a screen.
 public struct ScreenBox: Hashable, Sendable {
@@ -21,6 +22,8 @@ public struct ScreenBox: Hashable, Sendable {
     public var kind: Kind
     /// The measured corner in screen points. Nil means the outline was uncertain.
     public var cornerRadius: CGFloat?
+    /// The blank round a whole paragraph or line that was read. Nil for anything else.
+    public var room: CGFloat?
 
     public func offsetBy(dx: CGFloat, dy: CGFloat) -> Self {
         var moved = self
@@ -84,17 +87,31 @@ public enum ScreenBoxes {
     }
 
     /// The things on a picture of a screen that is `size` points large, in those points,
-    /// counted from its top left.
+    /// counted from its top left. By the pixels alone, which is quick: `read` then sets right
+    /// what is writing.
     public static func find(in image: CGImage, size: CGSize) -> [ScreenBox] {
-        addingForeground(to: geometry(in: image, size: size), in: image, size: size)
+        geometry(in: image, size: size)
     }
 
-    /// The capture overlay shows each window as soon as its geometry is ready.
-    /// Then it checks for writing over photos once per display.
-    public static func addingForeground(to boxes: [ScreenBox], in image: CGImage, size: CGSize) -> [ScreenBox] {
-        let words = Pictures.foreground(in: image, size: size, boxes: boxes)
-        return words.isEmpty ? boxes : distinct(boxes + words)
+    /// Lines, paragraphs and icons as a person reads them, in place of what the gaps between
+    /// pixels suggested. `windows` keep a line in one from running on into the next.
+    public static func read(_ boxes: [ScreenBox], in image: CGImage, size: CGSize, windows: [CGRect] = []) async -> [ScreenBox] {
+        // The reader does part of its work in Swift tasks. Waiting for it in one of those can
+        // leave it no thread to finish on.
+        await withCheckedContinuation { done in
+            reader.async { done.resume(returning: Reading.refine(boxes, in: image, size: size, windows: windows)) }
+        }
     }
+
+    /// Loads the reader ahead of the first capture. After an install that can take half a minute.
+    public static func warmUp() {
+        reader.async {
+            guard let blank = CGContext.rgba(256, 64)?.makeImage() else { return }
+            _ = Reading.refine([], in: blank, size: CGSize(width: 256, height: 64))
+        }
+    }
+
+    private static let reader = DispatchQueue(label: "Reading", qos: .userInitiated)
 
     private static func geometry(in image: CGImage, size: CGSize) -> [ScreenBox] {
         // Read at two pixels to a point when the picture has them: halved first, a divider
@@ -145,7 +162,8 @@ public enum ScreenBoxes {
             let at = (min(max(y, 0), height - 1) * scale * pixelsWide + min(max(x, 0), width - 1) * scale) * 4
             return Int(rgba[at]) + Int(rgba[at + 1]) + Int(rgba[at + 2])
         }
-        let flats = surfaces(left: left, above: above, width: width, height: height)
+        let (flats, firm) = surfaces(left: left, above: above, width: width, height: height)
+        pictures = pictures.flatMap { inFront(of: $0, firm, left: left, above: above, width: width) }
         for surface in flats {
             if let art = artwork(on: surface.rect, left: left, above: above, width: width, height: height),
                !pictures.contains(where: { $0.intersects(art) }) { pictures.append(art) }
@@ -154,7 +172,7 @@ public enum ScreenBoxes {
         let surfaces = (flats + rings)
             .filter { surface in
                 !pictures.contains { picture in
-                    straddles(surface.rect, picture) || isBackdrop(surface.rect, in: picture)
+                    !firm.contains(surface.rect) && straddles(surface.rect, picture) || isBackdrop(surface.rect, in: picture)
                 }
             }
         let (writing, rows) = detail(left: left, above: above, width: width, height: height, frames: surfaces.map(\.rect), pictures: pictures)
@@ -180,6 +198,10 @@ public enum ScreenBoxes {
         let frames = surfaces.map(\.rect).filter { card in
             // A surface as large as the picture is the page, not a frame.
             guard card.width * card.height < CGFloat(width * height) / 2 else { return false }
+            let inside = card.insetBy(dx: 2, dy: 2)
+            // Cells, or several photos, make it a table or a panel however full it is.
+            if pictures.count(where: { inside.contains($0) }) > 1
+                || surfaces.contains(where: { inside.contains($0.rect) && $0.rect.width >= 40 && $0.rect.height >= 16 }) { return false }
             if isFrame(card, of: pictures, writing: writing, width: width) { return true }
             let backdrop = color(Int(card.midX), Int(card.minY) + 3)
             return Groups.isOnePicture(card, edges: edges, width: width) { x, y in
@@ -317,7 +339,7 @@ public enum ScreenBoxes {
                 }
             }
         }
-        return matched >= 23 && outside <= 6
+        return matched >= (radius < 12 ? 21 : 23) && outside <= 6
     }
 
     /// Smooth bands in a thumbnail can be smaller than a button. A control on a picture
@@ -353,7 +375,8 @@ public enum ScreenBoxes {
 
     /// The flat parts whose outline is mostly their own, which makes them a rectangle and not
     /// the gap between other things.
-    private static func surfaces(left: [Bool], above: [Bool], width: Int, height: Int) -> [ScreenBox] {
+    /// `firm` are those with nearly all of their outline, so they are whole and in front.
+    private static func surfaces(left: [Bool], above: [Bool], width: Int, height: Int) -> (all: [ScreenBox], firm: [CGRect]) {
         let count = width * height
         var parent = [Int32](repeating: 0, count: count)
         func root(_ i: Int) -> Int {
@@ -387,10 +410,11 @@ public enum ScreenBoxes {
         }
         bounds[last.root] = last.box
 
-        return bounds.sorted { $0.key < $1.key }.compactMap { r, box in
+        var firm: [CGRect] = []
+        let all = bounds.sorted { $0.key < $1.key }.compactMap { r, box -> ScreenBox? in
             let w = box.maxX - box.minX + 1, h = box.maxY - box.minY + 1
             // A small shape that fills little of its own box is a letter, not a button.
-            guard w >= 22, h >= 14, box.size >= 120, max(w, h) >= 90 || box.size * 4 >= w * h * 3 else { return nil }
+            guard w >= 22, h >= 14, box.size >= 120, max(w, h) >= 90 || box.size * 2 >= w * h else { return nil }
             // The outline one pixel in, so a corner's soft edge does not count against it.
             var own = 0, seen = 0
             for x in stride(from: box.minX, through: box.maxX, by: 2) {
@@ -403,8 +427,43 @@ public enum ScreenBoxes {
                 if root(y * width + box.minX + 1) == r { own += 1 }
                 if root(y * width + box.maxX - 1) == r { own += 1 }
             }
-            guard own * 2 >= seen else { return nil }
-            return ScreenBox(CGRect(x: box.minX, y: box.minY, width: w, height: h), .surface)
+            // A small one with much writing on it needs a clear outline, or it is a letter.
+            guard own * 2 >= seen, max(w, h) >= 90 || box.size * 4 >= w * h * 3 || own * 8 >= seen * 7 else { return nil }
+            let rect = CGRect(x: box.minX, y: box.minY, width: w, height: h)
+            if w >= 160, h >= 80, own * 10 >= seen * 9 { firm.append(rect) }
+            return ScreenBox(rect, .surface)
+        }
+        return (all, firm)
+    }
+
+    /// The parts of a photo that show beside a dialog lying over it. With part of the gap
+    /// between two photos covered, the two would be taken for one.
+    private static func inFront(of picture: CGRect, _ firm: [CGRect], left: [Bool], above: [Bool], width: Int) -> [CGRect] {
+        guard let front = firm.first(where: { straddles($0, picture) && !picture.contains($0) }) else { return [picture] }
+        let over = picture.intersection(front)
+        let beside = [
+            CGRect(x: picture.minX, y: picture.minY, width: picture.width, height: over.minY - picture.minY),
+            CGRect(x: picture.minX, y: over.maxY, width: picture.width, height: picture.maxY - over.maxY),
+            CGRect(x: picture.minX, y: picture.minY, width: over.minX - picture.minX, height: picture.height),
+            CGRect(x: over.maxX, y: picture.minY, width: picture.maxX - over.maxX, height: picture.height),
+        ].filter { $0.width >= 24 && $0.height >= 24 }
+        guard let clear = beside.max(by: { $0.width * $0.height < $1.width * $1.height }) else { return [] }
+        // Columns with no edge at all for a few points part it, as between two photos.
+        var parts: [Range<Int>] = [], start: Int?, blank = 0
+        let rows = Int(clear.minY) + 2..<Int(clear.maxY) - 2
+        for x in Int(clear.minX)..<Int(clear.maxX) {
+            let plain = !rows.contains { left[$0 * width + x] || above[$0 * width + x] }
+            blank = plain ? blank + 1 : 0
+            if !plain, start == nil { start = x }
+            if blank == 3, let from = start { parts.append(from..<x - 2); start = nil }
+        }
+        if let from = start { parts.append(from..<Int(clear.maxX)) }
+        parts.removeAll { $0.count < 24 }
+        guard parts.count > 1 else { return [clear] }
+        return parts.map { x in
+            // Each runs on as far as nothing covers it.
+            let covered = over.minX < CGFloat(x.upperBound) && over.maxX > CGFloat(x.lowerBound)
+            return CGRect(x: CGFloat(x.lowerBound), y: covered ? clear.minY : picture.minY, width: CGFloat(x.count), height: covered ? clear.height : picture.height)
         }
     }
 
@@ -452,7 +511,7 @@ public enum ScreenBoxes {
                 continue
             }
             // Round buttons and short pills have too little straight border.
-            if h >= 20, h <= 256, w >= h - 2, w <= 3 * h, pixels.count <= 8 * (w + h),
+            if h >= 16, h <= 256, w >= h - 2, w <= (h < 30 ? 12 : 3) * h, pixels.count <= 8 * (w + h),
                followsCorners(bounds, radius: min(bounds.width, bounds.height) / 2, left: left, above: above, width: width) {
                 found.append(ScreenBox(bounds, .surface))
                 continue

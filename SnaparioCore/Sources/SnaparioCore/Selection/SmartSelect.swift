@@ -83,7 +83,11 @@ public enum SmartSelect {
                under.contains(where: { $0.isDetail && $0.rect.width >= box.rect.width * 2 && $0.rect.height <= box.rect.height * 1.7
                    && $0.rect.insetBy(dx: -2, dy: -2).contains(box.rect) }),
                !boxes.contains(where: { $0.isDetail && box.rect.contains($0.rect) }) { return }
-            if let last = levels.last {
+            if box.room != nil {
+                // What was read as one thing stands, not a part or a near copy of it.
+                while let last = levels.last, last.isDetail, area(box.rect) < area(last.rect) * 1.25
+                    || !box.rect.insetBy(dx: -3, dy: -3).contains(last.rect) { levels.removeLast() }
+            } else if let last = levels.last {
                 guard area(box.rect) >= area(last.rect) * 1.25,
                       box.rect.insetBy(dx: -3, dy: -3).contains(last.rect) else { return }
             }
@@ -144,7 +148,9 @@ public enum SmartSelect {
         // Preserve the clear space around a large isolated wordmark or icon.
         let rect = box.rect
         let padding: CGFloat
-        if box.kind == .group {
+        if let room = box.room {
+            padding = room
+        } else if box.kind == .group {
             padding = air
         } else if isIcon(rect) {
             padding = max(2, (20 - min(rect.width, rect.height)) / 2)
@@ -211,6 +217,18 @@ public enum SmartSelect {
                 return 1
             }
         }
+        // The blank of a strip of a card, such as its foot, is the card's: they share three sides.
+        if levels[0].kind == .surface {
+            var strip = 0
+            for next in levels.indices.dropFirst().dropLast() where levels[next].kind == .surface {
+                let a = levels[strip].rect, b = levels[next].rect
+                let shared = [a.minX - b.minX, a.maxX - b.maxX, a.minY - b.minY, a.maxY - b.maxY].count { abs($0) <= 3 }
+                guard shared >= 3, min(b.width, b.height) >= 140, area(b) <= area(levels[levels.count - 1].rect) * 0.3 else { break }
+                strip = next
+            }
+            if strip > 0 { return strip }
+        }
+        if let read = levels.firstIndex(where: { $0.room != nil }), levels[..<read].allSatisfy(\.isDetail) { index = read }
         while index + 1 < levels.count, levels[index].isDetail {
             let now = levels[index].rect
             // A label or an icon stands for the control around it.
@@ -222,12 +240,14 @@ public enum SmartSelect {
                 return levels[above].kind == .surface && rect.height <= 64
                     && (levels[above].cornerRadius != 0 || rect.width < rect.height * 1.4 || rect.height <= 44 && rect.width <= 480)
                     && (split || rect.width <= max(now.width * 3, rect.height * 4) && area(rect) <= max(area(now) * 9, 40 * 40))
-                    && rect.insetBy(dx: inset, dy: inset).contains(now)
+                    && rect.insetBy(dx: inset, dy: min(inset, 2)).contains(now)
             }
             guard let above = levels.indices.dropFirst(index + 1).first(where: { levels[$0].kind != .group }) else { break }
             let next = levels[above]
             if let control {
                 index = control
+            } else if levels[index].room != nil {
+                break
             } else if isIcon(now), next.rect.width > now.width * 6 {
                 break
             } else if levels[index].kind == .content,

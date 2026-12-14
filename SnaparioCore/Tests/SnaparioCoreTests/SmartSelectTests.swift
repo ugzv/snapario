@@ -309,3 +309,12 @@ func cropping(name: String, boxes: [ScreenBox], from: CGPoint, to: CGPoint, expe
     picks.undo()
     #expect(picks.items.map(\.screen) == [2])
 }
+
+/// The foot of a card is picked as the card, while one half of a switch stays itself.
+@Test func blankStripOfACardMeansTheWholeCard() {
+    let screen = surface(0, 0, 1440, 900)
+    let foot = surface(100, 400, 280, 70), body = surface(100, 270, 280, 200), card = surface(100, 100, 280, 370)
+    #expect(SmartSelect.likely([foot, body, card, screen]) == 2)
+    #expect(SmartSelect.likely([surface(100, 100, 60, 32), surface(100, 100, 120, 32), screen]) == 0)
+    #expect(SmartSelect.likely([surface(0, 0, 240, 900), screen]) == 0)
+}

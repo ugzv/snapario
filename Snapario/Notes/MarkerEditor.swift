@@ -75,7 +75,7 @@ private struct EditorCanvas: View {
         .task {
             let url = item.url
             model.small = await Task.detached(priority: .userInitiated) { Upright.image(at: url, limit: 480) }.value
-            let found = await Task.detached(priority: .userInitiated) { MarkupModel.things(in: url) }.value
+            let found = await Task.detached(priority: .userInitiated) { await MarkupModel.things(in: url) }.value
             model.learn(found.boxes, at: found.size)
         }
         .onAppear {
