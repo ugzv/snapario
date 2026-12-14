@@ -28,9 +28,10 @@ final class SelectionState {
     var windowMode = false
     /// What a click would take: the thing under the pointer, or in window mode its window.
     var target: Target?
-    /// Where the target is among the things scrolling goes through, smallest first. Apart from
-    /// the target, as it can change while the target stays.
-    var levels = (index: 0, count: 1)
+    /// What the target is, and whether scrolling goes to something larger or smaller. Apart
+    /// from the target, as these can change while the target stays.
+    var thing = Thing.card
+    var hasLevels = false
     /// A possible end for the drag, separate from the area that will be saved.
     var suggestion: CGPoint?
     /// Where the choices along the edge of the screen are, when they show.

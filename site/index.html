@@ -35,6 +35,11 @@
   <symbol id="i-video" viewBox="0 0 24 24"><rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="m15.5 10.5 6-3.2v9.4l-6-3.2"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><g class="solid"><circle cx="5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="19" cy="12" r="1.9"/></g></symbol>
   <symbol id="i-area" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3" stroke-dasharray="3.6 3.2"/></symbol>
+  <symbol id="i-kind-text" viewBox="0 0 24 24"><path d="M4 6h16M4 12h11M4 18h14"/></symbol>
+  <symbol id="i-kind-image" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><circle cx="8.5" cy="10" r="1.4"/><path d="m4 17.5 5-4 3.5 2.5 3.5-4 4.5 4.5"/></symbol>
+  <symbol id="i-kind-bar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 8h17" stroke-width="4"/></symbol>
+  <symbol id="i-kind-card" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="10" rx="2"/><path d="M5 17h14M5 20.5h9"/></symbol>
+  <symbol id="i-kind-group" viewBox="0 0 24 24"><rect x="3" y="5" width="8" height="14" rx="2"/><rect x="14.5" y="5" width="6.5" height="5" rx="1.5"/><rect x="14.5" y="14" width="6.5" height="5" rx="1.5"/></symbol>
   <symbol id="i-window" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M3 9.5h18"/></symbol>
   <symbol id="i-screen" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><rect class="solid" x="5.8" y="7.8" width="12.4" height="8.4" rx="1.2"/></symbol>
   <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20l1-4.2L16 4.8a2 2 0 0 1 2.8 0l.4.4a2 2 0 0 1 0 2.8L8.2 19Z"/></symbol>
@@ -123,7 +128,7 @@
       <div class="screen">
         <div class="scene">
           <div class="wall" aria-hidden="true"><i></i><i></i><i></i></div>
-          <div class="menubar" data-name="the menu bar">
+          <div class="menubar" data-name="the menu bar" data-kind="bar">
             <b>Safari</b><span>File</span><span>Edit</span><span>View</span><span>History</span><span>Window</span>
             <span class="menubar-end"><button type="button" data-glyph aria-label="Show or hide the shelf"><svg class="ico"><use href="#i-glyph"/></svg></button><span>Thu 21:02</span></span>
           </div>
@@ -131,18 +136,18 @@
           <div class="win browser">
             <div class="titlebar" aria-hidden="true"><i></i><i></i><i></i><span class="url">youtube.com/watch?v=7hQ2</span></div>
             <div class="yt-page">
-              <div class="yt-top" aria-hidden="true" data-name="the search bar"><i class="yt-menu"></i><span class="yt-logo"><i></i>YouTube</span><span class="yt-search">Search</span><span class="yt-me">S</span></div>
+              <div class="yt-top" aria-hidden="true" data-name="the search bar" data-kind="bar"><i class="yt-menu"></i><span class="yt-logo"><i></i>YouTube</span><span class="yt-search">Search</span><span class="yt-me">S</span></div>
               <div class="yt-video">
-                <div class="pic-photo" data-source="scene" data-frame data-name="the video">
+                <div class="pic-photo" data-source="scene" data-frame data-name="the video" data-kind="image">
                   <img src="/assets/photos/tram.jpg" width="1280" height="720" alt="">
                   <span class="caption">Day 1 · Alfama at sunset</span>
-                  <i class="spot" data-spot data-name="the tram"></i>
+                  <i class="spot" data-spot data-name="the tram" data-kind="image"></i>
                 </div>
                 <div class="yt-controls" aria-hidden="true"><i class="yt-progress"></i><svg class="ico"><use href="#i-pause"/></svg><span>6:12 / 14:08</span></div>
               </div>
-              <p class="yt-title" data-name="the video's title">48 hours in Lisbon: what to see first</p>
-              <div class="yt-channel" data-name="the channel"><i>ST</i><p><b>Slow Travel Notes</b><span>City breaks without the rush</span></p><em>Subscribe</em></div>
-              <div class="yt-desc" data-name="the chapters">
+              <p class="yt-title" data-name="the video's title" data-kind="text">48 hours in Lisbon: what to see first</p>
+              <div class="yt-channel" data-name="the channel" data-kind="group"><i>ST</i><p><b>Slow Travel Notes</b><span>City breaks without the rush</span></p><em>Subscribe</em></div>
+              <div class="yt-desc" data-name="the chapters" data-kind="group">
                 <p><b>00:00</b> Where to stay</p>
                 <p><b>06:12</b> The tram up the hill</p>
                 <p><b>11:40</b> The best sunset spot</p>
@@ -153,18 +158,18 @@
           <div class="win slack-win" data-slack>
             <div class="slack-top" aria-hidden="true"><i></i><i></i><i></i></div>
             <div class="slack-body">
-              <div class="slack-side" data-name="the channel list">
+              <div class="slack-side" data-name="the channel list" data-kind="card">
                 <b>Flatmates</b>
                 <p>Channels</p><span># general</span><span class="on"># may-trip</span><span># photos</span><span># random</span>
                 <p>Direct messages</p><span><i></i>Maya Chen</span><span><i></i>Leo Park</span>
               </div>
               <div class="slack-main" data-drop>
-                <p class="slack-head" data-name="the channel header"><b># may-trip</b><span>4 members</span></p>
+                <p class="slack-head" data-name="the channel header" data-kind="bar"><b># may-trip</b><span>4 members</span></p>
                 <div class="slack-log" data-log>
-                  <div class="msg" data-name="the message"><i class="av leo">L</i><div><p><b>Leo Park</b><time>20:51</time></p><p>We said May. Where are we going?</p></div></div>
-                  <div class="msg" data-name="the message"><i class="av maya">M</i><div><p><b>Maya Chen</b><time>20:57</time></p><p>Somewhere with sun and good food.</p></div></div>
+                  <div class="msg" data-name="the message" data-kind="group"><i class="av leo">L</i><div><p><b>Leo Park</b><time>20:51</time></p><p>We said May. Where are we going?</p></div></div>
+                  <div class="msg" data-name="the message" data-kind="group"><i class="av maya">M</i><div><p><b>Maya Chen</b><time>20:57</time></p><p>Somewhere with sun and good food.</p></div></div>
                 </div>
-                <div class="composer" data-name="the message box">
+                <div class="composer" data-name="the message box" data-kind="card">
                   <div class="attach" data-attach hidden></div>
                   <p class="composer-text"><span data-typed></span><i class="caret"></i><em data-placeholder>Message #may-trip</em></p>
                   <p class="composer-tools" aria-hidden="true"><span>＋</span><span>Aa</span><span>☺</span><span>@</span><span class="post" data-post>➤</span></p>

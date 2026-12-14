@@ -344,3 +344,18 @@ func cropping(name: String, boxes: [ScreenBox], from: CGPoint, to: CGPoint, expe
     feel.startAgain()
     #expect(tap(a, 15.1, .taken))
 }
+
+/// The label names what a click takes. The sizes are from real pages where it was easy to be wrong.
+@Test func thingsAreNamedByHowTheyWereSeenAndTheirSize() {
+    func thing(_ kind: ScreenBox.Kind, _ width: CGFloat, _ height: CGFloat) -> Thing {
+        Thing(ScreenBox(CGRect(x: 0, y: 0, width: width, height: height), kind))
+    }
+    #expect(thing(.content, 36, 18) == .text)
+    #expect(thing(.content, 20, 18) == .icon)
+    #expect(thing(.content, 600, 480) == .text)
+    #expect(thing(.surface, 120, 40) == .button)
+    #expect(thing(.surface, 1440, 48) == .bar)
+    #expect(thing(.surface, 300, 200) == .card)
+    #expect(thing(.picture, 32, 32) == .icon)
+    #expect(thing(.picture, 400, 300) == .image)
+}

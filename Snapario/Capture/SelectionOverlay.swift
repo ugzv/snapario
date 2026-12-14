@@ -113,7 +113,7 @@ struct SelectionOverlay: View {
     private func highlight(_ target: SelectionState.Target, radius: CGFloat, in bounds: CGRect) -> some View {
         let rect = target.rect
         let frame = rect.insetBy(dx: -2, dy: -2).intersection(bounds)
-        let margin = (target.window == nil ? 26 : 80) + (state.recording ? 66 : 0) + LevelSteps.width(of: state.levels.count) / 2
+        let margin: CGFloat = (target.window == nil ? 62 : 90) + (state.recording ? 66 : 0)
 
         return ZStack(alignment: .topLeading) {
             FocusOutline(radius: radius + 2)
@@ -121,25 +121,26 @@ struct SelectionOverlay: View {
                 .frame(width: frame.width, height: frame.height)
                 .offset(x: frame.minX, y: frame.minY)
 
-            // With nothing to tell, no label covers the page.
-            if target.window != nil || state.recording || state.levels.count > 1 {
-                HStack(spacing: 7) {
-                    if let window = target.window {
-                        if let icon = NSRunningApplication(processIdentifier: window.pid)?.icon {
-                            Image(nsImage: icon).resizable().frame(width: 18, height: 18)
-                        }
-                        Text(window.name ?? "Window").fontWeight(.semibold)
+            HStack(spacing: 7) {
+                if let window = target.window {
+                    if let icon = NSRunningApplication(processIdentifier: window.pid)?.icon {
+                        Image(nsImage: icon).resizable().frame(width: 18, height: 18)
                     }
-                    if state.recording {
-                        Text("Click or ↩ to select")
-                            .fontWeight(.semibold)
-                    }
-                    if target.learned { Image(systemName: "scope").foregroundStyle(Brand.orange) }
-                    if state.levels.count > 1 { LevelSteps(index: state.levels.index, count: state.levels.count) }
+                    Text(window.name ?? "Window").fontWeight(.semibold)
+                } else {
+                    Image(systemName: state.thing.symbol).frame(width: 16)
+                    Text(state.thing.rawValue).fontWeight(.semibold)
                 }
-                .modifier(DarkLabel())
-                .position(labelSpot(of: rect, in: bounds, margin: margin))
+                if state.recording { Text("Click or ↩ to select") }
+                if target.learned { Image(systemName: "scope").foregroundStyle(Brand.orange) }
+                if state.hasLevels {
+                    Image(systemName: "chevron.up.chevron.down")
+                        .imageScale(.small)
+                        .foregroundStyle(.secondary)
+                }
             }
+            .modifier(DarkLabel())
+            .position(labelSpot(of: rect, in: bounds, margin: margin))
         }
     }
 
@@ -256,24 +257,18 @@ private struct FocusOutline: View {
     }
 }
 
-/// A box for each thing scrolling goes through, smallest first, with the selected one in orange.
-private struct LevelSteps: View {
-    let index: Int
-    let count: Int
-
-    var body: some View {
-        HStack(spacing: 3) {
-            ForEach(0..<count, id: \.self) { level in
-                let size = CGFloat(level) / CGFloat(max(count - 1, 1))
-                RoundedRectangle(cornerRadius: 1.5 + size)
-                    .fill(level == index ? Brand.orange : .white.opacity(0.4))
-                    .frame(width: 5 + 8 * size, height: 4 + 6 * size)
-            }
+private extension Thing {
+    var symbol: String {
+        switch self {
+        case .text: "text.alignleft"
+        case .icon: "star"
+        case .image: "photo"
+        case .button: "button.horizontal"
+        case .bar: "menubar.rectangle"
+        case .card: "text.below.photo"
+        case .group: "rectangle.3.group"
         }
-        .frame(height: 14)
     }
-
-    static func width(of count: Int) -> CGFloat { count > 1 ? CGFloat(count) * 12 - 3 : 0 }
 }
 
 private struct DarkLabel: ViewModifier {

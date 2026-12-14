@@ -90,14 +90,14 @@ extension SelfCheck {
         await shoot("selection-target", size) {
             overlay(state {
                 $0.target = .init(rect: button, cornerRadius: 10)
-                $0.levels = (1, 6)
+                ($0.thing, $0.hasLevels) = (.button, true)
             })
         }
         await shoot("selection-window", size) {
             overlay(state {
                 $0.target = .init(rect: CGRect(x: 60, y: 20, width: 780, height: 520), cornerRadius: 12,
                                   window: .init(id: 0, name: "Safari", pid: getpid()))
-                $0.levels = (11, 12)
+                $0.hasLevels = true
             })
         }
         await shoot("selection-drag", size) {

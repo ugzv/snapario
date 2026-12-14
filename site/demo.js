@@ -1,7 +1,7 @@
 // The made-up Mac under the headline. It plays one capture from a travel video into a Slack
 // channel, and hands over to the visitor the moment they touch it: whatever is under the pointer
 // lights up, a click takes it, and the same goes for marking it and typing a note.
-import { $, $$, el, place, still, cover, markNodes, Shelf, sampleShelf, newItem } from "./shelf.js";
+import { $, $$, el, icon, place, still, cover, markNodes, Shelf, sampleShelf, newItem } from "./shelf.js";
 
 const mac = $("[data-mac]");
 const screen = $(".screen", mac);
@@ -326,7 +326,7 @@ let lastPointer = touch ? "touch" : "mouse";
  * before: the page's own parts, then the window. With `within`, only what lies inside it.
  */
 function levelsAt(p, within) {
-  const parts = $$("[data-name]", scene).map((node) => ({ rect: rectOf(node), name: node.dataset.name }));
+  const parts = $$("[data-name]", scene).map((node) => ({ rect: rectOf(node), name: node.dataset.name, kind: node.dataset.kind }));
   const windows = [[browser, "Safari"], [slack, "Slack"]].map(([node, name]) => ({ rect: rectOf(node), name, window: true }));
   return [...parts, ...windows]
     .filter((thing) => inside(p, thing.rect) && (!within || contains(within, thing.rect)))
@@ -366,16 +366,12 @@ function syncBar() {
   }
 }
 
-/** A box for each thing scrolling goes through, smallest first, with the selected one in orange. */
-function levelSteps({ levels, level }) {
-  const steps = el("span", "steps");
-  steps.append(...levels.map((_, i) => {
-    const box = el("i", i === level ? "on" : "");
-    const share = i / (levels.length - 1);
-    box.style.cssText = `width: ${5 + 8 * share}px; height: ${4 + 6 * share}px`;
-    return box;
-  }));
-  return steps;
+/** What a thing is, as an icon and a word, with arrows when scrolling goes to something else. */
+function labelOf(target) {
+  const name = target.window ? target.name : target.kind[0].toUpperCase() + target.kind.slice(1);
+  const label = [target.window ? el("i", `src ${name.toLowerCase()}`) : icon(`kind-${target.kind}`), el("b", "", name)];
+  if (!picking.window && picking.levels.length > 1) label.push(el("small", "", "↑↓"));
+  return label;
 }
 
 function badgeAt(r, ...content) {
@@ -410,7 +406,7 @@ function setPick(rect, from = { x: size().w / 2, y: size().h / 2 }, fit = false)
   if (real && !picking.marks) badgeAt(r, `${Math.round(r.w)} × ${Math.round(r.h)}`);
 }
 
-/** What a click would take: the screen dims round it, a frame glides to it and a label shows what scrolling goes to. */
+/** What a click would take: the screen dims round it, a frame glides to it and a label says what it is. */
 function lightUp(target, kind = "take", pointer = at) {
   const marking = kind === "mark";
   hoverBox.hidden = !target;
@@ -423,12 +419,9 @@ function lightUp(target, kind = "take", pointer = at) {
   if (!target || marking) sizeBadge.hidden = true;
   if (!target) return;
   const { x, y, w, h } = target.rect;
-  const label = [target.window && target.name, !picking.window && picking.levels.length > 1 && levelSteps(picking)].filter(Boolean);
   hoverBox.className = "hover-window" + (target.window ? " window" : "") + (marking ? " mark" : "");
   place(hoverBox, marking ? { left: x, top: y, width: w, height: h } : { left: x - 2, top: y - 2, width: w + 4, height: h + 4 });
-  if (marking) return;
-  if (label.length) badgeAt(target.rect, ...label);
-  else sizeBadge.hidden = true;
+  if (!marking) badgeAt(target.rect, ...labelOf(target));
 }
 
 /** The pointer moved over the frozen screen: light up what is under it, smallest thing first. */
@@ -781,6 +774,7 @@ function chatter(item) {
 function message(who, name, time, ...body) {
   const node = el("div", "msg new", el("i", "av " + who, name[0]), el("div", "", el("p", "", el("b", "", name), el("time", "", time)), ...body));
   node.dataset.name = "the message";
+  node.dataset.kind = "group";
   return node;
 }
 

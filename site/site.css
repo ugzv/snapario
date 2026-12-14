@@ -440,10 +440,10 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 /* Between things the dim's opening glides, as the app's does; in a drag it follows the pointer. */
 .picked.glide { transition: left 0.2s, top 0.2s, width 0.2s, height 0.2s, border-radius 0.2s; }
 .size { position: absolute; translate: -50% 0; padding: 3px 9px; border-radius: 99px; background: rgb(0 0 0 / 0.66); color: #fff; font: 500 11px/1.4 var(--rounded); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.steps { display: inline-flex; align-items: center; gap: 3px; height: 14px; vertical-align: middle; }
-.size .steps:not(:first-child) { margin-left: 7px; }
-.steps i { border-radius: 2px; background: rgb(255 255 255 / 0.4); }
-.steps i.on { background: var(--accent); }
+.size .ico { width: 13px; height: 13px; margin-right: 6px; vertical-align: -2px; }
+.size .src { display: inline-block; width: 14px; height: 14px; margin-right: 6px; vertical-align: -3px; }
+.size b { font-weight: 600; }
+.size small { margin-left: 6px; font-size: inherit; opacity: 0.6; }
 /* What a click would take, as the app lights it: a thing, or a whole window. */
 .hover-window { position: absolute; border: 2px solid var(--accent); border-radius: 6px; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.5), 0 1px 3px rgb(0 0 0 / 0.35); pointer-events: none; transition: left 0.2s, top 0.2s, width 0.2s, height 0.2s, border-radius 0.2s; }
 .hover-window.window { border-radius: 12px; background: rgb(0 122 255 / 0.12); }

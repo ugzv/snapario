@@ -209,7 +209,7 @@ final class SelectionView: NSView {
             frame: .selection(levels[index]),
             correction: cursor.adjusted && window != nil ? PickHistory.Choice(levels, selected: index) : nil,
             learned: preference == index, stepped: step != 0)
-        state.levels = (index, levels.count)
+        (state.thing, state.hasLevels) = (Thing(levels[index]), levels.count > 1)
         sure = whole || SmartSelect.isSure(levels[index])
         // At the last level a step changes nothing, and is not felt.
         if step != 0, rect != before { tap(on: rect, for: .stepped) }
