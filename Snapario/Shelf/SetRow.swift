@@ -19,7 +19,7 @@ struct SetRow: View {
     @State private var expanded = false
 
     private var visible: [ShelfItem] {
-        if expanded || store.searching { return group.items }
+        if expanded { return group.items }
         return group.items.filter { !folded.contains($0.id) || store.selected.contains($0.id) || !$0.canStack }
     }
 
@@ -136,7 +136,7 @@ struct SetRow: View {
     /// What can be done with pictures that are nearly the same.
     @ViewBuilder private var extras: some View {
         let pair = group.items.count == 2 && Grouper.sameFrame(group.items[0], group.items[1]) && PictureBoard.available(group.items)
-        let stacked = !folded.isEmpty && !store.searching
+        let stacked = !folded.isEmpty
         if pair || stacked {
             HStack(spacing: 6) {
                 if pair {

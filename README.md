@@ -65,7 +65,7 @@ The history stays on your Mac. It stores hashed source identifiers and shape cat
 
 Drag a thumbnail for one item or the row heading for the whole set. To select items across sets, ⌘-click them. The selection bar shows the order they’ll arrive in. Drag any selected thumbnail or click **Copy**.
 
-The newest sets come first, below any pinned ones. Pictures keep their size and place as they age, so scroll down to find older ones. Search covers every item and respects the selected project. While you search, Snapario reads text from screenshot images on your Mac. It skips protected pictures and discards the recognized text when you close search.
+The newest sets come first, below any pinned ones. Pictures keep their size and place as they age, so scroll down to find older ones.
 
 ### Group related captures
 

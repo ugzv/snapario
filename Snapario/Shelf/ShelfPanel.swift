@@ -3,7 +3,7 @@ import AVKit
 import SwiftUI
 import SnaparioCore
 
-/// Only typing in search takes keyboard focus. A drag leaves the destination active.
+/// The floating shelf window. It never takes focus, so the app you drop into stays active.
 final class ShelfPanel: NSPanel {
     private let layout: ShelfLayout
     private var previewKey: HotKey?
@@ -34,7 +34,7 @@ final class ShelfPanel: NSPanel {
         let id = item?.kind == .image && item?.awaitingCheck != true ? item?.id : nil
         guard previewID != id else { return }
         stopPointing()
-        guard let id, isShown, !searching, !isKeyWindow, NSApp.keyWindow == nil, preview?.isVisible != true else { return }
+        guard let id, isShown, NSApp.keyWindow == nil, preview?.isVisible != true else { return }
         previewID = id
         // A parked pointer must not keep taking spaces from another app.
         previewTimeout = Task { [weak self] in
@@ -200,15 +200,7 @@ final class ShelfPanel: NSPanel {
         setFrame(frame(topLeft: NSPoint(x: frame.minX, y: frame.maxY), size: frame.size), display: true)
     }
 
-    private var searching = false
-    override var canBecomeKey: Bool { searching }
-
-    func focusSearch(_ active: Bool) {
-        stopPointing()
-        if !active, isKeyWindow { resignKey() }
-        searching = active
-        if active { makeKey() }
-    }
+    override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
     /// The size the content last asked for.

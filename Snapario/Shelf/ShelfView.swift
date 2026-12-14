@@ -20,10 +20,6 @@ struct ShelfView: View {
 
     /// Counts what has arrived, so a new item brings the list back to its top.
     @State private var arrivals = 0
-    @State private var query = ""
-    @FocusState private var typing: Bool
-    @State private var words: [UUID: String] = [:]
-    @State private var reading = false
     /// The project the shelf is showing alone, if one was chosen.
     @State private var project: String?
 
@@ -44,17 +40,13 @@ struct ShelfView: View {
             let projects = store.items.projectCounts
             // A project with nothing left on the shelf is no longer a choice.
             let chosen = projects.contains { $0.name == project } ? project : nil
-            let finding = store.searching && !query.isEmpty
-            let filtered = chosen.map { name in sets.keeping { $0.project == name } }
-            let shown = finding
-                ? (filtered ?? sets).keeping { $0.matches(query, visibleText: words[$0.id]) }
-                : filtered ?? sets.filter(\.isPinned) + sets.filter { !$0.isPinned }
-            let clearable = !finding && chosen == nil && sets.contains { $0.isUsed && !Grouper.isCurrent($0, now: timeline.date) }
+            let shown = chosen.map { name in sets.keeping { $0.project == name } }
+                ?? sets.filter(\.isPinned) + sets.filter { !$0.isPinned }
+            let clearable = chosen == nil && sets.contains { $0.isUsed && !Grouper.isCurrent($0, now: timeline.date) }
 
             VStack(spacing: 0) {
                 header
-                if store.searching { searchBar }
-                if !store.searching, chosen == nil, store.selected.isEmpty,
+                if chosen == nil, store.selected.isEmpty,
                    let related = store.taskSuggestion(now: timeline.date) {
                     HStack(spacing: 6) {
                         Button {
@@ -78,14 +70,12 @@ struct ShelfView: View {
                 }
                 if shown.isEmpty {
                     VStack(spacing: 6) {
-                        if !finding {
-                            Brand.glyph
-                                .resizable()
-                                .frame(width: 28, height: 28)
-                                .foregroundStyle(.secondary)
-                                .padding(.top, 4)
-                        }
-                        Text(finding ? (reading ? "Searching pictures…" : "No matches") : "Press \(Shortcut.capture.label) for a screenshot\nor drop a file here.")
+                        Brand.glyph
+                            .resizable()
+                            .frame(width: 28, height: 28)
+                            .foregroundStyle(.secondary)
+                            .padding(.top, 4)
+                        Text("Press \(Shortcut.capture.label) for a screenshot\nor drop a file here.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -121,15 +111,6 @@ struct ShelfView: View {
             .fontDesign(.rounded)
             .tint(Brand.orange)
             .onHover { _ in onPointedAt() }
-            .onChange(of: store.searching) {
-                store.onSearch?(store.searching)
-                if !store.searching {
-                    typing = false
-                    query = ""
-                    words = [:]
-                    reading = false
-                }
-            }
             .animation(.snappy(duration: 0.22), value: store.items)
             // What just arrived is at the top, and may be of any project, so show all of that.
             .onChange(of: store.items.count) { old, new in
@@ -172,45 +153,6 @@ struct ShelfView: View {
         .frame(height: long ? layout.listHeight : nil)
         .frame(maxHeight: layout.listHeight)
         .fixedSize(horizontal: false, vertical: true)
-    }
-
-    private var searchBar: some View {
-        let readable = query.isEmpty ? [] : store.items.filter {
-            $0.source.isCapture && $0.kind == .image && !$0.keepsWordsIn
-        }
-        return HStack(spacing: 5) {
-            TextField("Search files and screenshot text", text: $query)
-                .textFieldStyle(.plain)
-                .focused($typing)
-                .task {
-                    await Task.yield()
-                    if store.searching { typing = true }
-                }
-                .onExitCommand { store.searching = false }
-            if reading { ProgressView().controlSize(.small) }
-            Button("Close Search", systemImage: "xmark.circle.fill") { store.searching = false }
-                .buttonStyle(.subtle)
-                .labelStyle(.iconOnly)
-        }
-        .font(.callout)
-        .padding(.horizontal, 10)
-        .frame(height: 30)
-        .background(.primary.opacity(0.07), in: .capsule)
-        .padding(.horizontal, ShelfLayout.inset)
-        .padding(.bottom, 6)
-        .task(id: readable.map(\.id)) {
-            let ids = Set(readable.map(\.id))
-            words = words.filter { ids.contains($0.key) }
-            reading = !readable.isEmpty
-            // Keep recognized text in memory only for this search. Newer pictures first.
-            for item in readable.sorted(by: { $0.createdAt > $1.createdAt }) where words[item.id] == nil {
-                if Task.isCancelled { return }
-                let text = await Task.detached(priority: .utility) { PrivateDetails.text(in: item.url) }.value
-                guard !Task.isCancelled, store.searching else { return }
-                if store.item(item.id)?.keepsWordsIn == false { words[item.id] = text ?? "" }
-            }
-            reading = false
-        }
     }
 
     /// The exact items a drag from any selected thumbnail will take, in drag order.
@@ -276,8 +218,6 @@ struct ShelfView: View {
             Spacer(minLength: 0)
                 // The narrow shelf has no room for it in the middle.
                 .overlay { if layout.small { grabber } }
-            ShelfButton(title: "Search", symbol: "magnifyingglass") { store.searching.toggle() }
-                .checkpoint("search")
             ShelfButton(title: "Screenshot (\(Shortcut.capture.label))", symbol: "camera", action: actions.capture)
             ShelfButton(title: "Record Video (\(Shortcut.record.label))", symbol: "video", action: actions.record)
                 .checkpoint("shelfVideo")

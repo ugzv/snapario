@@ -10,7 +10,6 @@ final class ShelfStore {
     private(set) var items: [ShelfItem] = []
     /// Items being dragged right now, so the shelf can dim them.
     var dragging: Set<UUID> = []
-    var searching = false
     var relatedPicks: [UUID] = []
     @ObservationIgnored var groupingTask: Task<Void, Never>?
     /// A temporary selection can span sets. It never changes what an agent reads.
@@ -56,7 +55,6 @@ final class ShelfStore {
     /// Called after a new item lands on the shelf.
     @ObservationIgnored var onNewItem: ((ShelfItem.Source) -> Void)?
     /// Called after items were dragged out or copied.
-    @ObservationIgnored var onSearch: ((Bool) -> Void)?
     @ObservationIgnored var onPreview: ((ShelfItem) -> Void)?
     @ObservationIgnored var onUsed: (() -> Void)?
     /// Called to capture once more the place a capture on the shelf shows.

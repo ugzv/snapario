@@ -33,14 +33,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let panel = ShelfPanel(rootView: view, layout: layout)
         self.panel = panel
-        panel.onHide = { [weak store] in
-            store?.selected = []
-            store?.searching = false
-        }
+        panel.onHide = { [weak store] in store?.selected = [] }
         store.onPreview = { [weak panel, weak store] item in
             if let store { panel?.showPreview(item, store: store) }
         }
-        store.onSearch = { [weak panel] active in panel?.focusSearch(active) }
         let timeout = ShelfTimeout(panel: panel, store: store)
         self.timeout = timeout
 
