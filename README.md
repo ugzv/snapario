@@ -163,7 +163,9 @@ The strip blends into framed backgrounds by default. Adaptive centers the detail
 
 ## Privacy
 
-Snapario has no account or tracking. It reads, names and searches pictures on your Mac. With permission it can save the active browser tab’s address and title. For site icons, Snapario checks its cache and matching local project files first. It may then request the site’s icon, home page and a linked icon. Turn off **Download website icons** in **Settings → Privacy** to use only local and cached icons.
+Snapario has no account or tracking. It reads and names pictures on your Mac. With permission it can save the active browser tab’s address and title. For site icons, Snapario checks its cache and matching local project files first. It may then request the site’s icon, home page and a linked icon. Turn off **Download website icons** in **Settings → Privacy** to use only local and cached icons.
+
+Once a day Snapario asks GitHub whether there is a new version. The request says nothing about you or your Mac. Turn off **Update automatically** in **Settings → General** to stop it.
 
 ### Hide details automatically
 
@@ -209,7 +211,7 @@ Right-click the menu bar icon and choose **Settings**, or press ⌘, while a Sna
 
 | Page | What you can change |
 |---|---|
-| General | Open at login, collect clipboard images, watch screenshot and download folders, name untitled pictures |
+| General | Open at login, update automatically, collect clipboard images, watch screenshot and download folders, name untitled pictures |
 | Capture | Learn from selections, snap to edges, show the magnifier, feel trackpad feedback, include the pointer in videos, set a recording limit |
 | Shelf | Control when the shelf opens and hides, reset its position, choose your projects folder, manage suggestions and website assignments |
 | Sharing | Set default backgrounds, customize the info strip, shrink screenshots for agents |
@@ -233,7 +235,7 @@ xcodebuild -project Snapario.xcodeproj -scheme Snapario -derivedDataPath .build/
 open .build/xcode/Build/Products/Debug/Snapario.app
 ```
 
-The default signature works only on your Mac. To keep permissions across rebuilds, sign with your own team as described in `Config/Signing.xcconfig`.
+The default signature works only on your Mac. A copy you build yourself doesn’t update itself. To keep permissions across rebuilds, sign with your own team as described in `Config/Signing.xcconfig`.
 
 ## Tests
 
@@ -267,7 +269,11 @@ Each folder in `Snapario/` covers one part of the app.
 
 ## Release and website
 
-`Tools/release.sh --publish` builds, signs and notarizes the app and uploads `Snapario.dmg` as a GitHub release. Cloudflare Pages serves `site/`. The redirects in `functions/` send visitors to `snapario.com`.
+`Tools/release.sh --publish` builds, signs and notarizes the app and uploads `Snapario.dmg` as a GitHub release, with the `appcast.xml` that tells installed copies about it. They download it with [Sparkle](https://sparkle-project.org), check that it is signed with our key, and install it when the Mac locks or Snapario quits. The private key is in the Keychain. Without it no installed copy can be updated.
+
+To install a build of your own over a released one, build the Release configuration with `CURRENT_PROJECT_VERSION=$(git rev-list --count HEAD)`, so it counts as newer.
+
+Cloudflare Pages serves `site/`. The redirects in `functions/` send visitors to `snapario.com`.
 
 Deploy the committed website with the following command.
 

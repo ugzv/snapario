@@ -10,6 +10,7 @@ struct GeneralSettings: View {
     @AppStorage(Setting.nameImages) private var nameImages = true
     @State private var login = SMAppService.mainApp.status
     @State private var loginError: String?
+    @State private var updates = Updater.isAutomatic
 
     var body: some View {
         Section("Startup") {
@@ -26,6 +27,22 @@ struct GeneralSettings: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             login = SMAppService.mainApp.status
             loginError = nil
+        }
+
+        if Updater.isOn {
+            Section("Updates") {
+                Toggle(isOn: $updates) {
+                    Text("Update automatically")
+                    Text("Looks for a new version once a day and installs it when you lock your Mac or quit Snapario.")
+                }
+                .onChange(of: updates) { Updater.isAutomatic = updates }
+                LabeledContent {
+                    Button("Check Now") { Updater.check() }
+                } label: {
+                    Text("Check for updates")
+                    if let last = Updater.lastCheck { Text("Last checked \(last.formatted(.relative(presentation: .named))).") }
+                }
+            }
         }
 
         Section {

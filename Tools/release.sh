@@ -1,10 +1,13 @@
 #!/bin/zsh
 # Builds Snapario, signs it with a Developer ID, has Apple notarise it and packs it as
-# .build/release/Snapario.dmg. With --publish it also uploads that as a GitHub release.
+# .build/release/Snapario.dmg, with the appcast.xml that tells installed copies about it. With
+# --publish it also uploads both as a GitHub release, and those copies then update themselves.
 #
 # Needs your team in Config/Local.xcconfig and a notarisation profile, made once with
 #   xcrun notarytool store-credentials snapario --apple-id <you> --team-id <team>
-# and named in NOTARY_PROFILE if it is called something else.
+# and named in NOTARY_PROFILE if it is called something else. The appcast is signed with the
+# Sparkle key in the Keychain, whose public half is in Config/Info.plist. Without that key no
+# installed copy takes an update, so never replace it.
 set -euo pipefail
 cd "${0:A:h}/.."
 
@@ -28,7 +31,12 @@ APP=$OUT/disk/Snapario.app
 ditto .build/release-build/Build/Products/Release/Snapario.app $APP
 # The linker notes where each object file was built. Take that out, and sign again.
 xcrun strip -S $APP/Contents/MacOS/Snapario
-codesign --force --options runtime --timestamp --entitlements Config/Snapario.entitlements --sign "Developer ID Application" $APP
+sign() { codesign --force --options runtime --timestamp --sign "Developer ID Application" "$@" }
+# Inside out: Apple wants every helper of Sparkle's signed by us, before the app seals them.
+SPARKLE=$APP/Contents/Frameworks/Sparkle.framework
+sign --preserve-metadata=entitlements $SPARKLE/Versions/B/XPCServices/*.xpc
+sign $SPARKLE/Versions/B/Autoupdate $SPARKLE/Versions/B/Updater.app $SPARKLE
+sign --entitlements Config/Snapario.entitlements $APP
 codesign --verify --strict --deep $APP
 # A public build must not say where it was built.
 if grep -raqF "$HOME" $APP; then echo "The app holds paths from this Mac." >&2; exit 1; fi
@@ -43,9 +51,15 @@ xcrun stapler staple $DMG
 spctl --assess --type open --context context:primary-signature $DMG
 
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" $APP/Contents/Info.plist)
-TAG=v$VERSION.$BUILD
+TAG=v$VERSION
+RELEASES=https://github.com/ugzv/snapario/releases
+mkdir $OUT/feed
+ln $DMG $OUT/feed/
+.build/release-build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast $OUT/feed \
+    --download-url-prefix $RELEASES/download/$TAG/ --full-release-notes-url $RELEASES --link https://snapario.com
+grep -q "sparkle:edSignature" $OUT/feed/appcast.xml || { echo "The appcast is not signed." >&2; exit 1 }
 if [[ "${1:-}" == --publish ]]; then
-    gh release create $TAG $DMG --target "$(git rev-parse HEAD)" --title "Snapario $VERSION ($BUILD)" --generate-notes
+    gh release create $TAG $DMG $OUT/feed/appcast.xml --target "$(git rev-parse HEAD)" --title "Snapario $VERSION" --generate-notes
 else
     echo "Made $DMG; --publish uploads it as $TAG"
 fi

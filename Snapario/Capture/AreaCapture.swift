@@ -90,6 +90,8 @@ final class AreaCapture {
     var onRecordingFailed: (() -> Void)?
     /// The recording being set up or made, if any.
     private(set) var session: RecordingSession?
+    /// From the moment the screen freezes until the capture or recording is over.
+    var isBusy: Bool { session != nil || !panels.isEmpty || freezing != nil }
     /// True while the selection being made is for a recording.
     private var selectingForRecording = false
 

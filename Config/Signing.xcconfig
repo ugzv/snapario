@@ -6,4 +6,7 @@
 //   DEVELOPMENT_TEAM = XXXXXXXXXX
 
 CODE_SIGN_IDENTITY = -
+// Without a team the hardened runtime would refuse to load Sparkle, so only a team gets it.
+HARDENED_WITH_NONE = NO
+ENABLE_HARDENED_RUNTIME = $(HARDENED_WITH_$(DEVELOPMENT_TEAM:default=NONE):default=YES)
 #include? "Local.xcconfig"

@@ -30,6 +30,7 @@ extension AppDelegate {
             actionItem(store.items.contains(where: { $0.pinned == true }) ? "Clear Shelf Including Pinned Sets" : "Clear Shelf", symbol: "trash", subtitle: store.items.removalSummary, enabled: !store.items.isEmpty) { [store] in store.clearAll() },
             .separator(),
             actionItem("Settings…", symbol: "gearshape", shortcut: .settings) { [weak self] in self?.showSettings() },
+        ] + (Updater.isOn ? [actionItem("Check for Updates…", symbol: "arrow.down.circle") { Updater.check() }] : []) + [
             actionItem("Quit Snapario", symbol: "power", shortcut: .quit) { NSApp.terminate(nil) },
         ]
         return menu

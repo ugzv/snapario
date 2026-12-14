@@ -97,6 +97,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menu: { [weak self] in self?.menu() ?? NSMenu() },
             onClick: { [weak self] in self?.toggleShelf() })
 
+        // Not in the middle of a capture or an edit.
+        Updater.start { [weak self] in self?.capture?.isBusy == true || Windows.shared.hasOpen }
+
         #if DEBUG
         runScriptHooks(panel: panel, capture: capture) { [weak self] in self?.menuBarIcon?.title ?? "" }
         #endif
