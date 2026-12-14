@@ -25,7 +25,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
 LIVE = "https://snapario.com/"
 # A quoted address of a file of the site's own: "/site.css", url("/assets/x.png"), "./shelf.js".
-REFERENCE = re.compile(r"""(["'])(\.?/[\w./-]+\.(?:css|js|svg|png|jpg|woff2|mp4))\1""")
+REFERENCE = re.compile(r"""(["'])(\.?/[\w./-]+\.(?:css|js|svg|png|jpg|webp|woff2|mp4))\1""")
 
 
 def version(path):
