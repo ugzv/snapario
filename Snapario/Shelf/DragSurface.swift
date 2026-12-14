@@ -96,7 +96,7 @@ final class DragSurfaceView: NSView, NSDraggingSource {
     }
 
     func clearHover() {
-        (window as? ShelfPanel)?.stopPointing()
+        (window as? ShelfPanel)?.preview.stopPointing()
         setHover(.outside)
     }
 
@@ -107,7 +107,7 @@ final class DragSurfaceView: NSView, NSDraggingSource {
         panel.hoveredRow = self
         guard !panel.scrolling else { return }
         let hit = item(at: point)
-        panel.point(at: hit)
+        panel.preview.point(at: hit)
         setHover(hit.map { .item($0.id) } ?? .row)
     }
 
@@ -133,7 +133,7 @@ final class DragSurfaceView: NSView, NSDraggingSource {
     // MARK: Press and drag
 
     override func mouseDown(with event: NSEvent) {
-        (window as? ShelfPanel)?.stopPointing()
+        (window as? ShelfPanel)?.preview.stopPointing()
         let hit = item(at: convert(event.locationInWindow, from: nil))
         if let hit, let store, event.modifierFlags.contains(.command) {
             store.toggleSelection(hit.id)

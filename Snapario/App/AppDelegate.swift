@@ -35,7 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.panel = panel
         panel.onHide = { [weak store] in store?.selected = [] }
         store.onPreview = { [weak panel, weak store] item in
-            if let store { panel?.showPreview(item, store: store) }
+            if let store { panel?.preview.show(item, store: store) }
         }
         let timeout = ShelfTimeout(panel: panel, store: store)
         self.timeout = timeout

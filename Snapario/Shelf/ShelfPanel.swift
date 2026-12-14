@@ -1,15 +1,11 @@
 import AppKit
-import AVKit
 import SwiftUI
 import SnaparioCore
 
 /// The floating shelf window. It never takes focus, so the app you drop into stays active.
 final class ShelfPanel: NSPanel {
     private let layout: ShelfLayout
-    private var previewKey: HotKey?
-    private var previewTimeout: Task<Void, Never>?
-    private var previewID: UUID?
-    private var preview: NSPanel?
+    private(set) lazy var preview = ShelfPreview(shelf: self)
     var onHide: (() -> Void)?
 
     weak var hoveredRow: DragSurfaceView? {
@@ -28,69 +24,6 @@ final class ShelfPanel: NSPanel {
         }
     }
 
-    /// Bind Space only while the pointer is over a picture. The shelf must
-    /// leave keyboard focus with the destination app during an ordinary drag.
-    func point(at item: ShelfItem?) {
-        let id = item?.kind == .image && item?.awaitingCheck != true ? item?.id : nil
-        guard previewID != id else { return }
-        stopPointing()
-        guard let id, isShown, NSApp.keyWindow == nil, preview?.isVisible != true else { return }
-        previewID = id
-        // A parked pointer must not keep taking spaces from another app.
-        previewTimeout = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(3))
-            if !Task.isCancelled { self?.stopPointing() }
-        }
-        previewKey = HotKey(.preview) { [weak self] in
-            guard let self else { return }
-            stopPointing()
-            guard isShown, let row = hoveredRow, row.window === self, let store = row.store,
-                  let item = store.item(id), row.pointedItemID == id else { return }
-            showPreview(item, store: store)
-        }
-    }
-
-    func stopPointing() {
-        previewTimeout?.cancel()
-        previewTimeout = nil
-        previewKey?.cancel()
-        previewKey = nil
-        previewID = nil
-    }
-
-    func showPreview(_ item: ShelfItem, store: ShelfStore) {
-        stopPointing()
-        guard item.kind != .file, item.awaitingCheck != true else { return }
-        preview?.close()
-        let visible = (screen ?? Self.pointerScreen).visibleFrame
-        var size = CGSize(width: min(visible.width * 0.84, 1200), height: min(visible.height * 0.86, 900))
-        if item.kind == .video, let pixels = item.trueSize(scale: 1) {
-            size = AVMakeRect(aspectRatio: pixels, insideRect: CGRect(origin: .zero, size: size)).size
-            size.width = max(size.width, 320)
-            size.height = max(size.height, 180)
-        }
-        let panel = PreviewPanel(contentRect: CGRect(origin: .zero, size: size),
-                                 styleMask: [.titled, .closable, .resizable, .nonactivatingPanel], backing: .buffered, defer: true)
-        panel.title = item.outgoingTitle
-        panel.level = .floating
-        panel.isReleasedWhenClosed = false
-        panel.hidesOnDeactivate = false
-        if item.kind == .video {
-            let view = AVPlayerView()
-            view.player = AVPlayer(url: item.url)
-            panel.contentView = view
-            view.player?.play()
-        } else {
-            panel.minSize = CGSize(width: 550, height: 330)
-            panel.contentView = NSHostingView(rootView: MarkerEditor(item: item, store: store, window: panel, preview: true))
-        }
-        panel.setContentSize(size)
-        panel.setFrameOrigin(NSPoint(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2))
-        preview = panel
-        panel.makeKeyAndOrderFront(nil)
-    }
-
-    var hasPreview: Bool { preview?.isVisible == true }
     /// On a small screen the shelf's top sits this share of the screen's height below the
     /// menu bar: clear of notifications, and of the toolbars along a window's top.
     private static let smallScreenDrop: CGFloat = 0.16
@@ -180,7 +113,7 @@ final class ShelfPanel: NSPanel {
     }
 
     /// The screen being worked on.
-    private static var pointerScreen: NSScreen { NSScreen.underPointer ?? NSScreen.screens[0] }
+    static var pointerScreen: NSScreen { NSScreen.underPointer ?? NSScreen.screens[0] }
 
     /// True while the shelf is up on a screen other than the one being worked on.
     private var isElsewhere: Bool { isShown && screen?.frame != Self.pointerScreen.frame }
@@ -299,9 +232,8 @@ final class ShelfPanel: NSPanel {
         guard isShown else { return }
         hoveredRow = nil
         scrolling = false
-        stopPointing()
-        preview?.close()
-        preview = nil
+        preview.stopPointing()
+        preview.close()
         onHide?()
         isShown = false
         isFading = false
@@ -367,16 +299,4 @@ struct WindowDragArea: NSViewRepresentable {
             window?.performDrag(with: event)
         }
     }
-}
-
-private final class PreviewPanel: NSPanel {
-    override func close() {
-        if let view = contentView as? AVPlayerView {
-            view.player?.pause()
-            view.player = nil
-        }
-        super.close()
-    }
-
-    override func cancelOperation(_ sender: Any?) { close() }
 }

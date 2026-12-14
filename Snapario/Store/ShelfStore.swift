@@ -54,8 +54,9 @@ final class ShelfStore {
 
     /// Called after a new item lands on the shelf.
     @ObservationIgnored var onNewItem: ((ShelfItem.Source) -> Void)?
-    /// Called after items were dragged out or copied.
+    /// Called to show an item large.
     @ObservationIgnored var onPreview: ((ShelfItem) -> Void)?
+    /// Called after items were dragged out or copied.
     @ObservationIgnored var onUsed: (() -> Void)?
     /// Called to capture once more the place a capture on the shelf shows.
     @ObservationIgnored var onCaptureAgain: ((ShelfItem) -> Void)?
@@ -179,7 +180,7 @@ final class ShelfStore {
         let wanted = Set(ids)
         let indices = items.indices.filter { wanted.contains(items[$0].id) }
         guard !indices.isEmpty, indices.count == wanted.count,
-              indices.allSatisfy({ items[$0].kind == .image && items[$0].awaitingCheck != true }) else { return false }
+              indices.allSatisfy({ items[$0].isReadyPicture }) else { return false }
         for index in indices { items[index].frame = frame.applying(to: items[index].frame) }
         save()
         for id in wanted { refreshExport(id) }

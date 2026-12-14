@@ -78,6 +78,6 @@ final class ShelfTimeout {
     }
 
     private var inUse: Bool {
-        panel.frame.contains(NSEvent.mouseLocation) || !store.dragging.isEmpty || panel.hasPreview || Windows.shared.editing
+        panel.frame.contains(NSEvent.mouseLocation) || !store.dragging.isEmpty || panel.preview.isOpen || Windows.shared.editing
     }
 }

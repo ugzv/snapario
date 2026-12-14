@@ -126,6 +126,9 @@ public extension ShelfItem {
     /// The title, or the file's name while it has none.
     var displayName: String { title ?? url.lastPathComponent }
 
+    /// A picture that may be shown, changed and handed out: not one still being checked.
+    var isReadyPicture: Bool { kind == .image && awaitingCheck != true }
+
     /// Records that the picture was just worked on, or that it is back to plain.
     mutating func stampMarkup() {
         markedUpAt = (markers ?? []).isEmpty && covered.isEmpty ? nil : Date()

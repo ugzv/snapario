@@ -253,7 +253,7 @@ extension SelfCheck {
             mouse(.leftMouseUp, at: point, in: panel, with: modifiers)
             await pause(0.35)
             if modifiers.contains(.command) {
-                expect(store.selected.contains(item.id) && !panel.hasPreview, "Command-click selects a video without playing it")
+                expect(store.selected.contains(item.id) && !panel.preview.isOpen, "Command-click selects a video without playing it")
                 store.selected = []
                 await pause(0.35)
             }
@@ -265,7 +265,7 @@ extension SelfCheck {
         expect(await wait { player.currentTime().seconds > 0 }, "the shelf video plays without a second click")
         await snapshot("video-play")
         press("\u{1B}", code: Key.escape, in: window)
-        expect(await wait { !panel.hasPreview && player.rate == 0 }, "Escape closes the player and stops playback")
+        expect(await wait { !panel.preview.isOpen && player.rate == 0 }, "Escape closes the player and stops playback")
         let frames = await KeyFrames.write(of: item.url, into: Self.folder)
         expect(frames.count >= 2, "the saved video decodes and contains motion")
     }

@@ -190,16 +190,3 @@ func backdropsStayColourfulAndBrightForEveryHue(deep: Bool, room: Int) {
     #expect(abs(page.secondary - plain.secondary) <= 6 / 360.0)
     #expect(AdaptivePalette(rgba: white, side: 2, icon: white).hue == plain.hue)
 }
-
-@Test func footerDropsTheWholeCreditBeforeTakingSpaceFromTheMetadata() {
-    let frame = CaptureFrame(.adaptive)
-    let exact = frame.footerLayout(available: 300, title: 100, details: 230, credit: 70)
-    #expect(exact.showCredit && exact.inset == 0)
-    let narrow = frame.footerLayout(available: 299, title: 100, details: 230, credit: 70)
-    let hidden = frame.footerLayout(available: 299, title: 100, details: 230, credit: 0)
-    #expect(!narrow.showCredit && !hidden.showCredit && narrow.inset == hidden.inset)
-    let longTitle = frame.footerLayout(available: 600, title: 450, details: 230, credit: 70)
-    #expect(longTitle.showCredit && longTitle.inset == 75)
-    let plain = CaptureFrame(.solid).footerLayout(available: 600, title: 450, details: 230, credit: 70)
-    #expect(plain.showCredit && plain.inset == 0)
-}

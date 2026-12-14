@@ -149,7 +149,7 @@ extension ShelfStore {
     /// For chat clients that accept a paste instead of an MCP request. A later
     /// export refresh must not accidentally add the presentation layers back.
     func copyForAgent(_ id: UUID, refreshing: Bool = false) {
-        guard let item = item(id), item.kind == .image, item.awaitingCheck != true else { return }
+        guard let item = item(id), item.isReadyPicture else { return }
         let board = NSPasteboard.shelf
         // Retire the previous capture before rendering. Its in-flight refresh
         // would otherwise win the race with this explicit clipboard request.

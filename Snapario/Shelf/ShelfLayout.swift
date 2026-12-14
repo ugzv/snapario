@@ -13,8 +13,8 @@ import Observation
     var width: CGFloat { small ? 236 : 328 }
     /// The space between the shelf's edge and everything in it.
     static let inset: CGFloat = 8
-    /// The tallest a row of pictures may be.
-    /// Tall enough on either size that an ordinary screenshot fills the row's width.
+    /// The tallest a row of pictures may be: tall enough on either size that an ordinary
+    /// screenshot fills the row's width.
     var thumbnailHeight: CGFloat { small ? 128 : Self.largestCell.height }
     /// The list shows more sets on a taller screen, up to a point.
     var listHeight: CGFloat { min(small ? 440 : 640, (screenHeight * 0.55).rounded()) }

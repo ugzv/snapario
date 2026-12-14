@@ -23,7 +23,7 @@ nonisolated enum PictureBoard {
     }
 
     static func available(_ items: [ShelfItem]) -> Bool {
-        items.count >= 2 && items.allSatisfy { $0.kind == .image && $0.awaitingCheck != true }
+        items.count >= 2 && items.allSatisfy(\.isReadyPicture)
     }
 
     static func render(_ request: Request) -> Result? {

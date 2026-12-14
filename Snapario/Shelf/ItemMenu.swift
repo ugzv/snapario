@@ -9,7 +9,7 @@ enum ItemMenu {
         menu.addItem(actionItem(items.count > 1 ? "Copy \(items.count) Items" : "Copy", symbol: "doc.on.doc") {
             store.copy(items)
         })
-        if !items.isEmpty, items.allSatisfy({ $0.kind == .image && $0.awaitingCheck != true }) {
+        if !items.isEmpty, items.allSatisfy(\.isReadyPicture) {
             menu.addItem(actionItem("Next Background", symbol: "sparkles") { store.nextBackground(items.map(\.id)) })
             menu.addItem(actionItem("Choose Background…", symbol: "photo.artframe") { SetLooks.open(items, store: store) })
         }
@@ -49,7 +49,7 @@ enum ItemMenu {
         if items.count == 1, let item = store.item(items[0].id) {
             menu.addItem(.separator())
             if item.kind == .image {
-                if item.awaitingCheck != true {
+                if item.isReadyPicture {
                     menu.addItem(actionItem("Quick Preview", symbol: "eye", shortcut: .preview) { store.onPreview?(item) })
                     menu.addItem(actionItem("Copy for Agent", symbol: "terminal") { store.copyForAgent(item.id) })
                 }
