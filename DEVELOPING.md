@@ -54,16 +54,17 @@ The agent server is a separate process that reads the saved shelf.
 
 | To change | Look at |
 |---|---|
-| What a click selects, or where a drag stops | `Selection/SmartSelect`, from the boxes `ScreenBoxes` finds |
+| What a click selects | `SmartSelect`, from the boxes `ScreenBoxes` finds |
+| Where a drag stops | `SmartSelect+Drag` |
 | A background | `CaptureFrame.Background`, and `looks` there for the ones on offer. `FramedPicture+Background` draws it |
 | How a mark looks | `MarkViews` on screen, `Annotator` in the shared picture |
 | What counts as private | `PrivateText`, and raise `ShelfStore.searchRules` so saved pictures are searched again |
 | What an item remembers | An optional property on `ShelfItem`, so shelves saved earlier still load |
 | What an agent or the info strip is told | `Handout.swift` |
 | A setting | Its name in `Support/Settings.swift` and a control in `Settings/` |
-| A shortcut | `Support/Shortcut.swift`, then `AppDelegate.hotKeys` and the Shortcuts page |
+| A shortcut | `Support/Shortcut.swift`, then `AppDelegate.hotKeys` and `ShortcutGuide` in `SettingsView.swift` |
 | How captures form sets | `Grouper` |
-| Which project a capture is from | `ShelfStore+Projects` gathers the clues, `Projects.swift` weighs them |
+| Which project a capture is from | `ShelfStore+Projects` has the clues and their order, `Projects.swift` matches them to folders |
 
 ### Good to know
 
