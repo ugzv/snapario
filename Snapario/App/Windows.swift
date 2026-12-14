@@ -32,14 +32,25 @@ final class Windows: NSObject, NSWindowDelegate {
         window.contentViewController = NSHostingController(rootView: content(window))
         window.setContentSize(size)
         window.center()
-        if open.isEmpty, let front = NSWorkspace.shared.frontmostApplication, front != .current { appBefore = front }
+        comeForward(with: window)
         open.append(window)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Asks something in front of everything, so that typing goes into it.
+    func ask(_ alert: NSAlert) -> NSApplication.ModalResponse {
+        comeForward(with: alert.window)
+        defer { stepBack() }
+        return alert.runModal()
+    }
+
+    private func comeForward(with window: NSWindow) {
+        if open.isEmpty, let front = NSWorkspace.shared.frontmostApplication, front != .current { appBefore = front }
         // An app that lives in the menu bar is not let in front of the app in use, so its
         // window would open behind and typing would go elsewhere. While a window is open,
         // Snapario is a regular app with a Dock icon, which may come forward.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
         // The change to a regular app lands a moment later, so ask once more then.
         DispatchQueue.main.async { [weak window] in
             NSApp.activate(ignoringOtherApps: true)
@@ -49,6 +60,10 @@ final class Windows: NSObject, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         open.removeAll { $0 === notification.object as? NSWindow }
+        stepBack()
+    }
+
+    private func stepBack() {
         guard open.isEmpty else { return }
         NSApp.setActivationPolicy(.accessory)
         appBefore?.activate()

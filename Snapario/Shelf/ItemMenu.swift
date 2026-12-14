@@ -90,10 +90,10 @@ enum ItemMenu {
         return menu
     }
 
-    /// Which project these are from, and the way to say otherwise. Nil with no projects.
+    /// Which project these are from, and the way to say otherwise.
     private static func projectChoice(for items: [ShelfItem], store: ShelfStore) -> NSMenuItem? {
-        let all = ProjectFolders.all().map(\.name).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
-        guard !all.isEmpty, !items.isEmpty else { return nil }
+        guard !items.isEmpty else { return nil }
+        let all = store.projects.map(\.name).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
         let ids = items.map(\.id)
         // The project every one of them is in, or nil when they differ or are in none.
         let common = Set(items.map(\.project)).count == 1 ? items[0].project : nil
@@ -113,9 +113,14 @@ enum ItemMenu {
         let near = store.items.projectCounts.map(\.name)
         let others = all.filter { !near.contains($0) }.map(choice)
         var entries = near.isEmpty ? others : near.map(choice) + (others.isEmpty ? [] : [submenu("Other", others)])
-        entries += [.separator(), actionItem("No Project", isOn: none) { store.move(ids, to: nil) }]
         let sites = Set(items.map { $0.sourceHost?.lowercased() })
-        if let common, sites.count == 1, let site = sites.first ?? nil, !Project.isLocal(site) {
+        let site = sites.count == 1 ? (sites.first ?? nil).flatMap { Project.isLocal($0) ? nil : $0 } : nil
+        entries += [
+            .separator(),
+            actionItem("New Project…") { newProject(for: ids, site: site, store: store) },
+            actionItem("No Project", isOn: none) { store.move(ids, to: nil) },
+        ]
+        if let common, let site {
             let given = store.sites[site] == common
             entries += [.separator(), actionItem("Always for \(site)", isOn: given) {
                 store.alwaysPlace(site: site, in: given ? nil : common)
@@ -126,6 +131,29 @@ enum ItemMenu {
         parent.show(symbol: "folder")
         parent.subtitle = common
         return parent
+    }
+
+    /// Asks for a name and puts the items under it, with no folder needed. One that is already
+    /// a project's is that project.
+    private static func newProject(for ids: [UUID], site: String?, store: ShelfStore) {
+        let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 230, height: 24))
+        field.placeholderString = "Name"
+        let alert = NSAlert()
+        alert.messageText = "New Project"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Create")
+        alert.addButton(withTitle: "Cancel")
+        if let site {
+            alert.showsSuppressionButton = true
+            alert.suppressionButton?.title = "Always for \(site)"
+        }
+        alert.window.initialFirstResponder = field
+        let answer = Windows.shared.ask(alert)
+        let typed = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard answer == .alertFirstButtonReturn, !typed.isEmpty else { return }
+        let name = store.projects.map(\.name).first { $0.caseInsensitiveCompare(typed) == .orderedSame } ?? typed
+        store.move(ids, to: name)
+        if let site, alert.suppressionButton?.state == .on { store.alwaysPlace(site: site, in: name) }
     }
 
     /// The choice to hide, in every capture from where this one came, as it is taken.

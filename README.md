@@ -175,16 +175,19 @@ Videos can’t be covered. If a privacy rule might apply, Snapario saves the rec
 
 ## Projects
 
-Click a project on the shelf to show only its items. Click it again to show everything. Right-click a capture and choose **Project** to assign it yourself. To remember a site, assign a project first, then reopen **Project** and choose **Always for…**.
+Click a project on the shelf to show only its items. Click it again to show everything. Right-click a capture and choose **Project** to assign it yourself. **New Project…** makes one that needs no folder, such as a trip or a client. To remember a site, assign a project first, then reopen **Project** and choose **Always for…**.
 
-Snapario looks for projects in `~/Dev`. It checks these clues in order and leaves uncertain matches unassigned.
+Every folder in your projects folder is a project. Snapario finds that folder by itself: any folder in your home folder, up to two levels down, that holds at least three Git repositories. It leaves out places macOS guards, such as Desktop and Documents. If yours is there, or isn’t found, choose it in **Settings → Shelf**. You can choose several.
+
+Snapario checks these clues in order and leaves uncertain matches unassigned.
 
 1. The server folder for a local page, including Docker Compose and Git worktrees.
 2. A local clone of the repository shown in the browser.
 3. A site assigned to a project or named after it.
-4. A project name in the window title.
-5. Text in the picture that identifies one project.
-6. Other captures of the same local port within an hour.
+4. A project name or folder in the window title.
+5. The folder of the terminal tab you were in, in any terminal or editor, or of the open Codex session. With several tabs that may be the one, the text in the picture decides between them, unless one of them is in no project.
+6. Text in the picture that identifies one project.
+7. Other captures of the same local port within an hour.
 
 ## Let a coding agent read the shelf
 
@@ -208,7 +211,7 @@ Right-click the menu bar icon and choose **Settings**, or press ⌘, while a Sna
 |---|---|
 | General | Open at login, collect clipboard images, watch screenshot and download folders, name untitled pictures |
 | Capture | Learn from selections, snap to edges, show the magnifier, feel trackpad feedback, include the pointer in videos, set a recording limit |
-| Shelf | Control when the shelf opens and hides, reset its position, manage suggestions and website assignments |
+| Shelf | Control when the shelf opens and hides, reset its position, choose your projects folder, manage suggestions and website assignments |
 | Sharing | Set default backgrounds, customize the info strip, shrink screenshots for agents |
 | Privacy | Check screen access, control website icon downloads, review privacy rules |
 | Shortcuts | Look up shortcuts and see which ones macOS couldn’t register |

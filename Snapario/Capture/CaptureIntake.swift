@@ -28,17 +28,19 @@ struct CaptureIntake {
         flight?.land(on: id, store: store, panel: panel)
         guard let id else { return store.show(toast: "Couldn’t save the screenshot.") }
         let correction = taken.correction, automaticCopy = taken.batch == nil
+        let folders = workingFolders(of: window)
         Task {
             await readPage(of: window, into: id)
             // Now that the site is known, or cannot be.
             if held { store.release(id, copy: automaticCopy) }
             if let correction, let item = store.item(id) { SelectionLearning.learn(correction, from: item) }
-            await store.placeCaptured(id, windowTitle: window?.title)
+            await store.placeCaptured(id, windowTitle: window?.title, folders: folders.value)
         }
     }
 
     /// Adds a finished recording, its first picture flying into the shelf as a capture does.
     func keep(_ recording: Recording) {
+        let folders = workingFolders(of: recording.window)
         Task {
             // Read before the item appears, so its cell never shows empty and then flies.
             let generator = AVAssetImageGenerator(asset: AVURLAsset(url: recording.file))
@@ -48,8 +50,13 @@ struct CaptureIntake {
             let id = store.addRecording(recording)
             flight?.land(on: id, store: store, panel: panel)
             await readPage(of: recording.window, into: id)
-            await store.placeCaptured(id, windowTitle: recording.window?.title)
+            await store.placeCaptured(id, windowTitle: recording.window?.title, folders: folders.value)
         }
+    }
+
+    /// Asked at once, and off the main thread, where the picture is in flight.
+    private func workingFolders(of window: CapturedWindow?) -> Task<[String?], Never> {
+        Task.detached(priority: .userInitiated) { window.map(WorkingFolders.of) ?? [] }
     }
 
     /// Fills in the page a browser's window showed. Only the front window's can be asked for.

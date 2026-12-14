@@ -1,15 +1,19 @@
 import Foundation
 
-/// A project: a folder in the projects folder, with the repositories cloned into it.
+/// A project: a folder in a projects folder, with the repositories cloned into it, or only a
+/// name the person made up.
 public struct Project: Hashable, Sendable {
     public var name: String
+    /// Where its folder is. Nil for one that is only a name.
+    public var folder: String?
     /// Where its repositories were cloned from, each as "github.com/owner/repo" in lower case.
     public var repositories: [String]
     /// False when the name is an everyday word, which on its own then says nothing.
     public var distinctive: Bool
 
-    public init(name: String, repositories: [String] = [], distinctive: Bool = true) {
+    public init(name: String, folder: String? = nil, repositories: [String] = [], distinctive: Bool = true) {
         self.name = name
+        self.folder = folder
         self.repositories = repositories
         self.distinctive = distinctive
     }
@@ -48,7 +52,8 @@ public enum ProjectEvidence: String, Codable, Sendable {
     case nothing
     /// Chosen by the person, which nothing then changes by itself.
     case hand
-    /// The folder the local server on the captured page ran from.
+    /// The folder that what was captured worked in: the server of a local page, the tab of a
+    /// terminal, the session of an agent.
     case server
     /// The page's address, the site or the window title.
     case address
@@ -99,31 +104,26 @@ public extension [Project] {
     }
 
     /// The one project that is a part of a window title, as in "main.swift — snapario". An
-    /// everyday word counts only in an app's title, never in a web page's.
+    /// everyday word counts only in an app's title, never in a web page's. A terminal may
+    /// give the folder's path instead.
     private func project(titled title: String, onSite: Bool) -> String? {
+        let paths = Set(projects(atPathsIn: title).map(\.name))
+        if !onSite, paths.count == 1 { return paths.first }
         let parts = Set(title.lowercased().split(separator: #/\s+[\-–—|·]\s+/#).map { $0.trimmingCharacters(in: .whitespaces) })
         let named = filter { (!onSite || $0.distinctive) && parts.contains($0.name.lowercased()) }
         return named.count == 1 ? named[0].name : nil
     }
 
-    /// The project the text of a picture is clearly about. A path into the projects folder
-    /// ("~/Dev/snapario", with `root` "Dev") counts for more than the name alone, and one
-    /// project must have at least twice what any other has: a list of everything being
-    /// worked on is about none of it. The evidence is `.mention` when it says so only once.
-    func project(in text: String, root: String) -> (name: String, from: ProjectEvidence)? {
-        let byName = Dictionary(map { ($0.name.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
-        let ends = CharacterSet(charactersIn: ".-_")
-        func project(_ word: Substring) -> Project? { byName[word.trimmingCharacters(in: ends).lowercased()] }
-
+    /// The project the text of a picture is clearly about. A path into its folder
+    /// ("~/Dev/snapario") counts for more than the name alone, and one project must have at
+    /// least twice what any other has: a list of everything being worked on is about none of
+    /// it. The evidence is `.mention` when it says so only once.
+    func project(in text: String) -> (name: String, from: ProjectEvidence)? {
         var score: [String: Int] = [:]
-        let folder = NSRegularExpression.escapedPattern(for: root)
-        if let path = try? NSRegularExpression(pattern: "(?:~|/Users/[^/\\s]+)/\(folder)/([A-Za-z0-9._\\-]+)", options: .caseInsensitive) {
-            for match in path.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
-                if let range = Range(match.range(at: 1), in: text), let found = project(text[range]) { score[found.name, default: 0] += 3 }
-            }
-        }
+        for found in projects(atPathsIn: text) { score[found.name, default: 0] += 3 }
+        let named = byName
         for word in text.split(whereSeparator: { !($0.isLetter || $0.isNumber || $0 == "." || $0 == "-" || $0 == "_") }) {
-            if let found = project(word), found.distinctive { score[found.name, default: 0] += 1 }
+            if let found = named[Self.key(word)], found.distinctive { score[found.name, default: 0] += 1 }
         }
         let ranked = score.sorted { $0.value > $1.value }
         guard let first = ranked.first, first.value >= 2 * (ranked.dropFirst().first?.value ?? 0) else { return nil }
@@ -131,11 +131,36 @@ public extension [Project] {
     }
 
     /// The project a folder belongs to: the one it is, or is somewhere inside of.
-    func project(containing path: String, root: String) -> String? {
-        let prefix = root.lowercased() + "/"
-        guard path.lowercased().hasPrefix(prefix) else { return nil }
-        let folder = path.dropFirst(prefix.count).split(separator: "/").first?.lowercased()
-        return first { $0.name.lowercased() == folder }?.name
+    func project(containing path: String) -> String? {
+        let path = path.lowercased() + "/"
+        return first { $0.folder.map { path.hasPrefix($0.lowercased() + "/") } == true }?.name
+    }
+
+    /// The project of each path in a text that leads into a project's folder, as a terminal
+    /// writes it: from "~" or from the top.
+    private func projects(atPathsIn text: String) -> [Project] {
+        let parents = Set(compactMap(\.folder).map { folder in
+            let parent = (folder as NSString).deletingLastPathComponent
+            guard let home = parent.prefixMatch(of: #//Users/[^/]+/#) else { return NSRegularExpression.escapedPattern(for: parent) }
+            return "(?:~|/Users/[^/\\s]+)" + NSRegularExpression.escapedPattern(for: String(parent[home.range.upperBound...]))
+        })
+        guard !parents.isEmpty, let path = try? NSRegularExpression(
+            pattern: "(?:\(parents.sorted().joined(separator: "|")))/([A-Za-z0-9._\\-]+)", options: .caseInsensitive)
+        else { return [] }
+        let named = filter { $0.folder != nil }.byName
+        return path.matches(in: text, range: NSRange(text.startIndex..., in: text)).compactMap { match in
+            Range(match.range(at: 1), in: text).flatMap { named[Self.key(text[$0])] }
+        }
+    }
+
+    /// Each project under its name as `key` writes it.
+    private var byName: [String: Project] {
+        Dictionary(map { ($0.name.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// A word from a text as a name to look up, without the stops and dashes around it.
+    private static func key(_ word: Substring) -> String {
+        word.trimmingCharacters(in: CharacterSet(charactersIn: ".-_")).lowercased()
     }
 
     /// Two folders can hold clones of one repository; the plainer name is the project.

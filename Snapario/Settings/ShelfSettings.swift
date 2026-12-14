@@ -9,6 +9,8 @@ struct ShelfSettings: View {
     @AppStorage(Setting.suggestTasks) private var suggest = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasPosition = ShelfPanel.hasSavedSpot
+    @State private var folders = ProjectFolders.roots
+    @State private var choosing = false
 
     var body: some View {
         Section {
@@ -58,6 +60,20 @@ struct ShelfSettings: View {
             .onChange(of: suggest) { _, enabled in
                 if enabled { store.suggestTask() } else { store.dismissTask() }
             }
+            LabeledContent {
+                if !ProjectFolders.chosen.isEmpty {
+                    Button("Find Automatically") { use([]) }
+                }
+                Button("Choose…") { choosing = true }
+            } label: {
+                Text("Projects folder")
+                Text(folders.isEmpty
+                     ? "None found. Choose the folder that holds your projects to sort captures by them."
+                     : folders.map { ($0.path as NSString).abbreviatingWithTildeInPath }.formatted(.list(type: .and)))
+            }
+            .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder], allowsMultipleSelection: true) { result in
+                if case .success(let picked) = result { use(picked) }
+            }
             DisclosureGroup(store.sites.isEmpty ? "Assign websites to projects" : "Website assignments (\(store.sites.count))") {
                 Text("Right-click a website capture and choose a project. Reopen the Project menu and select “Always for…” to remember it.")
                     .foregroundStyle(.secondary)
@@ -74,5 +90,10 @@ struct ShelfSettings: View {
                     .foregroundStyle(.secondary)
             }
         }
+    }
+
+    private func use(_ picked: [URL]) {
+        ProjectFolders.chosen = picked
+        folders = ProjectFolders.roots
     }
 }

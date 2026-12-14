@@ -25,7 +25,7 @@ nonisolated enum Annotator {
         var desktopID: UUID?
         var assets: URL?
         var favicons: URL?
-        var projects: URL?
+        var projects: [URL] = []
 
         func asset(_ id: UUID?) -> CGImage? {
             guard let id, let assets else { return nil }

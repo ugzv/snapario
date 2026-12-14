@@ -3,14 +3,17 @@ import Testing
 @testable import SnaparioCore
 
 private let projects = [
-    Project(name: "snapario", repositories: ["github.com/ugzv/snapario"]),
-    Project(name: "brightpad", repositories: ["github.com/acme/brightpad.com-v2"]),
-    Project(name: "park.auto"),
+    Project(name: "snapario", folder: "/Users/ana/Dev/snapario", repositories: ["github.com/ugzv/snapario"]),
+    Project(name: "brightpad", folder: "/Users/ana/Dev/brightpad", repositories: ["github.com/acme/brightpad.com-v2"]),
+    Project(name: "park.auto", folder: "/Users/ana/Dev/park.auto"),
     Project(name: "ana.dev"),
     Project(name: "my.ana.dev"),
     // Two folders cloned from one repository, and a name that is an everyday word.
     Project(name: "loop-growth", repositories: ["github.com/ugzv/game"]),
-    Project(name: "loop", repositories: ["github.com/ugzv/game"], distinctive: false),
+    Project(name: "loop", folder: "/Users/ana/Dev/loop", repositories: ["github.com/ugzv/game"], distinctive: false),
+    // In another projects folder, and one the person made up.
+    Project(name: "harbour", folder: "/Users/ana/Work/clients/harbour"),
+    Project(name: "Lisbon trip"),
 ]
 
 private struct Capture: Sendable, CustomTestStringConvertible {
@@ -41,6 +44,9 @@ private struct Capture: Sendable, CustomTestStringConvertible {
     Capture(testDescription: "an everyday word in a page's title", site: "example.org", title: "Loop - Help"),
     Capture(testDescription: "a title naming two projects", title: "snapario — brightpad"),
     Capture(testDescription: "a title that only mentions one", title: "Why snapario is great"),
+    Capture(testDescription: "a terminal's title with a path", title: "ana@mac: ~/Dev/loop/api", expected: "loop"),
+    Capture(testDescription: "a path in a page's title", site: "example.org", title: "cd ~/Dev/loop"),
+    Capture(testDescription: "a site given to a made-up project", site: "stays.example", sites: ["stays.example": "Lisbon trip"], expected: "Lisbon trip"),
 ])
 private func projectByClues(_ capture: Capture) {
     let found = projects.project(page: capture.page.flatMap(URL.init), site: capture.site, title: capture.title, sites: capture.sites)
@@ -57,10 +63,12 @@ private func projectByClues(_ capture: Capture) {
     ("~/Dev/snapario ~/Dev/brightpad ~/Dev/park.auto", nil, nil),
     ("for loop in the loop", nil, nil),
     ("~/Dev/loop/main.py", "loop", .text),
+    ("~/work/clients/harbour $ make", "harbour", .text),
+    ("~/Other/loop/main.py", nil, nil),
     ("Pricing, Docs and a Sign in button", nil, nil),
 ] as [(String, String?, ProjectEvidence?)])
 func projectByText(text: String, expected: String?, from: ProjectEvidence?) {
-    let found = projects.project(in: text, root: "Dev")
+    let found = projects.project(in: text)
     #expect(found?.name == expected)
     #expect(found?.from == from)
 }
@@ -85,9 +93,11 @@ func remoteForms(remote: String, expected: String?) {
     ("/Users/ana/Dev/unknown", nil),
     ("/private/tmp/preview", nil),
     ("/Users/ana/Developer/snapario", nil),
+    ("/Users/ana/Dev/snapario-extra", nil),
+    ("/Users/ana/Work/clients/harbour/web", "harbour"),
 ] as [(String, String?)])
 func projectOfFolder(path: String, expected: String?) {
-    #expect(projects.project(containing: path, root: "/Users/ana/Dev") == expected)
+    #expect(projects.project(containing: path) == expected)
 }
 
 /// Prevents the shelf's project buttons being out of order or counting wrongly.

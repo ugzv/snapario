@@ -89,7 +89,7 @@ final class SelfCheck {
             NSColor.systemIndigo.setFill()
             NSRect(x: 30, y: 30, width: rect.width / 2, height: 24).fill()
             if !wide {
-                let legend = NSAttributedString(string: "Marigold", attributes: [
+                let legend = NSAttributedString(string: "marigold.test", attributes: [
                     .foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 44, weight: .semibold)
                 ])
                 legend.draw(at: NSPoint(x: 55, y: 120))
@@ -107,6 +107,7 @@ final class SelfCheck {
             await checkFrames()
             await checkStyles()
             checkEditorTools()
+            await checkProjects()
             finish()
         }
         await pause(1.5)
@@ -387,6 +388,30 @@ final class SelfCheck {
         checkLooks(model)
     }
 
+    /// Prevents a capture of one terminal tab being filed under the project of another.
+    private func checkProjects() async {
+        let files = FileManager.default
+        let root = ProjectFolders.roots[0], worktree = Self.folder.appendingPathComponent("elsewhere/fix")
+        for folder in ["marigold.test/web", "harbour.test/.git/worktrees/fix"].map(root.appendingPathComponent) + [worktree] {
+            try? files.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        try? "gitdir: \(root.path)/harbour.test/.git/worktrees/fix\n".write(to: worktree.appendingPathComponent(".git"), atomically: true, encoding: .utf8)
+        let marigold = root.path + "/marigold.test/web", harbour = worktree.path
+        func placed(_ title: String, in folders: [String?]) async -> String? {
+            guard let id = store.items.first(where: { $0.title == title })?.id else { return "no such capture" }
+            store.update(id) { ($0.project, $0.projectFrom) = (nil, nil) }
+            await store.placeCaptured(id, windowTitle: "zsh", folders: folders)
+            return store.item(id)?.project
+        }
+        let plain = "Made-up capture 3", worded = "Made-up capture 1"
+        expect(await placed(plain, in: [harbour]) == "harbour.test", "a tab in a worktree gives its repository's project")
+        expect(await placed(plain, in: [marigold, harbour]) == nil, "with two tabs that may be in front, a capture is in neither project")
+        expect(await placed(worded, in: [marigold, harbour]) == "marigold.test", "the picture tells which of two tabs it is of")
+        // The name of a tab behind is in the picture as well.
+        expect(await placed(worded, in: [NSHomeDirectory(), marigold]) == nil, "a tab in no project does not take the project of another")
+        expect(await placed(worded, in: [harbour]) == "harbour.test", "the tab in front counts for more than a word in the picture")
+    }
+
     /// Changing the background in the editor: kept at once, and one step to undo.
     private func checkLooks(_ model: MarkupModel) {
         let before = store.item(model.item.id)?.frame
@@ -654,7 +679,7 @@ final class SelfCheck {
         } else { expect(false, "compact favicon renders") }
         let branded = Annotator.render(noStrip, presentation)?.0.rgbaBytes(width: 96, height: 60)
         expect(plain != nil && branded != nil && plain != branded, "Adaptive uses the favicon even with the strip hidden")
-        let local = ProjectFolders.root.appendingPathComponent("example.test/frontend/public/app-icon-192.png")
+        let local = ProjectFolders.roots[0].appendingPathComponent("example.test/frontend/public/app-icon-192.png")
         let iconData = try? Data(contentsOf: file)
         try? Data().write(to: file)
         let corrupt = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)

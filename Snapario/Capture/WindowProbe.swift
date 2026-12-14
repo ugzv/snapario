@@ -1,7 +1,8 @@
 import AppKit
 
 /// What sits under a captured area.
-struct CapturedWindow {
+nonisolated struct CapturedWindow: Sendable {
+    var pid: pid_t
     var appName: String?
     var bundleID: String?
     /// The window's title with the app's own name trimmed off the end.
@@ -86,6 +87,7 @@ enum WindowProbe {
         let app = NSRunningApplication(processIdentifier: window.pid)
         let appName = app?.localizedName ?? window.ownerName
         return CapturedWindow(
+            pid: window.pid,
             appName: appName,
             bundleID: app?.bundleIdentifier,
             title: trimmed(window.title, appName: appName),

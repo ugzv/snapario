@@ -22,6 +22,8 @@ nonisolated enum Setting {
     }
 
     static let suggestTasks = "suggestTasks"
+    /// Paths, when the person has chosen them. Otherwise they are found.
+    static let projectFolders = "projectFolders"
     static let learnPicks = "learnPicks"
     static let smartFrames = "smartFrames"
     static let branding = "branding"
