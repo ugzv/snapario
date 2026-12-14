@@ -52,11 +52,18 @@ nonisolated enum Redactor {
                 continue
             }
             canvas.saveGState()
-            let corner = min(box.height, box.width) * 0.15
-            canvas.addPath(CGPath(roundedRect: box, cornerWidth: corner, cornerHeight: corner, transform: nil))
-            canvas.clip()
-            canvas.interpolationQuality = .none
-            canvas.draw(mosaic, in: box)
+            // Over a photo the same blocks run into each other, which sits better in one.
+            if PlainPatch(of: image, in: source.integral) == nil,
+               let soft = softened(mosaic, patch: source.width / CGFloat(mosaic.width)) {
+                canvas.interpolationQuality = .high
+                canvas.draw(soft, in: box)
+            } else {
+                let corner = min(box.height, box.width) * 0.15
+                canvas.addPath(CGPath(roundedRect: box, cornerWidth: corner, cornerHeight: corner, transform: nil))
+                canvas.clip()
+                canvas.interpolationQuality = .none
+                canvas.draw(mosaic, in: box)
+            }
             canvas.restoreGState()
         }
     }
@@ -150,14 +157,11 @@ nonisolated enum Redactor {
         // only smooths the patches' edges away.
         let tiny = CGContext.rgba(photoPatches, photoPatches)
         tiny?.interpolationQuality = .high
-        let side = source.integral.width
         guard let crop = image.cropping(to: source.integral), let tiny else { return fillHidden(box, in: canvas) }
         tiny.draw(crop, in: CGRect(x: 0, y: 0, width: photoPatches, height: photoPatches))
-        guard let patches = tiny.makeImage() else { return fillHidden(box, in: canvas) }
-        let grown = CIImage(cgImage: patches)
-            .transformed(by: CGAffineTransform(scaleX: side / CGFloat(photoPatches), y: side / CGFloat(photoPatches)))
-        let soft = grown.clampedToExtent().applyingGaussianBlur(sigma: side / CGFloat(photoPatches) * 0.8).cropped(to: grown.extent)
-        guard let melted = CIContext().createCGImage(soft, from: grown.extent) else { return fillHidden(box, in: canvas) }
+        guard let patches = tiny.makeImage(),
+              let melted = softened(patches, patch: source.integral.width / CGFloat(photoPatches))
+        else { return fillHidden(box, in: canvas) }
         canvas.saveGState()
         // A round photo shows the page at its box's corners: the same colour as just above
         // it. Such a photo keeps its round edge; a square one is covered corner to corner.
@@ -170,6 +174,13 @@ nonisolated enum Redactor {
         canvas.interpolationQuality = .high
         canvas.draw(melted, in: box)
         canvas.restoreGState()
+    }
+
+    /// A few patches, each grown to `patch` pixels a side, with their edges smoothed away.
+    private static func softened(_ patches: CGImage, patch: CGFloat) -> CGImage? {
+        let grown = CIImage(cgImage: patches).transformed(by: CGAffineTransform(scaleX: patch, y: patch))
+        let soft = grown.clampedToExtent().applyingGaussianBlur(sigma: patch * 0.8).cropped(to: grown.extent)
+        return CIContext().createCGImage(soft, from: grown.extent)
     }
 
     /// Never hand out a part that was meant to be hidden.
