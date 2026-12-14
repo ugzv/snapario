@@ -42,7 +42,9 @@ public extension CaptureFrame {
         case .sharp: break
         }
         guard let cards = Card.find(in: source, exporting: exporting), let fit = cards.first else {
-            return avatarCutout(in: source).map { ($0, bounds, 0) }
+            if let avatar = avatarCutout(in: source) { return (avatar, bounds, 0) }
+            guard exporting, let edges = PhotoEdges.find(in: source) else { return nil }
+            return edges.cut(from: source).map { ($0, edges.rect, edges.radius) }
         }
         if let selection {
             return Self.isolate(fit, in: selection).map { ($0, bounds, fit.radius) }

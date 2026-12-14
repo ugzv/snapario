@@ -345,3 +345,40 @@ import Testing
     #expect(alpha(40, 44) == 255)
     #expect(frame.avatarCutout(in: avatar(square: true)) == nil)
 }
+
+/// The photo on top of a card came out with white page corners, square ones below and a sliver
+/// of the card's border along its side.
+@Test func photoFromTheTopOfACardGetsFourRoundCornersAndNoSliver() throws {
+    let image = canvas { context in
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 600, height: 300))
+        context.addPath(CGPath(roundedRect: CGRect(x: 4, y: 0, width: 596, height: 400), cornerWidth: 24, cornerHeight: 24, transform: nil))
+        context.clip()
+        grain(context, CGRect(x: 4, y: 0, width: 596, height: 300), base: 0.45)
+    }
+    let edges = try #require(PhotoEdges.find(in: image))
+    #expect(edges.rect == CGRect(x: 4, y: 0, width: 596, height: 300))
+    #expect(abs(edges.radius - 24) <= 3)
+    let cut = try #require(CaptureFrame(.adaptive).exportCutout(in: image)).image
+    let data = try #require(cut.dataProvider?.data)
+    let pixels = try #require(CFDataGetBytePtr(data))
+    for x in [0, cut.width - 1] { for y in [0, cut.height - 1] { #expect(pixels[y * cut.bytesPerRow + x * 4 + 3] == 0) } }
+    #expect(pixels[150 * cut.bytesPerRow] < 200)
+}
+
+@Test func drawingOrWritingKeepsItsMargin() {
+    let drawing = canvas { context in
+        context.setFillColor(CGColor(gray: 0.95, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 600, height: 300))
+        context.setFillColor(CGColor(gray: 0.3, alpha: 1))
+        context.fill(CGRect(x: 60, y: 60, width: 534, height: 150))
+    }
+    #expect(PhotoEdges.find(in: drawing) == nil)
+    let writing = canvas { context in
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 600, height: 300))
+        context.setFillColor(CGColor(gray: 0.1, alpha: 1))
+        for x in stride(from: 5, to: 590, by: 14) { context.fill(CGRect(x: x, y: 5, width: 5, height: 290)) }
+    }
+    #expect(PhotoEdges.find(in: writing) == nil)
+}
