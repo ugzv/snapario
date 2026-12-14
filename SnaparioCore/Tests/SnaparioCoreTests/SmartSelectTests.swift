@@ -319,17 +319,28 @@ func cropping(name: String, boxes: [ScreenBox], from: CGPoint, to: CGPoint, expe
     #expect(SmartSelect.likely([surface(0, 0, 240, 900), screen]) == 0)
 }
 
-/// Passing over the same things again, or over many of them fast, must not keep tapping.
-@Test func trackpadTapsOnceForEachThing() {
+/// A right first pick must be felt, and slipping off it and back must not keep tapping.
+@Test func trackpadTapsForWhatIsFoundChangedAndTaken() {
+    let a = CGRect(x: 0, y: 0, width: 100, height: 40), b = CGRect(x: 0, y: 60, width: 100, height: 40)
     var feel = Feel()
-    let a = CGRect(x: 0, y: 0, width: 100, height: 40), b = CGRect(x: 0, y: 60, width: 100, height: 40), c = CGRect(x: 0, y: 120, width: 100, height: 40)
-    // The last one before the steps stays quiet later too, as a late tap would mean nothing.
-    let pointed = [(a, 1), (a, 5), (b, 6), (c, 6.1), (c, 9)].map { feel.taps(on: $0.0, at: $0.1) }
-    #expect(pointed == [true, false, true, false, false])
-    // A step was asked for, so each one is felt.
-    let steps = [(a, 10), (b, 10.1)].map { feel.taps(on: $0.0, at: $0.1, stepped: true) }
-    #expect(steps == [true, true])
+    func tap(_ rect: CGRect, _ time: Double, _ moment: Feel.Moment) -> Bool { feel.taps(on: rect, at: time, for: moment) }
+
+    #expect(tap(a, 1, .found))
+    #expect(!tap(a, 9, .found))
+    // Slipped off and back, then truly gone and back.
+    feel.leaves(a, at: 10)
+    #expect(!tap(a, 10.5, .found))
+    feel.leaves(a, at: 11)
+    #expect(tap(a, 13, .found))
+    // Too soon after the last one, but not lost.
+    #expect(!tap(b, 13.1, .found))
+    #expect(tap(b, 13.3, .found))
+    // Each step is felt, also back to what was felt before.
+    #expect(tap(a, 14, .stepped))
+    #expect(tap(b, 14.1, .stepped))
+    // Taken at once it was already felt. Taken later, or before it was felt, it is confirmed.
+    #expect(!tap(b, 14.3, .taken))
+    #expect(tap(b, 15, .taken))
     feel.startAgain()
-    let again = feel.taps(on: a, at: 12)
-    #expect(again)
+    #expect(tap(a, 15.1, .taken))
 }

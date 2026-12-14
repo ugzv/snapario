@@ -41,8 +41,12 @@ final class SelectionView: NSView {
     private var restedAt: CGPoint?
     private var waiting: Task<Void, Never>?
     private var feel = Feel()
-    /// Waits for the hand to stop on what it points at.
-    private var resting: Task<Void, Never>?
+    /// Waits for the hand to stop on the thing it points at.
+    private var resting: (on: CGRect, wait: Task<Void, Never>)? {
+        didSet { if oldValue?.wait != resting?.wait { oldValue?.wait.cancel() } }
+    }
+    /// What is pointed at was clearly seen, so a click on it is confirmed.
+    private var sure = false
     /// The button is up and the frame is on its way to what is taken. Only Escape counts now.
     private var settling: Bool { finished || state.area != nil && drag == nil }
     private var finished = false
@@ -149,7 +153,11 @@ final class SelectionView: NSView {
 
     /// Works out what a click would take where the pointer is.
     private func updateHover(step: Int = 0) {
-        resting?.cancel()
+        let before = state.target?.rect
+        defer {
+            if let before, before != state.target?.rect { feel.leaves(before, at: ProcessInfo.processInfo.systemUptime) }
+            if state.target == nil { resting = nil }
+        }
         guard state.marking == nil, drag == nil, !state.overBar, let point = state.pointer else {
             state.target = nil
             return
@@ -202,22 +210,39 @@ final class SelectionView: NSView {
             frame: .selection(levels[index]),
             correction: cursor.adjusted && window != nil ? PickHistory.Choice(levels, selected: index) : nil,
             learned: preference == index, stepped: step != 0)
-        if step != 0 {
-            tap(on: rect, stepped: true)
-        } else if state.windowMode || !whole && SmartSelect.isSure(levels[index]) {
-            resting = Task { [weak self] in
-                try? await Task.sleep(for: .milliseconds(160))
-                guard !Task.isCancelled, let self, !settling, state.target?.rect == rect else { return }
-                tap(on: rect)
+        sure = whole || SmartSelect.isSure(levels[index])
+        // At the last level a step changes nothing, and is not felt.
+        if step != 0, rect != before { tap(on: rect, for: .stepped) }
+        if state.windowMode || !whole && sure {
+            if resting?.on != rect { resting = (rect, rest(on: rect)) }
+        } else {
+            resting = nil
+        }
+    }
+
+    /// Taps once the hand is all but still on `rect`. A hand on its way over it is not.
+    private func rest(on rect: CGRect) -> Task<Void, Never> {
+        Task { [weak self] in
+            var from = self?.state.pointer
+            while true {
+                do { try await Task.sleep(for: .milliseconds(140)) } catch { return }
+                guard let self, !settling, state.target?.rect == rect, let now = state.pointer else { return }
+                if let from, hypot(now.x - from.x, now.y - from.y) <= 6 { return tap(on: rect, for: .found) }
+                from = now
             }
         }
     }
 
     /// Says through the trackpad that the selection has come to something.
-    private func tap(on rect: CGRect, stepped: Bool = false) {
+    private func tap(on rect: CGRect, for moment: Feel.Moment) {
         guard UserDefaults.standard.on(Setting.haptics), !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-              feel.taps(on: rect, at: ProcessInfo.processInfo.systemUptime, stepped: stepped) else { return }
-        NSHapticFeedbackManager.defaultPerformer.perform(stepped ? .levelChange : .alignment, performanceTime: .now)
+              feel.taps(on: rect, at: ProcessInfo.processInfo.systemUptime, for: moment) else { return }
+        let pattern: NSHapticFeedbackManager.FeedbackPattern = switch moment {
+        case .found: .alignment
+        case .stepped: .levelChange
+        case .taken: .generic
+        }
+        NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
     }
 
     private func cardBounds(near rect: CGRect, within window: CGRect?) -> (rect: CGRect, radius: CGFloat)? {
@@ -329,6 +354,7 @@ final class SelectionView: NSView {
             if !state.batch.collecting && !state.recording { events?.done(nil, []) }
             return
         }
+        if sure { tap(on: target.rect, for: .taken) }
         if state.batch.collecting {
             state.batch.picks.toggle(screen: state.display, rect: target.rect, radius: target.cornerRadius,
                                      frame: target.frame, source: target.source, correction: target.correction)
@@ -404,8 +430,7 @@ final class SelectionView: NSView {
         let point = place(of: event)
         drag = Drag(press: point, anchor: point, corner: point, snapping: snaps(event))
         pace = (0, event.timestamp)
-        resting?.cancel()
-        feel.startAgain()
+        resting = nil
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -415,7 +440,10 @@ final class SelectionView: NSView {
         }
         guard var drag else { return }
         let point = place(of: event)
-        if state.area == nil, hypot(point.x - drag.press.x, point.y - drag.press.y) < Self.minSide { return }
+        if state.area == nil {
+            if hypot(point.x - drag.press.x, point.y - drag.press.y) < Self.minSide { return }
+            feel.startAgain()
+        }
         if let last = movingFrom {
             drag.anchor = CGPoint(x: drag.anchor.x + point.x - last.x, y: drag.anchor.y + point.y - last.y)
             movingFrom = point
@@ -448,6 +476,10 @@ final class SelectionView: NSView {
         let raw = CGRect(from: drag.anchor, to: drag.corner).intersection(bounds).integral
         let wasSettled = shownSettled
         shownSettled = false
+        let before = state.fit?.held
+        defer {
+            if let before, before != state.fit?.held { feel.leaves(before, at: ProcessInfo.processInfo.systemUptime) }
+        }
         guard movingFrom == nil, drag.snapping else {
             state.suggestion = nil
             return state.drag(to: raw, gliding: wasSettled)
@@ -460,7 +492,7 @@ final class SelectionView: NSView {
             let (rect, fit) = settled(crop, drag)
             shownSettled = true
             state.drag(to: rect, fit: fit, gliding: true)
-            if let fit { tap(on: fit.held) }
+            if let fit { tap(on: fit.held, for: .found) }
         } else {
             state.drag(to: raw, gliding: wasSettled)
         }
@@ -499,7 +531,7 @@ final class SelectionView: NSView {
         if movingFrom == nil, drag.snapping {
             let (rect, fit) = settled(crop(drag), drag)
             state.drag(to: rect, fit: fit, gliding: true)
-            if let fit { tap(on: fit.held) }
+            if let fit, rect.width >= Self.minSide, rect.height >= Self.minSide { tap(on: fit.held, for: .taken) }
         }
         let area = state.area ?? shown
         self.drag = nil
