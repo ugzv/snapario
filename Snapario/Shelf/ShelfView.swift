@@ -37,22 +37,19 @@ struct ShelfView: View {
     private static let cornerRadius: CGFloat = 22
 
     var body: some View {
-        // Re-read the clock now and then, so sets pack tighter as they age.
+        // Re-read the clock now and then, so each set's age stays right.
         TimelineView(.periodic(from: .now, by: 15)) { timeline in
-            let sets = store.sets
-            let recent = sets.filter { Grouper.isCurrent($0, now: timeline.date) }.reversed()
-            let current = recent.filter(\.isPinned) + recent.filter { !$0.isPinned }
-            let older = Array(sets.filter { !Grouper.isCurrent($0, now: timeline.date) }.reversed())
+            // Newest first below the pinned sets. A set keeps its size and place as it ages.
+            let sets = Array(store.sets.reversed())
             let projects = store.items.projectCounts
             // A project with nothing left on the shelf is no longer a choice.
             let chosen = projects.contains { $0.name == project } ? project : nil
-            // A project's items show together, whether fresh or older.
             let finding = store.searching && !query.isEmpty
-            let filtered = chosen.map { name in Array(sets.keeping { $0.project == name }.reversed()) }
+            let filtered = chosen.map { name in sets.keeping { $0.project == name } }
             let shown = finding
-                ? (filtered ?? Array(sets.reversed())).keeping { $0.matches(query, visibleText: words[$0.id]) }
-                : filtered ?? current + older
-            let clearable = !finding && chosen == nil && older.contains(where: \.isUsed)
+                ? (filtered ?? sets).keeping { $0.matches(query, visibleText: words[$0.id]) }
+                : filtered ?? sets.filter(\.isPinned) + sets.filter { !$0.isPinned }
+            let clearable = !finding && chosen == nil && sets.contains { $0.isUsed && !Grouper.isCurrent($0, now: timeline.date) }
 
             VStack(spacing: 0) {
                 header
@@ -96,7 +93,7 @@ struct ShelfView: View {
                     .padding(.horizontal, 16)
                     .padding(.bottom, 14)
                 } else {
-                    list(shown, now: timeline.date) { !Grouper.isCurrent($0, now: timeline.date) }
+                    list(shown, now: timeline.date)
                         // Each list starts at its own top.
                         .id("\(arrivals) \(chosen ?? "")")
                 }
@@ -140,7 +137,6 @@ struct ShelfView: View {
             }
             .animation(.snappy(duration: 0.22), value: project)
             .animation(.snappy(duration: 0.22), value: store.toast)
-            .animation(.snappy(duration: 0.22), value: current.map(\.id))
             .animation(.easeOut(duration: 0.12), value: store.dragging)
             .dropDestination(for: URL.self) { urls, _ in
                 for url in urls where url.isFileURL { store.addFile(url, source: .dropped) }
@@ -151,11 +147,10 @@ struct ShelfView: View {
         }
     }
 
-    /// `compact` says which sets pack tighter, as those that are no longer fresh do.
-    @ViewBuilder private func list(_ shown: [ShelfSet], now: Date, compact: @escaping (ShelfSet) -> Bool) -> some View {
+    @ViewBuilder private func list(_ shown: [ShelfSet], now: Date) -> some View {
         let long = shown.count > Self.lazyAfter
         let rows = ForEach(shown) {
-            SetRow(group: $0, store: store, now: now, thumbnailHeight: layout.thumbnailHeight, compact: compact($0), narrow: layout.small)
+            SetRow(group: $0, store: store, now: now, thumbnailHeight: layout.thumbnailHeight, narrow: layout.small)
         }
         ScrollView {
             Group {
@@ -294,7 +289,8 @@ struct ShelfView: View {
         .background(WindowDragArea())
     }
 
-    /// Clears what was used and has aged out of sight, so the list does not fill up with it.
+    /// Clears what was used, so the list does not fill up with it. Shown once a used set is
+    /// no longer fresh.
     private var clearBar: some View {
         HStack {
             Spacer(minLength: 0)

@@ -10,8 +10,6 @@ struct ItemCell: View {
     let lifted: Bool
     /// Shows the source app's icon on the thumbnail.
     let showsSource: Bool
-    /// Among the older sets, where a used picture steps further back.
-    let compact: Bool
     var corner: CGFloat = 7
 
     /// The screen's pixels to a point. It changes when the shelf moves to another screen.
@@ -93,7 +91,7 @@ struct ItemCell: View {
                 }
             }
             // Dimmed while its preview is in the air, so it reads as lifted out.
-            .opacity(store.dragging.contains(item.id) ? 0.25 : item.usedAt == nil ? 1 : compact ? 0.5 : 0.75)
+            .opacity(store.dragging.contains(item.id) ? 0.25 : item.usedAt == nil ? 1 : 0.75)
             .overlay(alignment: .bottomTrailing) {
                 if showsSource, !lifted, item.sourceBundleID != nil || item.sourceHost != nil {
                     SourceIcon(item: item)

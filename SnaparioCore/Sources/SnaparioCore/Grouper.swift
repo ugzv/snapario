@@ -17,15 +17,15 @@ public enum Grouper {
     /// Used items are cleared after this long.
     public static let usedLifetime: TimeInterval = 24 * 60 * 60
 
-    /// A set shows full size this long after its newest item arrived, then packs tighter.
+    /// A set counts as fresh this long after its newest item arrived.
     public static let currentWindow: TimeInterval = 20 * 60
 
-    /// A used set stays full size this long after its last use, in case it is wanted again
+    /// A used set still counts as fresh this long after its last use, in case it is wanted again
     /// right away, such as for a second drop.
     public static let reuseWindow: TimeInterval = 120
 
     /// True while a set is fresh: recent, and either not used yet or used only moments ago.
-    /// Older sets, and sets used a while back, pack tighter below the fresh ones.
+    /// Never changes how a set looks or where it stands in the list.
     public static func isCurrent(_ set: ShelfSet, now: Date) -> Bool {
         if set.isPinned { return true }
         guard now.timeIntervalSince(set.newest) <= currentWindow else { return false }

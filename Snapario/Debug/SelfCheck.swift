@@ -64,7 +64,7 @@ final class SelfCheck {
         let pictures = folder.appendingPathComponent("Captures", isDirectory: true)
         try? FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
         let now = Date()
-        // Newest two are fresh; the rest, far enough apart to be a set each, are older.
+        // The newest two arrived just now; the rest, far enough apart to be a set each, are older.
         let items = (0..<(olderCount + 2)).map { index in
             let url = pictures.appendingPathComponent("\(index).png")
             try? picture(wide: index % 3 == 0).write(to: url)
@@ -243,13 +243,11 @@ final class SelfCheck {
             expect(false, "two rows are visible for the scroll check")
         }
 
-        // Grouping older single-file rows with recent pictures replaces their lines with a grid.
+        // Grouping sets of one moves their pictures into one grid.
         let picked = Array(store.items.sorted { $0.createdAt > $1.createdAt }.prefix(6))
         store.group(picked, together: true)
         await pause(0.5)
-        expect(picked.allSatisfy {
-            CellMarker.view(of: $0.id, in: panel) != nil && CellMarker.view(of: $0.id, line: true, in: panel) == nil
-        }, "hidden file lines cannot take hover or drag from regrouped pictures")
+        expect(picked.allSatisfy { CellMarker.view(of: $0.id, in: panel) != nil }, "regrouped pictures can each be pointed at")
         store.group(picked, together: false)
         await pause(0.5)
     }

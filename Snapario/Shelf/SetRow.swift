@@ -9,8 +9,6 @@ struct SetRow: View {
     let now: Date
     /// The tallest a row of thumbnails may be in the main list.
     let thumbnailHeight: CGFloat
-    /// True for sets that are no longer fresh.
-    let compact: Bool
     /// True on the narrow shelf of a small screen.
     let narrow: Bool
 
@@ -33,12 +31,9 @@ struct SetRow: View {
     private var hoveredItem: UUID? {
         if case .item(let id) = hover { id } else { nil }
     }
-    /// Listed by name, one line each: downloads and documents, since a page of text shows
-    /// little at thumbnail size, and an older set of one, where the point is to find it
-    /// again. A tall row for one small picture leaves most of it empty.
-    private var listsByName: Bool {
-        group.items.allSatisfy { $0.kind == .file } || (compact && group.items.count == 1)
-    }
+    /// Downloads and documents are listed by name, one line each, since a page of text shows
+    /// little at thumbnail size. Pictures always show as pictures.
+    private var listsByName: Bool { group.items.allSatisfy { $0.kind == .file } }
     /// One file says everything on its own line, so its row needs no header.
     private var hasHeader: Bool { !listsByName || group.items.count > 1 }
 
@@ -48,11 +43,9 @@ struct SetRow: View {
         group.isCapture && Set(group.items.map { $0.sourceHost ?? $0.sourceBundleID }).count > 1
     }
     /// Fewer pictures get bigger previews: up to three share one row, so each is large
-    /// enough to read, and a long burst spreads over more, smaller rows. Sets that are no
-    /// longer fresh pack tighter.
+    /// enough to read, and a long burst spreads over more, smaller rows.
     private var thumbnailRows: Int {
         let count = visible.count
-        if compact { return (count + 4) / 5 }
         switch count {
         case ...3: return 1
         case 4...6: return 2
@@ -72,17 +65,17 @@ struct SetRow: View {
                     ForEach(group.items.reversed()) { item in
                         FileLine(
                             item: item, store: store, detail: group.items.count == 1 ? [origin, age].compactMap { $0 }.joined(separator: " · ") : nil,
-                            ringed: ringed(item), compact: compact)
+                            ringed: ringed(item))
                             .transition(.scale(scale: 0.6).combined(with: .opacity))
                     }
                 }
                 // A line's ring reaches past it, so its picture lines up with those of other rows.
                 .padding(-FileLine.ringGap)
             } else {
-                JustifiedLayout(rows: thumbnailRows, maxHeight: compact ? 48 : thumbnailHeight, spacing: 5) {
+                JustifiedLayout(rows: thumbnailRows, maxHeight: thumbnailHeight, spacing: 5) {
                     // Newest first, like the sets themselves: the picture just taken is top left.
                     ForEach(visible.reversed()) { item in
-                        ItemCell(item: item, store: store, ringed: ringed(item), lifted: hoveredItem == item.id, showsSource: mixedApps, compact: compact)
+                        ItemCell(item: item, store: store, ringed: ringed(item), lifted: hoveredItem == item.id, showsSource: mixedApps)
                             .transition(.scale(scale: 0.6).combined(with: .opacity))
                     }
                 }
@@ -100,7 +93,7 @@ struct SetRow: View {
                 if store.dragging.isEmpty, let id = hoveredItem, let anchor = bounds[id],
                    let item = group.items.first(where: { $0.id == id }) {
                     let frame = proxy[anchor]
-                    ItemControls(item: item, store: store, size: frame.size, isLine: listsByName, offersActions: !compact && item.kind != .file)
+                    ItemControls(item: item, store: store, size: frame.size, isLine: listsByName, offersActions: item.kind != .file)
                         .position(x: frame.midX, y: frame.midY)
                         .transition(.opacity)
                 }
@@ -183,7 +176,8 @@ struct SetRow: View {
             }
             Spacer(minLength: 0)
         }
-        .font(.callout)
+        // Quieter than the pictures, which are what the eye should find first.
+        .font(.subheadline)
         // Room for "Clear", so it never covers the text.
         .padding(.trailing, showsClear ? 52 : 0)
         .frame(height: Self.headerHeight)
@@ -193,7 +187,6 @@ struct SetRow: View {
         HStack(spacing: 4) {
             Text(title)
                 .fontWeight(.medium)
-                .foregroundStyle(group.isUsed ? .secondary : .primary)
                 .lineLimit(1)
                 .truncationMode(group.items[0].nameTruncation)
             Group {
@@ -209,8 +202,8 @@ struct SetRow: View {
                 Text(age)
                     .fixedSize()
             }
-            .foregroundStyle(.secondary)
         }
+        .foregroundStyle(.secondary)
     }
 
     /// The name of the item in focus, or else what the whole set is.
@@ -252,7 +245,6 @@ private struct FileLine: View {
     let detail: String?
     /// Shows that a drag started here would take this file.
     let ringed: Bool
-    let compact: Bool
 
     /// The space between the line and the ring round it.
     static let ringGap: CGFloat = 3
@@ -260,9 +252,8 @@ private struct FileLine: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            ItemCell(item: item, store: store, ringed: false, lifted: false, showsSource: false, compact: compact, corner: Self.corner)
-                // A document stands upright, a capture lies on its side.
-                .frame(width: item.kind == .file ? (compact ? 26 : 36) : 50, height: compact ? 32 : 46)
+            ItemCell(item: item, store: store, ringed: false, lifted: false, showsSource: false, corner: Self.corner)
+                .frame(width: 36, height: 46)
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.displayName)
                     .fontWeight(.medium)

@@ -83,8 +83,8 @@ func duplicates(name: String, a: ShelfItem, b: ShelfItem, expected: Bool) {
     #expect(Grouper.isSameCapture(a, b) == expected, "\(name)")
 }
 
-/// Prevents: old sets crowding the main list, fresh sets being folded away, or a set
-/// vanishing the moment it is dropped when it may be wanted for a second drop.
+/// Prevents: the menu bar counting old or used sets as waiting, and "Clear Used" appearing
+/// the moment a set is dropped, when it may be wanted for a second drop.
 @Test func setIsCurrentWhileFreshAndUnusedOrJustUsed() {
     let fresh = ShelfSet(items: [item(at: 0)])
     let used = ShelfSet(items: [item(at: 0, usedAt: 1)])
