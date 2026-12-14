@@ -160,6 +160,12 @@ private let cropCases: [(String, [ScreenBox], CGPoint, CGPoint, CGRect)] = [
      CGPoint(x: 80, y: 70), CGPoint(x: 708, y: 430), card.rect.insetBy(dx: -11, dy: -11)),
     // Prevents: a wide margin the press asked for evened out with a narrow one.
     ("keeps two margins set well apart", [card], CGPoint(x: 90, y: 60), CGPoint(x: 712, y: 436), card.rect.insetBy(dx: -10, dy: -40)),
+    // Prevents: a table cut at one side because the drag began a little inside its border.
+    ("takes a card pressed inside its edge", [card], CGPoint(x: 112, y: 96), CGPoint(x: 705, y: 403), card.rect),
+    ("takes a table pressed inside its border all round", [card, surface(101, 101, 598, 30), surface(101, 369, 598, 30)],
+     CGPoint(x: 112, y: 110), CGPoint(x: 689, y: 391), card.rect),
+    // Prevents: what lies in a card widened to the card's own edge.
+    ("leaves the inside of a card alone", [card], CGPoint(x: 112, y: 112), CGPoint(x: 688, y: 388), CGRect(x: 112, y: 112, width: 576, height: 276)),
     // Prevents: the blank strip above a photo taken for a neighbour, which left it no margin.
     ("ignores a blank strip touching the photo", [picture(100, 100, 300, 200), surface(110, 40, 280, 60)],
      CGPoint(x: 86, y: 85), CGPoint(x: 418, y: 312), CGRect(x: 85, y: 85, width: 330, height: 230)),

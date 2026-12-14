@@ -303,13 +303,20 @@ public enum SmartSelect {
         var crop = Crop(rect: raw)
         // What is held already, and then what the drag started beside and is on its way round.
         for held in [whole(in: raw, boxes), begun ?? .null] where !held.isNull && crop.held == nil {
-            let press = moving.map { ($0.opposite.of(raw) - $0.opposite.of(held)) * $0.opposite.outward }
+            func gap(_ side: Side) -> CGFloat { (side.of(raw) - side.of(held)) * side.outward }
+            // A press inside its edge asked for no room.
+            let press = moving.map { max(0, gap($0.opposite)) }
             let solid = boxes.contains { !$0.isDetail && $0.rect.isClose(to: held, within: 2) }
             let rooms = Side.allCases.map { room($0, beside: held, for: raw, moving: moving.contains($0), boxes, limit) }
+            /// Well inside it all round, and through nothing in it: the drag was after a part.
+            func isPart(_ sides: [Side]) -> Bool {
+                sides.reduce(0) { $0 + gap($1) } < -8 * CGFloat(sides.count)
+                    && !sides.contains { cutCount($0.of(raw), $0, across: raw, boxes) > 0 }
+            }
             /// Where these sides go to leave the same room, or nil where one of them cannot.
             func fit(_ sides: [Side], _ gap: CGFloat, anywhere: Bool = false) -> [CGFloat]? {
                 let rooms = sides.compactMap { rooms[$0.rawValue] }
-                guard rooms.count == sides.count, gap >= -8 else { return nil }
+                guard rooms.count == sides.count, anywhere || !isPart(sides) else { return nil }
                 let wanted = gap <= tolerance ? solid ? 0 : air : gap.rounded()
                 let margin = max(solid ? 0 : 2, min(wanted, rooms.min() ?? wanted))
                 let at = sides.map { $0.of(held) + margin * $0.outward }
@@ -366,7 +373,7 @@ public enum SmartSelect {
         boxes.reduce(.null) { held, box in
             let part = box.rect.intersection(raw)
             guard part.width > 0, part.height > 0 else { return held }
-            let over = max(box.rect.width - part.width, box.rect.height - part.height)
+            let over = Side.allCases.map { abs($0.of(box.rect) - $0.of(part)) }.max() ?? 0
             let most = part.width >= box.rect.width * mostOfALine && part.height >= box.rect.height * mostOfALine
             return over <= 1 || most && over <= fitReach ? held.union(box.rect) : held
         }
