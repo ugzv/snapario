@@ -62,16 +62,35 @@ public struct Tint: Equatable, Sendable {
     }
 }
 
-/// Soft colours that run into one another behind a framed picture. The picture covers the
-/// middle, so the colours sit round the edges, where they are seen.
+/// Colours that run into one another behind a framed picture, under sheets that overlap. The
+/// picture covers the middle, so what matters is what shows round the edges.
 public struct Backdrop: Sendable {
     struct Spot: Sendable {
         /// From the top left, each 0 to 1.
         var x, y: Double
         var tint: Tint
+        /// The same colour where a sheet catches the light.
+        var lit: Tint
     }
 
-    let spots: [Spot]
+    /// Everything within a wavy ring, lying on the larger ones.
+    struct Sheet: Sendable {
+        var radius: Double
+        var phase: Double
+    }
+
+    /// Four bytes a pixel, rows from the top, to show only within the outline. Without one it
+    /// covers everything. Outlines are from the top left, each 0 to 1.
+    public struct Layer: Sendable {
+        public let outline: [CGPoint]?
+        public let pixels: [UInt8]
+    }
+
+    private let spots: [Spot]
+    /// Largest first. A named background has none.
+    private let sheets: [Sheet]
+    /// The point the sheets are rings round.
+    private let origin: SIMD2<Double>
     /// How far each colour reaches before the next takes over.
     private let reach: Double
     /// Where the bends in the colour fall, so two pictures do not get the same ones.
@@ -81,8 +100,10 @@ public struct Backdrop: Sendable {
     public init(ramp: [UInt32]) {
         let last = Double(max(ramp.count - 1, 1))
         spots = ramp.enumerated().map { i, hex in
-            Spot(x: Double(i) / last, y: Double(i) / last, tint: Tint(hex: hex))
+            Spot(x: Double(i) / last, y: Double(i) / last, tint: Tint(hex: hex), lit: Tint(hex: hex))
         }
+        sheets = []
+        origin = .zero
         reach = 0.7 / last
         phase = Double(ramp.first ?? 0).truncatingRemainder(dividingBy: 6)
     }
@@ -104,45 +125,90 @@ public struct Backdrop: Sendable {
         let light = lightFirst ? start : end, across = lightFirst ? travel : -travel
         // Neutral pages get softer colour than pictures that are full of it.
         let strength = 0.8 + 0.2 * Double(palette.intensity)
-        func tint(_ shade: Double, _ lightness: Double, _ chroma: Double) -> Tint {
-            Tint(lightness: lightness - (deep ? 0.06 + 0.14 * shade : 0), chroma: chroma * strength, hue: light + across * shade).shown
-        }
         // The strongest colour goes to the upper corner nearest the colour in the picture.
         // The lower edge stays light enough for the footer's dark type.
         let left = palette.center.x < 0.5
-        func spot(_ x: Double, _ y: Double, _ tint: Tint) -> Spot { Spot(x: left ? x : 1 - x, y: y, tint: tint) }
+        func spot(_ x: Double, _ y: Double, _ shade: Double, _ lightness: Double, _ chroma: Double) -> Spot {
+            func tint(_ shade: Double, _ lightness: Double, _ chroma: Double) -> Tint {
+                let hue = light + across * shade
+                // Yellow is only clean when it is light. Any darker, it is khaki.
+                let lift = 0.8 * max(0, 1 - abs(turn(hue - yellow)) / 0.14) * max(0, 0.9 - lightness)
+                let drop = deep ? (0.07 + 0.16 * shade) * (1.1 - y) : 0
+                return Tint(lightness: lightness + lift - drop, chroma: chroma * strength, hue: hue).shown
+            }
+            return Spot(x: left ? x : 1 - x, y: y, tint: tint(shade, lightness, chroma),
+                        lit: tint(shade - 0.25, min(0.95, lightness + 0.16), chroma * 0.75))
+        }
         spots = [
-            spot(0, 0, tint(1, 0.68, 0.19)),
-            spot(0.55, 0, tint(0.72, 0.77, 0.16)),
-            spot(1, 0.05, tint(0.2, 0.89, 0.10)),
-            spot(1, 0.7, tint(0, 0.88, 0.12)),
-            spot(0.55, 1, tint(0.4, 0.85, 0.12)),
-            spot(0, 0.85, tint(0.8, 0.82, 0.13)),
+            spot(0, 0, 1, 0.60, 0.22),
+            spot(0.55, 0, 0.75, 0.66, 0.20),
+            spot(1, 0.05, 0.3, 0.76, 0.17),
+            spot(1, 0.7, 0.1, 0.80, 0.16),
+            spot(0.55, 1, 0.45, 0.83, 0.13),
+            spot(0, 0.85, 0.85, 0.81, 0.14),
         ]
         reach = 0.4
-        phase = Double(palette.center.x + palette.center.y) * 5 + Double(palette.intensity) * 3 + main * 6
+        let phase = Double(palette.center.x + palette.center.y) * 5 + Double(palette.intensity) * 3 + main * 6
+        self.phase = phase
+        // The sheets rise from below the other side and stop short of the strongest corner.
+        let aside = 1.02 + 0.13 * sin(phase * 2)
+        origin = SIMD2(left ? aside : 1 - aside, 1.2)
+        let largest = hypot(aside, 1.2) - 0.2
+        sheets = (0..<Self.sheetCount).map { i in
+            Sheet(radius: largest - Self.sheetWidth * Double(i), phase: phase + 0.7 * Double(i))
+        }
     }
 
-    /// Four bytes a pixel, rows from the top. `flow` bends the colours, from 0 for straight
-    /// blends to 1.
-    public func pixels(width: Int, height: Int, flow: Double) -> [UInt8] {
-        let labs = spots.map(\.tint.lab)
-        var bytes = [UInt8](repeating: 255, count: width * height * 4)
-        for row in 0..<height {
-            let v = (Double(row) + 0.5) / Double(height)
-            for column in 0..<width {
-                let u = (Double(column) + 0.5) / Double(width)
+    private static let sheetCount = 4
+    private static let sheetWidth = 0.3
+
+    /// How far from the origin the edge of a sheet is in this direction.
+    private func edge(_ sheet: Sheet, _ angle: Double, _ flow: Double) -> Double {
+        sheet.radius + flow * (0.2 * sin(2 * angle + sheet.phase) + 0.06 * sin(4 * angle - 2 * sheet.phase))
+    }
+
+    /// From the back to the front. `flow` bends the colours and the edges, from 0 for straight
+    /// blends and plain arcs to 1.
+    public func layers(side: Int, flow: Double) -> [Layer] {
+        [Layer(outline: nil, pixels: pixels(side, flow, nil))] + sheets.indices.map { index in
+            let outline = (0..<360).map { degree in
+                let angle = Double(degree) / 180 * .pi
+                let away = edge(sheets[index], angle, flow)
+                return CGPoint(x: origin.x + away * cos(angle), y: origin.y + away * sin(angle))
+            }
+            return Layer(outline: outline, pixels: pixels(side, flow, index))
+        }
+    }
+
+    /// One sheet, or what lies under them all.
+    private func pixels(_ side: Int, _ flow: Double, _ index: Int?) -> [UInt8] {
+        let body = spots.map(\.tint.lab), lit = spots.map(\.lit.lab)
+        let sheet = index.map { sheets[$0] }
+        let next = index.map { $0 + 1 } ?? 0
+        let above = next < sheets.count ? sheets[next] : nil
+        let phase = sheet?.phase ?? phase
+        var bytes = [UInt8](repeating: 255, count: side * side * 4)
+        for row in 0..<side {
+            let v = (Double(row) + 0.5) / Double(side)
+            for column in 0..<side {
+                let u = (Double(column) + 0.5) / Double(side)
                 let x = u + flow * (0.34 * sin(4.2 * v + phase) + 0.12 * sin(7.5 * v - 3 * u + 2 * phase))
                 let y = v + flow * (0.34 * sin(3.8 * u - phase) + 0.12 * cos(6.5 * u + 3 * v + phase))
+                let angle = atan2(v - origin.y, u - origin.x), away = hypot(u - origin.x, v - origin.y)
+                // Light falls along the sheet's own edge, and the next one shades it.
+                let glow = sheet.map { exp(-2.4 * max(0, edge($0, angle, flow) - away) / Self.sheetWidth) } ?? 0
+                let shade = above.map { exp(-max(0, away - edge($0, angle, flow)) / 0.035) } ?? 0
                 var mixed = SIMD3<Double>.zero, total = 0.0
-                for (spot, lab) in zip(spots, labs) {
-                    let dx = x - spot.x, dy = y - spot.y
+                for i in spots.indices {
+                    let dx = x - spots[i].x, dy = y - spots[i].y
                     let weight = exp(-(dx * dx + dy * dy) / (reach * reach))
-                    mixed += lab * weight
+                    mixed += (body[i] + (lit[i] - body[i]) * glow) * weight
                     total += weight
                 }
-                let color = Tint.linear(mixed / total)
-                let at = (row * width + column) * 4
+                mixed /= total
+                mixed.x *= 1 - (0.14 - 0.07 * v) * shade
+                let color = Tint.linear(mixed)
+                let at = (row * side + column) * 4
                 for channel in 0..<3 {
                     let c = min(1, max(0, color[channel]))
                     bytes[at + channel] = UInt8(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1 / 2.4) - 0.055) + 0.5)

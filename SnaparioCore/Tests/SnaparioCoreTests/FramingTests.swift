@@ -245,7 +245,7 @@ func rowsOfASet(aspects: [CGFloat], rows: Int, expected: [Int]) {
     #expect(AdaptivePalette(rgba: orange + [0, 0, 0, 0] + black + orange, side: 2).hue < 0.16)
 }
 
-/// Orange captures used to get brown edges, and white ones a smear of near black.
+/// Orange captures used to get brown edges, yellow ones khaki and white ones a smear of near black.
 @Test(arguments: [false, true])
 func backdropsStayColourfulAndBrightForEveryHue(deep: Bool) {
     for step in 0..<36 {
@@ -253,16 +253,53 @@ func backdropsStayColourfulAndBrightForEveryHue(deep: Bool) {
         let rgb = Tint.linear(color.lab)
         let pixel = (0..<3).map { UInt8(255 * pow(min(1, max(0, rgb[$0])), 1 / 2.2)) } + [255]
         let picture = Array(repeating: pixel, count: 16).flatMap { $0 }
+        let backdrop = Backdrop(AdaptivePalette(rgba: picture, side: 4), deep: deep)
         for flow in [0, 0.5, 1] {
-            let pixels = Backdrop(AdaptivePalette(rgba: picture, side: 4), deep: deep).pixels(width: 24, height: 24, flow: flow)
-            for at in stride(from: 0, to: pixels.count, by: 4) {
-                let seen = Tint(red: Double(pixels[at]) / 255, green: Double(pixels[at + 1]) / 255, blue: Double(pixels[at + 2]) / 255)
-                #expect(seen.chroma > 0.04 && seen.lightness > (deep ? 0.45 : 0.64))
-                // Under the picture, where the footer's dark type goes.
-                if !deep, flow <= 0.5, at / 4 >= 22 * 24 { #expect(seen.lightness > 0.76) }
+            let side = 24
+            let layers = backdrop.layers(side: side, flow: flow).map { layer in
+                (pixels: layer.pixels, path: layer.outline.map { points in
+                    let path = CGMutablePath()
+                    path.addLines(between: points)
+                    return path
+                })
+            }
+            for at in 0..<(side * side) {
+                let x = (Double(at % side) + 0.5) / Double(side), y = (Double(at / side) + 0.5) / Double(side)
+                guard let top = layers.last(where: { $0.path?.contains(CGPoint(x: x, y: y)) ?? true }) else { continue }
+                let red = Double(top.pixels[at * 4]) / 255, green = Double(top.pixels[at * 4 + 1]) / 255, blue = Double(top.pixels[at * 4 + 2]) / 255
+                let seen = Tint(red: red, green: green, blue: blue)
+                #expect(seen.chroma > 0.02 && seen.lightness > (deep ? 0.3 : 0.5))
+                let fromYellow = seen.hue - 0.3
+                if !deep, abs(fromYellow - fromYellow.rounded()) < 0.03 { #expect(seen.lightness > 0.7) }
+                // Under the picture the footer's dark type needs this much light, or the app fades
+                // the colours to white there.
+                if !deep, flow <= 0.5, y > 0.9 {
+                    #expect((0.2126 * red * red + 0.7152 * green * green + 0.0722 * blue * blue).squareRoot() > 0.67)
+                }
             }
         }
     }
+}
+
+/// Sheets that miss the canvas leave a flat blend, and the same ones for all look like a stock picture.
+@Test func everyPictureGetsItsOwnSheetsAcrossTheEdges() {
+    func outlines(_ rgba: [UInt8]) -> [[CGPoint]] {
+        Backdrop(AdaptivePalette(rgba: rgba, side: 2)).layers(side: 4, flow: 0.5).compactMap(\.outline)
+    }
+    let paper: [UInt8] = [250, 250, 250, 255]
+    var seen: [[CGPoint]] = []
+    for color in [[230, 46, 46, 255], [46, 230, 46, 255], [46, 46, 230, 255]] as [[UInt8]] {
+        for picture in [color + paper + paper + paper, paper + color + paper + paper] {
+            let sheets = outlines(picture)
+            #expect(sheets.count > 1)
+            for sheet in sheets {
+                #expect(sheet.contains { (0...1).contains($0.x) && (0...1).contains($0.y) })
+            }
+            #expect(!seen.contains(sheets[0]))
+            seen.append(sheets[0])
+        }
+    }
+    #expect(Backdrop(ramp: [0xffffff, 0]).layers(side: 4, flow: 0.5).count == 1)
 }
 
 @Test func adaptiveKeepsPurpleCardsPurpleAndVariesTheFrameWithCoverage() {

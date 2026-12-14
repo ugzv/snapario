@@ -148,7 +148,7 @@ struct StyleControls: View {
         if !favoritesOnly || favorite {
             StyleTile(
                 title: asset?.name ?? style.rawValue.capitalized,
-                help: style == .adaptive ? "Build a gradient from the colors in this picture" : nil,
+                help: style == .adaptive ? "Build layers from the colors in this picture" : nil,
                 selected: style == frame.background && asset?.id == frame.wallpaper && frame.agent != true,
                 favorite: favorite,
                 choose: { choose(style, id: asset?.id) },

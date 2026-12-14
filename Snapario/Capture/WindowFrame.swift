@@ -212,15 +212,25 @@ nonisolated struct WindowFrame {
     /// keeps its size and hides the steps between neighbouring shades.
     private static func paint(_ backdrop: Backdrop, flow: Double, in context: CGContext, canvas: CGRect) {
         let side = 192
-        var pixels = backdrop.pixels(width: side, height: side, flow: flow)
-        let field = pixels.withUnsafeMutableBytes { bytes in
-            CGContext.rgba(side, side, space: CGColorSpace(name: CGColorSpace.sRGB), data: bytes.baseAddress)?.makeImage()
-        }
-        guard let field else { return }
         context.saveGState()
         defer { context.restoreGState() }
         context.interpolationQuality = .high
-        context.draw(field, in: canvas)
+        for layer in backdrop.layers(side: side, flow: flow) {
+            var pixels = layer.pixels
+            let field = pixels.withUnsafeMutableBytes { bytes in
+                CGContext.rgba(side, side, space: CGColorSpace(name: CGColorSpace.sRGB), data: bytes.baseAddress)?.makeImage()
+            }
+            guard let field else { return }
+            context.saveGState()
+            defer { context.restoreGState() }
+            if let outline = layer.outline {
+                context.addLines(between: outline.map {
+                    CGPoint(x: canvas.minX + $0.x * canvas.width, y: canvas.maxY - $0.y * canvas.height)
+                })
+                context.clip()
+            }
+            context.draw(field, in: canvas)
+        }
         if let grain {
             context.setBlendMode(.overlay)
             context.setAlpha(0.05)
