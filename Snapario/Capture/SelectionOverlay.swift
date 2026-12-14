@@ -117,7 +117,7 @@ struct SelectionOverlay: View {
 
         return ZStack(alignment: .topLeading) {
             FocusOutline(radius: radius + 2)
-                .overlay { FocusPulse(radius: radius + 2, color: Brand.orange, haptic: target.window == nil || state.windowMode).id(rect) }
+                .overlay { FocusPulse(radius: radius + 2, color: Brand.orange).id(rect) }
                 .frame(width: frame.width, height: frame.height)
                 .offset(x: frame.minX, y: frame.minY)
 
@@ -333,8 +333,6 @@ struct FocusMotion: ViewModifier {
 struct FocusPulse: View {
     let radius: CGFloat
     let color: Color
-    var haptic = true
-    private static var lastTick: ContinuousClock.Instant?
     @Environment(\.accessibilityReduceMotion) private var calm
     @State private var ready = false
 
@@ -355,11 +353,6 @@ struct FocusPulse: View {
             .task {
                 do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
                 ready = true
-                let now = ContinuousClock.now
-                if haptic, UserDefaults.standard.on(Setting.haptics), Self.lastTick.map({ now - $0 > .milliseconds(300) }) ?? true {
-                    Self.lastTick = now
-                    NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
-                }
             }
             .transition(.identity)
         }

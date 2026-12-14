@@ -30,7 +30,7 @@ struct CaptureSettings: View {
             }
             Toggle(isOn: $haptics) {
                 Text("Trackpad feedback")
-                Text(reduceMotion ? "Paused while Reduce Motion is on." : "Feel a tap when the selection settles.")
+                Text(reduceMotion ? "Paused while Reduce Motion is on." : "Feel one tap when the selection lands on something.")
             }
             .disabled(reduceMotion)
         }

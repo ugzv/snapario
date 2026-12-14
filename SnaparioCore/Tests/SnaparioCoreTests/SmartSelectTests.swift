@@ -318,3 +318,18 @@ func cropping(name: String, boxes: [ScreenBox], from: CGPoint, to: CGPoint, expe
     #expect(SmartSelect.likely([surface(100, 100, 60, 32), surface(100, 100, 120, 32), screen]) == 0)
     #expect(SmartSelect.likely([surface(0, 0, 240, 900), screen]) == 0)
 }
+
+/// Passing over the same things again, or over many of them fast, must not keep tapping.
+@Test func trackpadTapsOnceForEachThing() {
+    var feel = Feel()
+    let a = CGRect(x: 0, y: 0, width: 100, height: 40), b = CGRect(x: 0, y: 60, width: 100, height: 40), c = CGRect(x: 0, y: 120, width: 100, height: 40)
+    // The last one before the steps stays quiet later too, as a late tap would mean nothing.
+    let pointed = [(a, 1), (a, 5), (b, 6), (c, 6.1), (c, 9)].map { feel.taps(on: $0.0, at: $0.1) }
+    #expect(pointed == [true, false, true, false, false])
+    // A step was asked for, so each one is felt.
+    let steps = [(a, 10), (b, 10.1)].map { feel.taps(on: $0.0, at: $0.1, stepped: true) }
+    #expect(steps == [true, true])
+    feel.startAgain()
+    let again = feel.taps(on: a, at: 12)
+    #expect(again)
+}

@@ -54,7 +54,9 @@ The agent server is a separate process that reads the saved shelf.
 
 | To change | Look at |
 |---|---|
-| What a click selects | `SmartSelect`, from the boxes `ScreenBoxes` finds |
+| What a click selects | `SmartSelect`, from the boxes `ScreenBoxes` finds and `Reading` corrects by the words |
+| When the trackpad taps | `Feel`, asked by `SelectionView` |
+| The edges of a shared photo | `PhotoEdges`, after `Card` found no card in it |
 | Where a drag stops | `SmartSelect+Drag` |
 | A background | `CaptureFrame.Background`, and `looks` there for the ones on offer. `FramedPicture+Background` draws it |
 | How a mark looks | `MarkViews` on screen, `Annotator` in the shared picture |
@@ -70,7 +72,8 @@ The agent server is a separate process that reads the saved shelf.
 
 - The app target runs on the main actor unless code says `nonisolated`. The core does not.
 - Windows, captures and the drawn overlay count points from the top left, AppKit from the bottom left. `Support/Geometry.swift` converts. Marks and covers are saved in shares of the picture, and `Shares.swift` turns them into points.
-- The rules in `Selection/` were tuned on real pages. The same picture must give the same boxes after a clean-up.
+- The rules in `Selection/` were tuned on real pages. The same picture must give the same boxes after a clean-up. Page scores hide faults in terminals, so look at the picks on a terminal window too.
+- The macOS text reader hangs when Swift tasks wait for it. Call `ScreenBoxes.read`, which has a queue of its own, and never `Reading.refine`.
 - `clicks` finds controls by `.checkpoint("name")`. Keep the names when you move a view.
 - The demo on the website copies how captures behave, in `site/demo.js` and `site/shelf.js`.
 
