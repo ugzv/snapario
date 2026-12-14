@@ -6,6 +6,11 @@ public struct AdaptivePalette: Sendable {
     public let secondary: CGFloat
     public let intensity: CGFloat
     public let center: CGPoint
+    /// How much goes on in the picture, from 0 for a plain page to 1 for a photo or a mix of
+    /// strong colours.
+    public let busyness: CGFloat
+    /// From 0 for black to 1 for white, as at the picture's edges.
+    public let brightness: CGFloat
 
     /// The two hues as the eye spaces them, for mixing in a `Backdrop`.
     var tintHue: Double { Self.tintHue(hue) }
@@ -25,6 +30,8 @@ public struct AdaptivePalette: Sendable {
         self.hue = hue
         intensity = min(1, sqrt(picture.energy) * 2)
         center = picture.center
+        brightness = picture.brightness
+        busyness = min(1, max(0, picture.detail * 30 + picture.energy * (picture.hues - 1) * 3 - 0.6))
 
         // On mostly neutral screens a smaller accent can be far from the main
         // hue. Keep both, so the colours run from one to the other.
@@ -54,22 +61,36 @@ public struct AdaptivePalette: Sendable {
         var energy: CGFloat = 0
         var center = CGPoint(x: 0.5, y: 0.5)
         var brightness: CGFloat = 1
+        /// How much neighbouring pixels differ, on average.
+        var detail: CGFloat = 0
+        /// How many hues share the colour in the picture.
+        var hues: CGFloat = 1
 
         init(_ rgba: [UInt8], side: Int) {
             guard side > 0 else { return }
             var light: CGFloat = 0, weight: CGFloat = 0, area: CGFloat = 0
+            var above = [CGFloat?](repeating: nil, count: side), before: CGFloat?
+            var steps: CGFloat = 0, pairs: CGFloat = 0
             var moment = CGPoint.zero
             let band = max(1, side / 8)
             for i in 0..<(rgba.count / 4) {
                 let alpha = CGFloat(rgba[4 * i + 3]) / 255
-                guard alpha > 0.1 else { continue }
+                if i % side == 0 { before = nil }
+                guard alpha > 0.1 else { before = nil; above[i % side] = nil; continue }
                 let r = CGFloat(rgba[4 * i]) / 255
                 let g = CGFloat(rgba[4 * i + 1]) / 255
                 let b = CGFloat(rgba[4 * i + 2]) / 255
                 let x = i % side, y = i / side
                 let dx = min(x, side - 1 - x), dy = min(y, side - 1 - y)
                 let edge: CGFloat = min(dx, dy) < band ? 3 : 1
-                light += (0.2126 * r + 0.7152 * g + 0.0722 * b) * edge
+                let tone = 0.2126 * r + 0.7152 * g + 0.0722 * b
+                // One hard edge, as round a card, counts no more than a soft one.
+                for neighbor in [before, above[x]] {
+                    if let neighbor { steps += min(0.25, abs(tone - neighbor)); pairs += 1 }
+                }
+                before = tone
+                above[x] = tone
+                light += tone * edge
                 weight += alpha * edge
                 // The corners of a rounded card can still contain the surrounding page.
                 if max(dx, dy) < side / 16 { continue }
@@ -89,9 +110,11 @@ public struct AdaptivePalette: Sendable {
                 moment.y += vote * (CGFloat(y) + 0.5)
             }
             if weight > 0 { brightness = light / weight }
+            if pairs > 0 { detail = steps / pairs }
             total = votes.reduce(0, +)
             guard total > 0 else { return }
             energy = total / area
+            hues = exp(votes.reduce(0) { $1 > 0 ? $0 - $1 / total * log($1 / total) : $0 })
             center = CGPoint(x: moment.x / total / CGFloat(side), y: moment.y / total / CGFloat(side))
             let strongest = votes.indices.max { votes[$0] < votes[$1] } ?? 0
             // Even a light cream panel can carry a consistent tint.

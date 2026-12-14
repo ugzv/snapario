@@ -91,6 +91,8 @@ public struct Backdrop: Sendable {
     private let sheets: [Sheet]
     /// From the edge of one sheet to the next.
     private let sheetWidth: Double
+    /// How much darker a sheet is right beside the next one.
+    private let shading: Double
     /// The point the sheets are rings round.
     private let origin: SIMD2<Double>
     /// How far each colour reaches before the next takes over.
@@ -106,20 +108,25 @@ public struct Backdrop: Sendable {
         }
         sheets = []
         sheetWidth = 1
+        shading = 0
         origin = .zero
         reach = 0.7 / last
         phase = Double(ramp.first ?? 0).truncatingRemainder(dividingBy: 6)
     }
 
     /// Colours that go with a picture: its own hue, the second one in it and the hues between.
-    /// `deep` is a stronger, darker set.
-    public init(_ palette: AdaptivePalette, deep: Bool = false, sheets count: Int = Backdrop.mostSheets) {
+    /// The more goes on in the picture, the less goes on behind it: closer hues, softer light and
+    /// fewer sheets than `room` allows. A dark picture gets deeper colours, so it does not sit on
+    /// pale ones, and `deep` makes them deep for any picture.
+    public init(_ palette: AdaptivePalette, deep: Bool = false, room: Int = Backdrop.mostSheets) {
+        let busy = Double(palette.busyness)
+        let depth = deep ? 1 : 0.75 * min(1, max(0, 1 - Double(palette.brightness) / 0.4))
         func turn(_ hue: Double) -> Double { hue - hue.rounded() }
         let main = palette.tintHue
         let toSecond = turn(palette.secondTintHue - main)
         // Two hues close together look like one flat colour, so they are drawn further apart. How
         // far still depends on the picture, or every one of the same hue would look the same.
-        let travel = (toSecond < 0 ? -1 : 1) * (0.17 + 0.66 * abs(toSecond))
+        let travel = (toSecond < 0 ? -1 : 1) * (0.17 + 0.66 * abs(toSecond)) * (1 - 0.55 * busy)
         // Light leans to yellow and shade leans away from it, as in daylight. The other way
         // round, the shade of an orange is brown and that of a yellow is mud.
         let yellow = 0.3
@@ -127,7 +134,7 @@ public struct Backdrop: Sendable {
         let lightFirst = abs(turn(start - yellow)) < abs(turn(end - yellow))
         let light = lightFirst ? start : end, across = lightFirst ? travel : -travel
         // Neutral pages get softer colour than pictures that are full of it.
-        let strength = 0.8 + 0.2 * Double(palette.intensity)
+        let strength = (0.8 + 0.2 * Double(palette.intensity)) * (1 - 0.28 * busy)
         // The strongest colour goes to the upper corner nearest the colour in the picture.
         // The lower edge stays light enough for the footer's dark type.
         let left = palette.center.x < 0.5
@@ -135,16 +142,18 @@ public struct Backdrop: Sendable {
             func tint(_ shade: Double, _ lightness: Double, _ chroma: Double) -> Tint {
                 let hue = light + across * shade
                 // Yellow is only clean when it is light. Any darker, it is khaki.
-                let lift = 0.8 * max(0, 1 - abs(turn(hue - yellow)) / 0.14) * max(0, 0.9 - lightness)
-                let drop = deep ? (0.07 + 0.16 * shade) * (1.1 - y) : 0
+                let yellowness = max(0, 1 - abs(turn(hue - yellow)) / 0.14)
+                let lift = 0.8 * yellowness * max(0, 0.9 - lightness)
+                let drop = depth * (0.08 + 0.17 * shade) * max(0, 1 - 1.15 * y) * (1 - yellowness)
                 return Tint(lightness: lightness + lift - drop, chroma: chroma * strength, hue: hue).shown
             }
+            let lightness = lightness + (0.86 - lightness) * 0.65 * busy
             return Spot(x: left ? x : 1 - x, y: y, tint: tint(shade, lightness, chroma),
-                        lit: tint(shade - 0.25, min(0.95, lightness + 0.16), chroma * 0.75))
+                        lit: tint(shade - 0.25, min(0.95, lightness + 0.16 - 0.06 * y - 0.06 * busy), chroma * 0.75))
         }
         spots = [
-            spot(0, 0, 1, 0.60, 0.22),
-            spot(0.55, 0, 0.75, 0.66, 0.20),
+            spot(0, 0, 1, 0.64, 0.21),
+            spot(0.55, 0, 0.75, 0.69, 0.19),
             spot(1, 0.05, 0.3, 0.76, 0.17),
             spot(1, 0.7, 0.1, 0.80, 0.16),
             spot(0.55, 1, 0.45, 0.83, 0.13),
@@ -156,6 +165,7 @@ public struct Backdrop: Sendable {
         // The sheets rise from below the other side and stop short of the strongest corner.
         let aside = 1.02 + 0.13 * sin(phase * 2)
         origin = SIMD2(left ? aside : 1 - aside, 1.2)
+        let count = Int((Double(room) * (1 - 0.5 * busy)).rounded())
         // Fewer sheets are further apart, so they still cross the whole canvas.
         let width = 1.2 / Double(max(count, 1))
         let largest = hypot(aside, 1.2) - width * 2 / 3
@@ -163,9 +173,10 @@ public struct Backdrop: Sendable {
             Sheet(radius: largest - width * Double(i), phase: phase + 0.7 * Double(i))
         }
         sheetWidth = width
+        shading = 0.14 * (1 - 0.5 * busy)
     }
 
-    public static let mostSheets = 4
+    public static let mostSheets = 3
 
     /// How many sheets suit a canvas this many pixels on its shorter side. Round a button they
     /// are only noise in a thin margin, so it gets none, and a small card gets one or two.
@@ -218,7 +229,7 @@ public struct Backdrop: Sendable {
                     total += weight
                 }
                 mixed /= total
-                mixed.x *= 1 - (0.14 - 0.07 * v) * shade
+                mixed.x *= 1 - shading * (1 - 0.65 * v) * shade
                 let color = Tint.linear(mixed)
                 let at = (row * side + column) * 4
                 for channel in 0..<3 {
