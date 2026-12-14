@@ -1,0 +1,84 @@
+# Working on Snapario
+
+`README.md` is the guide for people who use the app. This page is for changing it.
+
+## Build and check
+
+Needs macOS 26 and Xcode 27, or later.
+
+```bash
+xcodebuild -project Snapario.xcodeproj -scheme Snapario -derivedDataPath .build/xcode build
+swift test --package-path SnaparioCore          # the logic, in a few seconds
+Tools/check.sh                                  # the app on a made-up shelf, in half a minute
+Tools/check.sh look [folder]                    # draws every window and export to pictures
+Tools/check.sh clicks                           # clicks through the app
+Tools/install.sh                                # builds the last commit into /Applications
+```
+
+`Tools/check.sh` and its `look` mode show nothing and leave the mouse, the keyboard and the clipboard alone. `clicks` takes the screen and the keyboard for half a minute. Two `look` folders from before and after a change differ only where the change shows, and in clock times.
+
+A debug build reads another shelf with `SNAPARIO_DATA=<folder>` and other projects with `SNAPARIO_PROJECTS=<folder>`. Add the `mcp` argument to get what an agent would be given.
+
+A build is signed to run on your Mac only, and doesn't update itself. To keep macOS permissions from one build to the next, sign with your own team as described in `Config/Signing.xcconfig`.
+
+## Where things are
+
+`SnaparioCore/` is a package with the logic that needs no screen, and its tests. `Snapario/` is the app. Files added to either are picked up without touching the Xcode project.
+
+| In the app | What it does | Its logic in the core |
+|---|---|---|
+| `App/` | Startup, the menu bar, when the shelf leaves | |
+| `Capture/` | Freezing the screen, picking on it, marking before copying | `Selection/` |
+| `Record/` | Video and its key frames | `Recording/` |
+| `Store/` | What is on the shelf, on disk, and handed to other apps | `Shelf/` |
+| `Shelf/` | The floating panel and everything on it | `Shelf/` |
+| `Notes/` | The picture editor | `Marks/` |
+| `Picture/` | Drawing the copy that is shared | `Looks/`, `Pixels/` |
+| `Picture/PrivateDetails`, `Picture/Redactor` | Finding and covering what is private | `Privacy/` |
+| `Agent/` | The `Snapario mcp` server | `Shelf/Handout` |
+| `Settings/` | The settings pages | |
+| `Support/` | Shortcuts, button styles, setting names, screen geometry | |
+| `Debug/` | What `Tools/check.sh` runs | |
+
+### From a capture to a paste
+
+1. `AreaCapture` opens a `SelectionPanel` on each screen over `FrozenScreens`. `SelectionView` takes the mouse and keys and writes `SelectionState`, which `SelectionOverlay` draws.
+2. What is picked comes out as a `Capture`. `CaptureIntake` gives it to `ShelfStore` and flies it to the shelf.
+3. `ShelfStore` holds the items and saves them through `ShelfDisk`. Every change goes through `update` (redraws the shared copy) or `record` (does not).
+4. `ShelfExports` makes the shared copy ahead of a drag with `Annotator`: covers first, then marks, then the background and info strip. The original file is never changed.
+5. `ShelfItem.handout` decides which file may go out, and `Handout.swift` which words.
+
+The agent server is a separate process that reads the saved shelf.
+
+### Where a common change goes
+
+| To change | Look at |
+|---|---|
+| What a click selects, or where a drag stops | `Selection/SmartSelect`, from the boxes `ScreenBoxes` finds |
+| A background | `CaptureFrame.Background`, and `looks` there for the ones on offer. `FramedPicture+Background` draws it |
+| How a mark looks | `MarkViews` on screen, `Annotator` in the shared picture |
+| What counts as private | `PrivateText`, and raise `ShelfStore.searchRules` so saved pictures are searched again |
+| What an item remembers | An optional property on `ShelfItem`, so shelves saved earlier still load |
+| What an agent or the info strip is told | `Handout.swift` |
+| A setting | Its name in `Support/Settings.swift` and a control in `Settings/` |
+| A shortcut | `Support/Shortcut.swift`, then `AppDelegate.hotKeys` and the Shortcuts page |
+| How captures form sets | `Grouper` |
+| Which project a capture is from | `ShelfStore+Projects` gathers the clues, `Projects.swift` weighs them |
+
+### Good to know
+
+- The app target runs on the main actor unless code says `nonisolated`. The core does not.
+- Windows, captures and the drawn overlay count points from the top left, AppKit from the bottom left. `Support/Geometry.swift` converts. Marks and covers are saved in shares of the picture, and `Shares.swift` turns them into points.
+- The rules in `Selection/` were tuned on real pages. The same picture must give the same boxes after a clean-up.
+- `clicks` finds controls by `.checkpoint("name")`. Keep the names when you move a view.
+- The demo on the website copies how captures behave, in `site/demo.js` and `site/shelf.js`.
+
+## Release and website
+
+`Tools/release.sh --publish` builds, signs and notarizes the app and uploads `Snapario.dmg` as a GitHub release, with the `appcast.xml` that tells installed copies about it. They download it with [Sparkle](https://sparkle-project.org), check that it is signed with our key, and install it when the Mac locks or Snapario quits. The private key is in the Keychain. Without it no installed copy can be updated.
+
+`Tools/install.sh` gives the build a number that counts as newer than the released copy, so it isn't replaced by an update.
+
+Cloudflare Pages serves `site/`. The redirects in `functions/` send visitors to `snapario.com`. Deploy the committed website with `Tools/deploy-site.py`. It adds a content hash to each asset URL: deploying with Wrangler alone can leave returning visitors with old styles and scripts.
+
+`swift Tools/RenderIcon.swift` draws the app icon, menu bar glyph, logo and site artwork again, with Fredoka from `Tools/Fonts`.

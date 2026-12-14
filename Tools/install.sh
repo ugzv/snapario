@@ -26,8 +26,11 @@ if [[ -n "$WAS" ]]; then
     for _ in {1..50}; do running >/dev/null || break; sleep 0.2; done
     running >/dev/null && { echo "Snapario did not quit. It may be saving a recording." >&2; exit 1 }
 fi
+# Copied in full before the old one goes, so a full disk never leaves you without the app.
+rm -rf $APP.new
+ditto $BUILT $APP.new
 rm -rf $APP
-ditto $BUILT $APP
+mv $APP.new $APP
 cmp $BUILT/Contents/MacOS/Snapario $APP/Contents/MacOS/Snapario
 codesign --verify --strict --deep $APP
 if [[ -n "$WAS" ]]; then

@@ -235,59 +235,7 @@ xcodebuild -project Snapario.xcodeproj -scheme Snapario -derivedDataPath .build/
 open .build/xcode/Build/Products/Debug/Snapario.app
 ```
 
-The default signature works only on your Mac. A copy you build yourself doesn’t update itself. To keep permissions across rebuilds, sign with your own team as described in `Config/Signing.xcconfig`.
-
-## Tests
-
-```bash
-swift test --package-path SnaparioCore
-Tools/check.sh
-Tools/check.sh look
-Tools/check.sh clicks
-```
-
-`Tools/check.sh` runs a debug build on a made-up shelf with a clipboard of its own. On its own it checks everything that needs no screen. `look` draws each window and each kind of export to a picture in `.build/look`, also without showing anything. `clicks` clicks through the app: it needs an unlocked screen and takes the keyboard for half a minute. Run one at a time.
-
-## Layout
-
-`SnaparioCore/` handles grouping, layout, privacy, project matching and screen selection. Its tests run without a display.
-
-Each folder in `Snapario/` covers one part of the app.
-
-| Folder | Responsibility |
-|---|---|
-| `App/` | Startup, menu bar commands and shelf timing |
-| `Store/` | Shelf storage, imports, folder and clipboard monitoring, naming, projects, privacy and sharing |
-| `Shelf/` | Floating panel, thumbnails, dragging, menus and picture comparison |
-| `Capture/` | Selection, ScreenCaptureKit, window and browser information |
-| `Record/` | Video recording and key frames |
-| `Notes/` | Picture editor and backgrounds |
-| `Picture/` | Rendering, annotations and private detail detection |
-| `Agent/` | The `Snapario mcp` server |
-| `Support/` | Shared helpers and keyboard shortcuts |
-| `Debug/` | What `Tools/check.sh` runs |
-
-`AreaCapture` passes a capture through `CaptureIntake` to `ShelfStore`. The store saves it and asks `ShelfExports` to render the shared copy. Shelf views read the store. The agent server runs separately and reads the saved shelf.
-
-## Release and website
-
-`Tools/release.sh --publish` builds, signs and notarizes the app and uploads `Snapario.dmg` as a GitHub release, with the `appcast.xml` that tells installed copies about it. They download it with [Sparkle](https://sparkle-project.org), check that it is signed with our key, and install it when the Mac locks or Snapario quits. The private key is in the Keychain. Without it no installed copy can be updated.
-
-`Tools/install.sh` builds the last commit and puts it in `/Applications`, with a build number that counts as newer than the released copy.
-
-Cloudflare Pages serves `site/`. The redirects in `functions/` send visitors to `snapario.com`.
-
-Deploy the committed website with the following command.
-
-```bash
-Tools/deploy-site.py
-```
-
-The script adds a content hash to each asset URL. Deploying directly with Wrangler can leave returning visitors with stale styles and scripts.
-
-Run `swift Tools/RenderIcon.swift` to regenerate the app icon, menu bar glyph, logo and site artwork. The script uses Fredoka from `Tools/Fonts`.
-
-The interactive demo lives in `site/demo.js` and `site/shelf.js`.
+[DEVELOPING.md](DEVELOPING.md) covers the checks, how the code is laid out and how a release is made.
 
 ## License
 
