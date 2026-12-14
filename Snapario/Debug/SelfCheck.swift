@@ -307,12 +307,12 @@ final class SelfCheck {
         view.mouseDown(with: event(.leftMouseDown, start))
         view.mouseDragged(with: event(.leftMouseDragged, end))
         view.boxes = frames.map { ScreenBox($0, .surface) }
-        expect(view.state.area == balanced && view.state.guides.count == 2, "late detection balances a still drag")
+        expect(view.state.area == balanced && view.state.fit?.held == frames[0], "late detection balances a still drag")
         view.flagsChanged(with: event(.leftMouseDragged, end, .command))
-        expect(view.state.guides.isEmpty && view.state.area == CGRect(from: start, to: end), "Command releases both gaps")
+        expect(view.state.fit == nil && view.state.area == CGRect(from: start, to: end), "Command lets the frame go back to the hand")
         view.flagsChanged(with: event(.leftMouseDragged, end))
         view.mouseUp(with: event(.leftMouseUp, end))
-        expect(collection.picks.items.last?.rect == balanced && view.state.guides.isEmpty, "release keeps the snapped crop")
+        expect(collection.picks.items.last?.rect == balanced && view.state.area == nil, "release keeps the fitted crop")
         expect(NSPasteboard.shelf.changeCount == board, "collecting a batch preserves the clipboard")
     }
 

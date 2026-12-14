@@ -13,7 +13,7 @@ final class SelectionView: NSView {
     /// moment after the overlay opens.
     var boxes: [ScreenBox] = [] {
         didSet {
-            if drag != nil, state.area != nil { updateDrag() } else { updateHover() }
+            if state.area != nil { updateDrag() } else { updateHover() }
         }
     }
     var bar: NSView?
@@ -24,9 +24,28 @@ final class SelectionView: NSView {
     /// This screen's frame in AppKit's global space.
     var screenFrame: NSRect = .zero
 
-    /// A drag: where the button went down, the first corner (which Space moves) and where the
-    /// pointer last was.
-    private var drag: (press: CGPoint, anchor: CGPoint, corner: CGPoint, snapping: Bool)?
+    private struct Drag {
+        let press: CGPoint
+        /// The first corner, which Space moves.
+        var anchor: CGPoint
+        /// Where the pointer last was.
+        var corner: CGPoint
+        var snapping: Bool
+    }
+    private var drag: Drag?
+    /// How fast the pointer is going, in points a second, and when it last moved. A fast hand
+    /// is on its way past things.
+    private var pace: (speed: Double, at: TimeInterval) = (0, 0)
+    private static let catchingSpeed = 600.0
+    /// Where the hand has stopped during a drag, so the frame shows what a release would take.
+    private var restedAt: CGPoint?
+    private var waiting: Task<Void, Never>?
+    /// The button is up and the frame is on its way to what is taken. Only Escape counts now.
+    private var settling: Bool { state.area != nil && drag == nil }
+    /// The frame shows what a release would take, not just where the hand is.
+    private var shownSettled = false
+    /// The card last looked for, as looking again at every move is slow.
+    private var card: (near: CGRect, found: (rect: CGRect, radius: CGFloat)?)?
     /// While Space moves a drag, where the pointer last was.
     private var movingFrom: CGPoint?
     /// The window a click would take part of, or all of.
@@ -107,11 +126,12 @@ final class SelectionView: NSView {
         // Tracking can exit while the shelf disappears under the live picker.
         let here = state.pointer != nil || (state.recording && NSMouseInRect(NSEvent.mouseLocation, screenFrame, false))
         bar?.isHidden = !here || state.area != nil
+        state.bar = bar.flatMap { $0.isHidden ? nil : flipped($0.frame) }
     }
 
     /// The pointer is at `point`, in the overlay's points, or on another screen.
     func pointerMoved(to point: CGPoint?) {
-        guard state.marking == nil else { return }
+        guard state.marking == nil, !settling else { return }
         state.pointer = point
         state.overBar = point.map { bar?.frame.contains(CGPoint(x: $0.x, y: bounds.height - $0.y)) == true } ?? false
         updateHover()
@@ -254,8 +274,7 @@ final class SelectionView: NSView {
     private func mark(_ pick: AreaCapture.Pick, in rect: CGRect, clearOf thing: CGRect? = nil) {
         picked = pick
         state.target = nil
-        state.guides = []
-        state.suggestion = nil
+        state.drag(to: nil)
         state.marking = SelectionState.Marking(rect: rect)
         marking = SelectionMarking(
             state: state, view: self, boxes: boxes.filter { rect.insetBy(dx: -3, dy: -3).contains($0.rect) },
@@ -320,11 +339,12 @@ final class SelectionView: NSView {
     }
 
     private func endDrag() {
+        waiting?.cancel()
         drag = nil
         movingFrom = nil
-        state.area = nil
-        state.guides = []
-        state.suggestion = nil
+        restedAt = nil
+        shownSettled = false
+        state.drag(to: nil)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -333,6 +353,7 @@ final class SelectionView: NSView {
             marking?.pressed(at: place(of: event), snapping: snaps(event))
             return
         }
+        guard !settling else { return }
         if event.modifierFlags.contains(.shift), !state.recording, !state.batch.collecting {
             events?.collect(true)
             guard state.batch.collecting else { return }
@@ -345,7 +366,8 @@ final class SelectionView: NSView {
             return
         }
         let point = place(of: event)
-        drag = (point, point, point, snaps(event))
+        drag = Drag(press: point, anchor: point, corner: point, snapping: snaps(event))
+        pace = (0, event.timestamp)
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -360,32 +382,64 @@ final class SelectionView: NSView {
             drag.anchor = CGPoint(x: drag.anchor.x + point.x - last.x, y: drag.anchor.y + point.y - last.y)
             movingFrom = point
         }
+        let time = event.timestamp - pace.at
+        if time > 0 {
+            let speed = hypot(point.x - drag.corner.x, point.y - drag.corner.y) / time
+            pace = ((pace.speed + speed) / 2, event.timestamp)
+        }
         drag.corner = point
         drag.snapping = snaps(event)
         self.drag = drag
         state.target = nil
         state.pointer = point
+        if let restedAt, hypot(point.x - restedAt.x, point.y - restedAt.y) > 3 { self.restedAt = nil }
         updateDrag()
         placeBar()
+        waiting?.cancel()
+        waiting = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(140))
+            guard !Task.isCancelled, let self, self.drag != nil, movingFrom == nil else { return }
+            restedAt = point
+            updateDrag()
+        }
     }
 
+    /// Keeps the frame under the hand, or on the clean fit it has caught on or come to rest near.
     private func updateDrag() {
         guard let drag else { return }
-        let area: CGRect
-        if movingFrom == nil, drag.snapping {
-            let window = windows.lazy.map { self.local($0.bounds) }.first { $0.contains(drag.press) }
-            (area, state.guides, state.suggestion) = SmartSelect.crop(
-                from: drag.anchor, to: drag.corner, in: boxes, window: window, bounds: bounds)
-            if let card = cardBounds(near: area, within: window) {
-                state.area = card.rect
-                state.guides = []
-                state.suggestion = nil
-                return
-            }
-        } else {
-            (area, state.guides, state.suggestion) = (CGRect(from: drag.anchor, to: drag.corner), [], nil)
+        let raw = CGRect(from: drag.anchor, to: drag.corner).intersection(bounds).integral
+        let wasSettled = shownSettled
+        shownSettled = false
+        guard movingFrom == nil, drag.snapping else {
+            state.suggestion = nil
+            return state.drag(to: raw, gliding: wasSettled)
         }
-        state.area = area.intersection(bounds).integral
+        let crop = crop(drag)
+        let catches = (state.fit != nil || pace.speed < Self.catchingSpeed)
+            && SmartSelect.catches(crop, at: drag.corner, caught: state.fit != nil)
+        state.suggestion = crop.suggestion
+        if restedAt != nil || catches {
+            let (rect, fit) = settled(crop, drag)
+            shownSettled = true
+            state.drag(to: rect, fit: fit, gliding: true)
+        } else {
+            state.drag(to: raw, gliding: wasSettled)
+        }
+    }
+
+    private func window(of drag: Drag) -> CGRect? {
+        windows.lazy.map { self.local($0.bounds) }.first { $0.contains(drag.press) }
+    }
+
+    private func crop(_ drag: Drag) -> SmartSelect.Crop {
+        SmartSelect.crop(from: drag.anchor, to: drag.corner, in: boxes, window: window(of: drag), bounds: bounds)
+    }
+
+    /// What a release would take, with the outline of the card that is, if it is one.
+    private func settled(_ crop: SmartSelect.Crop, _ drag: Drag) -> (rect: CGRect, fit: SelectionState.Fit?) {
+        if card?.near != crop.rect { card = (crop.rect, cardBounds(near: crop.rect, within: window(of: drag))) }
+        if let found = card?.found { return (found.rect, .init(held: found.rect, cornerRadius: found.radius)) }
+        return (crop.rect.intersection(bounds).integral, crop.held.map { .init(held: $0) })
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -395,15 +449,22 @@ final class SelectionView: NSView {
         }
         guard !state.windowMode, drag != nil else { return }
         state.optionHeld = event.modifierFlags.contains(.option)
-        guard let area = state.area else {
+        waiting?.cancel()
+        guard let shown = state.area, let drag else {
             drag = nil
             updateHover()
             click()
             return
         }
-        drag = nil
+        // A quick drag is let go before its frame has settled.
+        if movingFrom == nil, drag.snapping {
+            let (rect, fit) = settled(crop(drag), drag)
+            state.drag(to: rect, fit: fit, gliding: true)
+        }
+        let area = state.area ?? shown
+        self.drag = nil
         movingFrom = nil
-        state.guides = []
+        restedAt = nil
         state.suggestion = nil
         if state.batch.collecting {
             if area.width >= Self.minSide, area.height >= Self.minSide {
@@ -415,7 +476,15 @@ final class SelectionView: NSView {
         }
         // A drag back to almost nothing is no pick, and nothing to mark.
         if area.width >= Self.minSide, area.height >= Self.minSide {
-            take(.area(flipped(area)))
+            // What is taken is seen first, so a frame that still had some way to go gets there.
+            guard !shown.isClose(to: area, within: 3), !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+                return take(.area(flipped(area)))
+            }
+            waiting = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(170))
+                guard !Task.isCancelled, let self else { return }
+                take(.area(flipped(area)))
+            }
         } else if state.recording {
             endDrag()
             pointerMoved(to: place(of: event))
@@ -425,10 +494,12 @@ final class SelectionView: NSView {
     }
 
     override func rightMouseDown(with event: NSEvent) {
+        waiting?.cancel()
         events?.done(nil, [])
     }
 
     override func flagsChanged(with event: NSEvent) {
+        guard !settling else { return }
         state.optionHeld = event.modifierFlags.contains(.option)
         guard state.area != nil, let drag else { return }
         let snapping = snaps(event)
@@ -447,7 +518,10 @@ final class SelectionView: NSView {
 
     override func keyDown(with event: NSEvent) {
         if event.keyCode == Key.escape {
+            waiting?.cancel()
             events?.done(nil, [])
+        } else if settling {
+            return
         } else if state.recording, Key.returns.contains(event.keyCode), drag == nil {
             click()
         } else if state.batch.collecting && Key.returns.contains(event.keyCode) {

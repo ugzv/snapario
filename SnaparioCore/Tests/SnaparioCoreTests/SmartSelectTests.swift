@@ -150,13 +150,22 @@ private let cropCases: [(String, [ScreenBox], CGPoint, CGPoint, CGRect)] = [
     // Prevents: an edge pulled to something it is nowhere near.
     ("leaves open space alone", [card], CGPoint(x: 40, y: 40), CGPoint(x: 730, y: 430), CGRect(x: 40, y: 40, width: 690, height: 390)),
     // Prevents: a lopsided crop round a thing.
-    ("matches the margin on the other side", [card], CGPoint(x: 80, y: 70), CGPoint(x: 724, y: 427), CGRect(x: 80, y: 70, width: 640, height: 360)),
-    ("balances a thumbnail and its caption without stripping the starting gap", video,
-     CGPoint(x: 100, y: 70), CGPoint(x: 638, y: 476), CGRect(x: 100, y: 70, width: 534, height: 396)),
-    ("matches both margins when dragging up and left", video,
-     CGPoint(x: 634, y: 466), CGPoint(x: 96, y: 60), CGRect(x: 100, y: 70, width: 534, height: 396)),
-    ("never matches a margin through a neighbouring word", [card, word(712, 200)],
-     CGPoint(x: 80, y: 70), CGPoint(x: 708, y: 430), CGRect(x: 80, y: 70, width: 626, height: 360)),
+    ("leaves one margin all round", [card], CGPoint(x: 80, y: 70), CGPoint(x: 724, y: 427), card.rect.insetBy(dx: -25, dy: -25)),
+    ("leaves one margin round a thumbnail and its caption", video,
+     CGPoint(x: 100, y: 70), CGPoint(x: 638, y: 476), CGRect(x: 96, y: 74, width: 542, height: 388)),
+    ("leaves the same margin when dragging up and left", video,
+     CGPoint(x: 634, y: 466), CGPoint(x: 96, y: 60), CGRect(x: 96, y: 74, width: 542, height: 388)),
+    // Prevents: a margin that takes in part of the thing next to it.
+    ("narrows every margin for a close neighbour", [card, word(712, 200)],
+     CGPoint(x: 80, y: 70), CGPoint(x: 708, y: 430), card.rect.insetBy(dx: -11, dy: -11)),
+    // Prevents: a wide margin the press asked for evened out with a narrow one.
+    ("keeps two margins set well apart", [card], CGPoint(x: 90, y: 60), CGPoint(x: 712, y: 436), card.rect.insetBy(dx: -10, dy: -40)),
+    // Prevents: the blank strip above a photo taken for a neighbour, which left it no margin.
+    ("ignores a blank strip touching the photo", [picture(100, 100, 300, 200), surface(110, 40, 280, 60)],
+     CGPoint(x: 86, y: 85), CGPoint(x: 418, y: 312), CGRect(x: 85, y: 85, width: 330, height: 230)),
+    // Prevents: a photo framed on its own widened to the caption it was dragged past.
+    ("keeps a photo framed without its caption", video,
+     CGPoint(x: 96, y: 74), CGPoint(x: 636, y: 386), CGRect(x: 96, y: 74, width: 542, height: 313)),
     // Prevents: a word sliced in two by the side that crosses it.
     ("takes the whole word", [word(300, 100)], CGPoint(x: 80, y: 80), CGPoint(x: 322, y: 140), CGRect(x: 80, y: 80, width: 266, height: 60)),
     // Prevents: an edge caught on one line's word running through the line below.
@@ -182,13 +191,16 @@ func cropping(name: String, boxes: [ScreenBox], from: CGPoint, to: CGPoint, expe
     #expect(SmartSelect.crop(from: from, to: to, in: boxes, window: window).rect == expected, "\(name)")
 }
 
-@Test func equalMarginsShowGuidesBeforeSnappingAndAtExactAlignment() {
-    let start = CGPoint(x: 80, y: 70)
-    for x: CGFloat in [736, 720] {
-        let result = SmartSelect.crop(from: start, to: CGPoint(x: x, y: 430), in: [card], window: window)
-        #expect(result.rect == CGRect(from: start, to: CGPoint(x: x, y: 430)))
-        #expect(result.guides.contains { $0.vertical && $0.at == 720 && $0.spacing?.snapped == (x == 720) })
-        #expect(result.guides.contains { !$0.vertical && $0.at == 430 && $0.spacing?.gap == 30 })
+/// Prevents: the frame flickering between the hand and the fit at the edge of its reach, or
+/// jumping to a fit the hand is nowhere near.
+@Test func catchHoldsOnPastWhereItTookHold() {
+    let start = CGPoint(x: 80, y: 80), far = CGPoint(x: 720, y: 420)
+    for (off, fresh, held) in [(4.0, true, true), (12, false, true), (16, false, false)] {
+        let point = CGPoint(x: far.x + off, y: far.y)
+        let crop = SmartSelect.crop(from: start, to: point, in: [card], window: window)
+        #expect(crop.held == card.rect && crop.rect == CGRect(from: start, to: far))
+        #expect(SmartSelect.catches(crop, at: point, caught: false) == fresh)
+        #expect(SmartSelect.catches(crop, at: point, caught: true) == held)
     }
 }
 
@@ -196,12 +208,11 @@ func cropping(name: String, boxes: [ScreenBox], from: CGPoint, to: CGPoint, expe
     let start = CGPoint(x: 80, y: 70)
     let early = CGPoint(x: 120, y: 132)
     let result = SmartSelect.crop(from: start, to: early, in: [card], window: window, bounds: window)
-    #expect(result.suggestion == CGPoint(x: 720, y: 430))
+    #expect(result.suggestion == CGPoint(x: 725, y: 425))
     #expect(result.rect == CGRect(from: start, to: early))
-    #expect(result.guides.isEmpty)
     let reverse = SmartSelect.crop(from: CGPoint(x: 720, y: 430), to: CGPoint(x: 640, y: 340),
                                    in: [card], window: window, bounds: window)
-    #expect(reverse.suggestion == start)
+    #expect(reverse.suggestion == CGPoint(x: 75, y: 75))
     for point in [CGPoint(x: 770, y: 350), CGPoint(x: 40, y: 30)] {
         #expect(SmartSelect.crop(from: start, to: point, in: [card], window: window, bounds: window).suggestion == nil)
     }
@@ -211,14 +222,13 @@ func cropping(name: String, boxes: [ScreenBox], from: CGPoint, to: CGPoint, expe
     let start = CGPoint(x: 100, y: 78)
     let boxes = video + [picture(106, 470, 522, 293)]
     let early = SmartSelect.crop(from: start, to: CGPoint(x: 175, y: 115), in: boxes, window: window, bounds: window)
-    #expect(early.suggestion == CGPoint(x: 634, y: 383))
-    #expect(early.rect.origin == start)
+    #expect(early.suggestion == CGPoint(x: 628, y: 377))
     let below = SmartSelect.crop(from: start, to: CGPoint(x: 510, y: 401), in: boxes, window: window, bounds: window)
     #expect(below.suggestion == CGPoint(x: 634, y: 458))
     // A taller top gap would put the mirrored corner inside the avatar row.
     let full = SmartSelect.crop(from: CGPoint(x: 100, y: 70), to: CGPoint(x: 175, y: 115),
                                 in: boxes, window: window, bounds: window)
-    #expect(full.suggestion == CGPoint(x: 634, y: 466))
+    #expect(full.suggestion == CGPoint(x: 638, y: 462))
 }
 
 /// When another level arrives between hover and click the mark must stay on the

@@ -35,7 +35,8 @@ Snapario registers shortcuts across apps. While it has ⌘3 and ⌘4, those keys
 **⌘3** freezes the screen, so you can capture an open menu, a tooltip or a frame of video. Snapario finds edges and text in the frozen picture on your Mac. This works in terminals too, without Accessibility permission.
 
 - Scroll to adjust the selection. Press ↑ to include more, such as a photo with its caption, a row of a list or a whole section. Press ↓ to narrow the selection to a line or word. Point at the blank space between things to select them together. The outline can follow rounded corners. The saved crop is rectangular.
-- As you drag, a magnifier shows the corner of your selection. Snapario looks for nearby edges and gaps between words. An orange corner suggests where to stop. Dashed guides turn solid when margins match.
+- As you drag, a white frame follows your hand, and a magnifier beside it shows the corner. An orange corner can suggest where to stop.
+- When the frame comes close to a clean fit, it glides there and turns orange. A clean fit leaves the same margin on every side where there is room, and cuts through no word or button. Pause to see what you get before you let go.
 - Hold ⌘ to drag freely. Hold Space during a drag to move the selection.
 
 A ripple and a light tap on supported trackpads signal that a selection has settled. Reduce Motion turns both off.

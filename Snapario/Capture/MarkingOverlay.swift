@@ -36,7 +36,6 @@ struct MarkingOverlay: View {
             if let draft = marking.draft {
                 MarkShape(rect: draft, bounds: rect, style: marking.style, color: Brand.orange, unit: radius)
             }
-            SnapLines(guides: marking.guides)
 
             ForEach(Array(marking.marks.enumerated()), id: \.offset) { index, mark in
                 MarkShape(rect: mark.rect, bounds: rect, style: mark.style, color: red, unit: radius,

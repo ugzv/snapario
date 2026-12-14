@@ -4,7 +4,7 @@ import SnaparioCore
 import SwiftUI
 
 /// Draws the selection: the dimmed screen with a clear cut-out, the highlight that glides to
-/// whatever is under the pointer, the frame of a drag, and small glass labels. It takes no
+/// whatever is under the pointer, the frame of a drag, and small dark labels. It takes no
 /// input; the AppKit view beneath it does.
 struct SelectionOverlay: View {
     let state: SelectionState
@@ -37,7 +37,6 @@ struct SelectionOverlay: View {
 
     private func picking(in bounds: CGRect) -> some View {
         let target = state.target
-        let cutout = target?.rect ?? state.area
         let requested = target?.source == nil ? nil : target
         let shot = requested == preview?.target ? preview?.shot : nil
         let radius = shot?.cornerRadius ?? target.map {
@@ -47,9 +46,11 @@ struct SelectionOverlay: View {
 
         return ZStack(alignment: .topLeading) {
             ZStack(alignment: .topLeading) {
-                Dim(cutout: shot == nil ? (cutout ?? .zero) : .zero, radius: radius)
+                // A drag keeps the dark of what was pointed at before it, with a hole of its own.
+                Dim(cutout: shot == nil ? (target?.rect ?? .zero) : .zero, radius: radius)
                     .fill(.black.opacity(focus ? (target?.window == nil ? 0.48 : 0.66) : 0.3), style: FillStyle(eoFill: true))
                     .animation(calm ? nil : .easeOut(duration: 0.14), value: focus)
+                    .opacity(state.area == nil ? 1 : 0)
                 if let shot, let target {
                     let rect = target.rect
                     Image(decorative: shot.image, scale: shot.scale)
@@ -70,10 +71,12 @@ struct SelectionOverlay: View {
                target == nil || (state.recording && target?.window != nil), let pointer = state.pointer {
                 guides(at: pointer, in: bounds, labelled: target == nil)
             }
-            if let area = state.area, area.width > 0, area.height > 0 {
-                areaFrame(area, in: bounds)
+            if let area = state.area {
+                DragFrame(area: area, fit: state.fit, glide: state.glide, turn: Double(state.glide.turn))
+                    .animation(calm ? nil : .smooth(duration: 0.16), value: state.glide.turn)
                 if let end = state.suggestion {
-                    suggestedCorner(end, area: area)
+                    suggestedCorner(end, area: area).id(end)
+                        .transition(.opacity.animation(calm ? nil : .easeOut(duration: 0.14)))
                 }
             }
             ForEach(Array(state.batch.picks.items.enumerated()), id: \.offset) { index, pick in
@@ -90,9 +93,8 @@ struct SelectionOverlay: View {
                         .offset(x: pick.rect.minX, y: pick.rect.minY)
                 }
             }
-            SnapLines(guides: state.guides)
-            if magnifier, let area = state.area, !area.isEmpty, let pointer = state.pointer, !state.recording, let still {
-                loupe(still, area: area, pointer: pointer, in: bounds)
+            if let area = state.area, !area.isEmpty, let pointer = state.pointer {
+                callout(for: area, pointer: pointer, in: bounds)
             }
         }
         .task(id: requested) {
@@ -113,18 +115,10 @@ struct SelectionOverlay: View {
     private func highlight(_ target: SelectionState.Target, radius: CGFloat, in bounds: CGRect) -> some View {
         let rect = target.rect
         let frame = rect.insetBy(dx: -2, dy: -2).intersection(bounds)
-        // Below it, or above where the screen ends, or else inside.
-        let below = rect.maxY + 38 < bounds.maxY
-        let above = rect.minY - 38 > bounds.minY
-        let y = below ? rect.maxY + 24 : above ? rect.minY - 24 : rect.maxY - 22
         let margin: CGFloat = (target.window == nil ? 62 : 110) + (state.recording ? 52 : 0)
 
         return ZStack(alignment: .topLeading) {
-            let outline = RoundedRectangle(cornerRadius: radius + 2, style: .circular)
-            outline
-                .stroke(.white.opacity(0.85), lineWidth: 1.5)
-                .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
-                .overlay { outline.strokeBorder(Brand.orange, lineWidth: 2) }
+            FocusOutline(radius: radius + 2)
                 .overlay { FocusPulse(radius: radius + 2, color: Brand.orange, haptic: target.window == nil || state.windowMode).id(rect) }
                 .frame(width: frame.width, height: frame.height)
                 .offset(x: frame.minX, y: frame.minY)
@@ -150,16 +144,17 @@ struct SelectionOverlay: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .font(.caption.weight(.medium))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 11)
-            .padding(.vertical, 6)
-            .background(.black.opacity(0.65), in: .capsule)
-            .glassEffect(.regular, in: .capsule)
-            .environment(\.colorScheme, .dark)
-            .fixedSize()
-            .position(x: min(max(rect.midX, margin), bounds.maxX - margin), y: y)
+            .modifier(DarkLabel())
+            .position(labelSpot(of: rect, in: bounds, margin: margin))
         }
+    }
+
+    /// Below it, or above where the screen ends or the choices are, or else inside.
+    private func labelSpot(of rect: CGRect, in bounds: CGRect, margin: CGFloat) -> CGPoint {
+        let x = min(max(rect.midX, margin), bounds.maxX - margin)
+        let below = rect.maxY + 38 < bounds.maxY
+            && state.bar?.intersects(CGRect(x: x - margin, y: rect.maxY, width: margin * 2, height: 38)) != true
+        return CGPoint(x: x, y: below ? rect.maxY + 24 : rect.minY - 38 > bounds.minY ? rect.minY - 24 : rect.maxY - 22)
     }
 
     // MARK: A drag
@@ -178,65 +173,59 @@ struct SelectionOverlay: View {
             .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
     }
 
-    private func areaFrame(_ area: CGRect, in bounds: CGRect) -> some View {
-        ZStack(alignment: .topLeading) {
-            Rectangle()
-                .strokeBorder(.white.opacity(0.9), lineWidth: 1)
-                .shadow(color: .black.opacity(0.45), radius: 1.5)
-                .frame(width: area.width, height: area.height)
-                .offset(x: area.minX, y: area.minY)
-            let corners = Corners(length: min(14, area.width / 3, area.height / 3))
-            let stroke = StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)
-            corners.stroke(.white, style: stroke)
-                .shadow(color: .black.opacity(0.35), radius: 2)
-                .overlay {
-                    if !calm, state.guides.count(where: { $0.spacing?.snapped == true }) == 2 {
-                        CornerSettle(corners: corners, stroke: stroke)
-                    }
-                }
-                .frame(width: area.width, height: area.height)
-                .offset(x: area.minX, y: area.minY)
-
-            let below = area.maxY + 34 < bounds.maxY
-            badge("\(Int(area.width)) × \(Int(area.height))")
-                .fixedSize()
-                .frame(width: area.width, alignment: .center)
-                .offset(x: area.minX, y: below ? area.maxY + 10 : area.maxY - 34)
+    /// The size, and the corner up close. Both stay beside the hand and off what is being taken,
+    /// unless the screen ends there. Once it has caught, the size goes where it is for a click.
+    @ViewBuilder private func callout(for area: CGRect, pointer: CGPoint, in bounds: CGRect) -> some View {
+        let label = Text("\(Int(area.width)) × \(Int(area.height))").monospacedDigit().modifier(DarkLabel())
+        if state.fit != nil {
+            label.position(labelSpot(of: area, in: bounds, margin: 62)).transition(.opacity.animation(.easeOut(duration: 0.12)))
+        } else {
+            let right = pointer.x >= area.midX, down = pointer.y >= area.midY
+            let sample = magnifier && !state.recording ? still.flatMap { loupe($0, area: area, pointer: pointer, in: bounds) } : nil
+            let size = sample == nil ? CGSize(width: 76, height: 26) : CGSize(width: Self.loupeSize, height: Self.loupeSize + 34)
+            let edge = CGPoint(x: right ? max(pointer.x, area.maxX) : min(pointer.x, area.minX),
+                               y: down ? max(pointer.y, area.maxY) : min(pointer.y, area.minY))
+            let spot = [(true, true), (true, false), (false, true), (false, false)].lazy.map { outX, outY in
+                CGRect(x: right == outX ? edge.x + 12 : edge.x - 12 - size.width,
+                       y: down == outY ? edge.y + 12 : edge.y - 12 - size.height, width: size.width, height: size.height)
+            }
+            let best = spot.first { bounds.insetBy(dx: 8, dy: 8).contains($0) } ?? spot[3]
+            VStack(spacing: 8) {
+                sample
+                label
+            }
+            .position(x: best.midX, y: best.midY)
+            .transition(.opacity.animation(.easeOut(duration: 0.12)))
         }
     }
 
-    /// Only the small patch around the moving corner is resampled. The saved
-    /// screenshot still comes directly from the frozen screen.
-    @ViewBuilder private func loupe(_ image: CGImage, area: CGRect, pointer: CGPoint, in bounds: CGRect) -> some View {
+    private static let loupeSize: CGFloat = 96
+
+    /// The moving corner of the frame, four times as large, as it lies on the picture.
+    /// Only the small patch around it is resampled. The saved screenshot still comes
+    /// directly from the frozen screen.
+    private func loupe(_ image: CGImage, area: CGRect, pointer: CGPoint, in bounds: CGRect) -> AnyView? {
         let pixels = CGSize(width: image.width, height: image.height)
-        let radius: CGFloat = 12, zoom: CGFloat = 4
-        let diameter = 2 * radius * zoom
-        if let sample = SmartSelect.loupe(area, pointer: pointer, screen: bounds.size, pixels: pixels, radius: radius),
-           let crop = image.cropping(to: sample.crop) {
-            let right = pointer.x < bounds.midX
-            let down = pointer.y < diameter + 36
-            ZStack(alignment: .topLeading) {
-                Color.black.opacity(0.75)
-                Image(decorative: crop, scale: 1)
-                    .resizable().interpolation(.none)
-                    .frame(width: sample.crop.width * zoom * bounds.width / pixels.width,
-                           height: sample.crop.height * zoom * bounds.height / pixels.height)
-                    .offset(x: sample.offset.x * zoom, y: sample.offset.y * zoom)
-            }
-            .frame(width: diameter, height: diameter)
-            .overlay {
-                ZStack {
-                    Rectangle().frame(width: 1)
-                    Rectangle().frame(height: 1)
-                }
-                .foregroundStyle(Brand.orange)
-                .shadow(color: .black, radius: 1)
-            }
-            .clipShape(Circle())
-            .overlay(Circle().strokeBorder(.white, lineWidth: 2))
-            .shadow(color: .black.opacity(0.35), radius: 5, y: 2)
-            .position(x: pointer.x + (right ? 66 : -66), y: pointer.y + (down ? 74 : -74))
+        let zoom: CGFloat = 4, middle = Self.loupeSize / 2
+        guard let sample = SmartSelect.loupe(area, pointer: pointer, screen: bounds.size, pixels: pixels, radius: middle / zoom),
+              let crop = image.cropping(to: sample.crop) else { return nil }
+        let inside = CGRect(x: pointer.x >= area.midX ? -middle : middle, y: pointer.y >= area.midY ? -middle : middle,
+                            width: Self.loupeSize, height: Self.loupeSize)
+        return AnyView(ZStack(alignment: .topLeading) {
+            Color.black
+            Image(decorative: crop, scale: 1)
+                .resizable().interpolation(.none)
+                .frame(width: sample.crop.width * zoom * bounds.width / pixels.width,
+                       height: sample.crop.height * zoom * bounds.height / pixels.height)
+                .offset(x: sample.offset.x * zoom, y: sample.offset.y * zoom)
+            Dim(cutout: inside, radius: 0).fill(.black.opacity(0.48), style: FillStyle(eoFill: true))
+            Rectangle().stroke(.white, lineWidth: 1.5).shadow(color: .black.opacity(0.6), radius: 1)
+                .frame(width: inside.width, height: inside.height).offset(x: inside.minX, y: inside.minY)
         }
+        .frame(width: Self.loupeSize, height: Self.loupeSize)
+        .clipShape(Circle())
+        .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+        .shadow(color: .black.opacity(0.35), radius: 6, y: 2))
     }
 
     // MARK: Before a drag
@@ -252,19 +241,75 @@ struct SelectionOverlay: View {
             if labelled {
                 let right = pointer.x + 110 < bounds.maxX
                 let down = pointer.y + 44 < bounds.maxY
-                badge(state.recording ? "Drag an area" : "\(Int(pointer.x)), \(Int(pointer.y))")
-                    .fixedSize()
+                Text(state.recording ? "Drag an area" : "\(Int(pointer.x)), \(Int(pointer.y))").monospacedDigit()
+                    .modifier(DarkLabel())
                     .offset(x: right ? pointer.x + 14 : pointer.x - 96, y: down ? pointer.y + 14 : pointer.y - 38)
             }
         }
     }
+}
 
-    private func badge(_ text: String) -> some View {
-        Text(text)
-            .font(.caption.weight(.medium).monospacedDigit())
-            .padding(.horizontal, 9)
-            .padding(.vertical, 4)
+/// The orange outline of what a click or a release takes.
+private struct FocusOutline: View {
+    let radius: CGFloat
+
+    var body: some View {
+        let outline = RoundedRectangle(cornerRadius: radius, style: .circular)
+        outline
+            .stroke(.white.opacity(0.85), lineWidth: 1.5)
+            .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+            .overlay { outline.strokeBorder(Brand.orange, lineWidth: 2) }
+    }
+}
+
+private struct DarkLabel: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 6)
+            .background(.black.opacity(0.65), in: .capsule)
             .glassEffect(.regular, in: .capsule)
+            .environment(\.colorScheme, .dark)
+            .fixedSize()
+    }
+}
+
+/// The frame of a drag: a plain white line under the hand, and the orange outline once it has
+/// caught on a clean fit, with the even room it leaves lightly tinted.
+private struct DragFrame: View, Animatable {
+    let area: CGRect
+    let fit: SelectionState.Fit?
+    let glide: SelectionState.Glide
+    /// Runs up to the glide's own turn while the frame is on its way.
+    var turn: Double
+
+    nonisolated var animatableData: Double {
+        get { turn }
+        set { turn = newValue }
+    }
+
+    var body: some View {
+        let left = min(1, max(0, Double(glide.turn) - turn))
+        let shown = CGRect(x: area.minX + glide.origin.x * left, y: area.minY + glide.origin.y * left,
+                           width: max(0, area.width + glide.size.width * left), height: max(0, area.height + glide.size.height * left))
+        let radius = fit?.cornerRadius ?? 0
+        return ZStack(alignment: .topLeading) {
+            Dim(cutout: shown, radius: radius).fill(.black.opacity(0.48), style: FillStyle(eoFill: true))
+            if let fit {
+                EvenRoom(held: fit.held.intersection(shown), in: shown).id(area)
+                FocusOutline(radius: radius + 2)
+                    .overlay { FocusPulse(radius: radius + 2, color: Brand.orange).id(area) }
+                    .frame(width: shown.width + 4, height: shown.height + 4)
+                    .offset(x: shown.minX - 2, y: shown.minY - 2)
+            } else {
+                Rectangle().strokeBorder(.white, lineWidth: 1.5)
+                    .shadow(color: .black.opacity(0.5), radius: 2)
+                    .frame(width: shown.width + 3, height: shown.height + 3)
+                    .offset(x: shown.minX - 1.5, y: shown.minY - 1.5)
+            }
+        }
     }
 }
 
@@ -323,41 +368,27 @@ struct FocusPulse: View {
     }
 }
 
-/// A dashed line previews a match. Both gaps stay marked once the edge catches.
-struct SnapLines: View {
-    let guides: [SmartSelect.Guide]
+/// Tints the room left round what is held for a moment, to show that it is even. It clears
+/// before long, so the frame shows what will be taken.
+private struct EvenRoom: View {
+    let held: CGRect
+    let shown: CGRect
+    @State private var cleared = false
+    @Environment(\.accessibilityReduceMotion) private var calm
+
+    init(held: CGRect, in shown: CGRect) {
+        self.held = held
+        self.shown = shown
+    }
 
     var body: some View {
-        if !guides.isEmpty {
-            Canvas { context, _ in
-                for guide in guides {
-                    func point(_ along: CGFloat, _ across: CGFloat) -> CGPoint {
-                        guide.vertical ? CGPoint(x: along, y: across) : CGPoint(x: across, y: along)
-                    }
-                    let preview = guide.spacing?.snapped == false
-                    var line = Path()
-                    line.move(to: point(guide.at, guide.from - 18))
-                    line.addLine(to: point(guide.at, guide.to + 18))
-                    context.stroke(line, with: .color(Brand.orange),
-                                   style: StrokeStyle(lineWidth: 1.5, dash: preview ? [5, 4] : []))
-
-                    guard let spacing = guide.spacing else { continue }
-                    let mid = (guide.from + guide.to) / 2
-                    for end in [spacing.opposite, guide.at] {
-                        let inner = end + (end == min(spacing.opposite, guide.at) ? spacing.gap : -spacing.gap)
-                        var ruler = Path()
-                        ruler.move(to: point(end, mid))
-                        ruler.addLine(to: point(inner, mid))
-                        for tick in [end, inner] {
-                            ruler.move(to: point(tick, mid - 4))
-                            ruler.addLine(to: point(tick, mid + 4))
-                        }
-                        context.stroke(ruler, with: .color(.white.opacity(0.9)), lineWidth: 3)
-                        context.stroke(ruler, with: .color(Brand.orange), lineWidth: 1.5)
-                    }
-                }
-            }
+        Path { path in
+            path.addRect(shown)
+            path.addRect(held)
         }
+        .fill(Brand.orange.opacity(cleared || calm ? 0 : 0.16), style: FillStyle(eoFill: true))
+        .onAppear { withAnimation(.easeOut(duration: 0.4).delay(0.3)) { cleared = true } }
+        .transition(.identity)
     }
 }
 
@@ -377,40 +408,6 @@ struct Dim: Shape {
     nonisolated func path(in rect: CGRect) -> Path {
         var path = Path(rect)
         path.addRoundedRect(in: cutout, cornerSize: CGSize(width: radius, height: radius), style: .circular)
-        return path
-    }
-}
-
-/// The orange tips close in once. The actual capture frame stays still.
-private struct CornerSettle: View {
-    let corners: Corners
-    let stroke: StrokeStyle
-    @State private var settled = false
-
-    var body: some View {
-        corners.stroke(Brand.orange, style: stroke)
-            .padding(settled ? 0 : -5)
-            .opacity(settled ? 0 : 1)
-            .onAppear { withAnimation(.easeOut(duration: 0.26)) { settled = true } }
-            .transition(.identity)
-    }
-}
-
-/// Short strokes at the four corners of a rect, the handles of a selection.
-private struct Corners: Shape {
-    var length: CGFloat
-
-    nonisolated func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let corners: [(CGPoint, CGFloat, CGFloat)] = [
-            (CGPoint(x: rect.minX, y: rect.minY), 1, 1), (CGPoint(x: rect.maxX, y: rect.minY), -1, 1),
-            (CGPoint(x: rect.maxX, y: rect.maxY), -1, -1), (CGPoint(x: rect.minX, y: rect.maxY), 1, -1),
-        ]
-        for (corner, dx, dy) in corners {
-            path.move(to: CGPoint(x: corner.x + dx * length, y: corner.y))
-            path.addLine(to: corner)
-            path.addLine(to: CGPoint(x: corner.x, y: corner.y + dy * length))
-        }
         return path
     }
 }

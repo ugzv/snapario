@@ -246,35 +246,29 @@ public enum SmartSelect {
 
     // MARK: Dragging
 
-    /// A line to show where an edge caught.
-    public struct Guide: Equatable, Sendable {
-        public var vertical: Bool
-        /// Its x when vertical, or else its y.
-        public var at: CGFloat
-        public var from: CGFloat
-        public var to: CGFloat
-        /// A matching pair of gaps. A preview shows where the moving edge would catch.
-        public var spacing: Spacing?
-
-        public struct Spacing: Equatable, Sendable {
-            public let opposite: CGFloat
-            public let gap: CGFloat
-            public let snapped: Bool
-        }
+    /// What a drag was meant to take.
+    public struct Crop: Equatable, Sendable {
+        public var rect: CGRect
+        /// What it holds, when that has the same room on facing sides, and all round where it can.
+        public var held: CGRect?
+        /// Where a drag that has only begun could end to fit what it started beside.
+        public var suggestion: CGPoint?
     }
 
-    /// What the two corners of a drag were meant to span. A side catches on the edge of the
-    /// window or of a thing near it, and never runs through a word or a line of text when a
-    /// clean place is close by. The side being dragged also stops where it leaves the same
-    /// space around what is held as the other side does.
+    /// An edge this far from a clean place still meant it.
+    private static let tolerance: CGFloat = 6
+    /// How far an edge may go to leave the same room on every side.
+    private static let fitReach: CGFloat = 20
+
+    /// What the two corners of a drag were meant to span. Where it holds whole things, they get
+    /// the same room on every side, by how far from them the button went down. Otherwise each
+    /// side catches on the edge of the window or of a thing near it, and never runs through a
+    /// word or a line of text when a clean place is close by.
     public static func crop(
-        from anchor: CGPoint, to point: CGPoint, in boxes: [ScreenBox], window: CGRect?, tolerance: CGFloat = 6,
-        bounds: CGRect? = nil
-    ) -> (rect: CGRect, guides: [Guide], suggestion: CGPoint?) {
+        from anchor: CGPoint, to point: CGPoint, in boxes: [ScreenBox], window: CGRect?, bounds: CGRect? = nil
+    ) -> Crop {
         let raw = CGRect(from: anchor, to: point)
-        // A group ends where the things in it do, so they are enough to catch on.
-        let boxes = boxes.filter { $0.kind != .group }
-        var guides: [Guide] = []
+        let boxes = pieces(of: boxes)
         func side(_ edge: Side) -> CGFloat {
             let wanted = edge.of(raw)
             let cuts = { (at: CGFloat) in cutCount(at, edge, across: raw, boxes) }
@@ -292,7 +286,9 @@ public enum SmartSelect {
                     let moved = found - wanted
                     guard abs(moved) <= near.map({ abs($0 - wanted) }) ?? tolerance,
                           !inside || moved * edge.outward > 0 || abs(moved) <= 3,
-                          cuts(found) == 0
+                          cuts(found) == 0,
+                          // An edge in line with writing would touch its letters.
+                          !boxes.contains(where: { $0.isDetail && abs(edge.of($0.rect) - found) < 3 && edge.crossOverlaps($0.rect, raw, within: -3) })
                     else { continue }
                     near = found
                 }
@@ -300,47 +296,104 @@ public enum SmartSelect {
             if let near { return near }
             return clear(wanted, edge, across: raw, boxes)
         }
-        let moving: [Side] = [point.x >= anchor.x ? .right : .left, point.y >= anchor.y ? .bottom : .top]
-        let limit = bounds.map { window?.intersection($0) ?? $0 }
-        let predicted = limit.flatMap { suggestion(from: anchor, to: point, in: boxes, limit: $0) }
-        let nearby = raw.insetBy(dx: -tolerance, dy: -tolerance)
-        let held = predicted ?? boxes.reduce(CGRect.null) {
-            nearby.contains($1.rect) ? $0.union($1.rect) : $0
-        }
         var ends = Side.allCases.map(side)
-        var matches: [Side: Guide.Spacing] = [:]
-        // Measure from the press, before an edge snap can eat a narrow starting gap.
-        for edge in moving where !held.isNull {
-            let fixed = edge.opposite
-            let gap = (fixed.of(raw) - fixed.of(held)) * fixed.outward
-            let room = (edge.of(raw) - edge.of(held)) * edge.outward
-            guard gap >= 4, ends[fixed.rawValue] != window.map(fixed.of),
-                  cutCount(fixed.of(raw), fixed, across: raw, boxes) == 0 else { continue }
-            if predicted != nil { ends[fixed.rawValue] = fixed.of(raw) }
-            let distance = abs(room - gap)
-            let reach = min(gap, 2 * tolerance)
-            let target = edge.of(held) + gap * edge.outward
-            // Keep window snaps and never trade a clean cut for a sliced word.
-            guard distance <= tolerance * 3, room >= 4 || predicted != nil,
-                  ends[edge.rawValue] != window.map(edge.of),
-                  bounds.map({ (target - edge.of($0)) * edge.outward <= 0 }) ?? true,
-                  cutCount(target, edge, across: raw, boxes) == 0 else { continue }
-            let snapped = room >= 4 && distance <= reach
-            ends[fixed.rawValue] = fixed.of(raw)
-            if snapped { ends[edge.rawValue] = target }
-            matches[edge] = Guide.Spacing(opposite: fixed.of(raw), gap: gap, snapped: snapped)
+        let limit = bounds.map { window?.intersection($0) ?? $0 } ?? window
+        let begun = limit.flatMap { suggestion(from: anchor, to: point, in: boxes, limit: $0) }
+        let moving: [Side] = [point.x >= anchor.x ? .right : .left, point.y >= anchor.y ? .bottom : .top]
+        var crop = Crop(rect: raw)
+        // What is held already, and then what the drag started beside and is on its way round.
+        for held in [whole(in: raw, boxes), begun ?? .null] where !held.isNull && crop.held == nil {
+            let press = moving.map { ($0.opposite.of(raw) - $0.opposite.of(held)) * $0.opposite.outward }
+            let solid = boxes.contains { !$0.isDetail && $0.rect.isClose(to: held, within: 2) }
+            let rooms = Side.allCases.map { room($0, beside: held, for: raw, moving: moving.contains($0), boxes, limit) }
+            /// Where these sides go to leave the same room, or nil where one of them cannot.
+            func fit(_ sides: [Side], _ gap: CGFloat, anywhere: Bool = false) -> [CGFloat]? {
+                let rooms = sides.compactMap { rooms[$0.rawValue] }
+                guard rooms.count == sides.count, gap >= -8 else { return nil }
+                let wanted = gap <= tolerance ? solid ? 0 : air : gap.rounded()
+                let margin = max(solid ? 0 : 2, min(wanted, rooms.min() ?? wanted))
+                let at = sides.map { $0.of(held) + margin * $0.outward }
+                return anywhere || zip(sides, at).allSatisfy({ abs($0.of(raw) - $1) <= fitReach }) ? at : nil
+            }
+            // A press much further off one way than the other was meant, so it keeps both.
+            let round = abs(press[0] - press[1]) <= fitReach ? (press[0] + press[1]) / 2 : nil
+            let across = fit([.left, .right], press[0]), down = fit([.top, .bottom], press[1])
+            if let round, let all = fit(Side.allCases, round) {
+                ends = all
+                crop.held = held
+            } else if let across, let down {
+                ends = across + down
+                if round == nil || abs(Side.left.of(held) - across[0] - (Side.top.of(held) - down[0])) <= tolerance { crop.held = held }
+            } else if held != begun {
+                if let across { ends.replaceSubrange(0...1, with: across) }
+                if let down { ends.replaceSubrange(2...3, with: down) }
+            } else if let x = fit([moving[0]], round ?? press[0], anywhere: true)?.first,
+                      let y = fit([moving[1]], round ?? press[1], anywhere: true)?.first {
+                crop.suggestion = CGPoint(x: x, y: y)
+            }
         }
-        let rect = CGRect(x: ends[0], y: ends[2], width: ends[1] - ends[0], height: ends[3] - ends[2]).standardized
-        for (edge, at) in zip(Side.allCases, ends) {
-            let spacing = matches[edge]
-            guard at != edge.of(raw) || spacing != nil else { continue }
-            let line = spacing.map { edge.of(held) + $0.gap * edge.outward } ?? at
-            guides.append(Guide(vertical: edge.isVertical, at: line,
-                                from: edge.isVertical ? rect.minY : rect.minX,
-                                to: edge.isVertical ? rect.maxY : rect.maxX, spacing: spacing))
+        crop.rect = CGRect(x: ends[0], y: ends[2], width: ends[1] - ends[0], height: ends[3] - ends[2]).standardized
+        return crop
+    }
+
+    /// Whether a moving hand is close enough to a clean fit to catch on it. Once caught it
+    /// takes a little more to come loose, so the frame does not flicker between the two.
+    public static func catches(_ crop: Crop, at point: CGPoint, caught: Bool) -> Bool {
+        let reach: CGFloat = caught ? 14 : 10
+        return crop.held != nil && min(abs(crop.rect.minX - point.x), abs(crop.rect.maxX - point.x)) <= reach
+            && min(abs(crop.rect.minY - point.y), abs(crop.rect.maxY - point.y)) <= reach
+    }
+
+    /// Everything with an edge and each line of writing. A block of lines is left out, since a
+    /// side may run between its lines.
+    private static func pieces(of boxes: [ScreenBox]) -> [ScreenBox] {
+        let details = boxes.filter(\.isDetail)
+        let pills = boxes.filter { $0.kind == .surface && (18...64).contains($0.rect.height) }
+        return boxes.filter { box in
+            guard box.isDetail else { return box.kind != .group }
+            // The words of two pills side by side are no line either.
+            let runsOn = pills.contains { pill in
+                pill.rect.minY <= box.rect.minY + 2 && pill.rect.maxY >= box.rect.maxY - 2
+                    && [pill.rect.minX, pill.rect.maxX].contains { $0 > box.rect.minX + 3 && $0 < box.rect.maxX - 3 }
+            }
+            return !runsOn && (box.rect.height <= smallText
+                || !details.contains { $0.rect.height < box.rect.height * 0.6 && box.rect.contains($0.rect) })
         }
-        let corner = predicted.map { CGPoint(x: 2 * $0.midX - anchor.x, y: 2 * $0.midY - anchor.y) }
-        return (rect, guides, matches.count == 2 ? nil : corner)
+    }
+
+    /// All that a drag holds whole, with what it fell just short of.
+    private static func whole(in raw: CGRect, _ boxes: [ScreenBox]) -> CGRect {
+        boxes.reduce(.null) { held, box in
+            let part = box.rect.intersection(raw)
+            guard part.width > 0, part.height > 0 else { return held }
+            let over = max(box.rect.width - part.width, box.rect.height - part.height)
+            let most = part.width >= box.rect.width * mostOfALine && part.height >= box.rect.height * mostOfALine
+            return over <= 1 || most && over <= fitReach ? held.union(box.rect) : held
+        }
+    }
+
+    /// How much blank there is beside what is held before the next thing, or the edge of what
+    /// both lie on. Nil when something is cut by that side, so no margin there would be clean.
+    private static func room(_ edge: Side, beside held: CGRect, for raw: CGRect, moving: Bool,
+                             _ boxes: [ScreenBox], _ limit: CGRect?) -> CGFloat? {
+        let gap = (edge.of(raw) - edge.of(held)) * edge.outward
+        var room = limit.map { max(0, (edge.of($0) - edge.of(held)) * edge.outward) } ?? .infinity
+        let inner = held.insetBy(dx: -2, dy: -2)
+        for box in boxes where !inner.contains(box.rect) {
+            let end = (edge.of(box.rect) - edge.of(held)) * edge.outward
+            if box.rect.insetBy(dx: -1, dy: -1).contains(held) {
+                // Its border lies inside the drag, which took in some of what is round it.
+                if gap > end + (moving ? 8 : 4) { return nil }
+                room = min(room, max(0, end - 1))
+            } else if edge.crossOverlaps(box.rect, held, within: -1) {
+                let start = (edge.opposite.of(box.rect) - edge.of(held)) * edge.outward
+                // A strip that starts right where the thing ends is the blank beside it, or the
+                // next cell of a table. What lies in it is looked at by itself.
+                if abs(start) <= 2, box.kind == .surface { continue }
+                if start >= -4 { room = min(room, max(0, start - 1)) } else if end > 2 { return nil }
+            }
+        }
+        return room
     }
 
     /// Mirror the press across an item only when it starts close to a corner
@@ -422,15 +475,18 @@ public enum SmartSelect {
         }
     }
 
-    /// Writing small enough that half of it is no use: a word across, a line down.
-    private static func isText(_ box: ScreenBox, for edge: Side) -> Bool {
-        box.isDetail && box.rect.height <= 28 && (!edge.isVertical || box.rect.width <= 160)
+    /// The tallest line of ordinary text. Anything taller is a heading or a block of lines.
+    private static let smallText: CGFloat = 28
+
+    /// Something so small that half of it is no use: a word or a button across, a line down.
+    private static func isSmall(_ box: ScreenBox, for edge: Side) -> Bool {
+        box.rect.height <= (box.isDetail ? 72 : 64) && (!edge.isVertical || box.rect.width <= max(160, box.rect.height * 7))
     }
 
-    /// How many words or lines a side at `at` would run through.
+    /// How many words, lines or buttons a side at `at` would run through.
     private static func cutCount(_ at: CGFloat, _ edge: Side, across area: CGRect, _ boxes: [ScreenBox]) -> Int {
         boxes.count {
-            isText($0, for: edge) && edge.crossOverlaps($0.rect, area, within: -3)
+            isSmall($0, for: edge) && edge.crossOverlaps($0.rect, area, within: -3)
                 && at > edge.near($0.rect) + 1 && at < edge.far($0.rect) - 1
         }
     }
@@ -444,7 +500,7 @@ public enum SmartSelect {
         var best = (at: wanted, cuts: cutCount(wanted, edge, across: area, boxes))
         guard best.cuts > 0 else { return wanted }
         let ends = boxes.lazy
-            .filter { isText($0, for: edge) && edge.crossOverlaps($0.rect, area, within: -3) }
+            .filter { isSmall($0, for: edge) && edge.crossOverlaps($0.rect, area, within: -3) }
             .map { (edge.outward > 0 ? edge.far($0.rect) : edge.near($0.rect)) + air * edge.outward }
             .filter { ($0 - wanted) * edge.outward > 0 && abs($0 - wanted) <= 60 }
             .sorted { abs($0 - wanted) < abs($1 - wanted) }
@@ -458,10 +514,9 @@ public enum SmartSelect {
             $0.isDetail && $0.rect.height <= 28 && edge.crossOverlaps($0.rect, area, within: -3)
                 && wanted > $0.rect.minX && wanted < $0.rect.maxX
         }
-        guard let end = crossed.map({ (edge.outward > 0 ? $0.rect.maxX : $0.rect.minX) + air * edge.outward })
-            .max(by: { ($0 - wanted) * edge.outward < ($1 - wanted) * edge.outward })
-        else { return best.at }
-        let start = edge == .left ? area.maxX : area.minX
+        guard let line = crossed.max(by: { (edge.of($0.rect) - edge.of($1.rect)) * edge.outward < 0 })?.rect else { return best.at }
+        let end = edge.of(line) + air * edge.outward
+        let start = edge == .left ? min(area.maxX, line.maxX) : max(area.minX, line.minX)
         return (wanted - start) / (end - start) >= mostOfALine ? end : best.at
     }
 }

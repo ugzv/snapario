@@ -59,18 +59,16 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     }
 
     func dragged(to point: CGPoint, snapping: Bool) {
-        guard let press, let (box, guides) = box(from: press, to: point, snapping: snapping) else { return }
+        guard let press, let box = box(from: press, to: point, snapping: snapping) else { return }
         state.marking?.draft = box
-        state.marking?.guides = guides
         state.marking?.hover = nil
     }
 
     func released(at point: CGPoint, snapping: Bool) {
         guard let press, let marking = state.marking else { return }
         self.press = nil
-        let drawn = marking.draft != nil ? box(from: press, to: point, snapping: snapping)?.box : nil
+        let drawn = marking.draft != nil ? box(from: press, to: point, snapping: snapping) : nil
         state.marking?.draft = nil
-        state.marking?.guides = []
         if let drawn, drawn.width > SelectionView.minSide, drawn.height > SelectionView.minSide {
             add(.init(rect: drawn))
         } else if let index = marking.editing, !marking.marks[index].note.isEmpty {
@@ -82,12 +80,11 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         }
     }
 
-    private func box(from press: CGPoint, to point: CGPoint, snapping: Bool) -> (box: CGRect, guides: [SmartSelect.Guide])? {
+    private func box(from press: CGPoint, to point: CGPoint, snapping: Bool) -> CGRect? {
         guard let rect = state.marking?.rect, hypot(point.x - press.x, point.y - press.y) >= SelectionView.minSide
         else { return nil }
-        guard snapping else { return (CGRect(from: press, to: point).intersection(rect), []) }
-        let meant = SmartSelect.crop(from: press, to: point, in: boxes, window: rect)
-        return (meant.rect.intersection(rect), meant.guides)
+        let meant = snapping ? SmartSelect.crop(from: press, to: point, in: boxes, window: rect).rect : CGRect(from: press, to: point)
+        return meant.intersection(rect)
     }
 
     /// The mark whose number is at `point`, the newest first.

@@ -649,7 +649,7 @@ public enum ScreenBoxes {
 
 extension CGRect {
     /// True when every side of one is near the same side of the other.
-    func isClose(to other: CGRect, within distance: CGFloat) -> Bool {
+    public func isClose(to other: CGRect, within distance: CGFloat) -> Bool {
         abs(minX - other.minX) <= distance && abs(minY - other.minY) <= distance
             && abs(maxX - other.maxX) <= distance && abs(maxY - other.maxY) <= distance
     }

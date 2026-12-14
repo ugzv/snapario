@@ -14,8 +14,10 @@ final class SelectionState {
         var collecting = false
     }
 
-    /// The area dragged out so far.
-    var area: CGRect?
+    /// The area dragged out so far: where the hand is, or the clean fit it has caught on.
+    private(set) var area: CGRect?
+    private(set) var fit: Fit?
+    private(set) var glide = Glide()
     /// Where the pointer is, when it is on this screen.
     var pointer: CGPoint?
     /// True when what is picked will be recorded, not captured.
@@ -28,14 +30,39 @@ final class SelectionState {
     var target: Target?
     /// A possible end for the drag, separate from the area that will be saved.
     var suggestion: CGPoint?
-    /// Where an edge being dragged has caught.
-    var guides: [SmartSelect.Guide] = []
+    /// Where the choices along the edge of the screen are, when they show.
+    var bar: CGRect?
     /// True while the Mark button is on, or ⌥ is held: what is picked next is marked first.
     var markChosen = false
     var optionHeld = false
     var marksNext: Bool { !recording && (markChosen || optionHeld) }
     /// The pick being marked, once made.
     var marking: Marking?
+
+    /// A drag that has caught: what it holds with the same room all round, and the outline.
+    struct Fit: Equatable {
+        var held: CGRect
+        var cornerRadius: CGFloat = 0
+    }
+
+    /// The way from where the frame was to where it is. A new turn starts each glide.
+    struct Glide {
+        var origin = CGPoint.zero
+        var size = CGSize.zero
+        var turn = 0
+    }
+
+    /// Shows the frame at `rect`. It is under the hand at every move, and glides only to a fit
+    /// and back.
+    func drag(to rect: CGRect?, fit: Fit? = nil, gliding: Bool = false) {
+        if gliding, let area, let rect, area != rect {
+            glide = Glide(origin: CGPoint(x: area.minX - rect.minX, y: area.minY - rect.minY),
+                          size: CGSize(width: area.width - rect.width, height: area.height - rect.height), turn: glide.turn + 1)
+        }
+        area = rect
+        self.fit = fit
+        if rect == nil || fit != nil { suggestion = nil }
+    }
 
     struct Marking {
         /// A number's circle, as drawn while marking.
@@ -49,7 +76,6 @@ final class SelectionState {
         var marks: [Mark] = []
         var style: Marker.Style = .outline
         var draft: CGRect?
-        var guides: [SmartSelect.Guide] = []
         /// What a click would put a box round.
         var hover: Mark?
         var stepped = false
