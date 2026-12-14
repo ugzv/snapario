@@ -195,7 +195,7 @@ function drawMarks(draft) {
   say(status());
 }
 
-/** The frame on what a click would take: blue to take it, dashed red to box it. */
+/** The frame on what a click would take: orange to take it, dashed red to box it. */
 function lightUp() {
   const thing = levels[level];
   lit.hidden = !thing;

@@ -347,19 +347,14 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 /* ---------- Freezing and picking ---------- */
 .freeze { position: absolute; inset: 0; z-index: 20; cursor: crosshair; overflow: hidden; touch-action: none; }
 .picked { position: absolute; left: 600px; top: 370px; width: 0; height: 0; box-shadow: 0 0 0 2000px rgb(0 0 0 / 0.34); }
-.picked.on { outline: 1px solid rgb(255 255 255 / 0.9); }
+.picked.on { outline: 1.5px solid #fff; }
+.picked.on.fit { outline: 2px solid var(--accent); }
 /* Between things the dim's opening glides, as the app's does; in a drag it follows the pointer. */
 .picked.glide { transition: left 0.2s, top 0.2s, width 0.2s, height 0.2s, border-radius 0.2s; }
-.picked i { position: absolute; width: 14px; height: 14px; border: 0 solid #fff; display: none; }
-.picked.on i { display: block; }
-.picked i:nth-child(1) { left: -2px; top: -2px; border-width: 3px 0 0 3px; }
-.picked i:nth-child(2) { right: -2px; top: -2px; border-width: 3px 3px 0 0; }
-.picked i:nth-child(3) { left: -2px; bottom: -2px; border-width: 0 0 3px 3px; }
-.picked i:nth-child(4) { right: -2px; bottom: -2px; border-width: 0 3px 3px 0; }
 .size, .lit::after { position: absolute; translate: -50% 0; padding: 3px 9px; border-radius: 99px; background: rgb(0 0 0 / 0.66); color: #fff; font: 500 11px/1.4 var(--rounded); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .size small { margin-left: 6px; font-size: inherit; opacity: 0.6; }
 /* What a click would take, as the app lights it: a thing, or a whole window. */
-.hover-window, .lit { position: absolute; border: 2px solid var(--blue); border-radius: 6px; background: rgb(0 122 255 / 0.06); box-shadow: 0 0 9px rgb(0 122 255 / 0.65); pointer-events: none; transition: left 0.2s, top 0.2s, width 0.2s, height 0.2s, border-radius 0.2s; }
+.hover-window, .lit { position: absolute; border: 2px solid var(--accent); border-radius: 6px; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.5), 0 1px 3px rgb(0 0 0 / 0.35); pointer-events: none; transition: left 0.2s, top 0.2s, width 0.2s, height 0.2s, border-radius 0.2s; }
 .hover-window.window { border-radius: 12px; background: rgb(0 122 255 / 0.12); }
 /* While marking, what a click would put a box round. */
 .hover-window.mark { border: 1.5px dashed rgb(229 51 43 / 0.9); border-radius: 5px; background: rgb(229 51 43 / 0.1); box-shadow: none; }
@@ -566,7 +561,7 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 @keyframes leave { from { translate: 0 0; opacity: 1; } }
 @keyframes dot { from { scale: 0; } }
 
-/* A drag starts loose, through a line of text, then catches on the gaps either side of it. */
+/* A drag starts loose, through a line of text, then glides out to the same margin all round. */
 .edges { display: grid; place-items: center; padding: 16px; }
 .snap-page { display: grid; grid-template-columns: 1.5fr 1fr; gap: 20px; align-items: center; width: 100%; height: 100%; padding: 18px 20px; overflow: hidden; border-radius: 12px; background: #fff; color: #1d1d1f; }
 .snap-text { position: relative; padding-bottom: 30px; }
@@ -574,18 +569,13 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .snap-text p i { display: block; height: 7px; margin-bottom: 7px; border-radius: 4px; background: #c9c9ce; }
 .snap-text p i.short { width: 55%; }
 .snap-page img { width: 100%; height: 118px; border-radius: 8px; object-fit: cover; }
-.snap-sel { position: absolute; left: -8px; right: -8px; top: 19px; height: 60px; border-radius: 2px; outline: 1px solid rgb(255 255 255 / 0.9); box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.34); }
-.snap-sel::before, .snap-sel::after { content: ""; position: absolute; left: -18px; right: -18px; height: 1.5px; background: var(--blue); box-shadow: 0 0 5px var(--blue); }
-.snap-sel::before { top: -1px; }
-.snap-sel::after { bottom: -1px; }
+.snap-sel { position: absolute; left: -8px; right: -8px; top: 18px; height: 93px; outline: 2px solid var(--accent); box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.34); }
 .snap-sel b { position: absolute; left: 50%; top: calc(100% + 9px); translate: -50% 0; padding: 3px 9px; border-radius: 99px; background: rgb(0 0 0 / 0.7); color: #fff; font: 500 11px/1.4 var(--rounded); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .in .snap-sel { animation: catch 1.5s 0.5s var(--ease) backwards; }
-.in .snap-sel::before, .in .snap-sel::after { animation: guide 1.5s 0.5s backwards; }
 @keyframes catch {
-  0% { top: 34px; height: 36px; left: 8px; right: 26px; }
-  45% { top: 30px; height: 42px; left: 4px; right: 18px; }
+  0% { top: 21px; height: 24px; left: -4px; right: 62%; outline-color: #fff; }
+  55% { top: 21px; height: 84px; left: -4px; right: 5px; outline-color: #fff; }
 }
-@keyframes guide { 0%, 72% { opacity: 0; } }
 
 .framed { display: grid; place-items: center; background: linear-gradient(135deg, #ff8d66, #ff5424 55%, #7c2d5e); }
 .framed > div { width: 76%; overflow: hidden; border-radius: 10px; background: #fff; box-shadow: 0 22px 34px -14px rgb(0 0 0 / 0.6); }
@@ -671,7 +661,7 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .lit::after { content: attr(data-size); left: 50%; top: calc(100% + 8px); }
 .lit.flip::after { top: auto; bottom: calc(100% + 8px); }
 .frozen .lit.area { border: 1px solid #fff; border-radius: 0; background: none; box-shadow: none; transition: none; }
-.frozen .lit.taken { border-radius: 6px; background: rgb(0 122 255 / 0.28); animation: taken 0.7s var(--ease) both; }
+.frozen .lit.taken { border-radius: 6px; background: rgb(255 84 36 / 0.28); animation: taken 0.7s var(--ease) both; }
 .frozen .lit.taken::after { display: none; }
 @keyframes taken { 0% { scale: 1.03; opacity: 1; } 100% { scale: 1; opacity: 0.35; } }
 .art-tip kbd { font-size: 11px; padding-inline: 5px; min-width: 0; }

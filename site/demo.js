@@ -362,10 +362,21 @@ function badgeAt(r, text, levels = false) {
   sizeBadge.hidden = false;
 }
 
-/** A drag, set where it is. */
-function setPick(rect, from = { x: size().w / 2, y: size().h / 2 }) {
+/** The thing a drag has gone roughly round, with the same margin on every side, if it is near one. */
+function fitted(r) {
+  for (const { rect: thing } of levelsAt(middle(r))) {
+    const gaps = [thing.x - r.x, thing.y - r.y, r.x + r.w - thing.x - thing.w, r.y + r.h - thing.y - thing.h];
+    const margin = gaps.reduce((sum, gap) => sum + gap, 0) / 4;
+    if (gaps.every((gap) => Math.abs(gap - margin) <= 12) && margin > -8 && margin < 40) return grow(thing, margin < 6 ? 0 : Math.round(margin));
+  }
+  return null;
+}
+
+/** A drag, set where it is, or on the clean fit it has come near. */
+function setPick(rect, from = { x: size().w / 2, y: size().h / 2 }, fit = false) {
   const r = rect || { ...from, w: 0, h: 0 };
-  picked.classList.remove("glide");
+  picked.classList.toggle("glide", fit);
+  picked.classList.toggle("fit", fit);
   place(picked, { left: r.x, top: r.y, width: r.w, height: r.h, "border-radius": 0 });
   const real = r.w > 1 && r.h > 1;
   picked.classList.toggle("on", real);
@@ -516,14 +527,15 @@ function drag(move, done) {
 /** A press on the frozen screen is a click on what is lit, or, once the pointer has moved, a drag. */
 function dragArea(start) {
   drag(
-    (p) => {
+    (p, event) => {
       if (!picking || picking.marks) return;
       if (!picking.dragging) {
         if (Math.hypot(p.x - start.x, p.y - start.y) < 6) return; // A slip of the hand is still a click.
         picking.dragging = true;
         hoverBox.hidden = true;
       }
-      setPick(span(start, p));
+      const raw = span(start, p), fit = event.metaKey ? null : fitted(raw);
+      setPick(fit ?? raw, start, !!fit);
     },
     (p, event) => {
       if (!picking || picking.marks) return;
@@ -533,8 +545,11 @@ function dragArea(start) {
         endPicking();
         say("Canceled. Click to try again.");
       } else if (!dragged) click(event);
-      else if (picking.mark || event.altKey) startMarking(span(start, p));
-      else take(span(start, p));
+      else {
+        const raw = span(start, p), area = (!event.metaKey && fitted(raw)) || raw;
+        if (picking.mark || event.altKey) startMarking(area);
+        else take(area);
+      }
     },
   );
 }
