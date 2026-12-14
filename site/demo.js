@@ -229,7 +229,14 @@ async function take(rect, marks = []) {
     w: rect.w, h: rect.h, node: shotOf(rect, marks), area: rect, marks: marks.length, kind: "capture",
     about, icon: about.icon, strip: about.strip, title: about.strip[0], label: "Your capture from " + about.origin,
   });
+  const veil = still ? null : picked.cloneNode();
   endPicking();
+  if (veil) {
+    // The dark and the frame fade out under the picture that lifts off them.
+    place(veil, { left: rect.x, top: rect.y, width: rect.w, height: rect.h }).classList.add("on", "fit");
+    flight.append(veil);
+    veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: "forwards" }).finished.then(() => veil.remove());
+  }
   chapter(2, 2100);
   const wasAway = shelfRoot.classList.contains("away");
   shelfRoot.classList.remove("away");
@@ -245,24 +252,31 @@ async function fly(item, rect, about, shelfComing) {
   const flown = epoch;
   const face = item.node();
   const card = el("div", "card-fly", face);
+  // Light runs over it from the corner the pointer is at, as in the app.
+  const right = at.x > rect.x + rect.w / 2, low = at.y > rect.y + rect.h / 2;
+  const light = el("i", "shine");
+  light.style.setProperty("--way", `to ${low ? "bottom" : "top"} ${right ? "right" : "left"}`);
+  card.append(light);
+  const off = `${right ? 0 : 100}% ${low ? 0 : 100}%`, on = `${right ? 100 : 0}% ${low ? 100 : 0}%`;
+  light.animate([{ backgroundPosition: off }, { backgroundPosition: on }], { duration: 460, easing: "cubic-bezier(0.3, 0.1, 0.4, 1)", fill: "forwards" }).finished.then(() => light.remove());
   flight.append(card);
   const look = (l) => {
     place(card, {
       left: l.x, top: l.y, width: l.w, height: l.h, "border-radius": l.corner,
-      "box-shadow": `0 0 0 ${l.edge}px #fff, 0 ${l.drop}px ${l.blur}px rgb(0 0 0 / ${l.shade})`,
+      "box-shadow": `0 0 0 ${l.edge}px #fff, 0 ${l.drop}px ${l.blur}px rgb(${255 * l.glow} ${84 * l.glow} ${36 * l.glow} / ${l.shade})`,
       transform: `rotate(${l.lean || 0}rad) scale(${l.press || 1})`,
     });
     cover(face, rect.w, rect.h, l.w, l.h);
   };
 
-  const flat = { ...rect, corner: 0, edge: 0, drop: 0, blur: 0, shade: 0 };
+  const flat = { ...rect, corner: 0, edge: 0, drop: 0, blur: 0, shade: 0, glow: 1 };
   const shrink = Math.min(0.9, 560 / Math.max(rect.w, rect.h));
   const w = rect.w * shrink;
   const h = rect.h * shrink;
   const short = Math.min(w, h);
   const lifted = {
     x: rect.x + (rect.w - w) / 2, y: rect.y + (rect.h - h) / 2 - 10, w, h,
-    corner: Math.min(12, short / 6), edge: Math.min(4, short / 30), drop: 14, blur: 26, shade: 0.34,
+    corner: Math.min(12, short / 6), edge: 1.5, drop: 10, blur: 34, shade: 0.5, glow: 1,
   };
   look(flat);
   await tween(420, (t) => look(mix(flat, lifted, t)), { ease: spring });
@@ -273,7 +287,7 @@ async function fly(item, rect, about, shelfComing) {
   shelf.add(item, about.origin, about.icon);
   $(".shelf-list", shelfRoot).scrollTop = 0;
   const target = rectOf(shelf.cell(item.id));
-  const landed = { ...target, corner: 7, edge: 0.5, drop: 0.5, blur: 1.5, shade: 0.14 };
+  const landed = { ...target, corner: 7, edge: 0.5, drop: 0.5, blur: 1.5, shade: 0.14, glow: 0 };
   const a = middle(lifted);
   const b = middle(landed);
   const distance = Math.hypot(b.x - a.x, b.y - a.y);
@@ -517,7 +531,8 @@ function drag(move, done) {
     removeEventListener("pointermove", moved);
     removeEventListener("pointerup", ended);
     removeEventListener("pointercancel", ended);
-    done(pointOf(event), event);
+    at = pointOf(event);
+    done(at, event);
   };
   addEventListener("pointermove", moved);
   addEventListener("pointerup", ended);

@@ -379,7 +379,8 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .flight { position: absolute; inset: 0; z-index: 30; pointer-events: none; }
 .card-fly { position: absolute; overflow: hidden; }
 .card-fly > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-.ripple { position: absolute; border: 2px solid var(--blue); border-radius: 16px; }
+.card-fly > .shine { inset: 0; background: linear-gradient(var(--way), transparent 34%, rgb(255 84 36 / 0.35) 44%, rgb(255 255 255 / 0.6) 50%, rgb(255 45 125 / 0.35) 56%, transparent 66%) 0 0 / 300% 300%; }
+.ripple { position: absolute; border: 2px solid var(--accent); border-radius: 16px; }
 .shot { position: relative; overflow: hidden; background: #17151a; color: #1d1d1f; font: 400 14px/1.45 var(--sys); text-align: left; }
 .shot > .scene { right: auto; bottom: auto; transform-origin: 0 0; }
 .ghost { position: absolute; z-index: 38; border-radius: 7px; overflow: hidden; background: #fff; box-shadow: 0 14px 30px rgb(0 0 0 / 0.4); opacity: 0.95; pointer-events: none; }
