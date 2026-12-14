@@ -217,7 +217,7 @@ final class MarkupModel {
             let written = markers.contains { $0.id == editing && !$0.note.isEmpty }
             return written && target == nil && !free ? .finish : .arrow(.pointing(to: point, in: size, note: Self.noteRoom))
         case .hide:
-            let spot = CGPoint(x: point.x / size.width, y: point.y / size.height)
+            let spot = point.shares(of: size)
             if let known = hidden.first(where: { $0.off == true && $0.rect.contains(spot) }) { return .hideAgain(known.id) }
             return target.map(Click.hide) ?? .nothing
         case .crop:
@@ -259,7 +259,7 @@ final class MarkupModel {
     func keep(_ rect: CGRect, in size: CGSize) {
         let part = rect.intersection(CGRect(origin: .zero, size: size))
         guard part.width > 4, part.height > 4 else { return }
-        crop = part.applying(CGAffineTransform(scaleX: 1 / size.width, y: 1 / size.height))
+        crop = part.shares(of: size)
     }
 
     /// About how much room a note takes beside an arrow's tail, on screen.
@@ -338,7 +338,7 @@ final class MarkupModel {
         let x = point.x / size.width, y = point.y / size.height
         if markers[index].arrowTail != nil {
             let tail = CGPoint(x: min(max(x, 0), 1), y: min(max(y, 0), 1))
-            guard clears(tail, CGPoint(x: markers[index].x, y: markers[index].y), in: size) else { return }
+            guard clears(tail, markers[index].tip, in: size) else { return }
             markers[index].arrowTail = tail
             markers[index].side = nil
             return
@@ -441,11 +441,11 @@ extension MarkupModel {
     nonisolated private static func croppedImage(_ item: ShelfItem, region: CGRect) -> (Data, CGRect, Int, Int)? {
         guard let image = Redactor.picture(at: item.url, hiding: item.covered) else { return nil }
         let size = CGSize(width: image.width, height: image.height)
-        let pixels = region.applying(CGAffineTransform(scaleX: size.width, y: size.height)).integral
+        let pixels = region.scaled(to: size).integral
             .intersection(CGRect(origin: .zero, size: size))
         guard pixels.width > 1, pixels.height > 1, let cropped = image.cropping(to: pixels),
               let data = cropped.encoded(as: .png) else { return nil }
-        return (data, pixels.applying(CGAffineTransform(scaleX: 1 / size.width, y: 1 / size.height)), cropped.width, cropped.height)
+        return (data, pixels.shares(of: size), cropped.width, cropped.height)
     }
 
     /// Saves the finished picture to a file. The shelf is left as it is.

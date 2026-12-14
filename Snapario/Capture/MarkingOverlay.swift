@@ -42,13 +42,7 @@ struct MarkingOverlay: View {
                           corner: mark.cornerRadius ?? 4)
                 // The number sits where the finished picture will have it.
                 let centre = marking.numberCentre(of: mark.rect)
-                Text("\(index + 1)")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: radius * 2, height: radius * 2)
-                    .background(red, in: .circle)
-                    .overlay { Circle().strokeBorder(.white, lineWidth: 2) }
-                    .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+                NumberBadge(number: index + 1, color: red, radius: radius)
                     .position(centre)
                     .transition(.scale(scale: 0.2).combined(with: .opacity))
                 // The note being typed is the field's to show.
@@ -66,57 +60,5 @@ struct MarkingOverlay: View {
             .noteBubble(red)
             .frame(width: 280, alignment: place.right ? .leading : .trailing)
             .position(x: place.centre.x + (place.right ? 140 : -140), y: place.centre.y)
-    }
-}
-
-extension Marker.Style {
-    var title: String {
-        switch self {
-        case .outline: "Outline"
-        case .arrow: "Arrow"
-        case .highlight: "Highlight"
-        }
-    }
-
-    var icon: String {
-        switch self {
-        case .outline: "rectangle.dashed"
-        case .arrow: "arrow.up.right"
-        case .highlight: "highlighter"
-        }
-    }
-}
-
-/// A common preview for annotation during a freeze and in the notes editor.
-struct MarkShape: View {
-    var rect: CGRect
-    var bounds: CGRect
-    var style: Marker.Style
-    var color: Color
-    var unit: CGFloat
-    var corner: CGFloat = 4
-    var pulse = false
-
-    var body: some View {
-        if !rect.isEmpty {
-            let shape = RoundedRectangle(cornerRadius: corner, style: .circular)
-            // A highlight tints what is under it and keeps only a fine edge, as in the picture
-            // that is sent; an outline is a bold line with a white edge.
-            let highlighter = style == .highlight
-            shape.fill(color.opacity(highlighter ? 0.34 : 0))
-                .blendMode(highlighter ? .multiply : .normal)
-                .overlay { if !highlighter { shape.stroke(.white, lineWidth: 5) } }
-                .overlay { shape.stroke(color.opacity(highlighter ? 0.85 : 1), lineWidth: highlighter ? 1.5 : 3) }
-                .overlay {
-                    if pulse { FocusPulse(radius: corner, color: color).id(rect) }
-                }
-                .frame(width: rect.width, height: rect.height)
-                .offset(x: rect.minX, y: rect.minY)
-                .allowsHitTesting(false)
-            if style == .arrow, let path = Marker.arrow(to: rect, in: bounds, unit: unit) {
-                Path(path).fill(color).overlay { Path(path).stroke(.white, lineWidth: 1.5) }
-                    .allowsHitTesting(false)
-            }
-        }
     }
 }

@@ -25,13 +25,10 @@ nonisolated enum Redactor {
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: canvas, flipped: false)
         defer { NSGraphicsContext.restoreGraphicsState() }
-        let width = CGFloat(image.width), height = CGFloat(image.height)
         for area in areas {
-            let box = CGRect(
-                x: area.x * width, y: (1 - area.y - area.height) * height,
-                width: area.width * width, height: area.height * height)
-            // Cropping measures from the picture's top left, as the area does.
-            let source = CGRect(x: area.x * width, y: area.y * height, width: box.width, height: box.height)
+            // Cropping measures from the picture's top left, as the area does. Drawing does not.
+            let source = area.rect.scaled(to: CGSize(width: image.width, height: image.height))
+            let box = CGRect(x: source.minX, y: CGFloat(image.height) - source.maxY, width: source.width, height: source.height)
             if area.face == true || area.blur == true {
                 meltPhoto(source, at: box, of: image, in: canvas, face: area.face == true)
                 continue

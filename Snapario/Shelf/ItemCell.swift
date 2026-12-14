@@ -107,10 +107,9 @@ struct ItemCell: View {
                     let picture = Cells.frame(of: shape, in: proxy.size)
                     let cell = CGRect(origin: .zero, size: proxy.size)
                     ForEach(item.markers ?? []) { marker in
-                        let spot = CGPoint(x: picture.minX + marker.x * picture.width, y: picture.minY + marker.y * picture.height)
-                        let box = CGRect(origin: spot, size: CGSize(width: (marker.width ?? 0) * picture.width, height: (marker.height ?? 0) * picture.height))
-                            .intersection(cell)
-                        if !box.isEmpty {
+                        let at = marker.tip.scaled(to: picture.size)
+                        let spot = CGPoint(x: picture.minX + at.x, y: picture.minY + at.y)
+                        if let box = marker.box?.scaled(to: picture.size).offsetBy(dx: picture.minX, dy: picture.minY).intersection(cell), !box.isEmpty {
                             Rectangle()
                                 .strokeBorder(Color(nsColor: Annotator.markerColor), lineWidth: 1.5)
                                 .frame(width: box.width, height: box.height)
