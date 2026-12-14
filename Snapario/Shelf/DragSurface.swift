@@ -81,7 +81,7 @@ final class DragSurfaceView: NSView, NSDraggingSource {
     }
 
     #if DEBUG
-    /// For the hit map: true when a press at this window point would take one picture.
+    /// For the click-through check: true when a press at this window point would take one picture.
     func wouldDragOne(at windowPoint: NSPoint) -> Bool {
         item(at: convert(windowPoint, from: nil)) != nil
     }

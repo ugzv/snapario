@@ -101,7 +101,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Updater.start { [weak self] in self?.capture?.isBusy == true || Windows.shared.hasOpen }
 
         #if DEBUG
-        runScriptHooks(panel: panel, capture: capture) { [weak self] in self?.menuBarIcon?.title ?? "" }
+        if SelfCheck.isOn {
+            let check = SelfCheck(store: store, panel: panel, capture: capture) { [weak self] in self?.menuBarIcon?.title ?? "" }
+            Task { await check.run() }
+        }
         #endif
     }
 

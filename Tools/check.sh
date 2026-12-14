@@ -1,7 +1,19 @@
 #!/bin/zsh
-# Builds the debug app and clicks through it on a made-up shelf. It uses the screen and the
-# keyboard for about half a minute, so leave both alone while it runs.
+# Builds the debug app and checks it on a made-up shelf with a clipboard of its own.
+#
+#   Tools/check.sh                  all that needs no screen: picks, boards, editor, exports
+#   Tools/check.sh look [folder]    draws every window and export to pictures, out of sight
+#   Tools/check.sh clicks           clicks through the app. This takes the screen and the
+#                                   keyboard for half a minute, so leave both alone.
+#
+# `isolation` and `video` click through only that part. SNAPARIO_LOOK_ONLY=editor,shelf draws
+# only the pictures whose names start with one of these.
 set -e
-cd "${0:A:h}/.."
-xcodebuild -project Snapario.xcodeproj -scheme Snapario -derivedDataPath .build/xcode build -quiet 2>/dev/null
-SNAPARIO_CHECK=1 .build/xcode/Build/Products/Debug/Snapario.app/Contents/MacOS/Snapario 2>/dev/null
+MODE=${1:-store}
+ROOT=${0:A:h:h}
+[[ "$MODE" == look ]] && export SNAPARIO_LOOK=${${2:-$ROOT/.build/look}:a}
+cd $ROOT
+LOG=$(xcodebuild -project Snapario.xcodeproj -scheme Snapario -derivedDataPath .build/xcode build -quiet 2>&1) \
+    || { echo "$LOG" | grep -E '^/.*(error|warning):' | sort -u; exit 1 }
+SNAPARIO_CHECK=$MODE .build/xcode/Build/Products/Debug/Snapario.app/Contents/MacOS/Snapario 2>/dev/null
+[[ "$MODE" != look ]] || echo "Pictures in $SNAPARIO_LOOK"

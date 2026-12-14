@@ -14,7 +14,7 @@ struct PictureBoardView: View {
     @State private var saving = false
     @State private var failed = false
 
-    private init(store: ShelfStore, window: NSWindow, ids: [UUID], mode: PictureBoard.Mode) {
+    init(store: ShelfStore, window: NSWindow?, ids: [UUID], mode: PictureBoard.Mode) {
         self.store = store
         self.window = window
         _ids = State(initialValue: ids)

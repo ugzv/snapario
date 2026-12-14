@@ -10,7 +10,7 @@ struct SetLooks: View {
     @State private var thumbnail: CGImage?
     @State private var failed = false
 
-    private init(store: ShelfStore, items: [ShelfItem], window: NSWindow) {
+    init(store: ShelfStore, items: [ShelfItem], window: NSWindow?) {
         self.store = store
         self.window = window
         ids = items.map(\.id)

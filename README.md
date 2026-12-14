@@ -242,9 +242,11 @@ The default signature works only on your Mac. A copy you build yourself doesn’
 ```bash
 swift test --package-path SnaparioCore
 Tools/check.sh
+Tools/check.sh look
+Tools/check.sh clicks
 ```
 
-`Tools/check.sh` clicks through a debug build with sample items. It needs an unlocked screen and takes the keyboard while it runs. To check frozen picks, markup and comparison without using the display, run the debug executable with `SNAPARIO_CHECK=store`. Both checks use a private clipboard and a disposable shelf. Run them one at a time.
+`Tools/check.sh` runs a debug build on a made-up shelf with a clipboard of its own. On its own it checks everything that needs no screen. `look` draws each window and each kind of export to a picture in `.build/look`, also without showing anything. `clicks` clicks through the app: it needs an unlocked screen and takes the keyboard for half a minute. Run one at a time.
 
 ## Layout
 
@@ -263,7 +265,7 @@ Each folder in `Snapario/` covers one part of the app.
 | `Picture/` | Rendering, annotations and private detail detection |
 | `Agent/` | The `Snapario mcp` server |
 | `Support/` | Shared helpers and keyboard shortcuts |
-| `Debug/` | App checks and scripting hooks |
+| `Debug/` | What `Tools/check.sh` runs |
 
 `AreaCapture` passes a capture through `CaptureIntake` to `ShelfStore`. The store saves it and asks `ShelfExports` to render the shared copy. Shelf views read the store. The agent server runs separately and reads the saved shelf.
 
@@ -271,7 +273,7 @@ Each folder in `Snapario/` covers one part of the app.
 
 `Tools/release.sh --publish` builds, signs and notarizes the app and uploads `Snapario.dmg` as a GitHub release, with the `appcast.xml` that tells installed copies about it. They download it with [Sparkle](https://sparkle-project.org), check that it is signed with our key, and install it when the Mac locks or Snapario quits. The private key is in the Keychain. Without it no installed copy can be updated.
 
-To install a build of your own over a released one, build the Release configuration with `CURRENT_PROJECT_VERSION=$(git rev-list --count HEAD)`, so it counts as newer.
+`Tools/install.sh` builds the last commit and puts it in `/Applications`, with a build number that counts as newer than the released copy.
 
 Cloudflare Pages serves `site/`. The redirects in `functions/` send visitors to `snapario.com`.
 
@@ -285,7 +287,7 @@ The script adds a content hash to each asset URL. Deploying directly with Wrangl
 
 Run `swift Tools/RenderIcon.swift` to regenerate the app icon, menu bar glyph, logo and site artwork. The script uses Fredoka from `Tools/Fonts`.
 
-The interactive demo lives in `site/demo.js` and `site/shelf.js`. For a short film of the capture animation, see the instructions in `Tools/RenderFilm/main.swift`.
+The interactive demo lives in `site/demo.js` and `site/shelf.js`.
 
 ## License
 

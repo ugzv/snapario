@@ -1,0 +1,487 @@
+#if DEBUG
+import SnaparioCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// What can be checked on a made-up shelf without a visible screen: picks, boards, the editor,
+/// projects, frames and styles.
+extension SelfCheck {
+    func checkStore() async {
+        store.onNewItem = nil
+        checkBatch()
+        checkBoard()
+        await checkFrames()
+        await checkStyles()
+        checkEditorTools()
+        await checkProjects()
+    }
+
+    /// Runs on the same disposable shelf without needing a visible screen.
+    func checkBatch() {
+        guard let image = NSBitmapImageRep(data: Self.picture(wide: true))?.cgImage else {
+            return expect(false, "batch fixture renders")
+        }
+        let board = NSPasteboard.shelf.changeCount
+        let shot = Shot(image: image, scale: 1)
+        let batch = UUID()
+        var ids: [UUID] = []
+        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        let view = SelectionView(frame: bounds)
+        let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = view
+        view.still = NSView(frame: bounds)
+        let frames = [30, 180].map { CGRect(x: $0, y: 30, width: 100, height: 42) }
+        view.boxes = frames.map { ScreenBox($0, .surface) }
+        let collection = view.state.batch
+        var chosen: [CGRect] = []
+        view.events = SelectionEvents(chooseRecording: { _ in }, windowMode: { _ in }, toggleMarking: {},
+            marking: { _ in }, picture: { _ in nil }, done: { _, _ in },
+            collect: { collection.collecting = $0 }, finishBatch: { chosen = collection.picks.items.map(\.rect) })
+        // Direct delivery to an offscreen view leaves the user's keyboard and mouse alone.
+        func event(_ type: NSEvent.EventType, _ point: CGPoint, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: CGPoint(x: point.x, y: bounds.height - point.y),
+                modifierFlags: flags, timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        for (index, frame) in frames.enumerated() {
+            let point = CGPoint(x: frame.midX, y: frame.midY)
+            view.mouseDown(with: event(.leftMouseDown, point, index == 0 ? .shift : []))
+            view.mouseUp(with: event(.leftMouseUp, point, index == 0 ? .shift : []))
+        }
+        view.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, characters: "\r", charactersIgnoringModifiers: "\r",
+            isARepeat: false, keyCode: Key.returns.min()!)!)
+        expect(chosen == frames, "Shift-click, click and Return keep the exact two outlines")
+        for frame in chosen {
+            guard let part = shot.cut(frame, height: CGFloat(image.height)),
+                  let id = store.addCapture(Capture(image: part.image, scale: 1, area: frame, windowID: nil,
+                                                    marks: [], batch: batch), window: nil, hold: false) else {
+                return expect(false, "batch crop succeeds")
+            }
+            ids.append(id)
+        }
+        let set = store.sets.first { $0.items.first?.setID == batch }
+        expect(set?.items.map(\.id) == ids, "one freeze keeps separate files in click order")
+        // A fast drag can stop before the frozen picture has been analysed.
+        view.boxes = []
+        let start = CGPoint(x: 18, y: 18), end = CGPoint(x: 148, y: 90)
+        let balanced = frames[0].insetBy(dx: -12, dy: -12)
+        view.mouseDown(with: event(.leftMouseDown, start))
+        view.mouseDragged(with: event(.leftMouseDragged, end))
+        view.boxes = frames.map { ScreenBox($0, .surface) }
+        expect(view.state.area == balanced && view.state.fit?.held == frames[0], "late detection balances a still drag")
+        view.flagsChanged(with: event(.leftMouseDragged, end, .command))
+        expect(view.state.fit == nil && view.state.area == CGRect(from: start, to: end), "Command lets the frame go back to the hand")
+        view.flagsChanged(with: event(.leftMouseDragged, end))
+        view.mouseUp(with: event(.leftMouseUp, end))
+        expect(collection.picks.items.last?.rect == balanced && view.state.area == nil, "release keeps the fitted crop")
+        expect(NSPasteboard.shelf.changeCount == board, "collecting a batch preserves the clipboard")
+    }
+
+    func checkBoard() {
+        guard var first = store.items.first, var last = store.items.dropFirst().first else {
+            return expect(false, "board fixtures exist")
+        }
+        for item in [first, last] {
+            guard let image = Upright.image(at: item.url) else { return expect(false, "board opens the image") }
+            if item.id == first.id { first.pixelWidth = image.width; first.pixelHeight = image.height }
+            else { last.pixelWidth = image.width; last.pixelHeight = image.height }
+        }
+        var request = PictureBoard.Request(items: [first, first], mode: .changes, gap: 12, paper: .light)
+        expect(PictureBoard.render(request)?.changes == 0, "identical frames have no highlighted changes")
+        var mark = Marker(CGRect(x: 30, y: 10, width: 32, height: 18),
+                          on: CGRect(x: 0, y: 0, width: 100, height: 42), cornerRadius: 8)
+        let rendered = Marker.Style.allCases.compactMap { style -> Data? in
+            mark.style = style
+            request.items[0].markers = [mark]
+            guard let result = PictureBoard.render(request), (result.changes ?? 0) > 0 else { return nil }
+            return result.image.dataProvider?.data as Data?
+        }
+        expect(Set(rendered).count == Marker.Style.allCases.count, "each annotation style produces a different export")
+        first.hidden = [HiddenArea(x: 0, y: 0, width: 1, height: 1, standIn: "Hidden")]
+        request.items[0] = first
+        expect((PictureBoard.render(request)?.changes ?? 0) > 0, "comparison sees the covered result")
+        request.items[1] = last
+        request.mode = .column
+        request.items[0].pixelHeight = nil
+        let made = PictureBoard.render(request)
+        expect(made?.image.height == (first.pixelHeight ?? 0) + (last.pixelHeight ?? 0) + request.gap * 3,
+               "the saved stack contains both pictures and equal gaps")
+        request.items[0].awaitingCheck = true
+        expect(PictureBoard.render(request) == nil, "a pending privacy check blocks the whole composition")
+    }
+
+    func checkEditorTools() {
+        guard let item = store.items.last else { return expect(false, "editor fixture exists") }
+        let size = CGSize(width: 600, height: 460)
+        let point = CGPoint(x: 260, y: 180)
+        let model = MarkupModel(item: item, store: store)
+        model.tool = .arrow
+        model.click(at: point, in: size)
+        expect(model.markers.last?.style == .arrow && model.editing == model.markers.last?.id,
+               "An arrow opens its note as it is placed")
+        let arrow = model.markers.last
+        model.tool = .crop
+        model.endCrop()
+        expect(model.tool == .arrow, "Canceling a crop restores the tool that was in use")
+        model.tool = .mark
+        expect(model.markers.last == arrow, "Picking Mark leaves the previous arrow alone")
+        model.undo()
+        let (markers, hidden) = (model.markers, model.hidden)
+        for tool in [MarkupModel.Tool.hide, .crop, .background] {
+            model.tool = tool
+            model.click(at: point, in: size)
+            expect(model.markers == markers && model.hidden == hidden && model.editing == nil, "A bare click with \(tool) changes nothing")
+        }
+        let box = ScreenBox(CGRect(x: 200, y: 120, width: 130, height: 75), .surface)
+        let other = ScreenBox(CGRect(x: 400, y: 300, width: 120, height: 60), .surface)
+        model.learn([box, other], at: size)
+        model.tool = .mark
+        model.click(at: point, in: size)
+        let boxed = model.markers.last
+        expect(boxed?.width != nil && model.editing == boxed?.id, "Clicking a thing boxes it and opens its note")
+        let count = model.markers.count
+        model.editing = nil
+        model.click(at: point, in: size)
+        expect(model.markers.count == count && model.editing == boxed?.id,
+               "A second click on the same thing writes about its box, not a second one")
+        model.toggleHighlight()
+        expect(model.markers.last?.style == .highlight, "Highlight changes the box whose note is open")
+        if let id = model.editing { model.text(of: id).wrappedValue = "Here" }
+        model.click(at: CGPoint(x: 460, y: 330), in: size)
+        expect(model.markers.count == count + 1 && model.editing == model.markers.last?.id && model.markers[count - 1].note == "Here",
+               "With a note open, a click on the next thing marks it and keeps the words")
+        let bare = CGPoint(x: 40, y: 430)
+        model.click(at: bare, in: size)
+        expect(model.editing == nil && model.markers.count == count + 1, "A click on a bare spot only closes the open note")
+        model.click(at: bare, in: size)
+        expect(model.editing == model.markers.last?.id && model.markers.count == count + 2, "A bare spot gets a note of its own")
+        _ = model.endNote(on: Key.escape)
+        expect(model.markers.count == count + 1, "Escape drops a spot that has no words")
+        model.tool = .arrow
+        model.click(at: bare, in: size)
+        model.undo()
+        expect(model.markers.count == count + 1 && model.editing == nil, "Undo takes back an arrow just placed")
+        model.tool = .hide
+        model.click(at: point, in: size)
+        expect(model.hidden.covered.count == hidden.covered.count + 1, "Clicking a thing with Hide covers it")
+        model.hidden = hidden
+        model.save()
+        checkLooks(model)
+    }
+
+    /// Prevents a capture of one terminal tab being filed under the project of another.
+    func checkProjects() async {
+        let files = FileManager.default
+        let root = ProjectFolders.roots[0], worktree = Self.folder.appendingPathComponent("elsewhere/fix")
+        for folder in ["marigold.test/web", "harbour.test/.git/worktrees/fix"].map(root.appendingPathComponent) + [worktree] {
+            try? files.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        try? "gitdir: \(root.path)/harbour.test/.git/worktrees/fix\n".write(to: worktree.appendingPathComponent(".git"), atomically: true, encoding: .utf8)
+        let marigold = root.path + "/marigold.test/web", harbour = worktree.path
+        func placed(_ title: String, in folders: [String?]) async -> String? {
+            guard let id = store.items.first(where: { $0.title == title })?.id else { return "no such capture" }
+            store.update(id) { ($0.project, $0.projectFrom) = (nil, nil) }
+            await store.placeCaptured(id, windowTitle: "zsh", folders: folders)
+            return store.item(id)?.project
+        }
+        let plain = "Made-up capture 3", worded = "Made-up capture 1"
+        expect(await placed(plain, in: [harbour]) == "harbour.test", "a tab in a worktree gives its repository's project")
+        expect(await placed(plain, in: [marigold, harbour]) == nil, "with two tabs that may be in front, a capture is in neither project")
+        expect(await placed(worded, in: [marigold, harbour]) == "marigold.test", "the picture tells which of two tabs it is of")
+        // The name of a tab behind is in the picture as well.
+        expect(await placed(worded, in: [NSHomeDirectory(), marigold]) == nil, "a tab in no project does not take the project of another")
+        expect(await placed(worded, in: [harbour]) == "harbour.test", "the tab in front counts for more than a word in the picture")
+    }
+
+    /// Changing the background in the editor: kept at once, and one step to undo.
+    func checkLooks(_ model: MarkupModel) {
+        let before = store.item(model.item.id)?.frame
+        model.look = model.look.on(.ember)
+        for share in stride(from: CGFloat(0.1), to: 0.3, by: 0.02) { model.look.insetShare = share }
+        model.keepLook()
+        let dragged = store.item(model.item.id)?.frame
+        expect(dragged?.background == .ember && dragged?.insetShare == model.look.insetShare, "A background picked in the editor is kept without applying it")
+        model.undo()
+        expect(store.item(model.item.id)?.frame == before && model.look == before ?? CaptureFrame(),
+               "One Undo takes back the background and the slider drag with it")
+    }
+
+    func checkFrames() async {
+        guard var item = store.items.first, let original = try? Data(contentsOf: item.url),
+              let image = Upright.image(at: item.url) else { return expect(false, "frame fixture opens") }
+        let size = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        let model = MarkupModel(item: item, store: store)
+        var style = CaptureFrame(.studio)
+        style.footer = false
+        model.look = style
+        model.keepLook()
+        expect(ShelfDisk.items().first(where: { $0.id == item.id })?.frame == style, "framing survives a shelf reload")
+        model.undo()
+        expect(store.item(item.id)?.frame == item.frame, "Undo restores a legacy capture with no frame")
+        model.look = style
+        model.keepLook()
+        item.frame = style
+        let box = CGRect(x: 60, y: 50, width: 110, height: 48)
+        item.markers = [Marker(box, on: size, cornerRadius: 9)]
+        // A mosaic intentionally randomises its colours on every export. Use
+        // a deterministic blur over part of the coloured bar for exact alignment.
+        var cover = HiddenArea(x: 0.3, y: 0.65, width: 0.45, height: 0.3)
+        cover.blur = true
+        item.hidden = [cover]
+        let options = Annotator.Options(context: true, shrink: false, presentation: true)
+        guard let shared = Annotator.render(item, options)?.0,
+              let clean = Annotator.render(item, .agent)?.0 else { return expect(false, "frame renders") }
+        let offset = (shared.width - image.width) / 2
+        expect(offset > 0 && shared.height == image.height + 2 * offset, "sharing adds an even frame without a footer")
+        expect(clean.width == image.width && clean.height == image.height, "agent omits the background and strip")
+        let stage = Annotator.stage(item, options)
+        let place = stage.map { $0.place.applying(CGAffineTransform(scaleX: CGFloat($0.image.width), y: CGFloat($0.image.height))) }
+        expect(place.map { abs($0.minX - CGFloat(offset)) < 0.5 && abs($0.minY - CGFloat(offset)) < 0.5
+            && abs($0.width - size.width) < 0.5 && abs($0.height - size.height) < 0.5 } == true,
+               "the editor knows where the picture lies on its background")
+        let corner = CGRect(x: 0, y: 0, width: offset / 2, height: offset / 2)
+        expect(stage?.image.cropping(to: corner)?.rgbaBytes(width: 8, height: 8) == shared.cropping(to: corner)?.rgbaBytes(width: 8, height: 8),
+               "marks leave the background as it was")
+        let aligned = shared.cropping(to: size.offsetBy(dx: CGFloat(offset), dy: CGFloat(offset)))
+        let expected = clean.rgbaBytes(width: clean.width, height: clean.height)
+        expect(aligned?.rgbaBytes(width: clean.width, height: clean.height) == expected, "frame preserves every covered and marked pixel")
+        expect(expected != image.rgbaBytes(width: image.width, height: image.height), "covers and marks are drawn on the agent copy")
+        for type in [UTType.png, UTType.jpeg] {
+            let bytes = shared.encoded(as: type)
+            let decoded = bytes.flatMap { CGImageSourceCreateWithData($0 as CFData, nil) }
+            expect(decoded.flatMap { CGImageSourceGetType($0) as String? } == type.identifier, "Save As encodes a real \(type.identifier)")
+        }
+        let revision = NSPasteboard.shelf.changeCount
+        store.copyForAgent(item.id)
+        let copied = await wait { NSPasteboard.shelf.changeCount != revision && store.clipboard.forAgent }
+        let clipboard = NSPasteboard.shelf.data(forType: .png).flatMap(NSBitmapImageRep.init(data:))
+        expect(copied && clipboard?.pixelsWide == image.width, "Copy for Agent bypasses a saved Studio frame")
+        store.copyForAgent(item.id)
+        let newer = UUID().uuidString
+        NSPasteboard.shelf.clearContents()
+        NSPasteboard.shelf.setString(newer, forType: .string)
+        await pause(0.35)
+        expect(NSPasteboard.shelf.string(forType: .string) == newer, "delayed agent export preserves a newer clipboard copy")
+        expect((try? Data(contentsOf: item.url)) == original, "style, undo and export leave original PNG bytes unchanged")
+        item.awaitingCheck = true
+        expect(Annotator.render(item, .agent) == nil && Annotator.render(item, options) == nil, "both exports wait for privacy checks")
+    }
+
+    func checkStyles() async {
+        let library = StyleLibrary.shared
+        guard var first = store.items.first, let second = store.items.dropFirst().first,
+              let original = Upright.image(at: first.url),
+              let asset = await library.load(second.url, logo: false),
+              let logo = await library.load(first.url, logo: true) else {
+            return expect(false, "sample assets import")
+        }
+        var design = CaptureFrame(.custom)
+        design.wallpaper = asset
+        design.watermark = logo
+        design.blur = 0.02
+        design.canvas = .custom
+        design.customSize = CGSize(width: 720, height: 480)
+        design.footer = true
+        library.save(design, named: "Example")
+        library.setDefault(design, for: .window)
+        let loaded = StyleLibrary(folder: Self.folder)
+        expect(loaded.presets.first?.frame == design && loaded.defaultFrame(for: .window) == design,
+               "custom presets and defaults survive restart")
+        let fixture = Capture(image: original, scale: 1, area: .zero, windowID: 1, marks: [])
+        expect(loaded.frame(for: fixture) == design, "window default is used at capture time")
+        let ids = [first.id, second.id]
+        expect(store.applyStyle(design, to: ids) && ids.allSatisfy { store.item($0)?.frame == design },
+               "a design applies to all picked pictures")
+        expect(!store.applyStyle(CaptureFrame(), to: [first.id, UUID()]) && store.item(first.id)?.frame == design,
+               "a stale selection cannot restyle part of a group")
+        first.frame = design
+        let made = Annotator.render(first, ShelfExports.options)?.0
+        expect(made?.width == 720 && made?.height == 480, "fixed dimensions include the footer")
+        let agent = Annotator.render(first, .agent)?.0
+        expect(agent?.rgbaBytes(width: 128, height: 80) == original.rgbaBytes(width: 128, height: 80),
+               "custom background, blur, logo and canvas stay out of agent pixels")
+        first.frame?.watermark = UUID()
+        expect(Annotator.render(first, ShelfExports.options) == nil, "a missing logo cannot silently produce an unbranded export")
+        first.frame?.watermark = nil
+        first.frame?.wallpaper = UUID()
+        expect(Annotator.render(first, ShelfExports.options) == nil, "a missing custom wallpaper cannot export a different background")
+        first.frame = CaptureFrame(.desktop)
+        first.desktopImage = asset
+        let options = await ShelfExports.presentation(for: first)
+        expect(options.wallpaper != nil, "saved desktop resolves without a live display")
+        first.frame = CaptureFrame(.transparent)
+        first.frame?.footer = false
+        first.frame?.shadow = false
+        let alpha = Annotator.render(first, ShelfExports.options)?.0.rgbaBytes(width: 100, height: 100)
+        expect(alpha?[3] == 0 && alpha?[(50 * 100 + 50) * 4 + 3] == 255, "transparent padding keeps the subject opaque")
+        var device = CaptureFrame(.transparent)
+        device.device = true
+        device.padding = .compact
+        if let page = WindowFrame(original, frame: device).compose(wallpaper: nil, logo: nil, strip: nil),
+           let pixels = page.rgbaBytes(width: page.width, height: page.height) {
+            let bottom = ((page.height - 1) * page.width + page.width / 2) * 4
+            expect(pixels[bottom + 3] <= 1, "the device shadow fades out before the canvas cuts it off")
+        } else { expect(false, "device frame renders") }
+        first.frame = CaptureFrame(.solid)
+        first.frame?.color = 0xfff8ef
+        first.frame?.footer = true
+        first.frame?.shadow = false
+        first.frame?.canvas = .custom
+        first.frame?.customSize = CGSize(width: 960, height: 600)
+        first.title = "Example"
+        first.sourceHost = nil
+        first.sourceBundleID = nil
+        var presentation = ShelfExports.options
+        presentation.branding = true
+        presentation.blendStrip = true
+        if let page = Annotator.render(first, presentation)?.0, let pixels = page.rgbaBytes(width: 960, height: 600) {
+            let bottom = 599 * 960 * 4
+            expect(abs(Int(pixels[bottom]) - Int(pixels[0])) < 3 && pixels[bottom] > 240,
+                   "the background continues behind the source and logo")
+            // On a left-aligned strip only the end of the metadata row may change.
+            func inlineCredit(_ signed: [UInt8]?, _ plain: [UInt8]?) -> Bool {
+                guard let signed, let plain else { return false }
+                var added = CGRect.null, source = CGRect.null, orange = CGRect.null
+                // The footer starts under the picture, wherever the canvas puts it.
+                let below = (300..<600).first { plain[($0 * 960 + 480) * 4] == plain[0] } ?? 510
+                for y in below..<600 {
+                    let row = y * 960 * 4
+                    for x in 0..<960 {
+                        let i = row + x * 4
+                        let pixel = CGRect(x: x, y: y, width: 1, height: 1)
+                        if signed[i] != plain[i] || signed[i + 1] != plain[i + 1] {
+                            added = added.union(pixel)
+                            if signed[i] > 208 && (50...135).contains(signed[i + 1]) && signed[i + 2] < 95 {
+                                orange = orange.union(pixel)
+                            }
+                        }
+                        if plain[i] != plain[row] { source = source.union(pixel) }
+                    }
+                }
+                // Compare the line, allowing the p to descend below the digits.
+                guard !added.isNull, !source.isNull, added.midY > source.midY, added.midY <= source.maxY else { return false }
+                let rowEnd = (Int(source.midY)..<Int(source.maxY)).compactMap { y in
+                    let row = y * 960 * 4
+                    return (0..<960).last { plain[row + $0 * 4] != plain[row] }
+                }.max()
+                guard let rowEnd else { return false }
+                let gap = added.minX - CGFloat(rowEnd)
+                return gap > 0 && gap <= added.height && !orange.isNull && orange.midY < added.midY
+            }
+            presentation.branding = false
+            let unsigned = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
+            expect(inlineCredit(pixels, unsigned), "dark credit follows the time and keeps the orange dot on a light frame")
+            first.frame?.color = 0x18202d
+            let night = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
+            presentation.branding = true
+            let signedNight = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
+            expect(inlineCredit(signedNight, night), "light credit follows the time and keeps the orange dot on a dark frame")
+            let narrow = CaptureFrame(.adaptive)
+            let details = ["Title", String(repeating: "1234567890", count: 8)]
+            func height(branding: Bool) -> CGFloat {
+                CaptureStrip(details, source: nil, frame: narrow, width: 250, noteSize: 20,
+                             branding: branding, inset: 20).height
+            }
+            expect(height(branding: true) == height(branding: false), "a narrow capture never gets a third row")
+            first.frame?.color = 0xfff8ef
+            presentation.branding = false
+            presentation.blendStrip = false
+            let separate = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
+            expect((separate?[bottom] ?? 255) < 80, "the separate strip remains available on light backgrounds")
+        } else { expect(false, "integrated footer renders") }
+        // The footer must switch away from the browser even when the icon arrives late.
+        first.sourceHost = "example.test"
+        first.sourceBundleID = "com.apple.Safari"
+        first.pageURL = "https://example.test/"
+        presentation.blendStrip = true
+        let browser = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
+        var noStrip = first
+        noStrip.frame?.background = .adaptive
+        noStrip.frame?.footer = false
+        noStrip.sourceBundleID = nil
+        let plain = Annotator.render(noStrip, presentation)?.0.rgbaBytes(width: 96, height: 60)
+        let icons = Self.folder.appendingPathComponent("Favicons")
+        try? FileManager.default.createDirectory(at: icons, withIntermediateDirectories: true)
+        let file = icons.appendingPathComponent("example.test")
+        let dotPositions = Array(stride(from: 6, to: 26, by: 2))
+        if let icon = CGContext.rgba(32, 32) {
+            icon.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 1, alpha: 1))
+            icon.fill(CGRect(x: 0, y: 0, width: 32, height: 32))
+            // Keep one-pixel dots clear of the rounded corners.
+            icon.setFillColor(CGColor(gray: 0, alpha: 1))
+            for n in dotPositions {
+                icon.fill(CGRect(x: n, y: n, width: 1, height: 1))
+            }
+            _ = icon.makeImage()?.writePNG(to: file)
+        }
+        let website = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
+        let favicon = website.map { bytes in
+            (300..<600).contains { y in (0..<140).contains { x in
+                let i = (y * 960 + x) * 4
+                return bytes[i] > 230 && bytes[i + 1] < 30 && bytes[i + 2] > 230
+            } }
+        }
+        expect(browser != nil && website != browser && favicon == true, "cached favicon replaces the browser in exported pixels")
+        // A footer that fits the frame's bottom margin adds no height, so the margin below matches the one above.
+        var spacious = CaptureFrame(.solid)
+        spacious.insetShare = 0.4
+        let size = CGSize(width: original.width, height: original.height)
+        let icon = CaptureStrip.SourceIcon(appBundleID: nil, favicon: NSImage(contentsOf: file))
+        if let plan = spacious.layout(for: size) {
+            let strip = CaptureStrip(["Sample", "10:13"], source: icon, frame: spacious, width: plan.size.width,
+                                     noteSize: 22, branding: true, inset: plan.gap)
+            let page = WindowFrame(original, frame: spacious).compose(wallpaper: nil, logo: nil, strip: strip)
+            let band = Int(plan.gap + strip.height)
+            if let page, let bytes = page.rgbaBytes(width: page.width, height: page.height) {
+                let rows = (0..<band).filter { row in
+                    (0..<page.width).contains { x in
+                        let i = ((page.height - 1 - row) * page.width + x) * 4
+                        return bytes[i] > 230 && bytes[i + 1] < 30 && bytes[i + 2] > 230
+                    }
+                }
+                let above = band - 1 - (rows.last ?? -1)
+                expect(strip.height == 0 && page.height == Int(plan.size.height) && abs(above - (rows.first ?? -1)) <= 2,
+                       "a footer that fits the margin adds no height and sits centered in it")
+            } else { expect(false, "spacious footer renders") }
+        }
+        var small = first
+        small.frame?.customSize = CGSize(width: 416, height: 202)
+        if let page = Annotator.render(small, presentation)?.0, let data = page.rgbaBytes(width: page.width, height: page.height) {
+            var dots = 0
+            for y in 1..<(page.height - 1) {
+                for x in 1..<(page.width - 1) {
+                    let i = (y * page.width + x) * 4
+                    if data[i] < 5 && [i - 4, i + 4, i - page.width * 4, i + page.width * 4].allSatisfy({
+                        data[$0] > 250 && data[$0 + 1] < 5 && data[$0 + 2] > 250
+                    }) { dots += 1 }
+                }
+            }
+            expect(dots == dotPositions.count, "a 32px favicon keeps its one-pixel details on a compact export")
+        } else { expect(false, "compact favicon renders") }
+        let branded = Annotator.render(noStrip, presentation)?.0.rgbaBytes(width: 96, height: 60)
+        expect(plain != nil && branded != nil && plain != branded, "Adaptive uses the favicon even with the strip hidden")
+        let local = ProjectFolders.roots[0].appendingPathComponent("example.test/frontend/public/app-icon-192.png")
+        let iconData = try? Data(contentsOf: file)
+        try? Data().write(to: file)
+        let corrupt = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
+        expect(corrupt == browser, "a broken favicon falls back to the browser")
+        try? FileManager.default.createDirectory(at: local.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? iconData?.write(to: local)
+        defer { try? FileManager.default.removeItem(at: local) }
+        let project = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
+        expect(project == website, "a private site can use the icon from its exact local project")
+        first.sourceHost = "other.example.test"
+        let sibling = Annotator.render(first, presentation)?.0.rgbaBytes(width: 960, height: 600)
+        expect(sibling == browser, "a subdomain cannot inherit a different project’s icon")
+        store.nextBackground(ids)
+        let look = store.item(first.id)?.frame
+        store.nextBackground(ids)
+        expect(look?.background != store.item(first.id)?.frame?.background &&
+               store.item(first.id)?.frame == store.item(second.id)?.frame, "Next Background moves a group on together")
+        library.setDefault(nil, for: .window)
+        library.cleanUp(items: ShelfDisk.items())
+        expect(FileManager.default.fileExists(atPath: library.url(logo).path), "referenced artwork survives cleanup")
+    }
+}
+#endif

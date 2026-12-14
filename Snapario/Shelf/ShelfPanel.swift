@@ -318,36 +318,6 @@ final class ShelfPanel: NSPanel {
         })
     }
 
-    #if DEBUG
-    /// Writes a text map of what a mouse press would land on at each point of the shelf:
-    /// C a thumbnail (drags one), R a row (drags the set), W moves the shelf, + another
-    /// control, . nothing. Dragging cannot be scripted, so this checks its starting points.
-    func writeHitMap(to url: URL) {
-        guard let contentView else { return }
-        let step: CGFloat = 6
-        var lines: [String] = []
-        var y = contentView.bounds.height - step / 2
-        while y > 0 {
-            var line = ""
-            var x = step / 2
-            while x < contentView.bounds.width {
-                let hit = contentView.hitTest(NSPoint(x: x, y: y))
-                if let surface = hit as? DragSurfaceView {
-                    line += surface.wouldDragOne(at: NSPoint(x: x, y: y)) ? "C" : "R"
-                } else if hit == nil || hit === contentView {
-                    line += "."
-                } else {
-                    line += String(describing: type(of: hit!)).contains("DragView") ? "W" : "+"
-                }
-                x += step
-            }
-            lines.append(line)
-            y -= step
-        }
-        try? lines.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
-    }
-    #endif
-
     /// Hides the shelf in front of you. One that is up on another screen comes over instead.
     func toggle() {
         if isShown, !isElsewhere { hide() } else { show(asked: true) }

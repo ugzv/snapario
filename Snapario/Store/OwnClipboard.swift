@@ -94,11 +94,7 @@ final class OwnClipboard: NSObject, NSPasteboardItemDataProvider {
     private func heldPictureAsked() -> Data? {
         guard let file, let png = try? Data(contentsOf: file) else { return nil }
         guard let onPaste else { return png }
-        var pasted = !NSEvent.modifierFlags.isDisjoint(with: [.command, .control])
-        #if DEBUG
-        // SNAPARIO_PASTE_ANY=1 counts every request, for scripted checks with no key held.
-        if ProcessInfo.processInfo.environment["SNAPARIO_PASTE_ANY"] != nil { pasted = true }
-        #endif
+        let pasted = !NSEvent.modifierFlags.isDisjoint(with: [.command, .control])
         // For telling, from the log, what asked when a paste seems to have been missed.
         Self.log.notice("Held picture asked for with \(pasted ? "a key" : "no key", privacy: .public) held, front app \(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "unknown", privacy: .public)")
         if pasted {

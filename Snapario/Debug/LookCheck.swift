@@ -1,0 +1,298 @@
+#if DEBUG
+import ScreenCaptureKit
+import SnaparioCore
+import SwiftUI
+
+/// Draws what the app shows and what it sends, on made-up captures, as pictures to look at or
+/// to compare with those from before a change. `Tools/check.sh look` runs it. The windows are
+/// real, glass included, but sit below the desktop picture, where nobody sees them.
+extension SelfCheck {
+    /// The folder the pictures go to.
+    private static let out = ProcessInfo.processInfo.environment["SNAPARIO_LOOK"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+    /// Draws only what has one of these at the start of its name.
+    private static let only = ProcessInfo.processInfo.environment["SNAPARIO_LOOK_ONLY"]?.split(separator: ",").map(String.init)
+
+    func drawLooks() async {
+        store.onNewItem = nil
+        panel.orderOut(nil)
+        guard let out = Self.out else { return expect(false, "SNAPARIO_LOOK names a folder") }
+        try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        await drawExports()
+        await drawShelf()
+        await drawSelection()
+        await drawEditor()
+        await drawWindows()
+    }
+
+    // MARK: Scenes
+
+    /// The finished pictures. These come out the same on every run, pixel for pixel.
+    private func drawExports() async {
+        guard var item = store.items.first(where: { $0.title == "Orders" }) else { return expect(false, "a page is on the shelf") }
+        item.createdAt = Date(timeIntervalSince1970: 1_700_000_000)
+        item.markers = Self.notes()
+        item.hidden = Self.covers
+        func export(_ name: String, _ frame: CaptureFrame, _ options: Annotator.Options = ShelfExports.options) {
+            guard wants(name) else { return }
+            item.frame = frame
+            save(Annotator.render(item, options)?.0, as: name)
+        }
+        for look in CaptureFrame.Background.allCases where look != .custom && look != .desktop {
+            export("export-\(look.rawValue)", CaptureFrame(look))
+        }
+        for canvas in CaptureFrame.Canvas.allCases where canvas != .custom {
+            var frame = CaptureFrame(.adaptive)
+            frame.canvas = canvas
+            export("export-shape-\(canvas.rawValue.replacingOccurrences(of: ":", with: "x"))", frame)
+        }
+        var tuned = CaptureFrame(.studio)
+        (tuned.insetShare, tuned.rounding, tuned.shadowStrength, tuned.patternStrength) = (0.2, 0.05, 0.6, 0.9)
+        export("export-tuned", tuned)
+        var bare = CaptureFrame(.adaptive)
+        (bare.footer, bare.shadow) = (false, false)
+        export("export-bare", bare)
+        export("export-agent", CaptureFrame(.studio), .agent)
+    }
+
+    private func drawShelf() async {
+        func shelf(small: Bool = false) -> some View {
+            let layout = ShelfLayout()
+            (layout.small, layout.screenHeight) = (small, 1500)
+            return ShelfView(store: store, layout: layout, actions: ShelfActions(capture: {}, record: {}, more: {}), onClose: {}, onScrolling: { _ in })
+                .fixedSize()
+        }
+        let size = CGSize(width: 380, height: 900)
+        await shoot("shelf-light", size) { shelf() }
+        await shoot("shelf-dark", size, dark: true) { shelf() }
+        await shoot("shelf-small", size) { shelf(small: true) }
+        await shoot("shelf-pointed-at", size, pointing: true) { shelf() }
+        store.selected = store.items.suffix(2).map(\.id)
+        await shoot("shelf-selected", size) { shelf() }
+        store.selected = []
+    }
+
+    /// What is drawn over the frozen screen, and the bars on it.
+    private func drawSelection() async {
+        let size = CGSize(width: 900, height: 620)
+        let screen = Self.render(MadeUpPage().frame(width: size.width, height: size.height))
+        func overlay(_ state: SelectionState) -> some View {
+            ZStack {
+                if let screen { Image(decorative: screen, scale: 2) }
+                SelectionOverlay(state: state, still: screen, picture: { _ in nil })
+            }
+        }
+        func state(_ set: (SelectionState) -> Void) -> SelectionState {
+            let state = SelectionState()
+            set(state)
+            return state
+        }
+        let button = CGRect(x: 746, y: 34, width: 120, height: 40)
+        await shoot("selection-target", size) {
+            overlay(state { $0.target = .init(rect: button, cornerRadius: 10, hasLevels: true) })
+        }
+        await shoot("selection-drag", size) {
+            overlay(state {
+                $0.pointer = CGPoint(x: 420, y: 300)
+                $0.drag(to: CGRect(x: 40, y: 120, width: 380, height: 180))
+            })
+        }
+        await shoot("selection-fit", size) {
+            overlay(state { $0.drag(to: button.insetBy(dx: -12, dy: -12), fit: .init(held: button, cornerRadius: 14)) })
+        }
+        await shoot("selection-marking", size) {
+            overlay(state {
+                $0.marking = .init(rect: CGRect(x: 60, y: 20, width: 780, height: 520), marks: [
+                    .init(rect: CGRect(x: 746, y: 34, width: 90, height: 40), cornerRadius: 10, note: "Make this green"),
+                    .init(rect: CGRect(x: 100, y: 240, width: 300, height: 30), note: "", style: .highlight),
+                    .init(rect: CGRect(x: 300, y: 420, width: 0, height: 0), note: "Too much room here"),
+                ])
+            })
+        }
+        func bar(_ state: SelectionState) -> some View {
+            SelectionBar(state: state, onKind: { _ in }, onWindowMode: { _ in }, onScreen: {}, onMark: {}, onCollect: { _ in }, onSave: {}, onCancel: {})
+        }
+        let wide = CGSize(width: 780, height: 110)
+        await shoot("bar-screenshot", wide) { bar(state { _ in }) }
+        await shoot("bar-video", wide) { bar(state { $0.recording = true }) }
+        await shoot("bar-multiple", wide) { bar(state { $0.batch.collecting = true }) }
+        await shoot("bar-marking", wide) {
+            MarkingBar(state: state { $0.marking = .init(rect: .zero) }, onUndo: {}, onDone: {}, onCancel: {})
+        }
+    }
+
+    private func drawEditor() async {
+        guard let page = store.items.first(where: { $0.title == "Orders" }) else { return }
+        store.update(page.id) { ($0.markers, $0.hidden) = (Self.notes(), Self.covers) }
+        let size = CGSize(width: 1010, height: 720)
+        for (name, tool) in [("mark", MarkupModel.Tool.mark), ("arrow", .arrow), ("hide", .hide), ("crop", .crop), ("background", .background)] {
+            await shoot("editor-\(name)", size, wait: 2.5) { MarkerEditor(item: page, store: store, window: nil, tool: tool) }
+        }
+        await shoot("editor-dark", size, dark: true, wait: 2.5) { MarkerEditor(item: page, store: store, window: nil, tool: .background) }
+        let looks = CaptureFrame(.desktop)
+        await shoot("editor-adjust", CGSize(width: 322, height: 460)) {
+            StyleControls(frame: .constant(looks)).padding(16).frame(width: 290).frame(maxWidth: .infinity, maxHeight: .infinity).background(.background)
+        }
+    }
+
+    private func drawWindows() async {
+        let pictures = Array(store.items.filter { $0.kind == .image }.suffix(3))
+        await shoot("set-backgrounds", CGSize(width: 920, height: 640), wait: 2.5) { SetLooks(store: store, items: pictures, window: nil) }
+        for (name, mode) in [("slider", PictureBoard.Mode.wipe), ("row", .row)] {
+            await shoot("board-\(name)", CGSize(width: 940, height: 680), wait: 2) {
+                PictureBoardView(store: store, window: nil, ids: pictures.suffix(2).map(\.id), mode: mode).background(.background)
+            }
+        }
+        for page in SettingsView.Page.allCases {
+            await shoot("settings-\(page.rawValue.lowercased())", CGSize(width: 764, height: 664)) {
+                SettingsView(store: store, unavailable: [], updateSources: {}, page: page)
+            }
+        }
+        await shoot("settings-default", CGSize(width: 732, height: 548), wait: 2.5) { DefaultStyleEditor(slot: .selection, initial: CaptureFrame(.adaptive)) }
+    }
+
+    // MARK: Pictures
+
+    private func wants(_ name: String) -> Bool { Self.only?.contains(where: name.hasPrefix) ?? true }
+
+    private func save(_ image: CGImage?, as name: String) {
+        guard let file = Self.out?.appendingPathComponent(name + ".png") else { return }
+        expect(image?.writePNG(to: file) == true, "draws \(name)")
+    }
+
+    /// Shows a view in a window under the desktop picture and takes that window alone. Only the
+    /// system can draw glass, so the view cannot be asked to draw itself.
+    private func shoot(_ name: String, _ size: CGSize, dark: Bool = false, pointing: Bool = false, wait seconds: Double = 1.2,
+                       @ViewBuilder _ view: () -> some View) async {
+        guard wants(name) else { return }
+        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: 100, y: 100), size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.ignoresMouseEvents = true
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1)
+        let content = NSHostingView(rootView: ZStack(alignment: .top) {
+            LinearGradient(colors: dark ? [.indigo, .black] : [.cyan, .mint], startPoint: .topLeading, endPoint: .bottomTrailing)
+            view()
+        }.frame(width: size.width, height: size.height))
+        window.contentView = content
+        window.orderFrontRegardless()
+        defer { window.close() }
+        await pause(seconds)
+        if pointing, let row = Self.rows(in: content).first, let item = row.items.first {
+            row.onHover?(.item(item.id))
+            await pause(0.5)
+        }
+        let shown = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
+        guard let own = shown?.windows.first(where: { $0.windowID == CGWindowID(window.windowNumber) }) else { return save(nil, as: name) }
+        let config = SCStreamConfiguration()
+        (config.width, config.height, config.showsCursor) = (Int(size.width * 2), Int(size.height * 2), false)
+        save(try? await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: own), configuration: config), as: name)
+    }
+
+    // MARK: Made-up captures
+
+    private static func notes() -> [Marker] {
+        let page = CGRect(x: 0, y: 0, width: 900, height: 620)
+        var box = Marker(CGRect(x: 746, y: 34, width: 120, height: 40), on: page, cornerRadius: 10)
+        box.note = "Make this green"
+        var arrow = Marker.pointing(to: CGPoint(x: 560, y: 250), from: CGPoint(x: 640, y: 420), in: page.size)
+        arrow.note = "Newest first?"
+        var highlight = Marker(CGRect(x: 34, y: 322, width: 200, height: 34), on: page, cornerRadius: 4)
+        highlight.style = .highlight
+        return [box, arrow, highlight]
+    }
+
+    /// One written over and one blurred. Pixels would be drawn differently every time.
+    private static let covers: [HiddenArea] = {
+        var photo = HiddenArea(x: 0.26, y: 0.6, width: 0.22, height: 0.13)
+        photo.blur = true
+        return [HiddenArea(x: 0.267, y: 0.365, width: 0.22, height: 0.045, standIn: "someone@example.com"), photo]
+    }()
+
+    private static func render(_ view: some View) -> CGImage? {
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        return renderer.cgImage
+    }
+
+    static func seedLook() {
+        let pictures = folder.appendingPathComponent("Captures", isDirectory: true)
+        try? FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
+        var items: [ShelfItem] = []
+        func add(_ title: String, _ view: some View, _ size: CGSize, minutes: Double, app: String, host: String? = nil, project: String? = nil, used: Bool = false) {
+            let file = pictures.appendingPathComponent(title + ".png")
+            _ = render(view.frame(width: size.width, height: size.height))?.writePNG(to: file)
+            var item = ShelfItem(url: file, kind: .image, source: .snapario, createdAt: Date() - minutes * 60, sourceApp: app,
+                                 pixelWidth: Int(size.width * 2), pixelHeight: Int(size.height * 2), ownsFile: true)
+            (item.title, item.sourceHost, item.project) = (title, host, project)
+            item.sourceBundleID = app == "Terminal" ? "com.apple.Terminal" : app == "Photos" ? "com.apple.Photos" : "com.apple.Safari"
+            item.projectFrom = project == nil ? nil : .hand
+            item.frame = CaptureFrame(.adaptive)
+            item.usedAt = used ? item.createdAt : nil
+            items.append(item)
+        }
+        add("Evening", MadeUpPhoto(), CGSize(width: 640, height: 400), minutes: 900, app: "Photos", used: true)
+        let file = pictures.appendingPathComponent("Invoice.pdf")
+        try? Data().write(to: file)
+        items.append(ShelfItem(url: file, kind: .file, source: .downloads, createdAt: Date() - 95 * 60, ownsFile: false))
+        add("Build failed", MadeUpTerminal(), CGSize(width: 760, height: 300), minutes: 40, app: "Terminal", project: "harbour")
+        add("Orders", MadeUpPage(), CGSize(width: 900, height: 620), minutes: 2, app: "Safari", host: "marigold.test", project: "marigold")
+        add("Orders, paid", MadeUpPage(paid: true), CGSize(width: 900, height: 620), minutes: 1, app: "Safari", host: "marigold.test", project: "marigold")
+        try? JSONEncoder().encode(items).write(to: folder.appendingPathComponent("items.json"))
+    }
+}
+
+private struct MadeUpPage: View {
+    var paid = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                Text("Orders").font(.system(size: 30, weight: .bold))
+                Spacer()
+                Text("New order").fontWeight(.semibold).foregroundStyle(.white)
+                    .frame(width: 120, height: 40).background(.blue, in: .rect(cornerRadius: 10))
+            }
+            ForEach(0..<6) { row in
+                HStack {
+                    Text("#10\(42 + row)").frame(width: 200, alignment: .leading)
+                    Text(["anna@marigold.test", "ben@marigold.test", "cleo@marigold.test"][row % 3])
+                    Spacer()
+                    Text(paid || row > 2 ? "Paid" : "Open").foregroundStyle(paid || row > 2 ? .green : .orange)
+                }
+                .padding(.vertical, 4)
+                Divider()
+            }
+            Spacer(minLength: 0)
+        }
+        .font(.system(size: 16))
+        .padding(34)
+        .foregroundStyle(.black)
+        .background(.white)
+        .environment(\.colorScheme, .light)
+    }
+}
+
+private struct MadeUpTerminal: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("$ make release")
+            Text("error: no such module ‘Harbour’").foregroundStyle(.red)
+            Text("  --> Sources/App/main.swift:3:8").foregroundStyle(.secondary)
+            Text("make: *** [release] Error 1")
+        }
+        .font(.system(size: 16).monospaced())
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(.black)
+        .environment(\.colorScheme, .dark)
+    }
+}
+
+private struct MadeUpPhoto: View {
+    var body: some View {
+        LinearGradient(colors: [.orange, .pink, .indigo], startPoint: .top, endPoint: .bottom)
+            .overlay(alignment: .center) { Circle().fill(.yellow.gradient).frame(width: 120) }
+            .overlay(alignment: .bottom) { Ellipse().fill(.black.opacity(0.7)).frame(height: 130).offset(y: 50) }
+    }
+}
+#endif

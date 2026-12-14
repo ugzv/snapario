@@ -368,27 +368,6 @@ final class AreaCapture {
     }
 
     #if DEBUG
-    /// Captures a fixed area of the main screen with no selection step, for checking the
-    /// capture path from a script. `rect` is in the screen's points, origin at its bottom left.
-    func captureForTesting(_ rect: NSRect) {
-        guard ready(), let screen = NSScreen.main else { return }
-        Task { await capture(area: rect, on: screen) }
-    }
-
-    /// Sets up a recording of a fixed area of the main screen, for checking from a script:
-    /// `mode` 0 starts it and stops it after `seconds`, 1 ends it the way macOS's own stop
-    /// button does, and 2 leaves it waiting at the Start button.
-    func recordForTesting(_ rect: NSRect, seconds: Double, mode: Int) {
-        guard ready(), let screen = NSScreen.main else { return }
-        prepare(area: rect, on: screen)
-        guard mode != 2 else { return }
-        session?.start()
-        Task {
-            try? await Task.sleep(for: .seconds(seconds))
-            if mode == 1 { session?.stopAsMacOSDoes() } else { session?.stop() }
-        }
-    }
-
     /// See `ScreenShooter.onlyWindow`.
     var onlyWindow: WindowProbe.AppWindow? {
         get { shooter.onlyWindow }
@@ -413,12 +392,6 @@ final class AreaCapture {
     func captureForTesting(window id: CGWindowID, bounds: CGRect) {
         guard ready() else { return }
         Task { await capture(window: id, bounds: bounds) }
-    }
-
-    /// Captures the frontmost window of another app, for checking window capture from a script.
-    func captureFrontWindowForTesting() {
-        guard ready(), let front = WindowProbe.appWindows().first else { return }
-        Task { await capture(window: front.id, bounds: front.bounds) }
     }
     #endif
 

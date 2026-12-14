@@ -123,14 +123,6 @@ struct SetRow: View {
             let similar = await Task.detached(priority: .utility) { ThumbnailCache.similar(in: items) }.value
             if !Task.isCancelled { folded = similar }
         }
-        #if DEBUG
-        // SNAPARIO_HOVER=n shows each row as if the pointer were on its nth item, or its last,
-        // for scripted checks of the hover controls.
-        .onAppear {
-            guard let n = ProcessInfo.processInfo.environment["SNAPARIO_HOVER"].flatMap(Int.init), n > 0 else { return }
-            hover = .item(group.items[min(n, group.items.count) - 1].id)
-        }
-        #endif
     }
 
     /// What can be done with pictures that are nearly the same.

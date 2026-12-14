@@ -110,7 +110,7 @@ struct SharingSettings: View {
     }
 }
 
-private struct DefaultStyleEditor: View {
+struct DefaultStyleEditor: View {
     let slot: StyleLibrary.Slot
     @Environment(\.dismiss) private var dismiss
     @State private var frame: CaptureFrame

@@ -28,10 +28,6 @@ import Observation
     static let smallBelowWidth: CGFloat = 1800
 
     static func isSmall(_ screen: NSScreen) -> Bool {
-        #if DEBUG
-        // SNAPARIO_SMALL=1 treats every screen as small, for checks without a MacBook display.
-        if ProcessInfo.processInfo.environment["SNAPARIO_SMALL"] != nil { return true }
-        #endif
-        return screen.visibleFrame.width < smallBelowWidth
+        screen.visibleFrame.width < smallBelowWidth
     }
 }

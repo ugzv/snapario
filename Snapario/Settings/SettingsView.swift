@@ -14,9 +14,9 @@ struct SettingsView: View {
     let store: ShelfStore
     let unavailable: Set<String>
     let updateSources: () -> Void
-    @State private var page = Page.general
+    @State var page = Page.general
 
-    private enum Page: String, CaseIterable {
+    enum Page: String, CaseIterable {
         case general = "General"
         case capture = "Capture"
         case shelf = "Shelf"
