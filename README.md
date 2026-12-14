@@ -39,7 +39,7 @@ Snapario registers shortcuts across apps. While it has ⌘3 and ⌘4, those keys
 - When the frame comes close to a clean fit, it glides there and turns orange. A clean fit leaves the same margin on every side where there is room, and cuts through no word or button. Pause to see what you get before you let go.
 - Hold ⌘ to drag freely. Hold Space during a drag to move the selection.
 
-A ripple and a light tap on supported trackpads signal that a selection has settled. Reduce Motion turns both off.
+A ripple and a light tap on supported trackpads signal that a selection has settled. Once you let go, light runs over the picture from your hand and picks out the lines, buttons and photos Snapario found. The picture then flies to the shelf. Reduce Motion turns all of this off.
 
 ### Capture several areas at once
 

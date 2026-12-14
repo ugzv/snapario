@@ -71,6 +71,22 @@ final class SelectionPanel: NSPanel {
     }
 
     override var canBecomeKey: Bool { true }
+
+    /// Goes once the picture is taken: at once, or fading under the card that lifts off it. Core
+    /// Animation fades it, as the app is busy saving the picture.
+    func leave(fading: Bool) {
+        guard fading, let layer = selectionView.layer else { return orderOut(nil) }
+        level = NSWindow.Level(NSWindow.Level.screenSaver.rawValue - 2)
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 1
+        fade.duration = 0.3
+        selectionView.alphaValue = 0
+        layer.add(fade, forKey: "leave")
+        Task {
+            try? await Task.sleep(for: .seconds(fade.duration))
+            orderOut(nil)
+        }
+    }
 }
 
 /// The frozen screen, which takes no clicks of its own.

@@ -20,7 +20,10 @@ struct CaptureIntake {
         // A capture that might fall under a hiding rule waits to be copied until that is known.
         let held = store.hideRules.mightCover(app: window?.bundleID, isBrowser: Browser.isOne(window?.bundleID))
         // Off the page before it is saved, which for a whole screen takes long enough to feel.
-        let flight = CaptureFlight.lift(taken.image, scale: taken.scale, area: taken.area)
+        let release = taken.release ?? Release(hand: CGPoint(x: taken.area.width, y: taken.area.height))
+        let flight = CaptureFlight.lift(taken.image, scale: taken.scale, area: taken.area, from: release)
+        taken.selection?.leave(fading: flight != nil)
+        if flight == nil { CaptureFlash.show(over: taken.area) }
         let id = store.addCapture(taken, window: window, hold: held)
         flight?.land(on: id, store: store, panel: panel)
         guard let id else { return store.show(toast: "Couldn’t save the screenshot.") }

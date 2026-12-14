@@ -16,8 +16,6 @@ struct SelectionOverlay: View {
     @AppStorage(Setting.magnifier) private var magnifier = true
     @State private var shown = false
 
-    private static let windowRadius: CGFloat = 12
-    private static let thingRadius: CGFloat = 7
 
     var body: some View {
         GeometryReader { proxy in
@@ -40,7 +38,7 @@ struct SelectionOverlay: View {
         let requested = target?.source == nil ? nil : target
         let shot = requested == preview?.target ? preview?.shot : nil
         let radius = shot?.cornerRadius ?? target.map {
-            $0.cornerRadius ?? ($0.window == nil ? Self.thingRadius : Self.windowRadius)
+            $0.outlineRadius
         } ?? 0
         let focus = !state.recording && target != nil
 

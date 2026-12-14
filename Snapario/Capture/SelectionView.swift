@@ -41,7 +41,8 @@ final class SelectionView: NSView {
     private var restedAt: CGPoint?
     private var waiting: Task<Void, Never>?
     /// The button is up and the frame is on its way to what is taken. Only Escape counts now.
-    private var settling: Bool { state.area != nil && drag == nil }
+    private var settling: Bool { finished || state.area != nil && drag == nil }
+    private var finished = false
     /// The frame shows what a release would take, not just where the hand is.
     private var shownSettled = false
     /// The card last looked for, as looking again at every move is slow.
@@ -338,6 +339,18 @@ final class SelectionView: NSView {
         UserDefaults.standard.on(Setting.snapEdges) && !event.modifierFlags.contains(.command)
     }
 
+    /// It is over. What is on screen stays until the picture has lifted off it, and takes no
+    /// more input.
+    func finish(_ area: CGRect) -> Release {
+        finished = true
+        window?.ignoresMouseEvents = true
+        bar?.isHidden = true
+        let rect = local(area), hand = state.pointer ?? CGPoint(x: rect.maxX, y: rect.maxY)
+        return Release(hand: CGPoint(x: hand.x - rect.minX, y: hand.y - rect.minY),
+                       things: SmartSelect.things(in: rect, of: boxes),
+                       corner: state.fit?.cornerRadius ?? state.target?.outlineRadius ?? 0)
+    }
+
     private func endDrag() {
         waiting?.cancel()
         drag = nil
@@ -499,6 +512,8 @@ final class SelectionView: NSView {
     }
 
     override func flagsChanged(with event: NSEvent) {
+        // The next ⌘ shortcut is for the app below, which gets the keys back as this goes.
+        if finished, event.modifierFlags.contains(.command) { window?.orderOut(nil) }
         guard !settling else { return }
         state.optionHeld = event.modifierFlags.contains(.option)
         guard state.area != nil, let drag else { return }
@@ -517,7 +532,9 @@ final class SelectionView: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
-        if event.keyCode == Key.escape {
+        if finished {
+            window?.orderOut(nil)
+        } else if event.keyCode == Key.escape {
             waiting?.cancel()
             events?.done(nil, [])
         } else if settling {

@@ -422,11 +422,14 @@ final class AreaCapture {
 
     private func finish(_ pick: Pick?, marks: [Marker], on screen: NSScreen) {
         guard !panels.isEmpty else { return }
-        let correction = panels.first { $0.selectionView.state.display == screen.displayID }?.selectionView.acceptedCorrection
-        NSCursor.pop()
-        for panel in panels { panel.orderOut(nil) }
-        panels = []
+        let chosen = panels.first { $0.selectionView.state.display == screen.displayID }
+        let correction = chosen?.selectionView.acceptedCorrection
         let forRecording = selectingForRecording
+        // What was picked stays in sight until its picture is there to lift off it.
+        let staying = pick == nil || forRecording ? nil : chosen
+        NSCursor.pop()
+        for panel in panels where panel !== staying { panel.orderOut(nil) }
+        panels = []
         selectingForRecording = false
         let still = still
         // The pictures are large, so they are not held past the pick.
@@ -437,16 +440,25 @@ final class AreaCapture {
         case .window(let id, let bounds) where forRecording:
             prepare(window: id, bounds: bounds)
         case .some(let pick):
+            let area = switch pick {
+            case .area(let rect, _, _): Self.global(rect, on: screen)
+            case .window(_, let bounds): bounds
+            }
+            let release = staying?.selectionView.finish(area)
             Task {
-                if var capture = await still.resolve(pick, on: screen, shooter: shooter) {
-                    capture.marks = marks
-                    capture.correction = correction
-                    deliver(capture)
-                } else if case .area(let rect, let frame, _) = pick {
-                    await capture(area: rect, on: screen, marks: marks, frame: frame)
-                } else {
-                    NSSound.beep()
+                var taken = await still.resolve(pick, on: screen, shooter: shooter)
+                if taken == nil, case .area(let rect, let frame, _) = pick {
+                    taken = await picture(of: rect, on: screen, frame: frame)
                 }
+                guard var taken else {
+                    staying?.leave(fading: false)
+                    return NSSound.beep()
+                }
+                taken.marks = marks
+                taken.correction = correction
+                taken.release = release
+                taken.selection = staying
+                deliver(taken)
             }
         case nil:
             break
@@ -458,10 +470,14 @@ final class AreaCapture {
         rect.offsetBy(dx: screen.frame.minX, dy: screen.frame.minY).flippedOnMainScreen
     }
 
-    private func capture(area rect: NSRect, on screen: NSScreen, marks: [Marker] = [], frame: CaptureFrame? = nil) async {
-        guard let shot = await shooter.shot(of: rect, on: screen) else { return }
-        deliver(Capture(image: shot.isolated(frame).image, scale: shot.scale, area: Self.global(rect, on: screen),
-                        windowID: nil, marks: marks, frame: frame))
+    private func capture(area rect: NSRect, on screen: NSScreen, frame: CaptureFrame? = nil) async {
+        if let taken = await picture(of: rect, on: screen, frame: frame) { deliver(taken) }
+    }
+
+    private func picture(of rect: NSRect, on screen: NSScreen, frame: CaptureFrame?) async -> Capture? {
+        guard let shot = await shooter.shot(of: rect, on: screen) else { return nil }
+        return Capture(image: shot.isolated(frame).image, scale: shot.scale, area: Self.global(rect, on: screen),
+                       windowID: nil, marks: [], frame: frame)
     }
 
     private func deliver(_ capture: Capture) {
@@ -475,7 +491,6 @@ final class AreaCapture {
             }
         }
         Self.log.notice("Captured \(capture.image.width)x\(capture.image.height)\(capture.windowID == nil ? "" : " (window)", privacy: .public) with \(capture.marks.count) marks")
-        CaptureFlash.show(over: area)
         onCapture(capture)
     }
 

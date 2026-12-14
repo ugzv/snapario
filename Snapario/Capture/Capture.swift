@@ -17,4 +17,8 @@ struct Capture {
     var frame: CaptureFrame?
     var batch: UUID?
     var correction: PickHistory.Choice?
+    /// How the selection it came from was let go, if it came from one.
+    var release: Release?
+    /// That selection, which stays on screen until the picture has lifted off it.
+    var selection: SelectionPanel?
 }

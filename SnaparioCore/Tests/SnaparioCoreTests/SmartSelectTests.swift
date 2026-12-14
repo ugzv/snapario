@@ -210,6 +210,16 @@ func cropping(name: String, boxes: [ScreenBox], from: CGPoint, to: CGPoint, expe
     }
 }
 
+/// Prevents: the light on a fresh capture picking out a whole panel or a patch of a photo, or
+/// the same words twice.
+@Test func thingsAreEachLineButtonAndPictureOnce() {
+    let line = word(120, 350, 200), photo = picture(120, 120, 200, 150), button = surface(140, 130, 70, 24)
+    let boxes = [card, line, word(120, 350, 60), photo, button, word(150, 136, 40), word(250, 200, 30), picture(260, 130, 40, 60), word(900, 350)]
+    #expect(Set(SmartSelect.things(in: card.rect, of: boxes)) == Set([line, photo].map { $0.rect.offsetBy(dx: -100, dy: -100) }))
+    let noPhoto = [card, line, surface(140, 130, 70, 24), word(150, 136, 40), surface(104, 380, 16, 16)]
+    #expect(Set(SmartSelect.things(in: card.rect, of: noPhoto)) == Set([line, button].map { $0.rect.offsetBy(dx: -100, dy: -100) }))
+}
+
 @Test func predictedCornerDoesNotTakeOverTheDragOrFollowItToAnotherCard() {
     let start = CGPoint(x: 80, y: 70)
     let early = CGPoint(x: 120, y: 132)

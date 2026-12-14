@@ -18,8 +18,8 @@ struct CaptureFlight {
     private let size: CGSize
 
     /// Takes the picture off the page. `area` is what was captured, in global top-left-origin
-    /// points. Nil when there is to be no flight.
-    static func lift(_ image: CGImage, scale: CGFloat, area: CGRect) -> CaptureFlight? {
+    /// points. With a release, light runs over it from the hand. Nil when there is to be no flight.
+    static func lift(_ image: CGImage, scale: CGFloat, area: CGRect, from release: Release? = nil) -> CaptureFlight? {
         guard Setting.shelfOpening.shows(.snapario), UserDefaults.standard.on(Setting.flight),
               !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return nil }
         // The picture can be larger than the area, as a window capture with wallpaper round it is.
@@ -30,7 +30,7 @@ struct CaptureFlight {
         let whole = CGRect(x: middle.x - size.width / 2, y: middle.y - size.height / 2, width: size.width, height: size.height)
 
         let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
-        // Above the shelf and the shutter flash, and under the selection.
+        // Above the shelf and the selection it came from, and under the next one.
         window.makeOverlay(level: NSWindow.Level(NSWindow.Level.screenSaver.rawValue - 1))
         window.ignoresMouseEvents = true
         let stage = CALayer()
@@ -39,9 +39,11 @@ struct CaptureFlight {
         sheet.wantsLayer = true
         window.contentView = sheet
 
-        let card = FlightCard(image, area: local(captured, on: screen), whole: local(whole, on: screen), on: stage)
+        let card = FlightCard(image, area: local(captured, on: screen), whole: local(whole, on: screen), on: stage, corner: release?.corner ?? 0)
         window.orderFrontRegardless()
-        card.lift()
+        let colors = glow(of: image)
+        card.lift(glow: colors[0])
+        if let release { card.shine(from: release, colors: colors) }
         // Sent off now: the app is about to be busy saving the capture.
         window.displayIfNeeded()
         CATransaction.flush()
@@ -78,6 +80,14 @@ struct CaptureFlight {
             if let item { store.arriving.remove(item.id) }
             window.orderOut(nil)
         }
+    }
+
+    /// The two strongest hues in the picture, as light. One without colour gets Snapario's own.
+    private static func glow(of image: CGImage) -> [CGColor] {
+        let side = 48
+        let palette = AdaptivePalette(rgba: image.rgbaBytes(width: side, height: side) ?? [], side: side)
+        let hues = palette.intensity < 0.15 ? [0.045, 0.93] : [palette.hue, palette.secondary]
+        return hues.map { NSColor(colorSpace: .sRGB, hue: $0, saturation: 0.8, brightness: 1, alpha: 1).cgColor }
     }
 
     /// A screen rect as the flight's window draws it, from that screen's bottom left.

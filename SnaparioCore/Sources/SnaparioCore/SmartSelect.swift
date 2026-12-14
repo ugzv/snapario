@@ -244,6 +244,29 @@ public enum SmartSelect {
 
     private static func area(_ rect: CGRect) -> CGFloat { rect.width * rect.height }
 
+    /// What `area` holds, each thing once: its lines of writing, buttons and pictures, from the
+    /// area's top left. Panels and whole paragraphs are only what those lie on.
+    public static func things(in area: CGRect, of boxes: [ScreenBox]) -> [CGRect] {
+        let limit = area.width * area.height / 2
+        func isBlank(_ rect: CGRect) -> Bool { !boxes.contains { $0.isDetail && rect.contains($0.rect) } }
+        func inPicture(_ rect: CGRect) -> Bool { boxes.contains { $0.kind == .picture && $0.rect != rect && $0.rect.contains(rect) } }
+        let found = pieces(of: boxes).filter {
+            area.insetBy(dx: -2, dy: -2).contains($0.rect) && $0.rect.width * $0.rect.height < limit
+                && ($0.kind == .picture || $0.rect.height <= 72)
+                // Detail in a photo is the photo. Only a button on it is more.
+                && ($0.kind == .surface ? !isBlank($0.rect) : !inPicture($0.rect))
+        }.map(\.rect).sorted { $0.width * $0.height > $1.width * $1.height }
+        var kept: [CGRect] = []
+        for rect in found where kept.count < 80 {
+            let known = kept.contains {
+                let shared = $0.intersection(rect)
+                return shared.width * shared.height > rect.width * rect.height / 2
+            }
+            if !known { kept.append(rect) }
+        }
+        return kept.map { $0.offsetBy(dx: -area.minX, dy: -area.minY) }
+    }
+
     // MARK: Dragging
 
     /// What a drag was meant to take.

@@ -122,6 +122,8 @@ final class SelectionState {
         var correction: PickHistory.Choice?
         var learned = false
         var stepped = false
+        /// The corner its outline is drawn with.
+        var outlineRadius: CGFloat { cornerRadius ?? (window == nil ? 7 : 12) }
     }
 
     struct Window: Equatable {
