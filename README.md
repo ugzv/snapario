@@ -2,7 +2,7 @@
 
 Snapario is a free Mac app that keeps screenshots, recordings and downloads on a floating shelf. Drag one item into a message or drag a whole set at once.
 
-[**Download for Mac**](https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg) · [snapario.com](https://snapario.com) · macOS 26 or later
+[**Download for Mac**](https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg) · [snapario.com](https://snapario.com) · Apple silicon, macOS 26 or later
 
 <img src="site/assets/shelf.png" width="380" alt="The Snapario shelf with three sets of captures and a filter for each project">
 
