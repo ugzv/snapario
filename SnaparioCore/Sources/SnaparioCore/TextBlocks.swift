@@ -34,17 +34,10 @@ enum TextBlocks {
         return (found, icons)
     }
 
-    private struct Region {
-        var x: Range<Int>
-        var y: Range<Int>
-    }
-
     private struct Page {
-        /// How much detail lies above and left of each point, so any region is counted at once.
-        private var sums: [Int32]
-        private let stride: Int
-
+        private let detail: MarkCounts
         private let rgba: [UInt8]
+        private let width: Int
         private let scale: Int
         /// The least blank that parts two things on a line. In a terminal a single space after a
         /// comma is wider than in a page, and two spaces are a column.
@@ -52,22 +45,14 @@ enum TextBlocks {
 
         init(_ detail: [Bool], width: Int, height: Int, rgba: [UInt8], scale: Int) {
             self.rgba = rgba
+            self.width = width
             self.scale = scale
-            stride = width + 1
-            sums = [Int32](repeating: 0, count: stride * (height + 1))
-            for y in 0..<height {
-                var run: Int32 = 0
-                for x in 0..<width {
-                    if detail[y * width + x] { run += 1 }
-                    sums[(y + 1) * stride + x + 1] = sums[y * stride + x + 1] + run
-                }
-            }
+            self.detail = MarkCounts(detail, width: width, height: height)
             if let letter = Self.letterWidth(self, width: width, height: height) { leastGap = Int(letter * 1.95) }
         }
 
         private func count(_ x: Range<Int>, _ y: Range<Int>) -> Int32 {
-            sums[y.upperBound * stride + x.upperBound] - sums[y.lowerBound * stride + x.upperBound]
-                - sums[y.upperBound * stride + x.lowerBound] + sums[y.lowerBound * stride + x.lowerBound]
+            detail.count(x, y)
         }
 
         /// The stretches of `range` that hold something.
@@ -137,7 +122,7 @@ enum TextBlocks {
             found.append(ScreenBox(CGRect(x: region.x.lowerBound, y: region.y.lowerBound, width: width, height: height), kind))
         }
 
-            /// A short panel may hold two centred rows with independent actions.
+        /// A short panel may hold two centred rows with independent actions.
         /// Keep the panel as a scroll level and split at the whitespace between rows.
         func pairedRows(in panel: CGRect) -> [ScreenBox] {
             guard (48...78).contains(panel.height), panel.width >= 76, panel.width <= 340 else { return [] }
@@ -178,7 +163,7 @@ enum TextBlocks {
             guard width >= 48, height >= 12 else { return }
             var bands = Set<Range<Int>>()
             var unique = Set<CGRect>()
-            for x in Swift.stride(from: 2, to: width - 32, by: 32) {
+            for x in stride(from: 2, to: width - 32, by: 32) {
                 let strip = Region(x: x..<x + 32, y: 1..<height)
                 for y in lines(strip) where (9...72).contains(y.count) && bands.insert(y).inserted {
                     let band = Region(x: 1..<width, y: y)
@@ -316,7 +301,7 @@ enum TextBlocks {
         /// letter so that its faded edges do not look like a different colour.
         private func labels(in line: Region, glyphs: [Range<Int>], into found: inout [ScreenBox]) {
             guard glyphs.count > 1, line.y.count <= 30 else { return }
-            let row = (stride - 1) * scale
+            let row = width * scale
             let sample = ((line.y.lowerBound - 1) * row + line.x.lowerBound) * scale * 4
             let background = Int(rgba[sample]) + Int(rgba[sample + 1]) + Int(rgba[sample + 2])
             let tinted = Int(max(rgba[sample], rgba[sample + 1], rgba[sample + 2]))
@@ -396,7 +381,7 @@ enum TextBlocks {
         /// Words all over the window then start on one grid, which in other fonts they never do.
         private static func letterWidth(_ page: Page, width: Int, height: Int) -> Double? {
             var starts = Set<Int>()
-            for x in Swift.stride(from: 32, to: width - 32, by: max(32, width / 12)) {
+            for x in stride(from: 32, to: width - 32, by: max(32, width / 12)) {
                 for y in page.lines(Region(x: x..<x + 32, y: 1..<height)) where (7...30).contains(y.count) {
                     let glyphs = page.columns(Region(x: 1..<width, y: y))
                     for (a, b) in zip(glyphs, glyphs.dropFirst()) where b.lowerBound - a.upperBound >= 4 { starts.insert(b.lowerBound) }
@@ -404,7 +389,7 @@ enum TextBlocks {
             }
             guard starts.count >= 20 else { return nil }
             var best = (letter: 0.0, fit: 0.0)
-            for letter in Swift.stride(from: 6.0, through: 12, by: 0.01) {
+            for letter in stride(from: 6.0, through: 12, by: 0.01) {
                 let turns = starts.map { 2 * Double.pi * Double($0) / letter }
                 let fit = hypot(turns.reduce(0) { $0 + cos($1) }, turns.reduce(0) { $0 + sin($1) }) / Double(turns.count)
                 if fit > best.fit { best = (letter, fit) }

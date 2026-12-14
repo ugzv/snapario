@@ -387,7 +387,7 @@ public enum ScreenBoxes {
         }
         bounds[last.root] = last.box
 
-        return bounds.compactMap { r, box in
+        return bounds.sorted { $0.key < $1.key }.compactMap { r, box in
             let w = box.maxX - box.minX + 1, h = box.maxY - box.minY + 1
             // A small shape that fills little of its own box is a letter, not a button.
             guard w >= 22, h >= 14, box.size >= 120, max(w, h) >= 90 || box.size * 4 >= w * h * 3 else { return nil }
@@ -490,7 +490,7 @@ public enum ScreenBoxes {
         left: [Bool], above: [Bool], width: Int, height: Int, frames: [CGRect], pictures: [CGRect]
     ) -> (writing: [Bool], rows: [CGRect]) {
         var detail = [Bool](repeating: false, count: width * height)
-        var dividers: [Range<Int>: [Int]] = [:]
+        var rules: [Range<Int>: [Int]] = [:]
         func keepShortRuns(of edges: [Bool], horizontal: Bool, lines: Int, length: Int, index: (Int, Int) -> Int) {
             for line in 0..<lines {
                 var start = 0
@@ -499,7 +499,7 @@ public enum ScreenBoxes {
                     if position - start < rule {
                         for p in start..<position { detail[index(line, p)] = true }
                     } else if horizontal {
-                        dividers[start..<position, default: []].append(line + 1)
+                        rules[start..<position, default: []].append(line + 1)
                     }
                     start = position + 1
                 }
@@ -530,12 +530,20 @@ public enum ScreenBoxes {
                 for cornerY in [y, y + h - corner] { clear(cornerX, cornerY, corner, corner) }
             }
         }
+        let dividers = rules.map { Divider(span: $0, heights: $1) }
+            .sorted { ($0.span.lowerBound, $0.span.upperBound) < ($1.span.lowerBound, $1.span.upperBound) }
         var panels = rows(between: dividers, width: width)
         panels += openPanels(dividers, left: left, width: width, height: height)
         if !panels.contains(where: { $0.minY == 0 }), let header = header(detail, width: width, height: height) {
             panels.append(header)
         }
         return (detail, panels)
+    }
+
+    /// Rules with the same two ends, and how far down each one is, from the top.
+    private struct Divider {
+        let span: Range<Int>
+        let heights: [Int]
     }
 
     /// A borderless toolbar has an isolated first row of controls across the screen.
@@ -560,11 +568,11 @@ public enum ScreenBoxes {
 
     /// A card can run into a toolbar above it, or be cut off by a footer.
     /// Follow both sides from the intact edge. Never extend under the footer.
-    private static func openPanels(_ dividers: [Range<Int>: [Int]], left: [Bool], width: Int, height: Int) -> [CGRect] {
-        let bars = dividers.filter { $0.key.count >= width * 4 / 5 }.values.flatMap { $0 }
-        let headers = dividers.compactMap { span, edges -> (x: Int, y: Int)? in
-            guard span.count >= width / 3, let y = edges.first(where: { (28...96).contains($0) }) else { return nil }
-            return (span.lowerBound, y)
+    private static func openPanels(_ dividers: [Divider], left: [Bool], width: Int, height: Int) -> [CGRect] {
+        let bars = dividers.filter { $0.span.count >= width * 4 / 5 }.flatMap(\.heights)
+        let headers = dividers.compactMap { divider -> (x: Int, y: Int)? in
+            guard divider.span.count >= width / 3, let y = divider.heights.first(where: { (28...96).contains($0) }) else { return nil }
+            return (divider.span.lowerBound, y)
         }
         var result: [CGRect] = []
         func sides(_ x: Int, _ right: Int, from top: Int, to bottom: Int) -> Bool {
@@ -575,9 +583,10 @@ public enum ScreenBoxes {
             }
             return (top + 7..<bottom - 7).allSatisfy { edge(x, $0) && edge(right, $0) }
         }
-        for (span, edges) in dividers where span.count <= width / 2 && span.lowerBound > 6 && span.upperBound < width - 6 {
-            let x = span.lowerBound
-            for edge in edges {
+        for divider in dividers {
+            let span = divider.span, x = span.lowerBound
+            guard span.count <= width / 2, x > 6, span.upperBound < width - 6 else { continue }
+            for edge in divider.heights {
                 if let bar = bars.filter({ $0 > edge }).min(), sides(x, span.upperBound, from: edge, to: bar) {
                     result.append(CGRect(x: x, y: edge, width: span.count, height: bar - edge))
                 }
@@ -594,15 +603,16 @@ public enum ScreenBoxes {
 
     /// A feed with no card backgrounds still has repeated dividers with the same ends.
     /// A page-wide header can close the first row. Skip the two sides of a single rule.
-    private static func rows(between dividers: [Range<Int>: [Int]], width: Int) -> [CGRect] {
-        let headers = dividers.filter { $0.key.count >= width * 4 / 5 }
+    private static func rows(between dividers: [Divider], width: Int) -> [CGRect] {
+        let headers = dividers.filter { $0.span.count >= width * 4 / 5 }
         var rows: [CGRect] = []
-        if let header = headers.values.flatMap({ $0 }).filter({ (32...84).contains($0) }).min() {
+        if let header = headers.flatMap(\.heights).filter({ (32...84).contains($0) }).min() {
             rows.append(CGRect(x: 0, y: 0, width: width, height: header))
         }
-        for (span, edges) in dividers {
+        for divider in dividers {
+            let span = divider.span, edges = divider.heights
             guard let first = edges.first, zip(edges, edges.dropFirst()).contains(where: { $1 - $0 >= 80 }) else { continue }
-            var top = headers.filter { $0.key.contains(span) }.compactMap { $0.value.last { $0 < first } }.max()
+            var top = headers.filter { $0.span.contains(span) }.compactMap { $0.heights.last { $0 < first } }.max()
             for bottom in edges {
                 if let top, bottom - top >= 80 {
                     rows.append(CGRect(x: span.lowerBound, y: top, width: span.count, height: bottom - top))

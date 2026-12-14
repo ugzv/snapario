@@ -9,28 +9,21 @@ enum Groups {
     /// Gaps at least this share of the widest one part the same kind of thing.
     private static let alike = 0.62
 
-    private struct Area: Hashable {
-        var x: Range<Int>
-        var y: Range<Int>
-
-        var rect: CGRect { CGRect(x: x.lowerBound, y: y.lowerBound, width: x.count, height: y.count) }
-    }
-
     /// `writing` marks the points that belong to letters and icons. Cards, controls
     /// and pictures are each taken whole. The page and every card are read on their own.
     static func find(writing: [Bool], cards: [CGRect], pictures: [CGRect], width: Int, height: Int) -> [CGRect] {
         let page = CGRect(x: 0, y: 0, width: width, height: height)
         let solids = cards + pictures
         let holders = cards.filter { $0.width >= 120 && $0.height >= 60 && $0.width * $0.height < page.width * page.height * 0.92 }
-        var found = Set<Area>()
+        var found = Found()
         for holder in [page] + holders {
             // The frame itself is not in the group.
             let room = holder == page ? page : holder.insetBy(dx: 3, dy: 3)
             let inside = solids.filter { room.contains($0) && $0.width * $0.height < holder.width * holder.height * 0.85 }
             let map = Map(writing, width: width, room: room, solids: inside)
-            map.read(Area(x: 0..<map.contentEnd, y: 0..<map.height), into: &found)
+            map.read(Region(x: 0..<map.contentEnd, y: 0..<map.height), into: &found)
         }
-        return found.map(\.rect)
+        return found.inOrder.map(\.rect)
     }
 
     /// Whether a card holds one solid thing and nothing set apart from it, like a product shown
@@ -51,11 +44,24 @@ enum Groups {
         return shown * 2 < seen
     }
 
-    /// How much lies above and left of each point of one card, so any part is counted at once.
+    /// Each group once, in the order they were found, so the same picture always reads the same.
+    private struct Found {
+        private var known = Set<Region>()
+        private(set) var inOrder: [Region] = []
+
+        /// False when it was found before.
+        mutating func add(_ region: Region) -> Bool {
+            guard known.insert(region).inserted else { return false }
+            inOrder.append(region)
+            return true
+        }
+    }
+
+    /// What is marked on one card.
     private struct Map {
         let width, height: Int
         private let left, top: Int
-        private var sums: [Int32]
+        private let marks: MarkCounts
 
         init(_ writing: [Bool], width pageWidth: Int, room: CGRect, solids: [CGRect]) {
             (left, top) = (Int(room.minX), Int(room.minY))
@@ -69,14 +75,7 @@ enum Groups {
                     for x in Int(solid.minX) - left..<Int(solid.maxX) - left { marks[y * width + x] = true }
                 }
             }
-            sums = [Int32](repeating: 0, count: (width + 1) * (height + 1))
-            for y in 0..<height {
-                var run: Int32 = 0
-                for x in 0..<width {
-                    if marks[y * width + x] { run += 1 }
-                    sums[(y + 1) * (width + 1) + x + 1] = sums[y * (width + 1) + x + 1] + run
-                }
-            }
+            self.marks = MarkCounts(marks, width: width, height: height)
         }
 
         /// Where the content stops short of a scroll bar, which would stretch every group to it.
@@ -99,14 +98,10 @@ enum Groups {
             let columns = inner(runs(0..<width) { isBlank($0..<$0 + 1, 0..<height) }, of: width)
             let rows = inner(runs(0..<height) { isBlank(0..<width, $0..<$0 + 1) }, of: height)
             guard columns.count == 1, rows.count == 1 else { return nil }
-            return Area(x: columns[0], y: rows[0]).rect.offsetBy(dx: CGFloat(left), dy: CGFloat(top))
+            return Region(x: columns[0], y: rows[0]).rect.offsetBy(dx: CGFloat(left), dy: CGFloat(top))
         }
 
-        private func isBlank(_ x: Range<Int>, _ y: Range<Int>) -> Bool {
-            let row = width + 1
-            return sums[y.upperBound * row + x.upperBound] - sums[y.lowerBound * row + x.upperBound]
-                == sums[y.upperBound * row + x.lowerBound] - sums[y.lowerBound * row + x.lowerBound]
-        }
+        private func isBlank(_ x: Range<Int>, _ y: Range<Int>) -> Bool { marks.count(x, y) == 0 }
 
         /// The stretches that hold something, parted by at least `smallestGap` of blank.
         private func runs(_ range: Range<Int>, isBlank: (Int) -> Bool) -> [Range<Int>] {
@@ -140,19 +135,19 @@ enum Groups {
 
         /// Adds a part that holds several things, then looks into it. A grid reads both ways,
         /// as rows and as columns, so both are kept.
-        func read(_ area: Area, into found: inout Set<Area>) {
+        func read(_ area: Region, into found: inout Found) {
             let columns = withoutEndLines(runs(area.x) { isBlank($0..<$0 + 1, area.y) })
             let rows = withoutEndLines(runs(area.y) { isBlank(area.x, $0..<$0 + 1) })
             guard let first = columns.first, let last = columns.last, let top = rows.first, let bottom = rows.last,
                   columns.count > 1 || rows.count > 1 else { return }
-            let trimmed = Area(x: first.lowerBound..<last.upperBound, y: top.lowerBound..<bottom.upperBound)
+            let trimmed = Region(x: first.lowerBound..<last.upperBound, y: top.lowerBound..<bottom.upperBound)
             guard trimmed.x.count >= 40, trimmed.y.count >= 22 else { return }
             // An edge is marked on the later of two points, so it reaches one past the thing.
-            let placed = Area(x: trimmed.x.lowerBound + left..<trimmed.x.upperBound + left,
-                              y: trimmed.y.lowerBound + self.top..<trimmed.y.upperBound + self.top)
-            guard found.insert(placed).inserted else { return }
-            for part in parts(rows) where rows.count > 1 { read(Area(x: trimmed.x, y: part), into: &found) }
-            for part in parts(columns) where columns.count > 1 { read(Area(x: part, y: trimmed.y), into: &found) }
+            let placed = Region(x: trimmed.x.lowerBound + left..<trimmed.x.upperBound + left,
+                                y: trimmed.y.lowerBound + self.top..<trimmed.y.upperBound + self.top)
+            guard found.add(placed) else { return }
+            for part in parts(rows) where rows.count > 1 { read(Region(x: trimmed.x, y: part), into: &found) }
+            for part in parts(columns) where columns.count > 1 { read(Region(x: part, y: trimmed.y), into: &found) }
         }
     }
 }
