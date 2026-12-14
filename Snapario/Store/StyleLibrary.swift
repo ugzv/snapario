@@ -102,7 +102,7 @@ final class StyleLibrary {
         let result = await Task.detached(priority: .userInitiated) {
             let access = file.startAccessingSecurityScopedResource()
             defer { if access { file.stopAccessingSecurityScopedResource() } }
-            guard let image = Self.thumbnail(file, limit: logo ? 1024 : 4096) else { return nil as UUID? }
+            guard let image = Upright.image(at: file, limit: logo ? 1024 : 4096) else { return nil as UUID? }
             return Self.keep(image, in: target)
         }.value
         guard let result else { error = "Couldn’t import this picture. Try another image."; return nil }
@@ -110,15 +110,6 @@ final class StyleLibrary {
             change { $0.assets.append(Asset(id: result, name: file.deletingPathExtension().lastPathComponent, logo: logo)) }
         }
         return result
-    }
-
-    nonisolated static func thumbnail(_ url: URL, limit: Int) -> CGImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: limit
-        ] as CFDictionary)
     }
 
     nonisolated static func keep(_ image: CGImage, in folder: URL) -> UUID? {

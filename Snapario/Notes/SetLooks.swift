@@ -54,7 +54,7 @@ struct SetLooks: View {
         .tint(Brand.orange)
         .task {
             guard let url = ids.first.flatMap(store.item)?.url else { return }
-            thumbnail = await Task.detached { StyleLibrary.thumbnail(url, limit: 320) }.value
+            thumbnail = await Task.detached { Upright.image(at: url, limit: 320) }.value
         }
         .alert("Couldn’t change the background. Select the pictures again on the shelf.", isPresented: $failed) { Button("OK") {} }
     }

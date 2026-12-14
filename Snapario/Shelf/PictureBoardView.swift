@@ -142,15 +142,11 @@ struct PictureBoardView: View {
         Task {
             defer { saving = false }
             let data = await Task.detached(priority: .userInitiated) {
-                NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+                image.encoded(as: .png)
             }.value
-            guard snapshot == request, let data else { failed = true; return }
             let name = mode == .changes ? "Changes" : "Combined captures"
-            let file = ShelfDisk.newCapture(named: name, at: Date())
-            do { try data.write(to: file, options: [.atomic]) }
-            catch { failed = true; return }
-            var item = ShelfItem(url: file, kind: .image, source: .snapario, createdAt: Date(),
-                                 pixelWidth: image.width, pixelHeight: image.height, ownsFile: true)
+            guard snapshot == request, var item = ShelfDisk.keep(data, named: name, width: image.width, height: image.height)
+            else { failed = true; return }
             item.guarded = snapshot.items.contains(where: \.keepsWordsIn)
             item.title = name
             item.setID = UUID()

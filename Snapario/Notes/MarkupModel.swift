@@ -411,12 +411,10 @@ extension MarkupModel {
                   current.awaitingCheck != true, current.covered == latest.covered else {
                 return store.show(toast: "Couldn’t crop this picture. Try again.")
             }
-            let now = Date()
-            let file = ShelfDisk.newCapture(named: nil, at: now)
-            do { try png.write(to: file, options: [.atomic]) }
-            catch { return store.show(toast: "Couldn’t save the crop.") }
-            var copy = ShelfItem(url: file, kind: .image, source: .snapario, createdAt: now,
-                                 sourceApp: current.sourceApp, pixelWidth: width, pixelHeight: height, ownsFile: true)
+            guard var copy = ShelfDisk.keep(png, width: width, height: height) else {
+                return store.show(toast: "Couldn’t save the crop.")
+            }
+            copy.sourceApp = current.sourceApp
             copy.project = current.project
             copy.projectFrom = current.projectFrom
             copy.sourceBundleID = current.sourceBundleID
@@ -440,13 +438,12 @@ extension MarkupModel {
 
     /// Cover first, then crop. No original hidden pixels get copied into the new file.
     nonisolated private static func croppedImage(_ item: ShelfItem, region: CGRect) -> (Data, CGRect, Int, Int)? {
-        guard let image = item.covered.isEmpty ? Upright.image(at: item.url) : Redactor.hiding(item.covered, in: item.url)
-        else { return nil }
+        guard let image = Redactor.picture(at: item.url, hiding: item.covered) else { return nil }
         let size = CGSize(width: image.width, height: image.height)
         let pixels = region.applying(CGAffineTransform(scaleX: size.width, y: size.height)).integral
             .intersection(CGRect(origin: .zero, size: size))
         guard pixels.width > 1, pixels.height > 1, let cropped = image.cropping(to: pixels),
-              let data = NSBitmapImageRep(cgImage: cropped).representation(using: .png, properties: [:]) else { return nil }
+              let data = cropped.encoded(as: .png) else { return nil }
         return (data, pixels.applying(CGAffineTransform(scaleX: 1 / size.width, y: 1 / size.height)), cropped.width, cropped.height)
     }
 

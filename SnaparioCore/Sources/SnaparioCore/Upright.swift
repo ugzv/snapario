@@ -18,19 +18,24 @@ public enum Upright {
         return onItsSide ? (height, width) : (width, height)
     }
 
-    public static func image(at url: URL) -> CGImage? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        else { return nil }
-        guard (properties[kCGImagePropertyOrientation] as? Int ?? 1) != 1 else {
-            return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    /// The whole picture, or with a `limit` a copy no longer than that on either side, read
+    /// without loading it at full size.
+    public static func image(at url: URL, limit: Int? = nil) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        var longest = limit
+        if limit == nil {
+            guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return nil }
+            guard (properties[kCGImagePropertyOrientation] as? Int ?? 1) != 1 else {
+                return CGImageSourceCreateImageAtIndex(source, 0, nil)
+            }
+            // A "thumbnail" as large as the picture is the whole picture, turned.
+            longest = max(properties[kCGImagePropertyPixelWidth] as? Int ?? 0, properties[kCGImagePropertyPixelHeight] as? Int ?? 0)
         }
-        // A "thumbnail" as large as the picture is the whole picture, turned.
-        let longest = max(properties[kCGImagePropertyPixelWidth] as? Int ?? 0, properties[kCGImagePropertyPixelHeight] as? Int ?? 0)
         return CGImageSourceCreateThumbnailAtIndex(source, 0, [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: longest,
+            kCGImageSourceThumbnailMaxPixelSize: longest ?? 0,
+            kCGImageSourceShouldCacheImmediately: true,
         ] as CFDictionary)
     }
 }

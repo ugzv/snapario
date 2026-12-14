@@ -40,12 +40,7 @@ final class ClipboardWatcher {
               let png = bitmap.representation(using: .png, properties: [:])
         else { return }
 
-        let now = Date()
-        let url = ShelfDisk.newCapture(named: nil, at: now)
-        guard (try? png.write(to: url, options: .atomic)) != nil else { return }
-        var item = ShelfItem(
-            url: url, kind: .image, source: .clipboard, createdAt: now,
-            pixelWidth: bitmap.pixelsWide, pixelHeight: bitmap.pixelsHigh, ownsFile: true)
+        guard var item = ShelfDisk.keep(png, source: .clipboard, width: bitmap.pixelsWide, height: bitmap.pixelsHigh) else { return }
         item.stampFrontApp()
         store.add(item)
     }

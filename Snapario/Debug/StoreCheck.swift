@@ -309,7 +309,10 @@ extension SelfCheck {
         first.frame = CaptureFrame(.desktop)
         first.desktopImage = asset
         let options = await ShelfExports.presentation(for: first)
-        expect(options.wallpaper != nil, "saved desktop resolves without a live display")
+        let kept = Annotator.render(first, options)?.0.rgbaBytes(width: 96, height: 60)
+        first.desktopImage = UUID()
+        expect(kept != nil && Annotator.render(first, options)?.0.rgbaBytes(width: 96, height: 60) != kept,
+               "saved desktop resolves without a live display")
         first.frame = CaptureFrame(.transparent)
         first.frame?.footer = false
         first.frame?.shadowStrength = 0

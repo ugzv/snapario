@@ -74,7 +74,7 @@ private struct EditorCanvas: View {
         .onChange(of: request, initial: true) { draw() }
         .task {
             let url = item.url
-            model.small = await Task.detached(priority: .userInitiated) { StyleLibrary.thumbnail(url, limit: 480) }.value
+            model.small = await Task.detached(priority: .userInitiated) { Upright.image(at: url, limit: 480) }.value
             let found = await Task.detached(priority: .userInitiated) { MarkupModel.things(in: url) }.value
             model.learn(found.boxes, at: found.size)
         }
@@ -162,7 +162,7 @@ private struct EditorCanvas: View {
                     if !now.bare, let made = Annotator.stage(item, options, longSide: now.pixels) {
                         return Stage(image: made.image, place: made.place, covered: item.covered)
                     }
-                    let plain = item.covered.isEmpty ? Upright.image(at: item.url) : Redactor.hiding(item.covered, in: item.url)
+                    let plain = Redactor.picture(at: item.url, hiding: item.covered)
                     return plain.map { Stage(image: $0, covered: item.covered) }
                 }.value
                 done = now

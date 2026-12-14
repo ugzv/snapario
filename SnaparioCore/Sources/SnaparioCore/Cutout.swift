@@ -150,7 +150,7 @@ public extension CaptureFrame {
         -> CGImage? {
         let w = image.width, h = image.height
         let skip = Int(ceil(radius)) + 2
-        guard min(w, h) > 4 * skip, let space = image.colorSpace else { return nil }
+        guard min(w, h) > 4 * skip else { return nil }
         func thickness(_ length: Int, _ offset: (Int, Int) -> Int) -> Int {
             (0...4).first { d in
                 !(skip..<(length - skip)).allSatisfy { pixels[offset($0, d)] == rim }
@@ -169,9 +169,7 @@ public extension CaptureFrame {
         guard intactCorner || missingRows || missingColumns else { return nil }
         let extraX = 2 * full - left - right, extraY = 2 * full - top - bottom
         let width = w + extraX, height = h + extraY
-        guard let result = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
-                                     bytesPerRow: width * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
-              let data = result.data else { return nil }
+        guard let result = CGContext.rgba(width, height, space: image.colorSpace), let data = result.data else { return nil }
         let output = data.assumingMemoryBound(to: SIMD4<UInt8>.self)
         // Mirror the intact border. If two opposite edges are missing, the
         // other half of the same curve is across the diagonal.
@@ -213,14 +211,9 @@ public extension CaptureFrame {
         return result.makeImage()
     }
 
+    /// A crop can still have the backing store and stride of the entire display. A copy does not.
     private static func copyPixels(_ image: CGImage) -> CGContext? {
-        let w = image.width, h = image.height
-        guard let space = image.colorSpace, space.model == .rgb,
-              let context = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
-                                      space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
-        // A crop can still have the backing store and stride of the entire display.
-        context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-        return context
+        image.colorSpace?.model == .rgb ? image.canvas() : nil
     }
 
     private static func rimColor(_ pixels: UnsafePointer<SIMD4<UInt8>>, stride w: Int, rect: CGRect,
@@ -289,9 +282,7 @@ public extension CaptureFrame {
     /// Each corner can have its own tint, but no text, lines or cutouts.
     internal static func hasPlainCorners(_ image: CGImage, radius: CGFloat) -> Bool {
         let side = Int(ceil(radius)) + 1
-        guard let tile = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4,
-                                   space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
-              let data = tile.data else { return false }
+        guard let tile = CGContext.rgba(side, side), let data = tile.data else { return false }
         tile.setBlendMode(.copy)
         let pixels = data.assumingMemoryBound(to: SIMD4<UInt8>.self)
         for left in [0, image.width - side] {

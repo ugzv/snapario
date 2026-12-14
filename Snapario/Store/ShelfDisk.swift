@@ -74,10 +74,14 @@ enum ShelfDisk {
 
     // MARK: Files
 
-    /// A readable, unused file name in the captures folder, since the name shows wherever
-    /// the file is dropped.
-    static func newCapture(named name: String?, at date: Date) -> URL {
-        unused(in: captures, name: name ?? ShelfItem.timeName("Screenshot", at: date), ext: "png")
+    /// Writes a new picture to the captures folder and gives an item for it, which is not on the
+    /// shelf yet. Nil when it could not be written. The file gets a readable name, since that
+    /// shows wherever it is dropped.
+    static func keep(_ png: Data?, named name: String? = nil, source: ShelfItem.Source = .snapario, width: Int, height: Int) -> ShelfItem? {
+        let now = Date()
+        let file = unused(in: captures, name: name ?? ShelfItem.timeName("Screenshot", at: now), ext: "png")
+        guard let png, (try? png.write(to: file, options: .atomic)) != nil else { return nil }
+        return ShelfItem(url: file, kind: .image, source: source, createdAt: now, pixelWidth: width, pixelHeight: height, ownsFile: true)
     }
 
     static func newRecording(at date: Date) -> URL {

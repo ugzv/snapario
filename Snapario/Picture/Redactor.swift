@@ -9,35 +9,26 @@ nonisolated enum Redactor {
     /// Stands in for a hidden part that cannot be covered any other way.
     private static let fill = NSColor(white: 0.55, alpha: 1)
 
-    /// The picture with its hidden parts covered and nothing else added, for the editor to
-    /// show what will be sent.
-    static func hiding(_ areas: [HiddenArea], in url: URL, maxSide: Int? = nil) -> CGImage? {
-        guard let full = hidingAtFullSize(areas, in: url) else { return nil }
-        guard let maxSide, max(full.width, full.height) > maxSide else { return full }
-        // A smaller copy, for a thumbnail.
-        return full.scaled(by: CGFloat(maxSide) / CGFloat(max(full.width, full.height)))
+    /// A picture file with its hidden parts covered, and no longer than `limit` on either side.
+    static func picture(at url: URL, hiding areas: [HiddenArea], limit: Int? = nil) -> CGImage? {
+        guard !areas.isEmpty else { return Upright.image(at: url, limit: limit) }
+        guard let full = Upright.image(at: url).flatMap({ hiding(areas, in: $0) }) else { return nil }
+        guard let limit, max(full.width, full.height) > limit else { return full }
+        return full.scaled(by: CGFloat(limit) / CGFloat(max(full.width, full.height)))
     }
 
-    private static func hidingAtFullSize(_ areas: [HiddenArea], in url: URL) -> CGImage? {
-        guard let image = Upright.image(at: url),
-              let canvas = CGContext.rgba(image.width, image.height, space: image.colorSpace)
-        else { return nil }
-        canvas.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+    /// The picture with each of `areas` covered. One with a stand-in is rewritten to look
+    /// untouched; any other is dotted out, melted or pixelated.
+    static func hiding(_ areas: [HiddenArea], in image: CGImage) -> CGImage? {
+        guard !areas.isEmpty else { return image }
+        guard let canvas = image.canvas() else { return nil }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: canvas, flipped: false)
         defer { NSGraphicsContext.restoreGraphicsState() }
-        hide(areas, of: image, in: canvas, raisedBy: 0)
-        return canvas.makeImage()
-    }
-
-    /// Covers each hidden part of `image`, which is already drawn in `canvas` with its bottom
-    /// edge `lift` pixels up. A part with a stand-in is rewritten to look untouched; any
-    /// other is pixelated.
-    static func hide(_ areas: [HiddenArea], of image: CGImage, in canvas: CGContext, raisedBy lift: CGFloat) {
         let width = CGFloat(image.width), height = CGFloat(image.height)
         for area in areas {
             let box = CGRect(
-                x: area.x * width, y: lift + (1 - area.y - area.height) * height,
+                x: area.x * width, y: (1 - area.y - area.height) * height,
                 width: area.width * width, height: area.height * height)
             // Cropping measures from the picture's top left, as the area does.
             let source = CGRect(x: area.x * width, y: area.y * height, width: box.width, height: box.height)
@@ -66,6 +57,7 @@ nonisolated enum Redactor {
             }
             canvas.restoreGState()
         }
+        return canvas.makeImage()
     }
 
     /// Paints over a piece of text with the colour behind it and writes `standIn` there in

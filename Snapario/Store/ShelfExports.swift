@@ -37,8 +37,9 @@ final class ShelfExports {
 
     private static var desktops: [CGDirectDisplayID: Desktop] = [:]
 
+    /// The screen whose wallpaper goes behind the item. Nil when it needs none, or has kept one.
     private static func display(for item: ShelfItem) -> NSScreen? {
-        guard item.frame?.background == .desktop, item.awaitingCheck != true else { return nil }
+        guard item.frame?.background == .desktop, item.desktopImage == nil, item.awaitingCheck != true else { return nil }
         #if DEBUG
         if SelfCheck.isOn || ProcessInfo.processInfo.environment["SNAPARIO_DATA"] != nil { return nil }
         #endif
@@ -50,11 +51,6 @@ final class ShelfExports {
 
     static func presentation(for item: ShelfItem, remember: Bool = false) async -> Annotator.Options {
         var result = options
-        if item.frame?.background == .desktop, let id = item.desktopImage {
-            let url = StyleLibrary.shared.url(id)
-            result.wallpaper = await Task.detached { Upright.image(at: url) }.value
-            return result
-        }
         guard let screen = display(for: item) else { return result }
         let id = screen.displayID
         let now = Date()
@@ -94,9 +90,7 @@ final class ShelfExports {
         guard item.awaitingCheck != true else { return nil }
         if let done = ready[item.id], remaking[item.id] == nil { return done }
         var options = Self.options
-        if item.frame?.background == .desktop, let id = item.desktopImage {
-            options.wallpaper = options.asset(id)
-        } else if let screen = Self.display(for: item) { options.wallpaper = Self.desktops[screen.displayID]?.image }
+        if let screen = Self.display(for: item) { options.wallpaper = Self.desktops[screen.displayID]?.image }
         guard Annotator.hasAdditions(item, options) else { return item.handout(finished: nil) }
         let made = Annotator.export(item, options, into: ShelfDisk.newExportFolder(for: item.id))
         if let made { ready[item.id] = made }

@@ -21,6 +21,7 @@ nonisolated enum Annotator {
         var presentation = false
         var branding = true
         var blendStrip = true
+        /// The wallpaper on screen now, for an item that has not kept the one it was taken on.
         var wallpaper: CGImage?
         var desktopID: UUID?
         var assets: URL?
@@ -84,7 +85,6 @@ nonisolated enum Annotator {
         return result.writePNG(to: file, properties: kept) ? file : nil
     }
 
-
     /// Also used by Compare and Combine. Apply privacy and notes once, before
     /// any pixels are compared, resized or placed beside another picture.
     static func render(_ item: ShelfItem, _ options: Options, example: CGImage? = nil) -> (CGImage, CGFloat)? {
@@ -107,21 +107,17 @@ nonisolated enum Annotator {
         let width = CGFloat(image.width), height = CGFloat(image.height)
         let layout = NoteLayout(markers: markers, image: image, width: width, height: height,
                                 scale: finishedScale(item, options), numbered: item.showsNumbers)
-        var result = image
-        // Marks must not change the background, or it would shift as they are added.
-        var unmarked: CGImage?
+        guard let covered = Redactor.hiding(item.covered, in: image) else { return nil }
+        var result = covered
         var place = CGRect(x: 0, y: 0, width: 1, height: 1)
-        if !markers.isEmpty || !item.covered.isEmpty {
-            guard let canvas = CGContext.rgba(image.width, image.height, space: image.colorSpace) else { return nil }
-            canvas.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        if !markers.isEmpty {
+            guard let canvas = covered.canvas() else { return nil }
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(cgContext: canvas, flipped: false)
             defer { NSGraphicsContext.restoreGraphicsState() }
-            Redactor.hide(item.covered, of: image, in: canvas, raisedBy: 0)
-            if options.presentation, !markers.isEmpty { unmarked = canvas.makeImage() }
-            draw(layout, markers: markers, on: canvas, pictureTop: height, size: CGSize(width: width, height: height))
-            guard let covered = canvas.makeImage() else { return nil }
-            result = covered
+            draw(layout, markers: markers, on: canvas, size: CGSize(width: width, height: height))
+            guard let marked = canvas.makeImage() else { return nil }
+            result = marked
         }
         if options.presentation {
             let frame = item.frame ?? CaptureFrame()
@@ -147,11 +143,16 @@ nonisolated enum Annotator {
                     strip = candidate
                 }
             }
-            let wallpaper = frame.background == .custom ? options.asset(frame.wallpaper) : options.wallpaper
+            let wallpaper: CGImage? = switch frame.background {
+            case .custom: options.asset(frame.wallpaper)
+            case .desktop: options.asset(item.desktopImage) ?? options.wallpaper
+            default: nil
+            }
             let logo = options.asset(frame.watermark)
             guard frame.background != .custom || wallpaper != nil, frame.watermark == nil || logo != nil,
                   let framed = subject.compose(wallpaper: wallpaper, logo: logo, strip: strip, source: source,
-                                               colors: unmarked?.cropping(to: subject.part), longSide: longSide),
+                                               // Marks must not change the background, or it would shift as they are added.
+                                               colors: markers.isEmpty ? nil : covered.cropping(to: subject.part), longSide: longSide),
                   let placed = subject.place(footer: strip?.height ?? 0) else { return nil }
             (result, place) = (framed, placed)
         }
@@ -165,8 +166,8 @@ nonisolated enum Annotator {
         return (result, density, place)
     }
 
-    /// Draws the numbered notes. `pictureTop` is the picture's top edge on the canvas.
-    private static func draw(_ layout: NoteLayout, markers: [Marker], on canvas: CGContext, pictureTop: CGFloat, size pictureSize: CGSize) {
+    /// Draws the numbered notes on a canvas the size of the picture.
+    private static func draw(_ layout: NoteLayout, markers: [Marker], on canvas: CGContext, size pictureSize: CGSize) {
         let fontSize = layout.fontSize, radius = layout.radius
         // A white edge and a shadow set every note apart from whatever is behind it.
         let edge = max((fontSize * 0.09).rounded(), 2)
@@ -184,10 +185,10 @@ nonisolated enum Annotator {
         }
         // The layout measures from the top left; the canvas draws from the bottom left.
         func onCanvas(_ rect: CGRect) -> CGRect {
-            CGRect(x: rect.minX, y: pictureTop - rect.maxY, width: rect.width, height: rect.height)
+            CGRect(x: rect.minX, y: pictureSize.height - rect.maxY, width: rect.width, height: rect.height)
         }
         func drawArrow(_ path: CGPath) {
-            var flip = CGAffineTransform(translationX: 0, y: pictureTop).scaledBy(x: 1, y: -1)
+            var flip = CGAffineTransform(translationX: 0, y: pictureSize.height).scaledBy(x: 1, y: -1)
             if let pointed = path.copy(using: &flip) { shape(pointed) }
         }
         for marker in markers {

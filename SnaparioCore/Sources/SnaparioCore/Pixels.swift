@@ -3,23 +3,32 @@ import Foundation
 import ImageIO
 import UniformTypeIdentifiers
 
-nonisolated extension CGContext {
+public extension CGContext {
     /// A canvas of 8-bit pixels with alpha, which is what every colour picture here is drawn
-    /// on. With `data`, the pixels are kept there, four bytes each, row after row.
+    /// on: four bytes each, row after row from the top. With `data`, the pixels are kept there.
+    /// A gray, palette or print `space` has no room for colour or alpha, so sRGB stands in.
     static func rgba(_ width: Int, _ height: Int, space: CGColorSpace? = nil, data: UnsafeMutableRawPointer? = nil) -> CGContext? {
-        CGContext(
-            data: data, width: width, height: height, bitsPerComponent: 8, bytesPerRow: data == nil ? 0 : width * 4,
+        let space = space?.model == .rgb || space == nil ? space : CGColorSpace(name: CGColorSpace.sRGB)
+        return CGContext(
+            data: data, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
             space: space ?? CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
     }
 }
 
-nonisolated extension CGImage {
+public extension CGImage {
+    /// A canvas with this picture on it, to change or to draw on.
+    func canvas() -> CGContext? {
+        guard let canvas = CGContext.rgba(width, height, space: colorSpace) else { return nil }
+        canvas.draw(self, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return canvas
+    }
+
     /// The picture drawn at this size and read as numbers: red, green, blue and alpha for
     /// each pixel, row after row from the top.
-    func rgbaBytes(width: Int, height: Int, quality: CGInterpolationQuality = .default) -> [UInt8]? {
+    func rgbaBytes(width: Int, height: Int, quality: CGInterpolationQuality = .default, space: CGColorSpace? = nil) -> [UInt8]? {
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         let drawn = pixels.withUnsafeMutableBytes { buffer -> Bool in
-            guard let context = CGContext.rgba(width, height, data: buffer.baseAddress) else { return false }
+            guard let context = CGContext.rgba(width, height, space: space, data: buffer.baseAddress) else { return false }
             context.interpolationQuality = quality
             context.draw(self, in: CGRect(x: 0, y: 0, width: width, height: height))
             return true
@@ -42,9 +51,7 @@ nonisolated extension CGImage {
         CGImageDestinationAddImage(destination, self, properties as CFDictionary)
         return CGImageDestinationFinalize(destination)
     }
-}
 
-nonisolated extension CGImage {
     /// JPEG has no alpha. Composite transparent window corners on white.
     func encoded(as type: UTType) -> Data? {
         let data = NSMutableData()

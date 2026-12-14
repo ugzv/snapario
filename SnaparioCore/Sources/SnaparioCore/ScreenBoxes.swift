@@ -101,18 +101,9 @@ public enum ScreenBoxes {
         // one pixel wide fades into what is beside it.
         let scale = image.width >= Int(size.width) * 2 ? 2 : 1
         let width = Int(size.width) * scale, height = Int(size.height) * scale
-        guard width > 2 * scale, height > 2 * scale, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return [] }
-        var rgba = [UInt8](repeating: 0, count: width * height * 4)
-        let drawn = rgba.withUnsafeMutableBytes { bytes in
-            guard let context = CGContext(
-                data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-            else { return false }
-            context.interpolationQuality = .high
-            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-            return true
-        }
-        return drawn ? find(rgba: rgba, width: width, height: height, scale: scale) : []
+        guard width > 2 * scale, height > 2 * scale else { return [] }
+        guard let rgba = image.rgbaBytes(width: width, height: height, quality: .high, space: CGColorSpace(name: CGColorSpace.sRGB)) else { return [] }
+        return find(rgba: rgba, width: width, height: height, scale: scale)
     }
 
     /// `rgba` is four bytes a pixel, rows from the top, `scale` pixels to a point. The boxes

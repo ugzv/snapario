@@ -15,16 +15,11 @@ extension ShelfStore {
         let bitmap = NSBitmapImageRep(cgImage: image)
         // Point size below pixel size marks the file as Retina, so it opens at true size.
         bitmap.size = NSSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
-        let now = Date()
         let title = ShelfItem.captureTitle(window: window?.title, tab: nil)
-        let url = ShelfDisk.newCapture(named: title.flatMap(Namer.fileSafe), at: now)
-        guard let png = bitmap.representation(using: .png, properties: [:]),
-              (try? png.write(to: url, options: .atomic)) != nil
-        else { return nil }
-
-        var item = ShelfItem(
-            url: url, kind: .image, source: .snapario, createdAt: now,
-            sourceApp: window?.appName, pixelWidth: image.width, pixelHeight: image.height, ownsFile: true)
+        guard var item = ShelfDisk.keep(
+            bitmap.representation(using: .png, properties: [:]), named: title.flatMap(Namer.fileSafe),
+            width: image.width, height: image.height) else { return nil }
+        item.sourceApp = window?.appName
         item.sourceBundleID = window?.bundleID
         item.title = title
         item.capturedArea = Area(x: area.minX, y: area.minY, width: area.width, height: area.height)
@@ -49,7 +44,7 @@ extension ShelfStore {
         } else {
             // The plain picture goes on the clipboard at once, so a paste never waits. It is
             // swapped for the dressed-up one as soon as that is made (see `exportMade`).
-            putOnClipboard(item, file: url)
+            putOnClipboard(item, file: item.url)
         }
 
         unread.insert(item.id)
