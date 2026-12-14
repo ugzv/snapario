@@ -234,7 +234,7 @@ private struct Covering: Sendable, CustomTestStringConvertible {
 }
 
 private func box(off: Bool?) -> HiddenArea {
-    HiddenArea(x: 0.1, y: 0.1, width: 0.3, height: 0.1, off: off)
+    HiddenArea(CGRect(x: 0.1, y: 0.1, width: 0.3, height: 0.1), off: off)
 }
 
 private let coverings = [

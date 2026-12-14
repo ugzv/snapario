@@ -1,4 +1,5 @@
 import Foundation
+import RegexBuilder
 
 /// Finds the parts of a line of text that should not leave the Mac: email addresses, phone
 /// numbers, card and bank account numbers, public network addresses, and keys, tokens or
@@ -17,11 +18,8 @@ public enum PrivateText {
         public var kind: Kind
     }
 
-    /// A run of letters and digits this long, with both in it, is taken for a key or token.
-    public static let secretLength = 32
-
     /// Starts that mark a key, whatever its length.
-    private static let keyStarts = ["sk-", "pk_", "rk_", "ghp_", "gho_", "ghs_", "github_pat_", "glpat-", "xoxa-", "xoxb-", "xoxp-", "xoxs-", "AKIA", "AIza", "eyJ"]
+    private static var keyStart: Regex<Substring> { /sk-|pk_|rk_|ghp_|gho_|ghs_|github_pat_|glpat-|xox[abps]-|AKIA|AIza|eyJ/ }
 
     /// The forms one person's name takes on screen.
     public struct OwnNames: Sendable {
@@ -79,13 +77,11 @@ public enum PrivateText {
         add(own.forms.flatMap { wholeWords($0, in: text, options: [.caseInsensitive, .diacriticInsensitive]) }, .name)
         add(own.parts.flatMap { wholeWords($0, in: text, options: []) }, .name)
 
-        let knownKey = /\b(?:sk-|pk_|rk_|ghp_|gho_|ghs_|github_pat_|glpat-|xox[abps]-|AKIA|AIza|eyJ)[A-Za-z0-9_\-\.]{8,}/
-        add(text.ranges(of: knownKey), .key)
+        add(text.ranges(of: Regex { /\b/; keyStart; /[A-Za-z0-9_\-\.]{8,}/ }), .key)
 
         // Any other long run that mixes letters and digits.
         add(text.ranges(of: /[A-Za-z0-9_\-]{32,}/).filter { range in
-            let run = text[range]
-            return run.count >= secretLength && run.contains(where: \.isLetter) && run.contains(where: \.isNumber)
+            text[range].contains(where: \.isLetter) && text[range].contains(where: \.isNumber)
         }, .key)
 
         // What follows a label such as "password:" or "API_KEY=". A value made of letters
@@ -222,8 +218,7 @@ public enum PrivateText {
             if original.contains(" ") { return "Your Name" }
             return original.first?.isUppercase == true && original.dropFirst().allSatisfy(\.isLowercase) ? "Name" : "you"
         case .key:
-            let start = keyStarts.first { original.hasPrefix($0) } ?? ""
-            return start + String(repeating: "•", count: 12)
+            return (original.prefixMatch(of: keyStart)?.output ?? "") + String(repeating: "•", count: 12)
         }
     }
 }

@@ -154,7 +154,7 @@ extension SelfCheck {
             return result.image.dataProvider?.data as Data?
         }
         expect(Set(rendered).count == Marker.Style.allCases.count, "each annotation style produces a different export")
-        first.hidden = [HiddenArea(x: 0, y: 0, width: 1, height: 1, standIn: "Hidden")]
+        first.hidden = [HiddenArea(CGRect(x: 0, y: 0, width: 1, height: 1), standIn: "Hidden")]
         request.items[0] = first
         expect((PictureBoard.render(request)?.changes ?? 0) > 0, "comparison sees the covered result")
         request.items[1] = last
@@ -233,7 +233,7 @@ extension SelfCheck {
               let id = store.addCapture(Capture(image: image, scale: 1, area: .zero, windowID: nil, marks: []), window: nil, hold: false)
         else { return expect(false, "cover fixture is added") }
         _ = await wait { self.store.item(id)?.searched == .details }
-        let drawn = HiddenArea(x: 0.4, y: 0.4, width: 0.2, height: 0.2)
+        let drawn = HiddenArea(CGRect(x: 0.4, y: 0.4, width: 0.2, height: 0.2))
         store.setMarkup(markers: [], hidden: [drawn], for: id)
         // As after an update that finds more than before.
         store.record(id) { $0.searched = [] }
@@ -241,7 +241,7 @@ extension SelfCheck {
         _ = await wait { self.store.item(id)?.searched == .details }
         await pause(0.3)
         expect(store.item(id)?.covered == [drawn], "searching again never takes off a cover drawn by hand")
-        let found = HiddenArea(x: 0.1, y: 0.1, width: 0.2, height: 0.1, standIn: "name@example.com")
+        let found = HiddenArea(CGRect(x: 0.1, y: 0.1, width: 0.2, height: 0.1), standIn: "name@example.com")
         store.setMarkup(markers: [], hidden: [found, drawn], for: id)
         guard let item = store.item(id) else { return }
         MarkupModel(item: item, store: store).toggleHiding()
@@ -302,11 +302,8 @@ extension SelfCheck {
         item.frame = style
         let box = CGRect(x: 60, y: 50, width: 110, height: 48)
         item.markers = [Marker(box, on: size, cornerRadius: 9)]
-        // A mosaic intentionally randomises its colours on every export. Use
-        // a deterministic blur over part of the coloured bar for exact alignment.
-        var cover = HiddenArea(x: 0.3, y: 0.65, width: 0.45, height: 0.3)
-        cover.blur = true
-        item.hidden = [cover]
+        // Pixels get random colours on every export. A melted photo is the same each time.
+        item.hidden = [HiddenArea(CGRect(x: 0.3, y: 0.65, width: 0.45, height: 0.3), face: true)]
         let options = Annotator.Options(context: true, shrink: false, presentation: true)
         guard let shared = Annotator.render(item, options)?.0,
               let clean = Annotator.render(item, .agent)?.0 else { return expect(false, "frame renders") }

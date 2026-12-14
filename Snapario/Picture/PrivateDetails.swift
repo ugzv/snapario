@@ -86,7 +86,7 @@ nonisolated enum PrivateDetails {
         }
         // Taller only: the sides are set exactly when the stand-in is drawn.
         let grown = box.insetBy(dx: 0, dy: -box.height * verticalGrowth)
-        return HiddenArea(x: grown.minX, y: grown.minY, width: grown.width, height: grown.height, standIn: standIn, person: person)
+        return HiddenArea(grown, standIn: standIn, person: person)
     }
 
     /// Boxes around everything these levels hide in the picture, or nil when it cannot be read,

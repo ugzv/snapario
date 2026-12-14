@@ -43,7 +43,7 @@ private func item(
 private func area(
     standIn: String? = nil, off: Bool? = nil, person: Bool? = nil, face: Bool? = nil
 ) -> HiddenArea {
-    HiddenArea(x: 0.1, y: 0.1, width: 0.3, height: 0.1, standIn: standIn, off: off, person: person, face: face)
+    HiddenArea(CGRect(x: 0.1, y: 0.1, width: 0.3, height: 0.1), standIn: standIn, off: off, person: person, face: face)
 }
 
 private struct Areas: Sendable, CustomTestStringConvertible {

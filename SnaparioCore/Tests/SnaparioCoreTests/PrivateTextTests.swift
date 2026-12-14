@@ -10,7 +10,7 @@ private struct PrivateCase: Sendable, CustomTestStringConvertible {
     var testDescription: String { text }
 }
 
-private let longToken = String(repeating: "a1B2", count: PrivateText.secretLength / 4)
+private let longToken = String(repeating: "a1B2", count: 8)
 
 private let privateCases: [PrivateCase] = [
     // Prevents: an email address, key, card or phone number leaving the Mac in a picture.

@@ -3,7 +3,7 @@ import Testing
 @testable import SnaparioCore
 
 private func box(_ x: Double, _ width: Double) -> HiddenArea {
-    HiddenArea(x: x, y: 0.1, width: width, height: 0.1)
+    HiddenArea(CGRect(x: x, y: 0.1, width: width, height: 0.1))
 }
 
 @Test("A detail found again is not covered twice, and a neighbour is not taken for it", arguments: [
@@ -39,7 +39,7 @@ private let privacyCases = [
 @Test("One press hides or shows private details, whichever is the opposite of now", arguments: privacyCases)
 private func privacyToggle(_ example: PrivacyCase) {
     var item = ShelfItem(url: URL(fileURLWithPath: "/tmp/a.png"), kind: .image, source: .snapario, createdAt: Date())
-    let areas = example.off.map { HiddenArea(x: 0, y: 0, width: 0.1, height: 0.1, off: $0 ? true : nil) }
+    let areas = example.off.map { HiddenArea(CGRect(x: 0, y: 0, width: 0.1, height: 0.1), off: $0 ? true : nil) }
     item.hidden = areas.isEmpty ? nil : areas
     item.searched = example.searched ? .details : []
     #expect(item.privacyStep() == example.step)
@@ -49,7 +49,7 @@ private func privacyToggle(_ example: PrivacyCase) {
 
     // Prevents: the main hide button covering or uncovering other people's names, which are
     // a level of their own.
-    let person = HiddenArea(x: 0.5, y: 0.5, width: 0.1, height: 0.1, standIn: "Person 1", off: true, person: true)
+    let person = HiddenArea(CGRect(x: 0.5, y: 0.5, width: 0.1, height: 0.1), standIn: "Person 1", off: true, person: true)
     let all = areas + [person]
     item.hidden = all
     #expect(item.privacyStep() == example.step)

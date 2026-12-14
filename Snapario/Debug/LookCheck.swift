@@ -201,12 +201,11 @@ extension SelfCheck {
         return [box, arrow, highlight]
     }
 
-    /// One written over and one blurred. Pixels would be drawn differently every time.
-    private static let covers: [HiddenArea] = {
-        var photo = HiddenArea(x: 0.26, y: 0.6, width: 0.22, height: 0.13)
-        photo.blur = true
-        return [HiddenArea(x: 0.267, y: 0.365, width: 0.22, height: 0.045, standIn: "someone@example.com"), photo]
-    }()
+    /// One written over and one melted. Pixels would be drawn differently every time.
+    private static let covers = [
+        HiddenArea(CGRect(x: 0.267, y: 0.365, width: 0.22, height: 0.045), standIn: "someone@example.com"),
+        HiddenArea(CGRect(x: 0.26, y: 0.6, width: 0.22, height: 0.13), face: true),
+    ]
 
     private static func render(_ view: some View) -> CGImage? {
         let renderer = ImageRenderer(content: view)

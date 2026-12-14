@@ -30,8 +30,6 @@ public struct HiddenArea: Identifiable, Codable, Hashable, Sendable {
     /// True for the profile picture beside a hidden name. It is shown melted into a few soft
     /// patches of colour, and belongs to the same level as the name.
     public var face: Bool?
-    /// A blur drawn by hand covers the full rectangle, including its corners.
-    public var blur: Bool?
 
     public var level: PrivacyLevel { person == true ? .people : .details }
 
@@ -49,18 +47,14 @@ public struct HiddenArea: Identifiable, Codable, Hashable, Sendable {
     }
 
     public init(
-        id: UUID = UUID(), x: Double, y: Double, width: Double, height: Double,
-        standIn: String? = nil, off: Bool? = nil, person: Bool? = nil, face: Bool? = nil
+        _ rect: CGRect, standIn: String? = nil, off: Bool? = nil, person: Bool? = nil, face: Bool? = nil
     ) {
+        id = UUID()
+        (x, y, width, height) = (rect.minX, rect.minY, rect.width, rect.height)
         self.standIn = standIn
         self.off = off
         self.person = person
         self.face = face
-        self.id = id
-        self.x = x
-        self.y = y
-        self.width = width
-        self.height = height
     }
 }
 

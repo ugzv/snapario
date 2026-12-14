@@ -78,9 +78,7 @@ nonisolated extension PrivateDetails {
                 }
             }
         }
-        return found.map {
-            HiddenArea(x: $0.minX / width, y: $0.minY / height, width: $0.width / width, height: $0.height / height, person: person, face: true)
-        }
+        return found.map { HiddenArea($0.shares(of: CGSize(width: width, height: height)), person: person, face: true) }
     }
 
     /// Two pictures that match this well are one photo shown at two sizes. Measured on

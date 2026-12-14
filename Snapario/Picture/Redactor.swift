@@ -29,8 +29,8 @@ nonisolated enum Redactor {
             // Cropping measures from the picture's top left, as the area does. Drawing does not.
             let source = area.rect.scaled(to: CGSize(width: image.width, height: image.height))
             let box = CGRect(x: source.minX, y: CGFloat(image.height) - source.maxY, width: source.width, height: source.height)
-            if area.face == true || area.blur == true {
-                meltPhoto(source, at: box, of: image, in: canvas, face: area.face == true)
+            if area.face == true {
+                meltPhoto(source, at: box, of: image, in: canvas)
                 continue
             }
             if let standIn = area.standIn, rewrite(source, as: standIn, at: box, of: image, in: canvas) { continue }
@@ -141,7 +141,7 @@ nonisolated enum Redactor {
     /// Hides a profile picture by melting it into a soft blur of its own colours. It still
     /// reads as a photo of someone, in the place and shape it had, with any ring or border
     /// around it untouched, but no face can be made out or worked back.
-    private static func meltPhoto(_ source: CGRect, at box: CGRect, of image: CGImage, in canvas: CGContext, face: Bool) {
+    private static func meltPhoto(_ source: CGRect, at box: CGRect, of image: CGImage, in canvas: CGContext) {
         // Shrinking to a few patches is where the face is lost for good. The blur after
         // only smooths the patches' edges away.
         let tiny = CGContext.rgba(photoPatches, photoPatches)
@@ -156,7 +156,7 @@ nonisolated enum Redactor {
         // it. Such a photo keeps its round edge; a square one is covered corner to corner.
         let corner = PlainPatch(of: image, in: CGRect(x: source.minX, y: source.minY, width: 6, height: 6))?.background
         let above = PlainPatch(of: image, in: CGRect(x: source.minX, y: source.minY - 6, width: source.width, height: 5))?.background
-        if face, let corner, let above, zip(corner, above).allSatisfy({ abs($0 - $1) < 12 }) {
+        if let corner, let above, zip(corner, above).allSatisfy({ abs($0 - $1) < 12 }) {
             canvas.addEllipse(in: box)
             canvas.clip()
         }
