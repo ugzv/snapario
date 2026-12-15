@@ -170,11 +170,14 @@ extension SelfCheck {
 
     private func drawWindows() async {
         let pictures = Array(store.items.filter { $0.kind == .image }.suffix(3))
-        await shoot("set-backgrounds", CGSize(width: 920, height: 640), wait: 2.5) { SetLooks(store: store, items: pictures, window: nil) }
+        await shoot("set-backgrounds", CGSize(width: 920, height: 640), wait: 6) { SetLooks(store: store, items: pictures, window: nil) }
         for (name, mode) in [("slider", PictureBoard.Mode.wipe), ("row", .row)] {
             await shoot("board-\(name)", CGSize(width: 940, height: 680), wait: 2) {
-                PictureBoardView(store: store, window: nil, ids: pictures.suffix(2).map(\.id), mode: mode).background(.background)
+                PictureBoardView(store: store, window: nil, ids: pictures.suffix(2).map(\.id), mode: mode)
             }
+        }
+        await shoot("board-dark", CGSize(width: 940, height: 680), dark: true, wait: 2) {
+            PictureBoardView(store: store, window: nil, ids: pictures.suffix(2).map(\.id), mode: .wipe)
         }
         for page in SettingsView.Page.allCases {
             await shoot("settings-\(page.rawValue.lowercased())", CGSize(width: 764, height: 664)) {
@@ -182,6 +185,7 @@ extension SelfCheck {
             }
         }
         await shoot("settings-default", CGSize(width: 732, height: 548), wait: 2.5) { DefaultStyleEditor(slot: .selection, initial: CaptureFrame(.adaptive)) }
+        await shoot("settings-default-dark", CGSize(width: 732, height: 548), dark: true, wait: 2.5) { DefaultStyleEditor(slot: .window, initial: CaptureFrame(.ember)) }
         // A shortcut waiting for new keys, once the last window's fields are gone.
         await pause(0.5)
         HotKeys.shared.listen(for: .record)

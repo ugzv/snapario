@@ -29,13 +29,17 @@ struct SetLooks: View {
     var body: some View {
         VStack(spacing: 16) {
             ScrollView {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: ids.count < 5 ? 360 : 240), spacing: 18)], spacing: 18) {
+                // Two or four share two columns. Three, and more than four, go three across,
+                // so a set of three is all in view.
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: ids.count == 3 || ids.count > 4 ? 240 : 360), spacing: 18)], spacing: 18) {
                     ForEach(ids, id: \.self) { id in
                         if let item = store.item(id) { Dressed(item: item, draft: draft) }
                     }
                 }
                 .padding(20)
             }
+            // A few pictures sit in the middle of the room, not at its top.
+            .defaultScrollAnchor(.center, for: .alignment)
             LookRow(frame: $draft, thumbnail: thumbnail)
             HStack {
                 Spacer()
@@ -73,8 +77,7 @@ private struct Dressed: View {
         return ZStack {
             if let image {
                 Image(decorative: image, scale: 1).resizable().scaledToFit()
-                    .clipShape(.rect(cornerRadius: 8))
-                    .shadow(color: .black.opacity(0.16), radius: 10, y: 4)
+                    .asPrint()
             } else {
                 ProgressView()
             }

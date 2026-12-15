@@ -46,14 +46,15 @@ struct PictureBoardView: View {
             }
             .labelsHidden().pickerStyle(.segmented).frame(maxWidth: 530)
             ZStack {
-                RoundedRectangle(cornerRadius: 16).fill(.black.opacity(0.13))
+                // Takes all the room there is, whatever it holds.
+                Color.clear
                 if current == nil {
                     ContentUnavailableView("Pictures unavailable", systemImage: "photo.badge.exclamationmark",
                                            description: Text("Wait for privacy checks to finish. If you removed a picture, select the remaining ones again."))
                 } else if rendered != current {
                     ProgressView()
                 } else if let result {
-                    preview(result).padding(18)
+                    preview(result)
                 } else {
                     ContentUnavailableView("Couldn’t read a picture", systemImage: "photo")
                 }
@@ -94,6 +95,8 @@ struct PictureBoardView: View {
         .disabled(saving)
         .padding(20)
         .frame(minWidth: 710, minHeight: 420)
+        // The same quiet grey the editor shows a picture on, so a white one keeps its edge.
+        .background(.background.secondary)
         .tint(Brand.orange)
         .task(id: current) {
             result = nil
@@ -124,7 +127,10 @@ struct PictureBoardView: View {
                             Rectangle().fill(Brand.orange).frame(width: 2)
                                 .overlay {
                                     Image(systemName: "arrow.left.and.right")
+                                        .font(.system(size: 12, weight: .bold))
                                         .foregroundStyle(.white).padding(8).background(Brand.orange, in: .circle)
+                                        .overlay { Circle().strokeBorder(.white, lineWidth: 1.5) }
+                                        .shadow(color: .black.opacity(0.25), radius: 4, y: 1)
                                 }
                                 .offset(x: x - 1)
                         }
@@ -135,6 +141,7 @@ struct PictureBoardView: View {
                     }
                 }
             }
+            .asPrint()
     }
 
     private func save(_ image: CGImage, for snapshot: PictureBoard.Request) {

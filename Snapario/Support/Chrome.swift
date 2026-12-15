@@ -82,6 +82,14 @@ struct SubtleButtonStyle: ButtonStyle {
     }
 }
 
+extension View {
+    /// How a finished picture is shown in Snapario's own windows: on the window's quiet grey,
+    /// with a small corner and a soft shadow, like a print lying on a table.
+    func asPrint() -> some View {
+        clipShape(.rect(cornerRadius: 8)).shadow(color: .black.opacity(0.16), radius: 10, y: 4)
+    }
+}
+
 extension ButtonStyle where Self == QuietButtonStyle {
     static var quiet: QuietButtonStyle { QuietButtonStyle() }
 }
