@@ -117,6 +117,7 @@ struct EditorBar: View {
             .frame(width: tool == .background ? 82 : 62, height: 46)
             .background(selected ? Brand.orange : Color.primary.opacity(hovering == tool ? 0.08 : 0), in: .rect(cornerRadius: 13))
             .contentShape(.rect)
+            .animation(.easeOut(duration: 0.12), value: hovering)
             .overlay(alignment: .topTrailing) {
                 if count > 0 {
                     Text("\(count)").font(.caption2.bold()).monospacedDigit()

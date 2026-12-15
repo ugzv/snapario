@@ -292,6 +292,7 @@ private struct ShelfButton: View {
                 .frame(width: 24, height: 24)
                 .background(.primary.opacity(hovering ? 0.16 : 0.07), in: .circle)
                 .contentShape(.circle)
+                .animation(.easeOut(duration: 0.12), value: hovering)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }

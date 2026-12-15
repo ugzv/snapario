@@ -107,6 +107,7 @@ private struct ControlButton: View {
                 .frame(width: width, height: Self.height)
                 .background(.white.opacity(hovering ? 0.24 : 0), in: .capsule)
                 .contentShape(.rect)
+                .animation(.easeOut(duration: 0.12), value: hovering)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }

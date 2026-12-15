@@ -4,19 +4,26 @@ import SwiftUI
 // job and to whatever is selected; every other button stays neutral and quiet.
 
 /// Tells a button's look whether the pointer is over it, and fades one that cannot be used.
+/// The look eases in and out, and a pressed button gives a little under the click.
 private struct Hovering<Look: View>: View {
+    var pressed = false
     @ViewBuilder let look: (Bool) -> Look
     @Environment(\.isEnabled) private var enabled
     @State private var hovering = false
 
     var body: some View {
-        look(hovering).opacity(enabled ? 1 : 0.4).onHover { hovering = $0 }
+        look(hovering)
+            .opacity(enabled ? 1 : 0.4)
+            .scaleEffect(pressed ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.12), value: hovering)
+            .animation(.easeOut(duration: 0.1), value: pressed)
+            .onHover { hovering = $0 }
     }
 }
 
 struct QuietButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        Hovering { hovering in
+        Hovering(pressed: configuration.isPressed) { hovering in
             configuration.label
                 .font(.body.weight(.medium))
                 .foregroundStyle(.primary)
@@ -31,7 +38,7 @@ struct QuietButtonStyle: ButtonStyle {
 /// The single main action of a window: Done, Apply, Save.
 struct BrandButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        Hovering { hovering in
+        Hovering(pressed: configuration.isPressed) { hovering in
             configuration.label
                 .font(.body.weight(.semibold))
                 .foregroundStyle(.white)
@@ -52,7 +59,7 @@ struct PillButtonStyle: ButtonStyle {
     static let height: CGFloat = 22
 
     func makeBody(configuration: Configuration) -> some View {
-        Hovering { hovering in
+        Hovering(pressed: configuration.isPressed) { hovering in
             configuration.label
                 .font(.caption.weight(lit || tinted ? .semibold : .medium))
                 .lineLimit(1)

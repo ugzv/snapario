@@ -149,6 +149,7 @@ private struct Choice: View {
             .frame(width: 66, height: 54)
             .background(fill, in: .rect(cornerRadius: 14))
             .contentShape(.rect)
+            .animation(.easeOut(duration: 0.12), value: hovering)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }

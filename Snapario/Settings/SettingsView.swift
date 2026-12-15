@@ -117,6 +117,7 @@ private struct SidebarRow: View {
             .background(selected ? Color.primary.opacity(0.08) : hovering ? Color.primary.opacity(0.04) : Color.clear,
                         in: .rect(cornerRadius: 9))
             .contentShape(.rect(cornerRadius: 9))
+            .animation(.easeOut(duration: 0.12), value: hovering)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }

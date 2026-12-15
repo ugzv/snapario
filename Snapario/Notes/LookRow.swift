@@ -95,6 +95,7 @@ private struct TileLabel: View {
             Image(systemName: symbol).font(.system(size: 15, weight: .medium))
                 .frame(width: 46, height: LookTile.size.height)
                 .background(.primary.opacity(hovering ? 0.1 : 0.05), in: .rect(cornerRadius: 9))
+                .animation(.easeOut(duration: 0.12), value: hovering)
             Text(title).font(.caption)
         }
         .foregroundStyle(.secondary)
