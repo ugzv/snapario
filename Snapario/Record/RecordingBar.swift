@@ -57,7 +57,7 @@ final class RecordingBar: NSPanel {
     }
 }
 
-private struct RecordingBarView: View {
+struct RecordingBarView: View {
     let session: RecordingSession
 
     var body: some View {

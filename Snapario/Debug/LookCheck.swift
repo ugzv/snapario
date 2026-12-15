@@ -25,6 +25,7 @@ extension SelfCheck {
         await drawSelection()
         await drawEditor()
         await drawWindows()
+        await drawEmptyShelf()
     }
 
     // MARK: Scenes
@@ -72,6 +73,16 @@ extension SelfCheck {
         store.selected = store.items.suffix(2).map(\.id)
         await shoot("shelf-selected", size) { shelf() }
         store.selected = []
+    }
+
+    /// Last, since it takes everything off the made-up shelf.
+    private func drawEmptyShelf() async {
+        guard wants("shelf-empty") else { return }
+        store.remove(store.items.map(\.id), forGood: true)
+        await shoot("shelf-empty", CGSize(width: 380, height: 240)) {
+            ShelfView(store: store, layout: ShelfLayout(), actions: ShelfActions(capture: {}, record: {}, more: {}), onClose: {}, onScrolling: { _ in })
+                .fixedSize()
+        }
     }
 
     /// What is drawn over the frozen screen, and the bars on it.
@@ -128,8 +139,18 @@ extension SelfCheck {
         await shoot("bar-screenshot", wide) { bar(state { _ in }) }
         await shoot("bar-video", wide) { bar(state { $0.recording = true }) }
         await shoot("bar-multiple", wide) { bar(state { $0.batch.collecting = true }) }
+        await shoot("bar-multiple-picked", wide) {
+            bar(state {
+                $0.batch.collecting = true
+                $0.batch.picks.toggle(screen: 0, rect: button)
+                $0.batch.picks.toggle(screen: 0, rect: button.offsetBy(dx: -200, dy: 0))
+            })
+        }
         await shoot("bar-marking", wide) {
             MarkingBar(state: state { $0.marking = .init(rect: .zero) }, onUndo: {}, onDone: {}, onCancel: {})
+        }
+        await shoot("bar-recording", wide) {
+            RecordingBarView(session: RecordingSession(area: .zero, window: nil, source: { nil }, onChange: {}, onEnd: { _, _ in }))
         }
     }
 
@@ -197,8 +218,9 @@ extension SelfCheck {
         window.orderFrontRegardless()
         defer { window.close() }
         await pause(seconds)
-        if pointing, let row = Self.rows(in: content).first, let item = row.items.first {
-            row.onHover?(.item(item.id))
+        // The newest picture of the newest set: an older one may be folded away as similar.
+        if pointing, let newest = store.items.last, let row = Self.rows(in: content).first(where: { $0.items.contains { $0.id == newest.id } }) {
+            row.onHover?(.item(newest.id))
             await pause(0.5)
         }
         let shown = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
