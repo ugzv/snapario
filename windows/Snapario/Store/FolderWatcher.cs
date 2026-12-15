@@ -61,9 +61,22 @@ sealed class FolderWatcher : IDisposable
 
     public void Dispose() => watcher.Dispose();
 
-    /// <summary>Where Windows itself saves screenshots: Print Screen with the Windows key, and the Snipping Tool.</summary>
-    public static string? ScreenshotsFolder => Native.KnownFolder(Native.Screenshots)
-        ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Screenshots");
+    /// <summary>
+    /// Where Windows itself saves screenshots: Print Screen with the Windows key, and the Snipping
+    /// Tool. Made when it is missing, as on a new PC before its first screenshot: Windows makes it
+    /// then, and a folder that appears after Snapario started would go unwatched.
+    /// </summary>
+    public static string ScreenshotsFolder
+    {
+        get
+        {
+            var folder = Native.KnownFolder(Native.Screenshots)
+                ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Screenshots");
+            try { Directory.CreateDirectory(folder); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            return folder;
+        }
+    }
 
     public static string? DownloadsFolder => Native.KnownFolder(Native.Downloads);
 }
