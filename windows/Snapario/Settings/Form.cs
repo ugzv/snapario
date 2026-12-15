@@ -42,7 +42,7 @@ static class Form
     public static Image AppIcon(double size)
     {
         var image = new Image { Width = size, Height = size, Stretch = Stretch.Uniform };
-        var path = Path.Combine(AppContext.BaseDirectory, "Assets", "Snapario.ico");
+        var path = Path.Combine(AppContext.BaseDirectory, "Assets", "Snapario.png");
         if (File.Exists(path)) image.Source = new BitmapImage(new Uri(path)) { DecodePixelWidth = (int)(size * 2) };
         AutomationProperties.SetAccessibilityView(image, AccessibilityView.Raw);
         return image;
