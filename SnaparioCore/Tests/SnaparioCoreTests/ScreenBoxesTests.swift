@@ -152,6 +152,26 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
     #expect(!found.contains { $0.kind != .picture && photo.insetBy(dx: -40, dy: 0).intersects($0.rect) && $0.rect.width < 300 }, "\(found.map(\.rect))")
 }
 
+/// Prevents: a photo with a smooth half, such as a bed with white sheets, picked as the half
+/// that has detail. Writing over the plain page beside a picture must not be taken into it.
+@Test func aPhotoWithASmoothHalfIsWhole() {
+    let photo = CGRect(x: 60, y: 60, width: 240, height: 160)
+    let image = canvas { context in
+        context.setFillColor(CGColor(srgbRed: 0.86, green: 0.84, blue: 0.8, alpha: 1))
+        context.fill(photo)
+        grain(context, CGRect(x: 60, y: 60, width: 136, height: 160))
+        // A soft fold across the smooth part, as a sheet has.
+        context.setFillColor(CGColor(srgbRed: 0.8, green: 0.78, blue: 0.75, alpha: 1))
+        context.fill(CGRect(x: 196, y: 130, width: 104, height: 40))
+        // A drawing with grain and no edge, and words right beside it.
+        grain(context, CGRect(x: 380, y: 60, width: 80, height: 160))
+        for line in 0..<6 { write(context, 464, 70 + line * 24, words: 2) }
+    }
+    let pictures = seen(image).filter { $0.kind == .picture }.map(\.rect)
+    #expect(pictures.contains { $0.isClose(to: photo, within: 2) }, "\(pictures)")
+    #expect(pictures.contains { $0.isClose(to: CGRect(x: 380, y: 60, width: 80, height: 160), within: 2) }, "\(pictures)")
+}
+
 /// A thumbnail with smooth sky and ground used to give two different crops depending
 /// on which half the pointer was over. Only the small button has edges of its own.
 @Test func thumbnailBandsAreNotButtons() {

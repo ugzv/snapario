@@ -97,8 +97,9 @@ enum Pictures {
                     return []
                 }
                 let exact = sharpened(rough, reach: side * 3 / 2, width: width, height: height) { difference($0, $1) > 4 }
+                let whole = fitted(exact, near: 2 * scale, width: width, height: height) { difference($0, $1) > 4 }
                 // A gap of two points or more with nothing in it parts two pictures.
-                return parted(exact, gap: 2 * scale, width: width, height: height) { difference($0, $1) <= 2 }
+                return parted(whole, gap: 2 * scale, width: width, height: height) { difference($0, $1) <= 2 }
             }
             .filter { $0.width >= CGFloat(32 * scale) && $0.height >= CGFloat(32 * scale) }
             .map { $0.applying(points).integral }
@@ -204,6 +205,42 @@ enum Pictures {
         let x1 = best(right, limit: width, span: top..<min(bottom, height), pair: across)
         let y0 = best(top, limit: height, span: left..<min(right, width), pair: down)
         let y1 = best(bottom, limit: height, span: left..<min(right, width), pair: down)
+        return CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
+    }
+
+    /// Grain is only where a photo has detail, so a side found by it can lie in the middle of a
+    /// photo with a smooth half. Such a side has more of the photo right outside it, and is
+    /// moved out to the photo's own edge: a straight one with nothing beyond it. In pixels.
+    private static func fitted(
+        _ box: CGRect, near: Int, width: Int, height: Int, changes: (Int, Int) -> Bool
+    ) -> CGRect {
+        var (x0, y0, x1, y1) = (max(Int(box.minX), 0), max(Int(box.minY), 0), min(Int(box.maxX), width), min(Int(box.maxY), height))
+        guard x1 - x0 > 2 * near, y1 - y0 > 2 * near else { return box }
+        // Two flat colours side by side, as where a card ends, are still nothing.
+        func isBlank(column x: Int) -> Bool { (max(y0, 1)..<y1).count { changes($0 * width + x, ($0 - 1) * width + x) } <= 1 }
+        func isBlank(row y: Int) -> Bool { (max(x0, 1)..<x1).count { changes(y * width + $0, y * width + $0 - 1) } <= 1 }
+        /// How much of a side is an edge: the line `at` differs from the one before it.
+        func edge(column x: Int) -> Int { (y0..<y1).count { changes($0 * width + x, $0 * width + x - 1) } }
+        func edge(row y: Int) -> Int { (x0..<x1).count { changes(y * width + $0, (y - 1) * width + $0) } }
+        /// `out` is -1 for the left and the top. `side` is the first line of the picture there,
+        /// or the first one past it for the right and the bottom.
+        func moved(_ side: Int, out: Int, limit: Int, span: Int, most: Int, isBlank: (Int) -> Bool, edge: (Int) -> Int) -> Int {
+            func outside(_ line: Int) -> Int { out < 0 ? line - 1 : line }
+            func inPicture(_ line: Int) -> Bool { line > 0 && line < limit }
+            if (0..<near).contains(where: { !inPicture(outside(side + out * $0)) || isBlank(outside(side + out * $0)) }) { return side }
+            var line = side + out
+            while abs(line - side) <= most, inPicture(outside(line)) {
+                // What ends without an edge of its own is something else beside the photo.
+                if isBlank(outside(line)) { return edge(line) * 5 >= span * 3 ? line : side }
+                line += out
+            }
+            return side
+        }
+        let (wide, tall) = (x1 - x0, y1 - y0)
+        x0 = moved(x0, out: -1, limit: width, span: tall, most: wide, isBlank: isBlank(column:), edge: edge(column:))
+        x1 = moved(x1, out: 1, limit: width, span: tall, most: wide, isBlank: isBlank(column:), edge: edge(column:))
+        y0 = moved(y0, out: -1, limit: height, span: x1 - x0, most: tall, isBlank: isBlank(row:), edge: edge(row:))
+        y1 = moved(y1, out: 1, limit: height, span: x1 - x0, most: tall, isBlank: isBlank(row:), edge: edge(row:))
         return CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
     }
 }
