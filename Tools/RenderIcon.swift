@@ -218,9 +218,10 @@ for (side, name) in [(18, "glyph.png"), (36, "glyph@2x.png")] {
     write(png(side, side) { fill($0, capturePath(share: 0.82, side: CGFloat(side)), .black) }, "\(assets)/Glyph.imageset/\(name)")
 }
 
-// Soften the letters only. Keep the orange dot at full strength.
+// The letters take the opacity of the details they follow on a framed picture (CaptureStrip),
+// so both show the frame through alike and read as one ink. Keep the orange dot at full strength.
 for (name, color) in [("Lockup", NSColor.white), ("LockupDarkInk", ink)] {
-    let signature = Logo(ink: color.withAlphaComponent(0.60))
+    let signature = Logo(ink: color.withAlphaComponent(0.84))
     var page = CGRect(x: 0, y: 0, width: signature.width, height: signature.height)
     let file = root.appendingPathComponent("\(assets)/\(name).imageset/lockup.pdf")
     let pdf = CGContext(file as CFURL, mediaBox: &page, nil)!
