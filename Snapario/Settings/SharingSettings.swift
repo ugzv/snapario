@@ -17,6 +17,12 @@ struct SharingSettings: View {
                         .font(.title3).frame(width: 26)
                     Text(slot.rawValue)
                     Spacer()
+                    // The background itself, small, so the choice shows without reading it.
+                    LookSwatch(frame: library.defaultFrame(for: slot) ?? slot.automatic, thumbnail: nil)
+                        .frame(width: 34, height: 22)
+                        .clipShape(.rect(cornerRadius: 5))
+                        .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.primary.opacity(0.1)) }
+                        .accessibilityHidden(true)
                     Menu(summary(slot, library.defaultFrame(for: slot))) {
                         Button("Automatic") { library.setDefault(nil, for: slot) }
                         Divider()
@@ -34,6 +40,8 @@ struct SharingSettings: View {
                         Button("Customize…") { editing = slot }
                     }
                     .fixedSize()
+                    // One width for the usual names, so the swatches line up down the rows.
+                    .frame(minWidth: 190, alignment: .trailing)
                 }
             }
         } header: {
@@ -99,39 +107,49 @@ struct DefaultStyleEditor: View {
     }
 
     var body: some View {
-        HStack(spacing: 18) {
-            VStack(spacing: 16) {
-                Text(slot.rawValue).font(.title2.bold())
-                ZStack {
-                    RoundedRectangle(cornerRadius: 16).fill(.black.opacity(0.06))
-                    if let preview { Image(decorative: preview, scale: 2).resizable().scaledToFit().padding(12) }
-                    else if ready { Text("Check the canvas size and any imported images.") }
-                    else { ProgressView() }
-                }
-                Text(fallback ? "Wallpaper unavailable. Showing Adaptive instead." : "Sample screenshot")
-                    .font(.caption).foregroundStyle(.secondary)
-                HStack {
-                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                    Spacer()
-                    Button("Set Default") {
-                        StyleLibrary.shared.setDefault(frame, for: slot)
-                        if StyleLibrary.shared.error == nil { dismiss() }
+        VStack(spacing: 16) {
+            HStack(spacing: 18) {
+                VStack(alignment: .leading, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(slot.rawValue).font(.title2.bold())
+                        Text(fallback ? "Wallpaper unavailable. Showing Adaptive instead." : "How new captures of this kind will look.")
+                            .foregroundStyle(.secondary)
                     }
-                    .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
-                    .disabled(!ready || preview == nil)
-                }
-            }
-            ScrollView {
-                VStack(spacing: 16) {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 10) {
-                        LookTiles(frame: $frame, thumbnail: sample)
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 14).fill(.background.secondary)
+                        if let preview {
+                            Image(decorative: preview, scale: 2).resizable().scaledToFit()
+                                .asPrint()
+                                .padding(22)
+                        } else if ready {
+                            Text("Check the canvas size and any imported images.").foregroundStyle(.secondary)
+                        } else {
+                            ProgressView()
+                        }
                     }
-                    StyleControls(frame: $frame, isDefault: true)
                 }
-                .padding(4)
+                ScrollView {
+                    VStack(spacing: 16) {
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 10) {
+                            LookTiles(frame: $frame, thumbnail: sample)
+                        }
+                        StyleControls(frame: $frame, isDefault: true)
+                    }
+                    .padding(4)
+                }
+                .scrollIndicators(.never)
+                .frame(width: 306)
             }
-            .scrollIndicators(.never)
-            .frame(width: 306)
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
+                Button("Set Default") {
+                    StyleLibrary.shared.setDefault(frame, for: slot)
+                    if StyleLibrary.shared.error == nil { dismiss() }
+                }
+                .buttonStyle(.brand).keyboardShortcut(.defaultAction)
+                .disabled(!ready || preview == nil)
+            }
         }
         .padding(20).frame(width: 732, height: 548)
         .background(.background)
