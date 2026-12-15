@@ -144,13 +144,18 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
   from { width: 1%; height: 1%; border-color: #fff; }
   78% { width: 30.6%; height: 34.4%; border-color: #fff; }
 }
-.hero-side { display: grid; justify-items: end; gap: 14px; width: 300px; flex: none; }
-.hero-side .shelf { width: 300px; background: rgb(244 245 248 / 0.84); -webkit-backdrop-filter: blur(30px) saturate(170%); backdrop-filter: blur(30px) saturate(170%); }
+/* The shelf floats over the app it drops into, as it does over any window on a Mac. */
+.hero-side { display: grid; width: 445px; flex: none; }
+.hero-side .shelf { position: relative; z-index: 1; justify-self: end; width: 300px; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.6), 0 0 0 0.5px rgb(0 0 0 / 0.25), 0 34px 80px rgb(0 0 0 / 0.5), 0 10px 24px rgb(0 0 0 / 0.25); background: rgb(244 245 248 / 0.84); -webkit-backdrop-filter: blur(30px) saturate(170%); backdrop-filter: blur(30px) saturate(170%); }
 .hero-side .shelf-list { height: min(300px, 40svh); overflow: auto; scrollbar-width: none; border-radius: 12px; margin: 0 8px; padding: 0; }
 /* WhatsApp, as it looks on a Mac. */
-.hero-chat { display: flex; flex-direction: column; width: 270px; height: min(352px, 44svh); border-radius: 18px; overflow: hidden; background: #efeae2; color: #111b21; font: 400 13.5px/1.35 var(--sys); box-shadow: 0 24px 50px rgb(0 0 0 / 0.32); }
-.hero-chat > p { display: flex; align-items: center; gap: 9px; padding: 9px 12px; background: #f0f2f5; border-bottom: 1px solid rgb(0 0 0 / 0.07); }
-.hero-chat > p img { width: 28px; height: 28px; }
+.hero-chat { display: flex; flex-direction: column; justify-self: start; width: 270px; height: min(372px, 46svh); margin-top: -80px; border-radius: 14px; overflow: hidden; background: #efeae2; color: #111b21; font: 400 13.5px/1.35 var(--sys); box-shadow: 0 24px 50px rgb(0 0 0 / 0.32); }
+.hero-chat > p { display: flex; align-items: center; gap: 7px; padding: 8px 10px; background: #f0f2f5; border-bottom: 1px solid rgb(0 0 0 / 0.07); }
+.hero-chat > p img { width: 24px; height: 24px; }
+.hero-chat .lights { display: flex; gap: 5px; margin-right: 3px; }
+.hero-chat .lights i { width: 10px; height: 10px; border-radius: 50%; background: #ff5f57; }
+.hero-chat .lights i + i { background: #febc2e; }
+.hero-chat .lights i + i + i { background: #28c840; }
 .hero-chat > p span { display: grid; }
 .hero-chat > p small { color: #667781; font-size: 11.5px; }
 /* New messages come in at the bottom and push the old ones up. */
@@ -169,7 +174,7 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .hero-log .waiting { visibility: hidden; }
 .hero-carried { position: absolute; z-index: 5; transform-origin: 0 0; pointer-events: none; }
 .hero-carried img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 10px; box-shadow: 0 0 0 2px #fff, 0 22px 44px rgb(0 0 0 / 0.5); }
-@media (max-height: 760px) { .hero-side { zoom: 0.86; } }
+@media (max-height: 760px), (max-width: 1300px) { .hero-side { zoom: 0.86; } }
 @media (scripting: none) { .hero-side { display: none; } }
 @media (prefers-reduced-motion: no-preference) {
   /* The full stop arrives as a capture does: thrown in, and set down. */
