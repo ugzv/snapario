@@ -25,6 +25,8 @@ private func parts(_ lines: [Reading.Line]) -> [Int] { Reading.paragraphs(of: li
 
 @Test func figureSetApartFromTheLineAboveIsAFactOfItsOwn() {
     #expect(parts(lines(["Ciao Florentina", "2 hrs 17 mins"], step: 26)) == [1, 1])
+    // A price under the name of what it is for, which a click on it used to take along.
+    #expect(parts(lines(["Archive crew", "€60 EUR"], step: 26)) == [1, 1])
 }
 
 @Test func lineBehindAnIconDoesNotGoOnFromTheOneAbove() {

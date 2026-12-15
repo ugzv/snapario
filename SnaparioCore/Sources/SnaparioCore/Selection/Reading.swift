@@ -37,7 +37,8 @@ enum Reading {
             cut = word.hasSuffix("…") || word.hasSuffix("...")
             ends = !cut && word.last.map { !$0.isLetter && !$0.isNumber } ?? false
             symbol = word.count == 1 && word.allSatisfy { !$0.isLetter && !$0.isNumber && !"\"'“”‘’«»([{$€£#@&-–—/|".contains($0) }
-            digit = word.first?.isNumber == true
+            // A price starts with a figure too, behind the sign of its currency.
+            digit = word.first?.isNumber == true || word.first?.isCurrencySymbol == true && word.dropFirst().first?.isNumber == true
             number = digit && (word.last == "." || word.last == ")")
         }
     }
