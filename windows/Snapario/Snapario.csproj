@@ -16,6 +16,8 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <!-- No MSIX: Velopack installs it per user, and it updates itself. -->
     <WindowsPackageType>None</WindowsPackageType>
+    <!-- The Windows App SDK's own packaging tools, so `dotnet` builds it without Visual Studio. -->
+    <EnableMsixTooling>true</EnableMsixTooling>
     <WindowsAppSDKSelfContained Condition="'$(OS)' == 'Windows_NT'">true</WindowsAppSDKSelfContained>
     <SelfContained>true</SelfContained>
     <DefineConstants>$(DefineConstants);DISABLE_XAML_GENERATED_MAIN</DefineConstants>
