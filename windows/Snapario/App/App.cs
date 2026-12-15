@@ -308,6 +308,9 @@ public partial class App : Application, IXamlMetadataProvider
     public async void Quit()
     {
         Store.StopWatchingPaste();
+        // A picture Snapario holds back on the clipboard is drawn now, so it stays after Snapario has gone.
+        try { Windows.ApplicationModel.DataTransfer.Clipboard.Flush(); }
+        catch (Exception) { }
         // The file is only whole once the recording has been stopped and saved.
         await Capture.FinishRecording();
         await Store.Idle();

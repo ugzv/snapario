@@ -65,6 +65,8 @@ sealed class Board : IBoard
         package.SetStorageItems(Items([file]));
         package.SetBitmap(RandomAccessStreamReference.CreateFromStream(Stream(png)));
         Put(package, history: true);
+        // Kept on the clipboard after Snapario quits.
+        Clipboard.Flush();
         return ChangeCount;
     }
 
@@ -82,6 +84,8 @@ sealed class Board : IBoard
             }
             finally { deferral.Complete(); }
         });
+        // Not flushed: a flush asks for every format at once, which would look like a paste. The
+        // app flushes it as it quits, so the picture outlives it.
         Put(package, history: false);
         return ChangeCount;
     }
@@ -97,11 +101,8 @@ sealed class Board : IBoard
         return package;
     }
 
-    static void Put(DataPackage package, bool history)
-    {
+    static void Put(DataPackage package, bool history) =>
         Clipboard.SetContentWithOptions(package, new ClipboardContentOptions { IsAllowedInHistory = history, IsRoamable = false });
-        Clipboard.Flush();
-    }
 
     static List<IStorageItem> Items(IEnumerable<string> files) =>
         files.Select(f => (IStorageItem)StorageFile.GetFileFromPathAsync(f).AsTask().GetAwaiter().GetResult()).ToList();
