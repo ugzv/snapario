@@ -80,7 +80,19 @@ The agent server is a separate process that reads the saved shelf.
 
 ## Release and website
 
-`Tools/release.sh --publish` builds, signs and notarizes the app and uploads `Snapario.dmg` as a GitHub release, with the `appcast.xml` that tells installed copies about it. They download it with [Sparkle](https://sparkle-project.org), check that it is signed with our key, and install it when the Mac locks or Snapario quits. The private key is in the Keychain. Without it no installed copy can be updated.
+`Tools/release.sh` builds, signs and notarizes the Mac app and writes `Snapario.dmg` and `appcast.xml`. Installed copies download it with [Sparkle](https://sparkle-project.org), check that it is signed with our key, and install it when the Mac locks or Snapario quits. The private key is in the Keychain.
+
+The website links to files on the latest GitHub release. Keep it on the previous version until both platforms are ready. From a clean, pushed `main`, prepare a draft (`Tools/release.sh --publish` would publish the Mac files immediately).
+
+```bash
+Tools/release.sh
+tag="v0.1.$(git rev-list --count HEAD)"
+git push origin "HEAD:refs/tags/$tag"
+gh release create "$tag" .build/release/Snapario.dmg .build/release/feed/appcast.xml --verify-tag --draft --title "Snapario ${tag#v}" --generate-notes
+gh workflow run windows-release.yml -f tag="$tag"
+```
+
+Wait for **Windows release**. It installs and starts each build on its own architecture, then adds the Windows files to the draft. Check that both `Snapario-win-*-Setup.exe` installers, both `releases.win-*.json` feeds and the packages they list are there before running `gh release edit "$tag" --draft=false --latest`. The Windows installers are unsigned.
 
 `Tools/install.sh` gives the build a number that counts as newer than the released copy, so it isn't replaced by an update.
 
