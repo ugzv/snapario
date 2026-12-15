@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Microsoft.UI.Dispatching;
 using Snapario.Core;
 using Snapario.Platform;
 using static Snapario.Platform.Native;
@@ -23,16 +24,42 @@ sealed class ClipboardWatcher : IDisposable
     /// <summary>Snapario's own copies come back as a change too; they carry this mark.</summary>
     public static readonly uint OwnMark = RegisterClipboardFormat("Snapario.Own");
 
+    /// <summary>
+    /// How long a change rests before it is read. An app that copies often opens the clipboard again
+    /// at once, to flush what it put there; holding the clipboard then, and asking that app for its
+    /// picture, makes its copy fail.
+    /// </summary>
+    static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(250);
+    const int Tries = 4;
+    readonly DispatcherQueueTimer wait;
+    int triesLeft;
+
     public ClipboardWatcher(Action<byte[], int, int> onImage)
     {
         this.onImage = onImage;
-        MessageWindow.Shared.ClipboardChanged += Check;
+        wait = App.Current!.Queue.CreateTimer();
+        wait.Interval = Settle;
+        wait.IsRepeating = false;
+        wait.Tick += (_, _) => Check();
+        MessageWindow.Shared.ClipboardChanged += Changed;
         AddClipboardFormatListener(MessageWindow.Shared.Handle);
+    }
+
+    void Changed()
+    {
+        triesLeft = Tries;
+        wait.Stop();
+        wait.Start();
     }
 
     void Check()
     {
-        if (!OpenClipboard(MessageWindow.Shared.Handle)) return;
+        if (!OpenClipboard(MessageWindow.Shared.Handle))
+        {
+            // Someone else has it open: look again in a moment.
+            if (--triesLeft > 0) wait.Start();
+            return;
+        }
         byte[]? data = null;
         try
         {
@@ -87,6 +114,7 @@ sealed class ClipboardWatcher : IDisposable
     public void Dispose()
     {
         RemoveClipboardFormatListener(MessageWindow.Shared.Handle);
-        MessageWindow.Shared.ClipboardChanged -= Check;
+        MessageWindow.Shared.ClipboardChanged -= Changed;
+        wait.Stop();
     }
 }
