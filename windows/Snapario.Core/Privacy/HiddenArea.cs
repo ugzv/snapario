@@ -1,0 +1,114 @@
+using System.Text.Json.Serialization;
+
+namespace Snapario.Core;
+
+/// <summary>
+/// What can be hidden on its own: private details, or other people's names. The main hide button
+/// is for the first. One value can also stand for both.
+/// </summary>
+[Flags]
+public enum PrivacyLevel
+{
+    None = 0,
+    Details = 1,
+    People = 2,
+}
+
+public static class PrivacyLevels
+{
+    public static readonly PrivacyLevel[] Each = [PrivacyLevel.Details, PrivacyLevel.People];
+
+    /// <summary>Swift's <c>contains</c> on an option set: every part of <paramref name="part"/> is in it.</summary>
+    public static bool Contains(this PrivacyLevel level, PrivacyLevel part) => (level & part) == part;
+}
+
+/// <summary>A box on a picture that is covered up before the picture is handed out.</summary>
+public record struct HiddenArea
+{
+    [JsonRequired]
+    public Guid Id { get; set; }
+    /// <summary>The box in shares of the picture.</summary>
+    [JsonRequired]
+    public double X { get; set; }
+    [JsonRequired]
+    public double Y { get; set; }
+    [JsonRequired]
+    public double Width { get; set; }
+    [JsonRequired]
+    public double Height { get; set; }
+    /// <summary>
+    /// Harmless text to show in place of what was there, such as "name@example.com". Without
+    /// one, the box is pixelated.
+    /// </summary>
+    public string? StandIn { get; set; }
+    /// <summary>True while the part is shown after all. The box is kept, so it can be hidden again.</summary>
+    public bool? Off { get; set; }
+    /// <summary>True for another person's name, which is a level of its own.</summary>
+    public bool? Person { get; set; }
+    /// <summary>
+    /// True for the profile picture beside a hidden name. It is shown melted into a few soft
+    /// patches of colour, and belongs to the same level as the name.
+    /// </summary>
+    public bool? Face { get; set; }
+
+    [JsonIgnore]
+    public readonly PrivacyLevel Level => Person == true ? PrivacyLevel.People : PrivacyLevel.Details;
+
+    /// <summary>Found by Snapario, not drawn by hand.</summary>
+    [JsonIgnore]
+    public readonly bool WasFound => StandIn != null || Face == true;
+
+    /// <summary>In shares of the picture.</summary>
+    [JsonIgnore]
+    public readonly Rect Rect => new(X, Y, Width, Height);
+
+    /// <summary>True when two boxes cover mostly the same spot, so the same detail is not hidden twice.</summary>
+    public readonly bool Overlaps(HiddenArea other)
+    {
+        var shared = Rect.Intersection(other.Rect);
+        if (shared.IsNull) return false;
+        return shared.Width * shared.Height > 0.5 * Math.Min(Width * Height, other.Width * other.Height);
+    }
+
+    public HiddenArea(Rect rect, string? standIn = null, bool? off = null, bool? person = null, bool? face = null)
+    {
+        Id = Guid.NewGuid();
+        (X, Y, Width, Height) = (rect.MinX, rect.MinY, rect.Width, rect.Height);
+        StandIn = standIn;
+        Off = off;
+        Person = person;
+        Face = face;
+    }
+}
+
+public static class HiddenAreas
+{
+    /// <summary>Of what a search found, the areas not on file here yet.</summary>
+    public static HiddenArea[] New(this IEnumerable<HiddenArea> known, IEnumerable<HiddenArea> found)
+    {
+        var list = known.ToArray();
+        return found.Where(area => !list.Any(k => k.Overlaps(area))).ToArray();
+    }
+
+    /// <summary>The areas that are covered right now.</summary>
+    public static HiddenArea[] Covered(this IEnumerable<HiddenArea> areas) => areas.Where(a => a.Off != true).ToArray();
+
+    /// <summary>
+    /// What one hide button is about: the areas of its level, with <paramref name="onlyFound"/> without those
+    /// drawn by hand.
+    /// </summary>
+    public static HiddenArea[] At(this IEnumerable<HiddenArea> areas, PrivacyLevel level, bool onlyFound = false) =>
+        areas.Where(a => level.Contains(a.Level) && (a.WasFound || !onlyFound)).ToArray();
+
+    /// <summary>The same list with all of <paramref name="some"/> switched on or off.</summary>
+    public static HiddenArea[] Switching(this IEnumerable<HiddenArea> areas, IEnumerable<HiddenArea> some, bool off)
+    {
+        var ids = some.Select(a => a.Id).ToHashSet();
+        return areas.Select(area =>
+        {
+            if (!ids.Contains(area.Id)) return area;
+            area.Off = off ? true : null;
+            return area;
+        }).ToArray();
+    }
+}

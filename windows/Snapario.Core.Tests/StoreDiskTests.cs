@@ -1,0 +1,219 @@
+using SkiaSharp;
+
+namespace Snapario.Core.Tests;
+
+/// <summary>Where the shelf is kept, the lists in it, and the library of designs beside it.</summary>
+public class StoreDiskTests
+{
+    [Fact]
+    public void TheShelfLivesInLocalAppDataUnlessToldOtherwise()
+    {
+        var other = Environment.GetEnvironmentVariable("SNAPARIO_DATA");
+        if (string.IsNullOrEmpty(other))
+            Assert.EndsWith(Path.Combine("Snapario", "Data"), ShelfDisk.DefaultFolder);
+        else
+            Assert.Equal(other, ShelfDisk.DefaultFolder);
+        var disk = new ShelfDisk(@"C:\Temp\Shelf");
+        Assert.Equal(@"C:\Temp\Shelf", disk.Folder);
+        Assert.Equal(new[] { "Captures", "Exports", "Agent", "Favicons" }, new[] { disk.Captures, disk.Exports, disk.Agent, disk.Favicons }.Select(Path.GetFileName));
+    }
+
+    [Fact]
+    public Task TheListsAreSavedWholeAndReadBack() => StoreFixture.Run(f =>
+    {
+        var item = new ShelfItem(@"C:\Users\ana\Pictures\a.png", ShelfItem.Kinds.Image, ShelfItem.Sources.Dropped, DateTimeOffset.Now) { Title = "a", Markers = [new Marker(0.1, 0.2, "note")] };
+        f.Disk.Save([item]);
+        f.Disk.Save([new HideRule(new HideRule.Sources.Site("example.com"), "example.com", PrivacyLevel.Details | PrivacyLevel.People)]);
+        f.Disk.Save(new Dictionary<string, string> { ["example.com"] = "snapario" });
+        var read = f.Disk.Items().Single();
+        Assert.Equal((item.Id, item.Url, item.Title), (read.Id, read.Url, read.Title));
+        Assert.Equal("note", read.Markers![0].Note);
+        Assert.Equal(PrivacyLevel.Details | PrivacyLevel.People, f.Disk.Rules().Single().Levels);
+        Assert.Equal("snapario", f.Disk.Sites()["example.com"]);
+        // A write leaves no half-written or spare file behind.
+        Assert.Equal(new[] { "hide-rules.json", "items.json", "project-sites.json" }, Directory.GetFiles(f.Disk.Folder).Select(Path.GetFileName).Order());
+    });
+
+    [Fact]
+    public Task ListsThatAreMissingAreEmptyAndOnesThatAreBrokenAreKeptAsTheyWere() => StoreFixture.Run(f =>
+    {
+        Assert.Empty(f.Disk.Items());
+        Assert.Empty(f.Disk.Rules());
+        Assert.Empty(f.Disk.Sites());
+        Directory.CreateDirectory(f.Disk.Folder);
+        File.WriteAllText(Path.Combine(f.Disk.Folder, "hide-rules.json"), "{ not a list");
+        var loaded = f.Disk.Load();
+        Assert.Empty(loaded.Rules);
+        Assert.Equal("Some privacy rules didn\u2019t load. Check Settings \u2192 Privacy.", loaded.Notice);
+        Assert.Single(Directory.GetFiles(f.Disk.Folder, "hide-rules (unreadable *).json"));
+    });
+
+    [Fact]
+    public Task AReaderNeverSeesAHalfWrittenListWhileTheAppSaves() => StoreFixture.Run(async f =>
+    {
+        var items = Enumerable.Range(0, 200).Select(n => new ShelfItem($"C:\\x\\{n}.png", ShelfItem.Kinds.File, ShelfItem.Sources.Dropped, DateTimeOffset.Now)).ToArray();
+        f.Disk.Save(items);
+        var writing = Task.Run(() => { for (var i = 0; i < 60; i++) f.Disk.Save(items.Take(100 + i)); });
+        var agent = new ShelfDisk(f.Disk.Folder);
+        while (!writing.IsCompleted)
+        {
+            Assert.True(agent.Items().Count >= 100);
+        }
+        await writing;
+    });
+
+    [Fact]
+    public Task ANameThatIsTakenGetsANumber() => StoreFixture.Run(f =>
+    {
+        Directory.CreateDirectory(f.Disk.Captures);
+        var first = ShelfDisk.Unused(f.Disk.Captures, "Inbox", "png");
+        Assert.Equal("Inbox.png", Path.GetFileName(first));
+        File.WriteAllText(first, "");
+        File.WriteAllText(Path.Combine(f.Disk.Captures, "Inbox 2.png"), "");
+        Assert.Equal("Inbox 3.png", Path.GetFileName(ShelfDisk.Unused(f.Disk.Captures, "Inbox", "png")));
+        // Windows allows no colon, slash or quote in a file name, and no dot at the end.
+        Assert.Equal("Re Quarterly plan", Path.GetFileNameWithoutExtension(ShelfDisk.Unused(f.Disk.Captures, "Re: Quarterly/plan...", "png")));
+        Assert.Equal("Untitled", PathText.SafeFileName("???"));
+    });
+
+    [Fact]
+    public Task ANewPictureIsSavedUnderAReadableNameAndAnItemIsMadeForIt() => StoreFixture.Run(f =>
+    {
+        var item = f.Disk.Keep(StoreFixture.Png(30, 20, SKColors.Red), 30, 20)!.Value;
+        Assert.StartsWith("Screenshot ", Path.GetFileName(item.Url));
+        Assert.True(File.Exists(item.Url));
+        Assert.Equal((ShelfItem.Kinds.Image, ShelfItem.Sources.Snapario, true, 30, 20), (item.Kind, item.Source, item.OwnsFile, item.PixelWidth ?? 0, item.PixelHeight ?? 0));
+        Assert.Null(f.Disk.Keep(null, 1, 1));
+        var export = f.Disk.NewExportFolder(item.Id);
+        Assert.StartsWith(ShelfIds.Text(item.Id) + "-", Path.GetFileName(export));
+        Assert.NotEqual(export, f.Disk.NewExportFolder(item.Id));
+        Directory.CreateDirectory(export);
+        f.Disk.ClearExports();
+        Assert.False(Directory.Exists(f.Disk.Exports));
+    });
+
+    // MARK: Key frames
+
+    [Fact]
+    public Task KeyFramesAreReadFromTheFolderOfTheirRecording() => StoreFixture.Run(f =>
+    {
+        var id = Guid.NewGuid();
+        var folder = KeyFrames.FolderFor(f.Disk.Folder, id);
+        Assert.Equal(Path.Combine(f.Disk.Folder, "Frames", ShelfIds.Text(id)), folder);
+        Assert.Empty(KeyFrames.Read(folder));
+        Directory.CreateDirectory(folder);
+        foreach (var n in new[] { 10, 2, 1 }) File.WriteAllBytes(Path.Combine(folder, $"Frame {n}.png"), StoreFixture.Png(4, 4, SKColors.Red));
+        // Without the index, the order of the pictures still tells which came first.
+        Assert.Equal(new[] { "Frame 1.png", "Frame 2.png", "Frame 10.png" }, KeyFrames.Read(folder).Select(k => Path.GetFileName(k.File)));
+        KeyFrames.Write(folder, [new KeyFrame(0, Path.Combine(folder, "Frame 1.png")), new KeyFrame(2.5, Path.Combine(folder, "Frame 2.png")), new KeyFrame(9, Path.Combine(folder, "Frame 9.png"))]);
+        var read = KeyFrames.Read(folder);
+        // A listed picture that is gone is left out.
+        Assert.Equal(new[] { (0.0, "Frame 1.png"), (2.5, "Frame 2.png") }, read.Select(k => (k.Seconds, Path.GetFileName(k.File))));
+    });
+
+    // MARK: The library of designs
+
+    [Fact]
+    public Task PresetsAndDefaultsSurviveARestartAndAWindowDefaultIsUsedAtCaptureTime() => StoreFixture.Run(async f =>
+    {
+        var library = new StyleLibrary(f.Disk.Folder);
+        var first = f.Picture("first", 50, 30, SKColors.Red);
+        var second = f.Picture("second", 50, 30, SKColors.Blue);
+        var wallpaper = await library.Load(second, logo: false);
+        var logo = await library.Load(first, logo: true);
+        Assert.NotNull(wallpaper);
+        Assert.NotNull(logo);
+        var design = new CaptureFrame(CaptureFrame.Backgrounds.Custom)
+        {
+            Wallpaper = wallpaper, Watermark = logo, Blur = 0.02, Canvas = CaptureFrame.Canvases.Custom,
+            CustomSize = new Size(720, 480), Footer = true,
+        };
+        library.Save(design, "Example");
+        library.SetDefault(design, StyleLibrary.Slots.Window);
+
+        var loaded = new StyleLibrary(f.Disk.Folder);
+        Assert.Equal(design, loaded.Presets.Single().Frame);
+        Assert.Equal(design, loaded.DefaultFrame(StyleLibrary.Slots.Window));
+        Assert.Equal(new[] { "first", "second" }, loaded.Assets.Select(a => a.Name).Order());
+        var shot = StoreFixture.Shot(window: 1);
+        Assert.Equal(design, loaded.FrameFor(shot));
+        // Other kinds of capture keep what they had.
+        Assert.Equal(CaptureFrame.Backgrounds.Adaptive, loaded.FrameFor(shot with { WindowID = null, Frame = new CaptureFrame(CaptureFrame.Backgrounds.Adaptive) }).Background);
+        Assert.Equal(CaptureFrame.Backgrounds.Clean, loaded.FrameFor(shot with { WindowID = null }).Background);
+    });
+
+    [Fact]
+    public Task AnImportedPictureIsKeptOnceUnderANameMadeFromItsBytes() => StoreFixture.Run(f =>
+    {
+        var one = PixelImage.Draw(10, 10, c => c.Clear(SKColors.Green));
+        var folder = Path.Combine(f.Root, "images");
+        var id = StyleLibrary.Keep(one, folder)!.Value;
+        Assert.Equal(id, StyleLibrary.Keep(one, folder));
+        Assert.Single(Directory.GetFiles(folder));
+        Assert.NotEqual(id, StyleLibrary.Keep(PixelImage.Draw(10, 10, c => c.Clear(SKColors.Red)), folder));
+        Assert.Equal(Path.Combine(folder, ShelfIds.Text(id) + ".png"), Directory.GetFiles(folder).First(p => p.Contains(ShelfIds.Text(id))));
+    });
+
+    [Fact]
+    public Task APictureThatCannotBeImportedSaysSo() => StoreFixture.Run(async f =>
+    {
+        var library = new StyleLibrary(f.Disk.Folder);
+        var text = Path.Combine(f.Root, "not a picture.png");
+        File.WriteAllText(text, "no");
+        Assert.Null(await library.Load(text, logo: false));
+        Assert.Equal("Couldn\u2019t import this picture. Try another image.", library.Error);
+        Assert.Empty(library.Assets);
+    });
+
+    [Fact]
+    public Task PresetNamesAreCutAndMadeUnique() => StoreFixture.Run(f =>
+    {
+        var library = new StyleLibrary(f.Disk.Folder);
+        library.Save(new CaptureFrame(), "   ");
+        Assert.Empty(library.Presets);
+        library.Save(new CaptureFrame(), "Calm");
+        library.Save(new CaptureFrame(), "Calm");
+        library.Save(new CaptureFrame(), new string('x', 80));
+        Assert.Equal(new[] { "Calm", "Calm 2", new string('x', 48) }, library.Presets.Select(p => p.Name));
+        library.RemovePreset(library.Presets[0].Id);
+        Assert.Equal(2, new StyleLibrary(f.Disk.Folder).Presets.Count);
+    });
+
+    [Fact]
+    public Task ALibraryThatCannotBeReadIsNeverWrittenOver() => StoreFixture.Run(f =>
+    {
+        Directory.CreateDirectory(f.Disk.Folder);
+        var file = Path.Combine(f.Disk.Folder, "styles.json");
+        File.WriteAllText(file, "{ broken");
+        var library = new StyleLibrary(f.Disk.Folder);
+        library.Save(new CaptureFrame(), "New");
+        Assert.Equal("{ broken", File.ReadAllText(file));
+        Assert.Equal("Couldn\u2019t read the style library. Your previous styles are still on disk.", library.Error);
+        Assert.Empty(library.Presets);
+    });
+
+    [Fact]
+    public Task CleaningUpKeepsWhatAnItemAPresetOrAnAssetStillUses() => StoreFixture.Run(async f =>
+    {
+        var library = new StyleLibrary(f.Disk.Folder);
+        var folder = library.Folder;
+        Guid Keep(SKColor color) => StyleLibrary.Keep(PixelImage.Draw(8, 8, c => c.Clear(color)), folder)!.Value;
+        var inAsset = (await library.Load(f.Picture("asset", 9, 9, SKColors.Red), logo: true))!.Value;
+        var inItemFrame = Keep(SKColors.Blue);
+        var inDesktop = Keep(SKColors.Green);
+        var inPreset = Keep(SKColors.Yellow);
+        var unused = Keep(SKColors.Black);
+        library.Save(new CaptureFrame(CaptureFrame.Backgrounds.Custom) { Wallpaper = inPreset }, "Preset");
+        var item = new ShelfItem("C:\\a.png", ShelfItem.Kinds.Image, ShelfItem.Sources.Snapario, DateTimeOffset.Now)
+        {
+            Frame = new CaptureFrame(CaptureFrame.Backgrounds.Custom) { Watermark = inItemFrame },
+            DesktopImage = inDesktop,
+        };
+        library.CleanUp([item]);
+        Assert.True(File.Exists(library.Url(inAsset)));
+        Assert.True(File.Exists(library.Url(inItemFrame)));
+        Assert.True(File.Exists(library.Url(inDesktop)));
+        Assert.True(File.Exists(library.Url(inPreset)));
+        Assert.False(File.Exists(library.Url(unused)));
+    });
+}

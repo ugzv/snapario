@@ -1,0 +1,240 @@
+using System.Globalization;
+
+namespace Snapario.Core;
+
+/// <summary>Handing items to other apps: by drag, by the clipboard, and as text.</summary>
+public sealed partial class ShelfStore
+{
+    /// <summary>
+    /// The file to give another app for this item: the dressed-up picture when there is one.
+    /// Null when something on it is hidden and the covered picture could not be made.
+    /// </summary>
+    public string? FileFor(ShelfItem item) => Exports.FileFor(Item(item.Id) ?? item);
+
+    /// <summary>Puts the files on the clipboard, the non-drag way to use a set.</summary>
+    public void Copy(IReadOnlyList<ShelfItem> picked)
+    {
+        var files = picked.Select(i => (i.Id, File: FileFor(i))).Where(f => f.File is not null).ToList();
+        if (files.Count == 0)
+        {
+            Show("Nothing copied. Try again when ready.");
+            return;
+        }
+        if (files.Count < picked.Count) Show($"Copied {files.Count} of {picked.Count}. The rest aren’t ready.");
+        platform.Board.Clear();
+        platform.Board.SetFiles(files.Select(f => f.File!).ToList());
+        MarkUsed(files.Select(f => f.Id).ToList());
+    }
+
+    /// <summary>
+    /// Call after items were dropped into another app. Marks them used, and when they carry
+    /// notes, puts the notes on the clipboard so one paste adds them next to the pictures.
+    /// </summary>
+    public void DidDragOut(IReadOnlyList<ShelfItem> picked)
+    {
+        var current = picked.Select(i => Item(i.Id)).Where(i => i is not null).Select(i => i!.Value).ToList();
+        if (current.Any(i => (i.Markers ?? []).Any(m => m.Note.Length != 0)))
+        {
+            platform.Board.Clear();
+            platform.Board.SetText(Details(current));
+            Show("Notes copied. Press Ctrl+V to paste them.");
+        }
+        MarkUsed(picked.Select(i => i.Id).ToList());
+    }
+
+    public void CopyDetails(IReadOnlyList<ShelfItem> picked)
+    {
+        platform.Board.Clear();
+        platform.Board.SetText(Details(picked));
+        Show("Details copied.");
+    }
+
+    /// <summary>
+    /// The same information as text, for pasting next to the pictures: what each one shows,
+    /// where it came from, and the notes on it. With <paramref name="file"/>, each entry also
+    /// names the file to read, for an agent that fetches the shelf itself.
+    /// </summary>
+    public static string Details(
+        IEnumerable<ShelfItem> picked, Func<ShelfItem, IReadOnlyList<KeyFrame>>? frames = null, Func<ShelfItem, string?>? file = null)
+    {
+        return string.Join("\n", picked.Select((item, index) =>
+        {
+            var lines = new List<string> { $"{index + 1}. " + item.OutgoingTitle };
+            if (file is not null) lines.Add("   File: " + (file(item) ?? "unavailable for sharing"));
+            // For the agent, which may be working in that very folder.
+            if (file is not null && item.Project is string project && !item.KeepsWordsIn
+                && project.ToLowerInvariant() != item.SourceHost?.ToLowerInvariant()) lines.Add($"   Project: {project}");
+            var number = 0;
+            foreach (var frame in frames?.Invoke(item) ?? [])
+            {
+                number++;
+                // Frames written without their times are still told apart by their order.
+                lines.Add(frame.Seconds < 0
+                    ? $"   Frame {number}: {frame.File}"
+                    : $"   Frame at {frame.Seconds.ToString("0.0", CultureInfo.InvariantCulture)} s: {frame.File}");
+            }
+            var notes = item.Markers ?? [];
+            for (var n = 0; n < notes.Length; n++)
+                if (SwiftSupport.TrimBlanks(notes[n].Note).Length != 0) lines.Add($"   ({n + 1}) {notes[n].Note}");
+            return string.Join("\n", lines);
+        }));
+    }
+
+    /// <summary>Puts the moments of a recording on the clipboard as pictures.</summary>
+    public void CopyKeyFrames(Guid id)
+    {
+        if (Item(id) is not ShelfItem item || item.Kind != ShelfItem.Kinds.Video) return;
+        Show("Finding key frames…");
+        ui.Track(KeyFramesAsync(id, item));
+    }
+
+    async Task KeyFramesAsync(Guid id, ShelfItem item)
+    {
+        await ui.Yield();
+        // The ones made when the recording was saved, or else new ones.
+        IReadOnlyList<KeyFrame> frames = KeyFrames.Read(disk.FramesFor(id));
+        if (frames.Count == 0) frames = await platform.Frames.Write(item.Url, disk.NewExportFolder(id)).ConfigureAwait(false);
+        await ui.Switch();
+        if (frames.Count == 0)
+        {
+            Show("Couldn’t extract key frames.");
+            return;
+        }
+        platform.Board.Clear();
+        platform.Board.SetFiles(frames.Select(f => f.File).ToList());
+        MarkUsed([id]);
+        Show(frames.Count == 1 ? "1 key frame copied." : $"{frames.Count} key frames copied.");
+    }
+
+    // MARK: The dressed-up pictures
+
+    /// <summary>
+    /// Makes the dressed-up pictures these items still lack, ahead of a drag. Each one is a
+    /// full-size picture drawn and written out, so only pictures about to be used get one: the
+    /// sets in the main list, and a row once the pointer is on it.
+    /// </summary>
+    public void PrepareExports(IEnumerable<ShelfItem> picked)
+    {
+        foreach (var item in picked.ToArray())
+            if (Exports.Lacks(item)) RefreshExport(item.Id);
+    }
+
+    public void PrepareCurrentExports()
+    {
+        var now = DateTimeOffset.Now;
+        PrepareExports(Sets.Where(s => Grouper.IsCurrent(s, now)).SelectMany(s => s.Items));
+    }
+
+    /// <summary>Call after an export option changed: every dressed-up picture is now out of date.</summary>
+    public void RefreshAllExports()
+    {
+        foreach (var id in Exports.ForgetAll()) RefreshExport(id);
+        PrepareCurrentExports();
+    }
+
+    /// <summary>Remakes an item's dressed-up picture after its markers or context changed.</summary>
+    public void RefreshExport(Guid id)
+    {
+        if (Item(id) is not ShelfItem item || item.Kind != ShelfItem.Kinds.Image) return;
+        Exports.Remake(item, (made, desktop) =>
+        {
+            if (desktop is Guid wallpaper && item.DesktopImage is null) Record(id, (ref ShelfItem i) => i.DesktopImage = wallpaper);
+            ExportMade(made, id);
+        });
+    }
+
+    /// <summary>
+    /// The clipboard should hold the picture as it is now: with its notes and context. It is
+    /// replaced when the user just noted this picture, or while it still holds this same
+    /// capture and nothing else was copied since.
+    /// </summary>
+    void ExportMade(string? made, Guid id)
+    {
+        var stillOurs = Clipboard.Item == id && Clipboard.Holds;
+        var asked = awaitingClipboard.Remove(id, out var message);
+        if (Item(id) is not ShelfItem current || current.AwaitingCheck == true) return;
+        if (stillOurs && Clipboard.ForAgent && !asked)
+        {
+            CopyForAgent(id, refreshing: true);
+            return;
+        }
+        var file = Annotator.HasAdditions(current, Exports.Options) ? made : current.Handout(null);
+        if (file is not null && (asked || stillOurs))
+        {
+            PutOnClipboard(current, file);
+            if (message is not null) Show(message);
+        }
+        else if (made is null && asked)
+        {
+            Show("Couldn’t copy the edited picture.");
+        }
+        else if (made is null && stillOurs && Item(id)?.KeepsWordsIn == true)
+        {
+            // What is on the clipboard still shows what was just hidden.
+            platform.Board.Clear();
+            Show("Couldn’t hide private details. Clipboard cleared.");
+        }
+    }
+
+    // MARK: The clipboard
+
+    /// <summary>
+    /// Puts the finished picture on the clipboard, since marking a picture up is nearly always
+    /// followed by sending it. Waits for the picture when it is still being made.
+    /// </summary>
+    public void CopyFinishedPicture(Guid id, string message = "Picture copied.")
+    {
+        if (Item(id) is not ShelfItem item || item.AwaitingCheck == true) return;
+        if (!Annotator.HasAdditions(item, Exports.Options))
+        {
+            if (item.Handout(null) is string file) PutOnClipboard(item, file);
+            return;
+        }
+        awaitingClipboard[id] = message;
+        if (!Exports.IsRemaking(id)) RefreshExport(id);
+    }
+
+    /// <summary>
+    /// For chat clients that accept a paste instead of an MCP request. A later export refresh
+    /// must not accidentally add the presentation layers back.
+    /// </summary>
+    public void CopyForAgent(Guid id, bool refreshing = false)
+    {
+        if (Item(id) is not ShelfItem item || !item.IsReadyPicture) return;
+        var board = platform.Board;
+        // Retire the previous capture before rendering. Its in-flight refresh would otherwise
+        // win the race with this explicit clipboard request.
+        if (!refreshing) awaitingClipboard.Remove(id);
+        if (!refreshing || item.KeepsWordsIn) board.Clear();
+        var revision = board.ChangeCount;
+        var folder = disk.NewExportFolder(id);
+        ui.Track(CopyForAgentAsync(item, id, refreshing, revision, folder));
+    }
+
+    async Task CopyForAgentAsync(ShelfItem item, Guid id, bool refreshing, long revision, string folder)
+    {
+        await ui.Yield();
+        var file = await Task.Run(() => Annotator.Export(item, Annotator.Options.Agent, folder)).ConfigureAwait(false);
+        await ui.Switch();
+        if (revision != platform.Board.ChangeCount || Item(id) is not ShelfItem current || current.Url != item.Url
+            || current.AwaitingCheck == true || !current.Covered.SequenceEqual(item.Covered) || current.KeepsWordsIn != item.KeepsWordsIn
+            || !(current.Markers ?? []).SequenceEqual(item.Markers ?? []) || file is null)
+        {
+            DeleteFolder(folder);
+            if (!refreshing) Show("Couldn’t copy the picture. Try again.");
+            return;
+        }
+        PutOnClipboard(item, file, forAgent: true);
+        if (!refreshing) Show("PNG copied for your agent.");
+    }
+
+    /// <summary>Puts an item on the clipboard. A paste of it counts as a use, like a drag.</summary>
+    public void PutOnClipboard(ShelfItem item, string file, bool forAgent = false)
+    {
+        var id = item.Id;
+        Clipboard.Put(file, id, forAgent, () => MarkUsed([id]));
+    }
+
+    /// <summary>Call before quitting: the system then asks for what is on the clipboard, which is no paste.</summary>
+    public void StopWatchingPaste() => Clipboard.StopWatching();
+}

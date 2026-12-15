@@ -1,0 +1,485 @@
+namespace Snapario.Core;
+
+/// <summary>Changes an item in place, as Swift's <c>(inout ShelfItem) -> Void</c> does.</summary>
+public delegate void ItemChange(ref ShelfItem item);
+
+/// <summary>
+/// Holds the shelf's items and saves them between launches. This file keeps the list itself;
+/// what else the shelf does is in the files beside it: taking things in, handing them out,
+/// hiding private details and naming pictures.
+///
+/// Use it from one thread, the one it was made on. Work that runs on the thread pool, such
+/// as the search for private details, comes back to that thread through the
+/// <see cref="SynchronizationContext"/> that was current when the store was made. With none
+/// (a test, a console program) it carries on where it is: wait for it with <see cref="Idle"/>.
+/// <see cref="Changed"/> says that anything the shelf shows has changed.
+/// </summary>
+public sealed partial class ShelfStore
+{
+    ShelfItem[] items = [];
+    readonly ShelfDisk disk;
+    readonly ISettings settings;
+    readonly StorePlatform platform;
+    readonly UiContext ui;
+
+    /// <summary>Called, on the store's thread, after anything the shelf shows has changed.</summary>
+    public event Action? Changed;
+
+    public ShelfDisk Disk => disk;
+    public StyleLibrary Styles { get; }
+    public ProjectFolders ProjectFolders { get; }
+    /// <summary>Kept here for the other files, which cannot hold state of their own.</summary>
+    public ShelfExports Exports { get; }
+    public OwnClipboard Clipboard { get; }
+
+    /// <summary>The items, oldest first. A new list each time anything changes: keep it as a snapshot.</summary>
+    public IReadOnlyList<ShelfItem> Items => items;
+
+    IReadOnlyCollection<Guid> dragging = new HashSet<Guid>();
+    /// <summary>Items being dragged right now, so the shelf can dim them.</summary>
+    public IReadOnlyCollection<Guid> Dragging
+    {
+        get => dragging;
+        set { dragging = value; Touch(); }
+    }
+
+    IReadOnlyList<Guid> relatedPicks = [];
+    /// <summary>The items of earlier sets that belong to the same task as the newest one.</summary>
+    public IReadOnlyList<Guid> RelatedPicks
+    {
+        get => relatedPicks;
+        private set { relatedPicks = value; Touch(); }
+    }
+
+    IReadOnlyList<Guid> selected = [];
+    /// <summary>A temporary selection can span sets. It never changes what an agent reads.</summary>
+    public IReadOnlyList<Guid> Selected
+    {
+        get => selected;
+        set { selected = value; Touch(); }
+    }
+
+    public IReadOnlyList<ShelfItem> Selection => selected.Select(Item).Where(i => i is not null).Select(i => i!.Value).ToList();
+
+    public void ToggleSelection(Guid id)
+    {
+        Selected = selected.Contains(id) ? selected.Where(s => s != id).ToList() : [.. selected, id];
+        PrepareExports(Selection);
+    }
+
+    public void Pin(ShelfSet group)
+    {
+        var ids = group.Items.Select(i => i.Id).ToHashSet();
+        var pinned = group.IsPinned;
+        var copy = Cloned();
+        for (var index = 0; index < copy.Length; index++)
+            if (ids.Contains(copy[index].Id)) copy[index].Pinned = pinned ? null : true;
+        items = copy;
+        Save();
+    }
+
+    public void Group(IEnumerable<ShelfItem> picked, bool together)
+    {
+        var list = picked.ToList();
+        var ids = list.Select(i => i.Id).ToHashSet();
+        if (ids.Count == 0 || !list.All(i => i.Source.IsCapture())) return;
+        Guid? setID = together ? Guid.NewGuid() : null;
+        var copy = Cloned();
+        for (var index = 0; index < copy.Length; index++)
+        {
+            if (!ids.Contains(copy[index].Id)) continue;
+            copy[index].SetID = setID;
+            if (together && list.Any(i => i.Pinned == true)) copy[index].Pinned = true;
+        }
+        items = copy;
+        selected = [];
+        Save();
+    }
+
+    HashSet<Guid> arriving = [];
+    /// <summary>Captures still on their way to the shelf, whose cells wait empty for them to land.</summary>
+    public IReadOnlyCollection<Guid> Arriving
+    {
+        get => arriving;
+        set { arriving = [.. value]; Touch(); }
+    }
+
+    HideRule[] rules = [];
+    /// <summary>The sites and apps whose captures are hidden as soon as they are taken.</summary>
+    public IReadOnlyList<HideRule> HideRules => rules;
+
+    Dictionary<string, string> sites = [];
+    /// <summary>The sites whose captures the person has given to a project, by lower-case host.</summary>
+    public IReadOnlyDictionary<string, string> Sites => sites;
+
+    string? toast;
+    /// <summary>A short message for the shelf to show, such as what was just put on the clipboard.</summary>
+    public string? Toast
+    {
+        get => toast;
+        private set { toast = value; Touch(); }
+    }
+
+    /// <summary>Something to tell the user once the shelf is up.</summary>
+    public string? StartupNotice { get; }
+
+    /// <summary>Called after a new item lands on the shelf.</summary>
+    public Action<ShelfItem.Sources>? OnNewItem { get; set; }
+    /// <summary>Called to show an item large.</summary>
+    public Action<ShelfItem>? OnPreview { get; set; }
+    /// <summary>Called after items were dragged out or copied.</summary>
+    public Action? OnUsed { get; set; }
+    /// <summary>Called to capture once more the place a capture on the shelf shows.</summary>
+    public Action<ShelfItem>? OnCaptureAgain { get; set; }
+
+    /// <summary>
+    /// Items to put on the clipboard as soon as their dressed-up picture is ready, each with what
+    /// to say then.
+    /// </summary>
+    readonly Dictionary<Guid, string> awaitingClipboard = [];
+    /// <summary>Fresh captures whose page is still being read, so their project cannot be told yet.</summary>
+    readonly HashSet<Guid> unread = [];
+    /// <summary>True while items are being placed in projects.</summary>
+    bool placing;
+    /// <summary>Items the on-device model is naming now.</summary>
+    readonly HashSet<Guid> naming = [];
+    CancellationTokenSource? grouping;
+
+    /// <summary>How long a new capture waits before the shelf looks for a task it belongs to.</summary>
+    internal TimeSpan SuggestDelay { get; set; } = TimeSpan.FromSeconds(1);
+
+    /// <summary>What reads and names pictures. Tests put their own in place.</summary>
+    internal sealed class Hooks
+    {
+        public Func<PrivacyLevel, string, Task<List<HiddenArea>?>> FindPrivate { get; init; } = PrivateDetails.Find;
+        public Func<string, string?> ReadText { get; init; } = PrivateDetails.Text;
+        public Func<string, string?, Task<string?>> NameOf { get; init; } = Namer.Name;
+        public Func<bool> NamerIsReady { get; init; } = () => Namer.IsReady;
+    }
+
+    readonly Hooks hooks;
+    Func<PrivacyLevel, string, Task<List<HiddenArea>?>> FindPrivate => hooks.FindPrivate;
+    Func<string, string?> ReadText => hooks.ReadText;
+    Func<string, string?, Task<string?>> NameOf => hooks.NameOf;
+    Func<bool> NamerIsReady => hooks.NamerIsReady;
+
+    /// <summary>Raise this when the search for private details learns to find more.</summary>
+    const int SearchRules = 9;
+
+    public List<ShelfSet> Sets => Grouper.Sets(items);
+
+    public ShelfStore(
+        ShelfDisk? disk = null, ISettings? settings = null, StorePlatform? platform = null,
+        ProjectFolders? projectFolders = null, SynchronizationContext? context = null)
+        : this(disk, settings, platform, projectFolders, context, null)
+    {
+    }
+
+    internal ShelfStore(
+        ShelfDisk? disk, ISettings? settings, StorePlatform? platform, ProjectFolders? projectFolders,
+        SynchronizationContext? context, Hooks? hooks)
+    {
+        this.hooks = hooks ?? new Hooks();
+        this.disk = disk ?? new ShelfDisk();
+        this.settings = settings ?? new MemorySettings();
+        this.platform = platform ?? new StorePlatform();
+        ui = new UiContext(context ?? SynchronizationContext.Current);
+        Styles = new StyleLibrary(this.disk.Folder);
+        ProjectFolders = projectFolders ?? new ProjectFolders(this.settings);
+        Exports = new ShelfExports(ui, this.disk, this.settings, Styles, ProjectFolders, this.platform.Wallpaper);
+        Clipboard = new OwnClipboard(this.platform.Board, ui);
+
+        try { Directory.CreateDirectory(this.disk.Captures); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        var saved = this.disk.Load();
+        items = [.. saved.Items];
+        if (saved.Notice is null) Styles.CleanUp(items);
+        rules = [.. saved.Rules];
+        StartupNotice = saved.Notice;
+        sites = this.disk.Sites();
+        var again = DropOutdatedFinds();
+        Purge();
+        foreach (var (id, wasHidden) in again) SearchForPrivate(id, PrivacyLevel.Details, wasHidden);
+        RecoverRecordings();
+        // A check that was cut off by quitting is made again.
+        foreach (var item in items.Where(i => i.AwaitingCheck == true).ToArray()) Release(item.Id, copy: false);
+        // Exports are remade from the items, so stale ones never pile up.
+        this.disk.ClearExports();
+        PrepareCurrentExports();
+        PlaceItems();
+    }
+
+    /// <summary>Completes when the work the store started in the background is done. For tests and for quitting.</summary>
+    public Task Idle() => ui.Idle();
+
+    /// <summary>
+    /// Call when a site's icon has arrived, so a picture dressed up with the browser's icon
+    /// meanwhile is drawn again with the site's own.
+    /// </summary>
+    public void FaviconDownloaded(string site)
+    {
+        foreach (var item in items.Where(i => i.SourceHost == site && Exports.HasExport(i.Id)).ToArray()) RefreshExport(item.Id);
+    }
+
+    /// <summary>
+    /// Pictures searched under older rules are searched again when their details are next asked
+    /// for, so they gain what the newer rules find. Returns those to search right away, each
+    /// with whether its details were hidden.
+    /// </summary>
+    Dictionary<Guid, bool> DropOutdatedFinds()
+    {
+        var again = new Dictionary<Guid, bool>();
+        if (settings.GetInt(SettingKeys.PrivateSearchRules) >= SearchRules) return again;
+        var copy = Cloned();
+        for (var index = 0; index < copy.Length; index++)
+        {
+            copy[index].Searched &= ~PrivacyLevel.Details;
+            // What older rules found may be the wrong size, or the wrong person's photo.
+            // It is dropped and looked for again right away, and hidden again if it was.
+            if ((copy[index].Hidden ?? []).At(PrivacyLevel.Details, onlyFound: true).Length == 0) continue;
+            again[copy[index].Id] = copy[index].PrivacyStep(null, onlyFound: true) == ShelfItem.PrivacySteps.Show;
+            copy[index].Hidden = copy[index].Hidden!.Where(a => !(a.WasFound && a.Level == PrivacyLevel.Details)).ToArray();
+        }
+        items = copy;
+        settings.SetInt(SettingKeys.PrivateSearchRules, SearchRules);
+        Save();
+        return again;
+    }
+
+    public ShelfItem? Item(Guid id)
+    {
+        foreach (var item in items) if (item.Id == id) return item;
+        return null;
+    }
+
+    ShelfItem[] Cloned() => (ShelfItem[])items.Clone();
+
+    void Touch() => Changed?.Invoke();
+
+    // MARK: Changing
+
+    public void Add(ShelfItem item)
+    {
+        if (items.Any(i => PathText.Same(i.Url, item.Url))) return;
+        var twin = Array.FindIndex(items, i => Grouper.IsSameCapture(i, item));
+        if (twin >= 0)
+        {
+            // The same capture arrived as a clipboard copy and a saved file: keep the saved file.
+            if (item.Source == ShelfItem.Sources.Clipboard)
+            {
+                DeleteOwnedFile(item);
+                return;
+            }
+            var replaced = items[twin];
+            items = items.Where((_, i) => i != twin).ToArray();
+            selected = selected.Where(s => s != replaced.Id).ToList();
+            DeleteOwnedFile(replaced);
+        }
+        DismissTask();
+        items = [.. items, item];
+        Save();
+        RefreshExport(item.Id);
+        OnNewItem?.Invoke(item.Source);
+        Name(item);
+        // A fresh capture is placed once its page has been read.
+        if (!unread.Contains(item.Id)) PlaceItems();
+        if (item.AwaitingCheck != true) SearchForPrivate(item.Id);
+    }
+
+    /// <summary>
+    /// Changes what is known about an item and saves it, without drawing its picture again: for
+    /// what does not show on the picture. False when the item has left the shelf.
+    /// </summary>
+    public bool Record(Guid id, ItemChange change)
+    {
+        var index = Array.FindIndex(items, i => i.Id == id);
+        if (index < 0) return false;
+        var copy = Cloned();
+        change(ref copy[index]);
+        items = copy;
+        Save();
+        return true;
+    }
+
+    /// <summary>Changes an item, saves it and draws its picture again.</summary>
+    public void Update(Guid id, ItemChange change)
+    {
+        if (Record(id, change)) RefreshExport(id);
+    }
+
+    /// <summary>
+    /// Validate the whole selection before making a single change. Reuse a design, never the
+    /// source item's redactions, notes or corner measurements.
+    /// </summary>
+    public bool ApplyStyle(CaptureFrame frame, IEnumerable<Guid> ids)
+    {
+        var wanted = ids.ToHashSet();
+        var indices = Enumerable.Range(0, items.Length).Where(i => wanted.Contains(items[i].Id)).ToList();
+        if (indices.Count == 0 || indices.Count != wanted.Count || !indices.All(i => items[i].IsReadyPicture)) return false;
+        var copy = Cloned();
+        foreach (var index in indices) copy[index].Frame = frame.Applying(copy[index].Frame);
+        items = copy;
+        Save();
+        foreach (var id in wanted) RefreshExport(id);
+        return true;
+    }
+
+    /// <summary>Steps the pictures on to the next background, all of them to the same one.</summary>
+    public void NextBackground(IReadOnlyList<Guid> ids)
+    {
+        if (ids.Count == 0 || Item(ids[0]) is not ShelfItem item) return;
+        var frame = (item.Frame ?? new CaptureFrame()).Next;
+        if (ApplyStyle(frame, ids)) Show($"{BackgroundTitle(frame.Background)} background.");
+    }
+
+    /// <summary>What a background is called to the person.</summary>
+    public static string BackgroundTitle(CaptureFrame.Backgrounds background) => background switch
+    {
+        CaptureFrame.Backgrounds.Clean => "Clean",
+        CaptureFrame.Backgrounds.Adaptive => "Adaptive",
+        CaptureFrame.Backgrounds.Studio => "Studio",
+        CaptureFrame.Backgrounds.Ember => "Ember",
+        CaptureFrame.Backgrounds.Tide => "Tide",
+        CaptureFrame.Backgrounds.Summit => "Summit",
+        CaptureFrame.Backgrounds.Desktop => "Desktop",
+        CaptureFrame.Backgrounds.Transparent => "Transparent",
+        CaptureFrame.Backgrounds.Solid => "Solid",
+        _ => "Custom",
+    };
+
+    /// <summary>Saves the notes and hidden areas on a picture. Returns false when nothing changed.</summary>
+    public bool SetMarkup(IReadOnlyList<Marker> markers, IReadOnlyList<HiddenArea> hidden, Guid id)
+    {
+        if (Item(id) is not ShelfItem item) return false;
+        if ((item.Markers ?? []).SequenceEqual(markers) && (item.Hidden ?? []).SequenceEqual(hidden)) return false;
+        Update(id, (ref ShelfItem i) =>
+        {
+            i.Markers = markers.Count == 0 ? null : [.. markers];
+            i.Hidden = hidden.Count == 0 ? null : [.. hidden];
+            i.StampMarkup();
+        });
+        return true;
+    }
+
+    /// <summary>
+    /// Switches hiding as a rule on or off for one level of a source. Switched on from an item,
+    /// that item is hidden right away.
+    /// </summary>
+    public void SetRule(PrivacyLevel level, bool on, HideRule.Sources source, string named, Guid? applyingTo = null)
+    {
+        rules = rules.Setting(level, on, source, named);
+        disk.Save(rules);
+        Touch();
+        if (!on || applyingTo is not Guid id || Item(id) is not ShelfItem item) return;
+        Update(id, (ref ShelfItem i) => i.Guarded = true);
+        if (item.PrivacyStep(level) != ShelfItem.PrivacySteps.Show) TogglePrivateDetails(id, level);
+    }
+
+    /// <summary>
+    /// Gives every capture of a site to a project, from now on, or takes that back with null.
+    /// Items from the site that are in no project move there at once.
+    /// </summary>
+    public void AlwaysPlace(string site, string? project)
+    {
+        var key = site.ToLowerInvariant();
+        if (project is null) sites.Remove(key);
+        else sites[key] = project;
+        disk.Save(sites);
+        Touch();
+        if (project is null) return;
+        var unplaced = items.Where(i => i.SourceHost?.ToLowerInvariant() == key && i.Project is null && i.ProjectFrom != ProjectEvidence.Hand);
+        Move(unplaced.Select(i => i.Id).ToList(), project);
+    }
+
+    /// <summary>
+    /// <paramref name="byHand"/> is false for an agent reading through the agent server: that is no
+    /// reason for the shelf to leave.
+    /// </summary>
+    public void MarkUsed(IEnumerable<Guid> ids, bool byHand = true)
+    {
+        var now = DateTimeOffset.Now;
+        var wanted = ids.ToHashSet();
+        var copy = Cloned();
+        for (var index = 0; index < copy.Length; index++)
+            if (wanted.Contains(copy[index].Id)) copy[index].UsedAt = now;
+        items = copy;
+        Save();
+        if (byHand) OnUsed?.Invoke();
+    }
+
+    // MARK: Removing
+
+    /// <summary>
+    /// Files Snapario owns go to the Recycle Bin, so whatever is removed can be brought back.
+    /// With <paramref name="forGood"/> they are deleted, for what was used and has had its day.
+    /// </summary>
+    public void Remove(IEnumerable<Guid> ids, bool forGood = false)
+    {
+        var wanted = ids.ToHashSet();
+        foreach (var item in items.Where(i => wanted.Contains(i.Id)).ToArray())
+        {
+            if (forGood) DeleteOwnedFile(item);
+            else if (item.OwnsFile) platform.Trash.MoveToTrash(item.Url);
+            Exports.Forget(item.Id);
+            DeleteFolder(disk.FramesFor(item.Id));
+        }
+        selected = selected.Where(s => !wanted.Contains(s)).ToList();
+        items = items.Where(i => !wanted.Contains(i.Id)).ToArray();
+        Save();
+    }
+
+    public void ClearUsed() => Remove(items.Where(i => i.UsedAt is not null && i.Pinned != true).Select(i => i.Id).ToList());
+
+    public void ClearAll() => Remove(items.Select(i => i.Id).ToList());
+
+    /// <summary>
+    /// Drops items past their lifetime and items whose file is gone. A capture that was never
+    /// used goes to the Recycle Bin, since nobody chose to let it go; a used one is deleted.
+    /// </summary>
+    public void Purge()
+    {
+        var now = DateTimeOffset.Now;
+        var stale = items.Where(i => Grouper.IsExpired(i, now) || !File.Exists(i.Url)).ToList();
+        var unused = stale.Where(i => i.UsedAt is null).Select(i => i.Id).ToList();
+        if (unused.Count != 0) Remove(unused);
+        var used = stale.Where(i => i.UsedAt is not null).Select(i => i.Id).ToList();
+        if (used.Count != 0) Remove(used, forGood: true);
+        NameUnnamed();
+    }
+
+    static void DeleteOwnedFile(ShelfItem item)
+    {
+        if (!item.OwnsFile) return;
+        try { File.Delete(item.Url); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    static void DeleteFolder(string folder)
+    {
+        try { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>Shows a message on the shelf for a few seconds.</summary>
+    public void Show(string toast)
+    {
+        Toast = toast;
+        platform.Toasts.Show(toast);
+        _ = Task.Run(async () =>
+        {
+            // Leave time to read messages that wrap on a narrow shelf.
+            await Task.Delay(SwiftSupport.Count(toast) > 40 ? ToastLong : ToastShort).ConfigureAwait(false);
+            await ui.Switch();
+            if (this.toast == toast) Toast = null;
+        });
+    }
+
+    internal static TimeSpan ToastShort { get; set; } = TimeSpan.FromSeconds(2.5);
+    internal static TimeSpan ToastLong { get; set; } = TimeSpan.FromSeconds(5);
+
+    void Save()
+    {
+        disk.Save(items);
+        Touch();
+    }
+}

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The agent server: `snapario-mcp.exe`, a console program an agent starts and talks to over
+       standard input and output. A WinUI app has no console, so it is a program of its own. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net9.0</TargetFramework>
+    <AssemblyName>snapario-mcp</AssemblyName>
+    <RootNamespace>Snapario.Mcp</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Snapario.Core\Snapario.Core.csproj" />
+  </ItemGroup>
+</Project>

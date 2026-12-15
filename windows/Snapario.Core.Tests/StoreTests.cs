@@ -1,0 +1,329 @@
+namespace Snapario.Core.Tests;
+
+/// <summary>The shelf's list: what goes in, what comes out, and what survives a restart.</summary>
+public class StoreTests
+{
+    [Fact]
+    public Task AFileIsOnTheShelfOnce() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var item = f.Add(store, "first");
+        var again = item with { Id = Guid.NewGuid() };
+        store.Add(again);
+        // A Windows path ignores case and takes either slash.
+        var other = new ShelfItem(@"C:\Pictures\Shot.png", ShelfItem.Kinds.File, ShelfItem.Sources.Dropped, DateTimeOffset.Now);
+        store.Add(other);
+        store.Add(other with { Id = Guid.NewGuid(), Url = "c:/Pictures/shot.PNG" });
+        await store.Idle();
+        Assert.Equal(2, store.Items.Count);
+    });
+
+    [Fact]
+    public Task ItemsSurviveARestart() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var item = f.Add(store, "kept", tweak: (ref ShelfItem i) => i.Frame = new CaptureFrame(CaptureFrame.Backgrounds.Studio) { Footer = false });
+        await store.Idle();
+        // The list is on disk as the next launch, and the agent server, read it.
+        Assert.Equal(item.Frame, f.Disk.Items().Single().Frame);
+        var reopened = f.Open();
+        Assert.Equal(item.Id, reopened.Items.Single().Id);
+        Assert.Equal(item.Frame, reopened.Items.Single().Frame);
+        Assert.Null(reopened.StartupNotice);
+    });
+
+    [Fact]
+    public Task AListThatCannotBeReadInFullIsKeptAside() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var item = f.Add(store, "good");
+        await store.Idle();
+        var file = Path.Combine(f.Disk.Folder, "items.json");
+        var text = File.ReadAllText(file);
+        File.WriteAllText(file, text.TrimEnd(']') + ", {\"nonsense\": 1}]");
+        var reopened = f.Open();
+        Assert.Equal(item.Id, reopened.Items.Single().Id);
+        Assert.NotNull(reopened.StartupNotice);
+        Assert.Single(Directory.GetFiles(f.Disk.Folder, "items (unreadable *).json"));
+    });
+
+    [Fact]
+    public Task AFilePutOnTheShelfAgainByAnotherRouteKeepsTheSavedOne() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var now = DateTimeOffset.Now;
+        var saved = f.Add(store, "saved", ShelfItem.Sources.ScreenshotFolder, now, tweak: (ref ShelfItem i) => (i.PixelWidth, i.PixelHeight) = (10, 10));
+        var clipboard = f.Add(store, "pasted", ShelfItem.Sources.Clipboard, now.AddSeconds(1), tweak: (ref ShelfItem i) => (i.PixelWidth, i.PixelHeight) = (10, 10));
+        await store.Idle();
+        Assert.Equal(new[] { saved.Id }, store.Items.Select(i => i.Id));
+        // The copy that arrived second was ours to delete.
+        Assert.False(File.Exists(clipboard.Url));
+
+        // And the other way round: the saved file replaces the clipboard copy.
+        var older = f.Add(store, "early", ShelfItem.Sources.Clipboard, now.AddMinutes(5), tweak: (ref ShelfItem i) => (i.PixelWidth, i.PixelHeight) = (12, 12));
+        var replacing = f.Add(store, "late", ShelfItem.Sources.ScreenshotFolder, now.AddMinutes(5).AddSeconds(2), tweak: (ref ShelfItem i) => (i.PixelWidth, i.PixelHeight) = (12, 12));
+        Assert.DoesNotContain(store.Items, i => i.Id == older.Id);
+        Assert.Contains(store.Items, i => i.Id == replacing.Id);
+        Assert.False(File.Exists(older.Url));
+    });
+
+    [Fact]
+    public Task RemovingSendsOwnedFilesToTheRecycleBinAndLeavesTheirOwnersFilesAlone() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var owned = f.Add(store, "owned");
+        var downloaded = f.Add(store, "theirs", ShelfItem.Sources.Downloads, owned: false);
+        store.Selected = [owned.Id, downloaded.Id];
+        store.Remove([owned.Id, downloaded.Id]);
+        await store.Idle();
+        Assert.Equal(new[] { owned.Url }, f.Trash.Trashed);
+        Assert.True(File.Exists(downloaded.Url));
+        Assert.Empty(store.Items);
+        Assert.Empty(store.Selected);
+        Assert.Empty(f.Disk.Items());
+    });
+
+    [Fact]
+    public Task ForGoodDeletesWhatSnaparioOwns() => StoreFixture.Run(f =>
+    {
+        var store = f.Open();
+        var owned = f.Add(store, "owned");
+        store.Remove([owned.Id], forGood: true);
+        Assert.False(File.Exists(owned.Url));
+        Assert.Empty(f.Trash.Trashed);
+    });
+
+    [Fact]
+    public Task PurgeDropsWhatIsGoneOrHasHadItsDay() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var now = DateTimeOffset.Now;
+        var missing = f.Add(store, "missing");
+        File.Delete(missing.Url);
+        var old = f.Add(store, "old", at: now.AddDays(-8));
+        var used = f.Add(store, "used", at: now.AddDays(-2), tweak: (ref ShelfItem i) => i.UsedAt = now.AddDays(-2));
+        var pinned = f.Add(store, "pinned", at: now.AddDays(-30), tweak: (ref ShelfItem i) => i.Pinned = true);
+        var fresh = f.Add(store, "fresh");
+        store.Purge();
+        await store.Idle();
+        Assert.Equal(new[] { pinned.Id, fresh.Id }.Order(), store.Items.Select(i => i.Id).Order());
+        // Nobody chose to let the unused one go, so it can be brought back; the used one is gone.
+        Assert.Contains(old.Url, f.Trash.Trashed);
+        Assert.DoesNotContain(used.Url, f.Trash.Trashed);
+        Assert.False(File.Exists(used.Url));
+    });
+
+    [Fact]
+    public Task ClearUsedKeepsWhatIsPinned() => StoreFixture.Run(f =>
+    {
+        var store = f.Open();
+        var plain = f.Add(store, "plain", tweak: (ref ShelfItem i) => i.UsedAt = DateTimeOffset.Now);
+        var pinned = f.Add(store, "pinned", tweak: (ref ShelfItem i) => (i.UsedAt, i.Pinned) = (DateTimeOffset.Now, true));
+        var unused = f.Add(store, "unused");
+        store.ClearUsed();
+        Assert.Equal(new[] { pinned.Id, unused.Id }.Order(), store.Items.Select(i => i.Id).Order());
+        Assert.DoesNotContain(store.Items, i => i.Id == plain.Id);
+    });
+
+    [Fact]
+    public Task PinningASetPinsAllItsItemsAndAgainTakesItOff() => StoreFixture.Run(f =>
+    {
+        var store = f.Open();
+        var a = f.Add(store, "a");
+        var b = f.Add(store, "b", at: DateTimeOffset.Now.AddSeconds(1));
+        var set = store.Sets.Single();
+        store.Pin(set);
+        Assert.All(store.Items, i => Assert.True(i.Pinned));
+        store.Pin(store.Sets.Single());
+        Assert.All(store.Items, i => Assert.Null(i.Pinned));
+        Assert.Equal(2, store.Items.Count);
+    });
+
+    [Fact]
+    public Task OnlyCapturesAreGroupedByHand() => StoreFixture.Run(f =>
+    {
+        var store = f.Open();
+        var now = DateTimeOffset.Now;
+        var a = f.Add(store, "a", at: now.AddMinutes(-30));
+        var b = f.Add(store, "b", at: now.AddMinutes(-10));
+        Assert.Equal(2, store.Sets.Count);
+        store.Selected = [a.Id];
+        store.Group([a, b], together: true);
+        Assert.Single(store.Sets);
+        Assert.Empty(store.Selected);
+        store.Group(store.Items, together: false);
+        Assert.Equal(2, store.Sets.Count);
+        var download = f.Add(store, "d", ShelfItem.Sources.Downloads, owned: false);
+        store.Group([a, download], together: true);
+        // A download is no capture: nothing changed.
+        Assert.Equal(3, store.Sets.Count);
+    });
+
+    [Fact]
+    public Task UsingItemsMarksThemAndTellsTheShelfOnlyWhenItWasByHand() => StoreFixture.Run(f =>
+    {
+        var store = f.Open();
+        var a = f.Add(store, "a");
+        var used = 0;
+        store.OnUsed = () => used++;
+        store.MarkUsed([a.Id], byHand: false);
+        Assert.NotNull(store.Item(a.Id)!.Value.UsedAt);
+        Assert.Equal(0, used);
+        store.MarkUsed([a.Id]);
+        Assert.Equal(1, used);
+    });
+
+    [Fact]
+    public Task ChangesAreAnnounced() => StoreFixture.Run(f =>
+    {
+        var store = f.Open();
+        var changes = 0;
+        store.Changed += () => changes++;
+        var a = f.Add(store, "a");
+        var afterAdd = changes;
+        Assert.True(afterAdd > 0);
+        store.Record(a.Id, (ref ShelfItem i) => i.Title = "renamed");
+        Assert.True(changes > afterAdd);
+        Assert.False(store.Record(Guid.NewGuid(), (ref ShelfItem i) => i.Title = "no one"));
+    });
+
+    [Fact]
+    public Task ADesignAppliesToAllPickedPicturesOrToNone() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var first = f.Add(store, "first");
+        var second = f.Add(store, "second", at: DateTimeOffset.Now.AddSeconds(1));
+        var design = new CaptureFrame(CaptureFrame.Backgrounds.Tide);
+        Assert.True(store.ApplyStyle(design, [first.Id, second.Id]));
+        Assert.All(store.Items, i => Assert.Equal(design, i.Frame));
+        // A selection that went stale cannot restyle part of a group.
+        Assert.False(store.ApplyStyle(new CaptureFrame(), [first.Id, Guid.NewGuid()]));
+        Assert.Equal(design, store.Item(first.Id)!.Value.Frame);
+        await store.Idle();
+    });
+
+    [Fact]
+    public Task NextBackgroundMovesAGroupOnTogether() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var first = f.Add(store, "first", tweak: (ref ShelfItem i) => i.Frame = new CaptureFrame(CaptureFrame.Backgrounds.Studio));
+        var second = f.Add(store, "second", at: DateTimeOffset.Now.AddSeconds(1), tweak: (ref ShelfItem i) => i.Frame = new CaptureFrame(CaptureFrame.Backgrounds.Studio));
+        var ids = new[] { first.Id, second.Id };
+        store.NextBackground(ids);
+        var look = store.Item(first.Id)!.Value.Frame;
+        store.NextBackground(ids);
+        Assert.NotEqual(look?.Background, store.Item(first.Id)!.Value.Frame?.Background);
+        Assert.Equal(store.Item(first.Id)!.Value.Frame, store.Item(second.Id)!.Value.Frame);
+        Assert.Contains("background.", store.Toast);
+        await store.Idle();
+    });
+
+    [Fact]
+    public Task MarkupIsSavedOnlyWhenItChanged() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var item = f.Add(store, "marked");
+        var mark = new Marker(0.5, 0.5, "look here");
+        Assert.False(store.SetMarkup([], [], item.Id));
+        Assert.True(store.SetMarkup([mark], [], item.Id));
+        var marked = store.Item(item.Id)!.Value;
+        Assert.Equal(new[] { mark }, marked.Markers);
+        Assert.NotNull(marked.MarkedUpAt);
+        Assert.False(store.SetMarkup([mark], [], item.Id));
+        Assert.True(store.SetMarkup([], [], item.Id));
+        Assert.Null(store.Item(item.Id)!.Value.Markers);
+        Assert.Null(store.Item(item.Id)!.Value.MarkedUpAt);
+        await store.Idle();
+    });
+
+    [Fact]
+    public Task ASiteGivenToAProjectTakesItsUnplacedItemsAlong() => StoreFixture.Run(async f =>
+    {
+        Directory.CreateDirectory(Path.Combine(f.Projects, "snapario"));
+        var store = f.Open();
+        var onSite = f.Add(store, "site", tweak: (ref ShelfItem i) => (i.SourceHost, i.ProjectFrom) = ("Docs.Example", ProjectEvidence.Nothing));
+        var byHand = f.Add(store, "hand", at: DateTimeOffset.Now.AddSeconds(1), tweak: (ref ShelfItem i) => (i.SourceHost, i.ProjectFrom, i.Project) = ("docs.example", ProjectEvidence.Hand, "other"));
+        store.AlwaysPlace("Docs.Example", "snapario");
+        await store.Idle();
+        Assert.Equal("snapario", store.Item(onSite.Id)!.Value.Project);
+        Assert.Equal(ProjectEvidence.Hand, store.Item(onSite.Id)!.Value.ProjectFrom);
+        Assert.Equal("other", store.Item(byHand.Id)!.Value.Project);
+        // The choice is kept for the next launch, and for later captures.
+        Assert.Equal("snapario", f.Disk.Sites()["docs.example"]);
+        store.AlwaysPlace("docs.example", null);
+        Assert.Empty(f.Disk.Sites());
+    });
+
+    [Fact]
+    public Task ASelectionCanSpanSets() => StoreFixture.Run(f =>
+    {
+        var store = f.Open();
+        var a = f.Add(store, "a", at: DateTimeOffset.Now.AddMinutes(-30));
+        var b = f.Add(store, "b");
+        store.ToggleSelection(a.Id);
+        store.ToggleSelection(b.Id);
+        Assert.Equal(new[] { a.Id, b.Id }, store.Selection.Select(i => i.Id));
+        store.ToggleSelection(a.Id);
+        Assert.Equal(new[] { b.Id }, store.Selected);
+    });
+
+    [Fact]
+    public Task AFileFromAWatchedFolderIsAddedWithItsSizeAndSource() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        f.Front.App = new FrontApp("Notepad", "notepad.exe");
+        var screenshot = f.Picture("from-folder", 120, 80);
+        store.AddFile(screenshot, ShelfItem.Sources.ScreenshotFolder);
+        var item = store.Items.Single();
+        Assert.Equal((120, 80), (item.PixelWidth, item.PixelHeight));
+        Assert.Equal(ShelfItem.Kinds.Image, item.Kind);
+        Assert.Equal(("Notepad", "notepad.exe"), (item.SourceApp, item.SourceBundleID));
+        Assert.False(item.OwnsFile);
+
+        // A screenshot folder only holds pictures and videos; a drop can be anything.
+        var text = Path.Combine(f.Root, "notes.txt");
+        File.WriteAllText(text, "hi");
+        store.AddFile(text, ShelfItem.Sources.ScreenshotFolder);
+        Assert.Single(store.Items);
+        store.AddFile(text, ShelfItem.Sources.Dropped);
+        Assert.Equal(ShelfItem.Kinds.File, store.Items.Last().Kind);
+        await store.Idle();
+    });
+
+    [Theory]
+    [InlineData("[ZoneTransfer]\r\nZoneId=3\r\nReferrerUrl=https://www.example.org/page\r\nHostUrl=https://cdn.example.net/file.zip\r\n", "cdn.example.net")]
+    [InlineData("[ZoneTransfer]\r\nZoneId=3\r\nReferrerUrl=https://www.example.org/page\r\nHostUrl=about:internet\r\n", "example.org")]
+    [InlineData("[ZoneTransfer]\r\nZoneId=3\r\n", null)]
+    public void ADownloadsSiteIsReadFromTheMarkWindowsPutsOnIt(string stream, string? site)
+    {
+        Assert.Equal(site, ShelfStore.DownloadHostIn(stream));
+    }
+
+    [Fact]
+    public Task RecordingsLeftByACutOffSaveComeBack() => StoreFixture.Run(async f =>
+    {
+        Directory.CreateDirectory(f.Disk.Captures);
+        File.WriteAllText(Path.Combine(f.Disk.Captures, "Recording good.mp4"), "video");
+        File.WriteAllText(Path.Combine(f.Disk.Captures, "Recording unfinished.mp4"), "video");
+        File.WriteAllBytes(Path.Combine(f.Disk.Captures, "stray picture.png"), StoreFixture.Png(4, 4, SkiaSharp.SKColors.Red));
+        f.Recordings.Known["Recording good.mp4"] = (new Size(1280, 720), 12.5);
+        var store = f.Open();
+        await store.Idle();
+        var item = Assert.Single(store.Items);
+        Assert.Equal((ShelfItem.Kinds.Video, 12.5, 1280), (item.Kind, item.Duration, item.PixelWidth));
+        Assert.True(item.OwnsFile);
+        // A picture is on the list the moment it is taken: one that is not was not meant to stay.
+        Assert.DoesNotContain(store.Items, i => i.Url.EndsWith(".png"));
+    });
+
+    [Fact]
+    public Task MessagesFadeAndAreHandedToTheSystem() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        store.Show("Details copied.");
+        Assert.Equal("Details copied.", store.Toast);
+        Assert.Equal(new[] { "Details copied." }, f.Toasts.Shown);
+        for (var i = 0; i < 200 && store.Toast is not null; i++) await Task.Delay(20);
+        Assert.Null(store.Toast);
+    });
+}

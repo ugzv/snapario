@@ -1,0 +1,188 @@
+namespace Snapario.Core.Tests;
+
+/// <summary>Finding and covering private details, and holding a capture until it has been checked.</summary>
+public class StorePrivacyTests
+{
+    static HiddenArea Found(double x = 0.1, double y = 0.1) => new(new Rect(x, y, 0.2, 0.1), standIn: "name@example.com");
+
+    [Fact]
+    public Task EveryPictureIsSearchedOnArrivalAndTheBoxesAreKeptSwitchedOff() => StoreFixture.Run(async f =>
+    {
+        var found = Found();
+        f.Find = (_, _) => Task.FromResult<List<HiddenArea>?>([found]);
+        var store = f.Open();
+        var item = f.Add(store, "shot");
+        await store.Idle();
+        var searched = store.Item(item.Id)!.Value;
+        Assert.Equal(PrivacyLevel.Details, searched.Searched);
+        Assert.Equal(found.Id, Assert.Single(searched.Hidden!).Id);
+        // Found, and not covered until asked: showing it and hiding it are one click each.
+        Assert.Equal(ShelfItem.PrivacySteps.Hide, searched.PrivacyStep());
+    });
+
+    [Fact]
+    public Task SearchingAgainNeverTakesOffACoverDrawnByHand() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var item = f.Add(store, "cover");
+        await store.Idle();
+        var drawn = new HiddenArea(new Rect(0.4, 0.4, 0.2, 0.2));
+        store.SetMarkup([], [drawn], item.Id);
+        // As after an update that finds more than before.
+        store.Record(item.Id, (ref ShelfItem i) => i.Searched = PrivacyLevel.None);
+        store.SearchForPrivate(item.Id, thenHide: true);
+        await store.Idle();
+        Assert.Equal([drawn], store.Item(item.Id)!.Value.Covered);
+        Assert.Equal(PrivacyLevel.Details, store.Item(item.Id)!.Value.Searched);
+    });
+
+    [Fact]
+    public Task HidingLeavesAHandDrawnCoverAloneAndRevealingBringsThemAllBack() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var item = f.Add(store, "editor");
+        await store.Idle();
+        var drawn = new HiddenArea(new Rect(0.4, 0.4, 0.2, 0.2));
+        var found = Found();
+        store.SetMarkup([], [found, drawn], item.Id);
+        // The editor's button: only what Snapario found goes back to being shown.
+        store.TogglePrivateDetails(item.Id, onlyFound: true);
+        Assert.Equal([drawn], store.Item(item.Id)!.Value.Covered);
+        Assert.Equal("Private details revealed.", store.Toast);
+        store.TogglePrivateDetails(item.Id, onlyFound: true);
+        Assert.Equal(2, store.Item(item.Id)!.Value.Covered.Length);
+        Assert.Equal("1 area hidden.", store.Toast);
+        await store.Idle();
+    });
+
+    [Fact]
+    public Task AskingForHidingOfAPictureNeverSearchedSearchesThenHides() => StoreFixture.Run(async f =>
+    {
+        var found = Found();
+        var searches = 0;
+        f.Find = (_, _) => { searches++; return Task.FromResult<List<HiddenArea>?>(searches == 1 ? [] : [found]); };
+        var store = f.Open();
+        var item = f.Add(store, "late");
+        await store.Idle();
+        // Searched, and nothing was in it. The rules learn more: it is searched again.
+        store.Record(item.Id, (ref ShelfItem i) => i.Searched = PrivacyLevel.None);
+        store.TogglePrivateDetails(item.Id);
+        await store.Idle();
+        Assert.Equal([found], store.Item(item.Id)!.Value.Covered);
+        Assert.Equal("1 area hidden.", store.Toast);
+    });
+
+    [Fact]
+    public Task ASearchThatFailsSaysSoOnlyWhenSomeoneWaitsForIt() => StoreFixture.Run(async f =>
+    {
+        f.Find = (_, _) => Task.FromResult<List<HiddenArea>?>(null);
+        var store = f.Open();
+        var item = f.Add(store, "unreadable");
+        await store.Idle();
+        Assert.Null(store.Toast);
+        Assert.Equal(PrivacyLevel.None, store.Item(item.Id)!.Value.Searched);
+        store.TogglePrivateDetails(item.Id);
+        await store.Idle();
+        Assert.Equal("Couldn’t check the picture. Nothing new was hidden.", store.Toast);
+    });
+
+    [Fact]
+    public Task APictureSearchedUnderOlderRulesIsSearchedAgainAndStaysHiddenIfItWas() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var old = Found(0.3, 0.3);
+        var item = f.Add(store, "old rules", tweak: (ref ShelfItem i) =>
+        {
+            i.Hidden = [old];
+            i.Searched = PrivacyLevel.Details;
+        });
+        await store.Idle();
+        // A fresh launch under rules that have not seen this picture yet.
+        f.Settings.SetInt(SettingKeys.PrivateSearchRules, 0);
+        var better = Found(0.5, 0.5);
+        f.Find = (_, _) => Task.FromResult<List<HiddenArea>?>([better]);
+        var reopened = f.Open();
+        await reopened.Idle();
+        var now = reopened.Item(item.Id)!.Value;
+        Assert.Equal([better], now.Covered);
+        Assert.DoesNotContain(old, now.Hidden!);
+        Assert.True(f.Settings.GetInt(SettingKeys.PrivateSearchRules) >= 9);
+    });
+
+    [Fact]
+    public Task ACaptureFromARuleSourceIsHeldCheckedAndOnlyThenCopied() => StoreFixture.Run(async f =>
+    {
+        var found = Found();
+        f.Find = (_, _) => Task.FromResult<List<HiddenArea>?>([found]);
+        var store = f.Open();
+        store.SetRule(PrivacyLevel.Details, on: true, new HideRule.Sources.App("slack.exe"), "Slack");
+        var id = store.AddCapture(StoreFixture.Shot(), new ShelfWindow("Slack", "slack.exe", "general"), hold: true)!.Value;
+        Assert.True(store.Item(id)!.Value.AwaitingCheck);
+        // Nothing of it is on the clipboard while it waits, and what was there is gone.
+        Assert.Null(f.Board.PictureFile);
+        await store.Idle();
+        store.Release(id);
+        await store.Idle();
+        var released = store.Item(id)!.Value;
+        Assert.Null(released.AwaitingCheck);
+        Assert.True(released.Guarded);
+        Assert.Equal([found], released.Covered);
+        // Copied once checked, and what was copied is the covered picture, under a plain name.
+        await store.Idle();
+        Assert.NotNull(f.Board.PictureFile);
+        Assert.StartsWith("Screenshot ", Path.GetFileName(f.Board.PictureFile));
+        Assert.NotEqual(released.Url, f.Board.PictureFile);
+    });
+
+    [Fact]
+    public Task ACaptureWhoseRuleWasRemovedIsCopiedAsAnyIs() => StoreFixture.Run(async f =>
+    {
+        f.Settings.SetOn(SettingKeys.ContextStrip, false);
+        var store = f.Open();
+        var id = store.AddCapture(StoreFixture.Shot(), new ShelfWindow("Slack", "slack.exe", null), hold: true)!.Value;
+        await store.Idle();
+        store.Release(id);
+        await store.Idle();
+        Assert.Null(store.Item(id)!.Value.AwaitingCheck);
+        Assert.Equal(store.Item(id)!.Value.Url, f.Board.PictureFile);
+    });
+
+    [Fact]
+    public Task ACheckThatFailsLeavesTheCaptureHeldAndNothingCopied() => StoreFixture.Run(async f =>
+    {
+        f.Find = (_, _) => Task.FromResult<List<HiddenArea>?>(null);
+        var store = f.Open();
+        store.SetRule(PrivacyLevel.Details, on: true, new HideRule.Sources.App("slack.exe"), "Slack");
+        var id = store.AddCapture(StoreFixture.Shot(), new ShelfWindow("Slack", "slack.exe", null), hold: true)!.Value;
+        store.Release(id);
+        await store.Idle();
+        Assert.True(store.Item(id)!.Value.AwaitingCheck);
+        Assert.Null(f.Board.PictureFile);
+        Assert.Equal("Privacy check failed. Quit and reopen Snapario to retry.", store.Toast);
+        // It is checked again at the next launch, with nothing copied then either.
+        f.Find = (_, _) => Task.FromResult<List<HiddenArea>?>([]);
+        var reopened = f.Open();
+        await reopened.Idle();
+        Assert.Null(reopened.Item(id)!.Value.AwaitingCheck);
+        Assert.Null(f.Board.PictureFile);
+    });
+
+    [Fact]
+    public Task ARuleSwitchedOnFromAnItemHidesThatItemAtOnce() => StoreFixture.Run(async f =>
+    {
+        var found = Found();
+        f.Find = (_, _) => Task.FromResult<List<HiddenArea>?>([found]);
+        var store = f.Open();
+        var item = f.Add(store, "mail", tweak: (ref ShelfItem i) => (i.SourceHost, i.SourceBundleID) = ("mail.example.com", "chrome.exe"));
+        await store.Idle();
+        var (source, name) = HideRule.SourceOf(store.Item(item.Id)!.Value)!.Value;
+        store.SetRule(PrivacyLevel.Details, on: true, source, name, item.Id);
+        await store.Idle();
+        Assert.Equal([found], store.Item(item.Id)!.Value.Covered);
+        Assert.True(store.Item(item.Id)!.Value.Guarded);
+        // The rule outlives the launch.
+        Assert.Single(f.Disk.Rules());
+        store.SetRule(PrivacyLevel.Details, on: false, source, name);
+        Assert.Empty(f.Disk.Rules());
+    });
+}

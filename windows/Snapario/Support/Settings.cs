@@ -1,0 +1,98 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Snapario.Core;
+
+namespace Snapario;
+
+/// <summary>
+/// The person's choices, kept in settings.json in Snapario's folder: what UserDefaults holds on a
+/// Mac, under the same names. Switches default to on.
+/// </summary>
+static class Setting
+{
+    public const string Clipboard = "importClipboardImages";
+    public const string Downloads = "importDownloads";
+    public const string Screenshots = "importScreenshots";
+    public const string NameImages = "nameImages";
+    public const string SiteIcons = "downloadSiteIcons";
+    public const string Opening = "shelfOpening";
+    public const string ShelfDelay = "shelfDelay";
+    public const string Flight = "captureFlight";
+    public const string SnapEdges = "snapEdges";
+    public const string Magnifier = "magnifier";
+    public const string ShowCursor = "recordCursor";
+    public const string RecordingLimit = "recordingLimit";
+    /// <summary>The system-wide shortcuts the person changed, by ShortcutAction. See HotKeys.</summary>
+    public const string Shortcuts = "shortcuts";
+    /// <summary>Where the first-run setup stands: absent, "open", or "done".</summary>
+    public const string Setup = "setup";
+    public const string SuggestTasks = "suggestTasks";
+    /// <summary>Paths, when the person has chosen them. Otherwise they are found.</summary>
+    public const string ProjectFolders = "projectFolders";
+    public const string LearnPicks = "learnPicks";
+    public const string Branding = "branding";
+    public const string BlendStrip = "blendStrip";
+    public const string ContextStrip = "contextStrip";
+    public const string ShrinkCaptures = "shrinkCaptures";
+    public const string AutomaticUpdates = "automaticUpdates";
+    public const string LastUpdateCheck = "lastUpdateCheck";
+
+    static readonly string file = Path.Combine(Folders.Data, "settings.json");
+    static readonly JsonObject values = Load();
+    /// <summary>Called with the name of a setting that changed.</summary>
+    public static event Action<string>? Changed;
+
+    static JsonObject Load()
+    {
+        try { return JsonNode.Parse(File.ReadAllText(file)) as JsonObject ?? []; }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return []; }
+    }
+
+    static void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Folders.Data);
+            var temp = file + ".tmp";
+            File.WriteAllText(temp, values.ToJsonString(Json.Indented));
+            File.Move(temp, file, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>True unless the switch was turned off.</summary>
+    public static bool On(string name) => values[name] is not JsonValue value || !value.TryGetValue<bool>(out var on) || on;
+
+    public static T? Get<T>(string name)
+    {
+        try { return values[name] is JsonNode node ? node.Deserialize<T>(Json.Options) : default; }
+        catch (JsonException) { return default; }
+    }
+
+    public static bool Has(string name) => values.ContainsKey(name);
+
+    /// <summary>Sets a value, or removes it with null so the default applies again.</summary>
+    public static void Set<T>(string name, T? value)
+    {
+        if (value is null) values.Remove(name);
+        else values[name] = JsonSerializer.SerializeToNode(value, Json.Options);
+        Save();
+        Changed?.Invoke(name);
+    }
+}
+
+/// <summary>Where Snapario keeps its files.</summary>
+static class Folders
+{
+    /// <summary>%LocalAppData%\Snapario\Data, or SNAPARIO_DATA in a debug build, for scripted checks.</summary>
+    public static readonly string Data = Find();
+
+    static string Find()
+    {
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("SNAPARIO_DATA") is { Length: > 0 } other) return other;
+#endif
+        // Not next to the program: Velopack replaces that folder with each update.
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Snapario", "Data");
+    }
+}

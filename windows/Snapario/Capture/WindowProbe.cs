@@ -1,0 +1,153 @@
+using System.Diagnostics;
+using Snapario.Core;
+using static Snapario.Platform.Native;
+
+namespace Snapario.Capture;
+
+/// <summary>What sits under a captured area.</summary>
+sealed record CapturedWindow(
+    uint ProcessId,
+    string? AppName,
+    /// <summary>The program's file name in lower case, such as "chrome.exe": Windows' bundle identifier.</summary>
+    string? AppId,
+    /// <summary>The window's title with the app's own name trimmed off the end.</summary>
+    string? Title,
+    /// <summary>True when this is the app's frontmost window, the one a browser reports its address for.</summary>
+    bool IsFrontWindow,
+    IntPtr Handle);
+
+static class WindowProbe
+{
+    /// <summary>An ordinary app window on screen, in desktop pixels.</summary>
+    public sealed record AppWindow(IntPtr Handle, Rect Bounds, uint ProcessId, string? Path, string? Title, bool IsOrdinary)
+    {
+        public string? AppId => Path is null ? null : System.IO.Path.GetFileName(Path).ToLowerInvariant();
+    }
+
+    /// <summary>The taskbars, the desktop and the shell's own layers are not things to point at.</summary>
+    static readonly HashSet<string> shellClasses =
+        ["Progman", "WorkerW", "Shell_TrayWnd", "Shell_SecondaryTrayWnd", "Windows.UI.Core.CoreWindow", "XamlExplorerHostIslandWindow"];
+
+    /// <summary>
+    /// Other apps' windows on screen, front to back. With <paramref name="popups"/>, also their
+    /// menus, drop-downs and floating panels, which hold things to point at.
+    /// </summary>
+    public static List<AppWindow> AppWindows(bool popups = false)
+    {
+        var own = (uint)Environment.ProcessId;
+        var screens = Platform.Screen.All();
+        var windows = new List<AppWindow>();
+        var paths = new Dictionary<uint, string?>();
+        EnumWindows((hwnd, _) =>
+        {
+            if (!IsWindowVisible(hwnd) || IsIconic(hwnd) || IsCloaked(hwnd)) return true;
+            GetWindowThreadProcessId(hwnd, out var pid);
+            if (pid == own || shellClasses.Contains(ClassName(hwnd))) return true;
+            var bounds = Frame(hwnd);
+            if (bounds.Width < 2 || bounds.Height < 2) return true;
+            var ex = GetWindowLongPtr(hwnd, GWL_EXSTYLE);
+            var owned = GetWindow(hwnd, GW_OWNER) != IntPtr.Zero;
+            var ordinary = (ex & WS_EX_TOOLWINDOW) == 0 && (!owned || (ex & WS_EX_APPWINDOW) != 0);
+            if (!ordinary)
+            {
+                if (!popups) return true;
+                // A see-through sheet over a whole display is not a thing to point at.
+                if (screens.Any(s => bounds.Width >= s.Bounds.Width * 0.9 && bounds.Height >= s.Bounds.Height * 0.9)) return true;
+            }
+            if (!paths.TryGetValue(pid, out var path)) paths[pid] = path = ProcessPath(pid);
+            var title = WindowText(hwnd);
+            windows.Add(new AppWindow(hwnd, bounds, pid, path, title.Length == 0 ? null : title, ordinary));
+            return true;
+        }, IntPtr.Zero);
+        return windows;
+    }
+
+    /// <summary>The part of a window that shows, in desktop pixels: without the invisible borders it is resized by.</summary>
+    public static Rect Frame(IntPtr hwnd)
+    {
+        if (DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, out RECT frame, System.Runtime.InteropServices.Marshal.SizeOf<RECT>()) == 0)
+            return frame.ToRect();
+        return GetWindowRect(hwnd, out var outer) ? outer.ToRect() : Rect.Null;
+    }
+
+    /// <summary>Where a window is now, in desktop pixels, or null once it has closed.</summary>
+    public static Rect? Bounds(IntPtr hwnd) => IsWindow(hwnd) && IsWindowVisible(hwnd) ? Frame(hwnd) : null;
+
+    static bool IsCloaked(IntPtr hwnd) =>
+        DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, out int cloaked, sizeof(int)) == 0 && cloaked != 0;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsZoomed(IntPtr hwnd);
+
+    /// <summary>Windows 11 rounds the corners of a window that fills less than its display, by 8 points.</summary>
+    public static double CornerRadius(IntPtr hwnd)
+    {
+        if (Environment.OSVersion.Version.Build < 22000 || IsZoomed(hwnd)) return 0;
+        // 1 is "do not round".
+        if (DwmGetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, out int preference, sizeof(int)) == 0 && preference == 1) return 0;
+        return 8;
+    }
+
+    /// <summary>
+    /// The window a captured area belongs to: the frontmost one covering at least half of it, or
+    /// else the one covering the most. <paramref name="area"/> is in desktop pixels.
+    /// </summary>
+    public static CapturedWindow? Under(Rect area)
+    {
+        var windows = AppWindows();
+        double Overlap(AppWindow window)
+        {
+            var shared = window.Bounds.Intersection(area);
+            return shared.IsNull ? 0 : shared.Width * shared.Height;
+        }
+        var half = area.Width * area.Height / 2;
+        var hit = windows.FirstOrDefault(w => Overlap(w) >= half) ?? windows.MaxBy(Overlap);
+        return hit is null || Overlap(hit) <= 0 ? null : Describe(hit, windows);
+    }
+
+    /// <summary>The window with this handle, for a capture of one picked window.</summary>
+    public static CapturedWindow? Window(IntPtr hwnd)
+    {
+        var windows = AppWindows(popups: true);
+        return windows.FirstOrDefault(w => w.Handle == hwnd) is AppWindow window ? Describe(window, windows) : null;
+    }
+
+    static CapturedWindow Describe(AppWindow window, List<AppWindow> windows)
+    {
+        var appName = AppName(window.Path);
+        return new CapturedWindow(
+            window.ProcessId, appName, window.AppId, Trimmed(window.Title, appName),
+            windows.FirstOrDefault(w => w.ProcessId == window.ProcessId && w.IsOrdinary)?.Handle == window.Handle,
+            window.Handle);
+    }
+
+    static readonly Dictionary<string, string?> names = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The name a program gives itself, such as "Google Chrome", or its file name without ".exe".</summary>
+    public static string? AppName(string? path)
+    {
+        if (path is null) return null;
+        if (names.TryGetValue(path, out var known)) return known;
+        string? name = null;
+        try { name = FileVersionInfo.GetVersionInfo(path).FileDescription?.Trim(); }
+        catch (FileNotFoundException) { }
+        if (string.IsNullOrEmpty(name)) name = System.IO.Path.GetFileNameWithoutExtension(path);
+        return names[path] = name;
+    }
+
+    /// <summary>Many apps end the title with their own name ("Pricing – Stripe - Google Chrome").</summary>
+    static string? Trimmed(string? title, string? appName)
+    {
+        // Edge writes its own name with a zero-width space: "Microsoft\u200B Edge".
+        title = title?.Replace("\u200B", "").Trim();
+        if (string.IsNullOrEmpty(title)) return null;
+        if (appName is not null)
+        {
+            foreach (var separator in new[] { " - ", " – ", " — " })
+            {
+                if (title.EndsWith(separator + appName, StringComparison.Ordinal))
+                    title = title[..^(separator.Length + appName.Length)];
+            }
+        }
+        return title.Length == 0 ? null : title;
+    }
+}
