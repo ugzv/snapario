@@ -50,7 +50,8 @@ func backdropsStayColourfulAndBrightForEveryHue(deep: Bool, room: Int) {
         for palette in [subject(color, white, busy: false), subject(color, ink, busy: false), subject(color, white, busy: true)] {
             for flow in [0, 0.5, 1] {
                 for (tint, light, y) in shown(Backdrop(palette, deep: deep, room: room), flow: flow) {
-                    #expect(tint.chroma > 0.02 && tint.lightness > (deep ? 0.35 : 0.4))
+                    // Studio may go as deep as Ember and Tide do, and no deeper.
+                    #expect(tint.chroma > 0.02 && tint.lightness > (deep ? 0.28 : 0.4))
                     let fromYellow = tint.hue - 0.3
                     if abs(fromYellow - fromYellow.rounded()) < 0.03 { #expect(tint.lightness > 0.65) }
                     // Under the picture the footer's dark type needs this much light, or the app

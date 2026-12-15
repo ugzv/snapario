@@ -124,17 +124,20 @@ public struct Backdrop: Sendable {
         func turn(_ hue: Double) -> Double { hue - hue.rounded() }
         let main = palette.tintHue
         let toSecond = turn(palette.secondTintHue - main)
-        // Two hues close together look like one flat colour, so they are drawn further apart. How
-        // far still depends on the picture, or every one of the same hue would look the same.
-        let travel = (toSecond < 0 ? -1 : 1) * (0.17 + 0.66 * abs(toSecond)) * (1 - 0.55 * busy)
+        // The picture's own hue holds the middle of the blend. Its neighbours go most of the way
+        // to the second hue, and further than that when the two are close: one hue alone looks
+        // flat. How far still depends on the picture, or every one of a hue would look the same.
+        let span = (0.13 + 0.5 * abs(toSecond)) * (1 - 0.5 * busy)
+        let toward = toSecond < 0 ? -1.0 : 1.0
+        let start = main - toward * span * 0.35, end = main + toward * span * 0.65
         // Light leans to yellow and shade leans away from it, as in daylight. The other way
         // round, the shade of an orange is brown and that of a yellow is mud.
         let yellow = 0.3
-        let start = main - travel * 0.15, end = main + travel * 0.85
         let lightFirst = abs(turn(start - yellow)) < abs(turn(end - yellow))
-        let light = lightFirst ? start : end, across = lightFirst ? travel : -travel
-        // Neutral pages get softer colour than pictures that are full of it.
-        let strength = (0.8 + 0.2 * Double(palette.intensity)) * (1 - 0.28 * busy)
+        let light = lightFirst ? start : end, across = lightFirst ? end - start : start - end
+        // Leather and cream get softer colour than a blue button, and a photo softer than a page.
+        let vivid = min(1, Double(palette.vividness) / 0.6)
+        let strength = (0.66 + 0.14 * Double(palette.intensity) + 0.2 * vivid) * (1 - 0.28 * busy)
         // The strongest colour goes to the upper corner nearest the colour in the picture.
         // The lower edge stays light enough for the footer's dark type.
         let left = palette.center.x < 0.5
@@ -145,19 +148,21 @@ public struct Backdrop: Sendable {
                 let yellowness = max(0, 1 - abs(turn(hue - yellow)) / 0.14)
                 let lift = 0.8 * yellowness * max(0, 0.9 - lightness)
                 let drop = depth * (0.08 + 0.17 * shade) * max(0, 1 - 1.15 * y) * (1 - yellowness)
-                return Tint(lightness: lightness + lift - drop, chroma: chroma * strength, hue: hue).shown
+                // Deep, and still a colour once a fold shades it.
+                return Tint(lightness: max(deep ? 0.36 : 0.5, lightness + lift - drop), chroma: chroma * strength, hue: hue).shown
             }
             let lightness = lightness + (0.86 - lightness) * 0.65 * busy
+            // A fold catches the light in colour: a little lighter and no paler.
             return Spot(x: left ? x : 1 - x, y: y, tint: tint(shade, lightness, chroma),
-                        lit: tint(shade - 0.25, min(0.95, lightness + 0.16 - 0.06 * y - 0.06 * busy), chroma * 0.75))
+                        lit: tint(shade - 0.2, min(0.94, lightness + 0.07 - 0.05 * y), chroma * 1.05))
         }
         spots = [
-            spot(0, 0, 1, 0.64, 0.21),
-            spot(0.55, 0, 0.75, 0.69, 0.19),
-            spot(1, 0.05, 0.3, 0.76, 0.17),
-            spot(1, 0.7, 0.1, 0.80, 0.16),
-            spot(0.55, 1, 0.45, 0.83, 0.13),
-            spot(0, 0.85, 0.85, 0.81, 0.14),
+            spot(0, 0, 1, 0.55, 0.23),
+            spot(0.55, 0, 0.72, 0.62, 0.21),
+            spot(1, 0.05, 0.4, 0.72, 0.18),
+            spot(1, 0.7, 0.12, 0.83, 0.13),
+            spot(0.55, 1, 0.3, 0.88, 0.09),
+            spot(0, 0.85, 0.6, 0.84, 0.12),
         ]
         reach = 0.4
         let phase = Double(palette.center.x + palette.center.y) * 5 + Double(palette.intensity) * 3 + main * 6
@@ -166,14 +171,15 @@ public struct Backdrop: Sendable {
         let aside = 1.02 + 0.13 * sin(phase * 2)
         origin = SIMD2(left ? aside : 1 - aside, 1.2)
         let count = Int((Double(room) * (1 - 0.5 * busy)).rounded())
-        // Fewer sheets are further apart, so they still cross the whole canvas.
-        let width = 1.2 / Double(max(count, 1))
-        let largest = hypot(aside, 1.2) - width * 2 / 3
+        // The largest leaves the far corner bare and the smallest is still a hill, not a bump at
+        // the lower edge. Fewer are further apart, so they still cross the whole canvas.
+        let gap = count > 1 ? 0.58 / Double(count - 1) : 0.5
+        let largest = hypot(aside, 1.2) - (count > 1 ? 0.45 : 0.6)
         sheets = (0..<count).map { i in
-            Sheet(radius: largest - width * Double(i), phase: phase + 0.7 * Double(i))
+            Sheet(radius: largest - gap * Double(i), phase: phase + 0.7 * Double(i))
         }
-        sheetWidth = width
-        shading = 0.14 * (1 - 0.5 * busy)
+        sheetWidth = min(gap, 0.4)
+        shading = 0.2 * (1 - 0.5 * busy)
     }
 
     public static let mostSheets = 3
@@ -220,7 +226,11 @@ public struct Backdrop: Sendable {
                 // Light falls along the sheet's own edge, and the next one shades it. Without any
                 // sheets it is even, which keeps a small canvas calm.
                 let glow = sheet.map { exp(-2.4 * max(0, edge($0, angle, flow) - away) / sheetWidth) } ?? (sheets.isEmpty ? 0.5 : 0)
-                let shade = above.map { exp(-max(0, away - edge($0, angle, flow)) / 0.035) } ?? 0
+                let shade = above.map { sheet -> Double in
+                    // Close under the fold and soft further out, as a sheet lying on another.
+                    let out = max(0, away - edge(sheet, angle, flow))
+                    return 0.6 * exp(-out / 0.03) + 0.4 * exp(-out / 0.13)
+                } ?? 0
                 var mixed = SIMD3<Double>.zero, total = 0.0
                 for i in spots.indices {
                     let dx = x - spots[i].x, dy = y - spots[i].y

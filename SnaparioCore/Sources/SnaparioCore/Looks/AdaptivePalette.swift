@@ -11,6 +11,9 @@ public struct AdaptivePalette: Sendable {
     public let busyness: CGFloat
     /// From 0 for black to 1 for white, as at the picture's edges.
     public let brightness: CGFloat
+    /// How strong the main colour is where it shows, from 0 for a tint of cream to 1 for a pure
+    /// one. Leather and brick are in between, and call for softer colours than a blue button.
+    public let vividness: CGFloat
 
     /// The two hues as the eye spaces them, for mixing in a `Backdrop`.
     var tintHue: Double { Self.tintHue(hue) }
@@ -31,6 +34,7 @@ public struct AdaptivePalette: Sendable {
         intensity = min(1, sqrt(picture.energy) * 2)
         center = picture.center
         brightness = picture.brightness
+        vividness = picture.vividness
         busyness = min(1, max(0, picture.detail * 30 + picture.energy * (picture.hues - 1) * 3 - 0.6))
 
         // On mostly neutral screens a smaller accent can be far from the main
@@ -65,6 +69,8 @@ public struct AdaptivePalette: Sendable {
         var detail: CGFloat = 0
         /// How many hues share the colour in the picture.
         var hues: CGFloat = 1
+        /// How strong the main hue is in the pixels that have it.
+        var vividness: CGFloat = 0
 
         init(_ rgba: [UInt8], side: Int) {
             guard side > 0 else { return }
@@ -72,6 +78,7 @@ public struct AdaptivePalette: Sendable {
             var above = [CGFloat?](repeating: nil, count: side), before: CGFloat?
             var steps: CGFloat = 0, pairs: CGFloat = 0
             var moment = CGPoint.zero
+            var strengths = votes
             let band = max(1, side / 8)
             for i in 0..<(rgba.count / 4) {
                 let alpha = CGFloat(rgba[4 * i + 3]) / 255
@@ -106,6 +113,7 @@ public struct AdaptivePalette: Sendable {
                 let bin = Int(((sector + 6) * CGFloat(votes.count) / 6).rounded()) % votes.count
                 let vote = chroma * chroma / alpha
                 votes[bin] += vote
+                strengths[bin] += vote * chroma / alpha
                 moment.x += vote * (CGFloat(x) + 0.5)
                 moment.y += vote * (CGFloat(y) + 0.5)
             }
@@ -117,6 +125,8 @@ public struct AdaptivePalette: Sendable {
             hues = exp(votes.reduce(0) { $1 > 0 ? $0 - $1 / total * log($1 / total) : $0 })
             center = CGPoint(x: moment.x / total / CGFloat(side), y: moment.y / total / CGFloat(side))
             let strongest = votes.indices.max { votes[$0] < votes[$1] } ?? 0
+            let near = [strongest + votes.count - 1, strongest, strongest + 1].map { $0 % votes.count }
+            vividness = near.reduce(0) { $0 + strengths[$1] } / near.reduce(0) { $0 + votes[$1] }
             // Even a light cream panel can carry a consistent tint.
             if energy > 0.001 { hue = CGFloat(strongest) / CGFloat(votes.count) }
         }
