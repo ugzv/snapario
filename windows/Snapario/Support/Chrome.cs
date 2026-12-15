@@ -1,0 +1,124 @@
+using Microsoft.UI;
+using Microsoft.UI.Text;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI;
+
+namespace Snapario;
+
+/// <summary>What makes Snapario look like Snapario.</summary>
+static class Brand
+{
+    /// <summary>The same persimmon as the app icon and the dot in the logo.</summary>
+    public static readonly Color Orange = Color.FromArgb(255, 255, 84, 36);
+    public static SolidColorBrush OrangeBrush(double opacity = 1) => new(Color.FromArgb((byte)(opacity * 255), 255, 84, 36));
+}
+
+/// <summary>
+/// The button looks of Snapario's own windows. Orange belongs to the one action that finishes the
+/// job and to whatever is selected; every other button stays neutral and quiet. Each look reacts
+/// to the pointer, and fades when the button cannot be used.
+/// </summary>
+static class Chrome
+{
+    /// <summary>The text colour of the current theme, at an opacity: the Mac's .primary.opacity().</summary>
+    public static SolidColorBrush Ink(FrameworkElement on, double opacity)
+    {
+        var dark = on.ActualTheme == ElementTheme.Dark;
+        var level = dark ? (byte)255 : (byte)0;
+        return new SolidColorBrush(Color.FromArgb((byte)(opacity * 255), level, level, level));
+    }
+
+    public static Button Quiet(object content, Action click) => Make(content, click, (b, hovering, pressed) =>
+    {
+        b.Foreground = Ink(b, 0.9);
+        b.Background = Ink(b, pressed ? 0.15 : hovering ? 0.1 : 0.06);
+        b.FontWeight = FontWeights.Medium;
+    }, padding: new Thickness(11, 0, 11, 0), minHeight: 28, minWidth: 30, radius: 8);
+
+    /// <summary>The single main action of a window: Done, Apply, Save.</summary>
+    public static Button Primary(object content, Action click) => Make(content, click, (b, hovering, pressed) =>
+    {
+        b.Foreground = new SolidColorBrush(Colors.White);
+        b.Background = Brand.OrangeBrush(pressed ? 0.8 : hovering ? 0.92 : 1);
+        b.FontWeight = FontWeights.SemiBold;
+    }, padding: new Thickness(14, 0, 14, 0), minHeight: 28, radius: 8);
+
+    public const double PillHeight = 22;
+
+    /// <summary>
+    /// The small round-ended button. The main one, or the one that is on, is orange. Where something
+    /// else on screen is already solid orange, one that is on is only tinted.
+    /// </summary>
+    public static Button Pill(object content, Action click, Func<bool>? lit = null, Func<bool>? tinted = null) => Make(content, click, (b, hovering, pressed) =>
+    {
+        var on = lit?.Invoke() == true;
+        var tint = tinted?.Invoke() == true;
+        b.FontSize = 12;
+        b.FontWeight = on || tint ? FontWeights.SemiBold : FontWeights.Medium;
+        b.Foreground = on ? new SolidColorBrush(Colors.White) : tint ? Brand.OrangeBrush() : Ink(b, hovering ? 0.9 : 0.55);
+        b.Background = on ? Brand.OrangeBrush(pressed ? 0.8 : hovering ? 0.92 : 1)
+            : tint ? Brand.OrangeBrush(pressed ? 0.26 : hovering ? 0.2 : 0.14)
+            : Ink(b, pressed ? 0.2 : hovering ? 0.16 : 0.07);
+    }, padding: new Thickness(9, 0, 9, 0), minHeight: PillHeight, height: PillHeight, radius: PillHeight / 2);
+
+    /// <summary>A text-only action that sits beside a heading: grey until the pointer is over it.</summary>
+    public static Button Subtle(object content, Action click) => Make(content, click, (b, hovering, pressed) =>
+    {
+        b.Foreground = Ink(b, hovering || pressed ? 0.9 : 0.55);
+        b.Background = new SolidColorBrush(Colors.Transparent);
+    }, padding: new Thickness(0), minHeight: 0, radius: 0);
+
+    /// <summary>Applies the look again, as after a lit or tinted state changed.</summary>
+    public static void Refresh(Button button)
+    {
+        if (button.Tag is Action refresh) refresh();
+    }
+
+    /// <summary>A button template with no colour states of its own: the look above is all there is.</summary>
+    static readonly Lazy<ControlTemplate> Plain = new(() => (ControlTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
+        """
+        <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="Button">
+          <ContentPresenter Background="{TemplateBinding Background}" Foreground="{TemplateBinding Foreground}"
+            CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}"
+            Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+            HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+            FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}" />
+        </ControlTemplate>
+        """));
+
+    static Button Make(object content, Action click, Action<Button, bool, bool> look, Thickness padding,
+        double minHeight, double minWidth = 0, double radius = 8, double height = double.NaN)
+    {
+        var button = new Button
+        {
+            Content = content,
+            Padding = padding,
+            MinHeight = minHeight,
+            MinWidth = minWidth,
+            Height = height,
+            CornerRadius = new CornerRadius(radius),
+            BorderThickness = new Thickness(0),
+        };
+        bool hovering = false, pressed = false;
+        void Apply()
+        {
+            look(button, hovering, pressed);
+            button.Opacity = button.IsEnabled ? 1 : 0.4;
+        }
+        button.Tag = (Action)Apply;
+        button.Click += (_, _) => click();
+        button.PointerEntered += (_, _) => { hovering = true; Apply(); };
+        button.PointerExited += (_, _) => { hovering = pressed = false; Apply(); };
+        button.AddHandler(UIElement.PointerPressedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => { pressed = true; Apply(); }), true);
+        button.AddHandler(UIElement.PointerReleasedEvent, new Microsoft.UI.Xaml.Input.PointerEventHandler((_, _) => { pressed = false; Apply(); }), true);
+        button.IsEnabledChanged += (_, _) => Apply();
+        button.ActualThemeChanged += (_, _) => Apply();
+        button.Loaded += (_, _) => Apply();
+        // WinUI's own template swaps in its colours on hover and press, which would undo these.
+        button.Template = Plain.Value;
+        Apply();
+        return button;
+    }
+}
