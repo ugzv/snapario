@@ -28,6 +28,11 @@ public extension ShelfItem {
         return !prefix.isEmpty && tab.hasPrefix(prefix) ? tab : window
     }
 
+    /// The title a capture of this app's window gets, without what only says the app's state.
+    static func captureTitle(window: String?, tab: String?, app: String?) -> String? {
+        Naming.cleaned(captureTitle(window: window, tab: tab), app: app)
+    }
+
     /// Only a web origin and path may travel with a capture. Apply the same
     /// rule to the footer, copied text and structured agent context.
     private static func webPage(_ address: String) -> URL? {
@@ -128,7 +133,7 @@ public extension ShelfItem {
 
     /// The file name, without its extension, that a finished picture goes out under.
     var outgoingName: String {
-        guard keepsWordsIn else { return url.deletingPathExtension().lastPathComponent }
+        guard keepsWordsIn else { return fileStem }
         return Self.timeName(source.isCapture ? "Screenshot" : "Picture", at: createdAt)
     }
 

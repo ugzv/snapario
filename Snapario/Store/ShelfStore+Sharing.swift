@@ -119,7 +119,7 @@ extension ShelfStore {
             copyForAgent(id, refreshing: true)
             return
         }
-        let file = Annotator.hasAdditions(current, ShelfExports.options) ? made : current.handout(finished: nil)
+        let file = Annotator.hasAdditions(current, ShelfExports.options) ? made : exports.plain(current)
         if let file, asked || stillOurs {
             putOnClipboard(current, file: file)
             if let message { show(toast: message) }
@@ -139,7 +139,7 @@ extension ShelfStore {
     func copyFinishedPicture(of id: UUID, saying message: String = "Picture copied.") {
         guard let item = item(id), item.awaitingCheck != true else { return }
         if !Annotator.hasAdditions(item, ShelfExports.options) {
-            if let file = item.handout(finished: nil) { putOnClipboard(item, file: file) }
+            if let file = exports.plain(item) { putOnClipboard(item, file: file) }
             return
         }
         awaitingClipboard[id] = message

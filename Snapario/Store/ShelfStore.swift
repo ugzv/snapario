@@ -71,8 +71,13 @@ final class ShelfStore {
     @ObservationIgnored var unread: Set<UUID> = []
     /// Places items in projects, while there are any to place.
     @ObservationIgnored var placing: Task<Void, Never>?
-    /// Items the on-device model is naming now.
+    /// Items the on-device model is naming now or has been asked to.
     @ObservationIgnored var naming: Set<UUID> = []
+    /// The newest naming asked for. Each waits for the one before, since the model answers
+    /// one picture at a time.
+    @ObservationIgnored var lastNaming: Task<Void, Never>?
+    /// Items the model had no name for. They are asked again only after a restart.
+    @ObservationIgnored var namingFailed: Set<UUID> = []
 
     /// Raise this when the search for private details learns to find more.
     private static let searchRules = 9
@@ -148,6 +153,8 @@ final class ShelfStore {
             deleteOwnedFile(replaced)
         }
         dismissTask()
+        var item = item
+        item.fileName = fileName(for: item)
         items.append(item)
         save()
         refreshExport(item.id)
@@ -163,7 +170,9 @@ final class ShelfStore {
     @discardableResult
     func record(_ id: UUID, _ change: (inout ShelfItem) -> Void) -> Bool {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return false }
+        let title = items[index].title
         change(&items[index])
+        if items[index].title != title { items[index].fileName = fileName(for: items[index]) }
         save()
         return true
     }

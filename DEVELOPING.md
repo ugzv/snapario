@@ -67,6 +67,7 @@ The agent server is a separate process that reads the saved shelf.
 | A shortcut | Its standard keys in `ShortcutAction`, its title in `Support/Shortcut.swift`, what it does in `AppDelegate`'s `HotKeys.shared.start`, and a row in `ShortcutSettings` |
 | How captures form sets | `Grouper` |
 | Which project a capture is from | `ShelfStore+Projects` has the clues and their order, `Projects.swift` matches them to folders |
+| What a capture is called, and the file it goes out as | `Naming` cleans titles and makes file names, `ShelfStore+Naming` asks the model when a title says little. Files on disk are never renamed |
 
 ### Good to know
 

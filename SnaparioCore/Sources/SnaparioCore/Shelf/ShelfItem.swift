@@ -30,8 +30,11 @@ public struct ShelfItem: Identifiable, Codable, Hashable, Sendable {
     public var sourceBundleID: String?
     /// The site a download came from or a capture shows, such as "github.com".
     public var sourceHost: String?
-    /// A short name for what a capture shows, made on device.
+    /// A short name for what a capture shows: its page or window title, or one made on device.
     public var title: String?
+    /// The name, without its extension, that the item goes out under when its title came
+    /// after its file was written. Nil goes out under the file's own name. See `Naming`.
+    public var fileName: String?
     /// The project the item is from, by its folder's name. Nil for none.
     public var project: String?
     /// What its project rests on. Nil until it has been looked for.
@@ -125,6 +128,12 @@ public struct Area: Codable, Hashable, Sendable {
 public extension ShelfItem {
     /// The title, or the file's name while it has none.
     var displayName: String { title ?? url.lastPathComponent }
+
+    /// The name, without its extension, that the item goes out under while its words may go.
+    var fileStem: String { fileName ?? url.deletingPathExtension().lastPathComponent }
+
+    /// True when the title gives no more than the app does, so a model may name the picture.
+    var titleSaysLittle: Bool { Naming.saysLittle(title, app: sourceApp) }
 
     /// A picture that may be shown, changed and handed out: not one still being checked.
     var isReadyPicture: Bool { kind == .image && awaitingCheck != true }

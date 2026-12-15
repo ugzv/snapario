@@ -67,7 +67,7 @@ struct CaptureIntake {
         store.update(id) {
             $0.sourceHost = site
             $0.pageURL = page.url.absoluteString
-            if let title = ShelfItem.captureTitle(window: window.title, tab: page.title) { $0.title = title }
+            if let title = ShelfItem.captureTitle(window: window.title, tab: page.title, app: window.appName) { $0.title = title }
         }
         Favicons.shared.load(site)
     }

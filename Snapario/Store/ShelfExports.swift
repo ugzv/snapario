@@ -71,6 +71,8 @@ final class ShelfExports {
     // A group of large canvases should only need one full-size render at a time.
     private var lastExport: Task<Void, Never>?
     private var ready: [UUID: URL] = [:]
+    /// Each item's plain file under the name it goes out by, when that is not the file's own.
+    private var clones: [UUID: URL] = [:]
     /// The newest remake under way for each item. While one runs, the picture on file is out
     /// of date; a remake that is no longer the newest throws its picture away.
     private var remaking: [UUID: UUID] = [:]
@@ -91,10 +93,30 @@ final class ShelfExports {
         if let done = ready[item.id], remaking[item.id] == nil { return done }
         var options = Self.options
         if let screen = Self.display(for: item) { options.wallpaper = Self.desktops[screen.displayID]?.image }
-        guard Annotator.hasAdditions(item, options) else { return item.handout(finished: nil) }
+        guard Annotator.hasAdditions(item, options) else { return plain(item) }
         let made = Annotator.export(item, options, into: ShelfDisk.newExportFolder(for: item.id))
         if let made { ready[item.id] = made }
         return made
+    }
+
+    /// A file with nothing added goes out as it is. One of Snapario's own that was named after
+    /// it was written goes out under that name, as a clone in a fresh folder: it takes no room,
+    /// and the original stays where an earlier paste may point.
+    func plain(_ item: ShelfItem) -> URL? {
+        guard let original = item.handout(finished: nil) else { return nil }
+        let name = item.outgoingName
+        guard item.ownsFile, name != original.deletingPathExtension().lastPathComponent else { return original }
+        if let clone = clones[item.id], clone.deletingPathExtension().lastPathComponent == name { return clone }
+        let folder = ShelfDisk.newExportFolder(for: item.id)
+        let clone = folder.appendingPathComponent(name).appendingPathExtension(original.pathExtension)
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: original, to: clone)
+        } catch {
+            return original
+        }
+        clones.updateValue(clone, forKey: item.id).map(Self.discard)
+        return clone
     }
 
     /// Makes the item's picture anew. `done` gets it, or nil when none was made, unless a
@@ -129,6 +151,7 @@ final class ShelfExports {
     func forget(_ id: UUID) {
         remaking[id] = nil
         ready.removeValue(forKey: id).map(Self.discard)
+        clones.removeValue(forKey: id).map(Self.discard)
     }
 
     /// Throws away every picture made, as they are all out of date, and returns the items

@@ -18,6 +18,8 @@ extension ShelfStore {
         defer {
             unread.remove(id)
             if unread.isEmpty { suggestTask() }
+            // With its page read, the capture's title is as good as it gets without the model.
+            if let item = item(id) { name(item) }
         }
         let projects = projects
         guard let item = item(id), item.projectFrom == nil else { return }
@@ -93,7 +95,7 @@ extension ShelfStore {
     }
 
     /// The strip under a picture names its project, so one already drawn is drawn again.
-    private func redrawStrip(_ id: UUID) {
+    func redrawStrip(_ id: UUID) {
         if let item = item(id), !exports.lacks(item) { refreshExport(id) }
     }
 }

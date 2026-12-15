@@ -25,7 +25,7 @@ private let sources: [ShelfItem.Source] = [.clipboard, .screenshotFolder, .snapa
 private func item(
     _ source: ShelfItem.Source = .snapario, kind: ShelfItem.Kind = .image,
     title: String? = windowTitle, page: String? = pageAddress, site: String? = siteName,
-    hidden: [HiddenArea]? = nil, guarded: Bool? = nil, awaiting: Bool? = nil
+    hidden: [HiddenArea]? = nil, guarded: Bool? = nil, awaiting: Bool? = nil, named: String? = nil
 ) -> ShelfItem {
     var item = ShelfItem(
         url: original, kind: kind, source: source, createdAt: Date(timeIntervalSince1970: 1_000_000),
@@ -37,6 +37,7 @@ private func item(
     item.guarded = guarded
     item.awaitingCheck = awaiting
     item.project = projectName
+    item.fileName = named
     return item
 }
 
@@ -106,7 +107,7 @@ private func hiddenDetailsStayOutOfText(areas: Areas, origin: Origin) {
     for source in sources {
         let item = item(
             source, title: origin.title, page: origin.page, site: origin.site, hidden: areas.list,
-            guarded: areas.guarded, awaiting: areas.awaiting)
+            guarded: areas.guarded, awaiting: areas.awaiting, named: fileName)
         let strip = item.strip?.joined(separator: "\n") ?? ""
         let outgoing = [
             ("caption", item.caption ?? ""), ("outgoingTitle", item.outgoingTitle),
@@ -152,6 +153,10 @@ private func uncoveredItemGoesOutAsIs(areas: Areas) {
         #expect(strip.contains(part), "no \(part), strip: \(strip)")
     }
 
+    // Prevents a name given after the file was written being lost on the way out.
+    for source in sources {
+        #expect(item(source, hidden: areas.list, named: "Payslip review").outgoingName == "Payslip review", "\(source)")
+    }
     for source in sources {
         let item = item(source, hidden: areas.list)
         #expect(item.outgoingName == fileName, "\(source)")

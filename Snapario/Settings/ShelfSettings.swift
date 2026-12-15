@@ -75,9 +75,9 @@ struct ShelfSettings: View {
 
         Section {
             Toggle(isOn: $nameImages) {
-                Text("Name pictures from visible text")
+                Text("Name pictures from what they show")
                 Text(Namer.isReady
-                     ? "Apple Intelligence names untitled pictures on this Mac."
+                     ? "When a window’s title says little, Apple Intelligence names the picture on this Mac."
                      : "Requires Apple Intelligence, which is currently unavailable.")
             }
             .onChange(of: nameImages) { if nameImages { store.nameUnnamed() } }

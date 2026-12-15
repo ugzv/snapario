@@ -9,6 +9,7 @@ extension SelfCheck {
     func checkStore() async {
         store.onNewItem = nil
         checkBatch()
+        checkNaming()
         await checkFreeze()
         checkBoard()
         await checkFrames()
@@ -16,6 +17,43 @@ extension SelfCheck {
         await checkCovers()
         checkEditorTools()
         await checkProjects()
+    }
+
+    /// A capture goes out under the best name known, while its file on disk keeps the name
+    /// it was written under, since a paste may point at it.
+    func checkNaming() {
+        guard let image = NSBitmapImageRep(data: Self.picture(wide: false))?.cgImage else {
+            return expect(false, "naming fixture renders")
+        }
+        let window = CapturedWindow(pid: 1, appName: "Warp", bundleID: "dev.warp.Warp-Stable", title: "✳ build-server", isFrontWindow: true)
+        func capture() -> ShelfItem? {
+            let area = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+            // A batch leaves the clipboard alone.
+            let shot = Capture(image: image, scale: 1, area: area, windowID: nil, batch: UUID())
+            return store.addCapture(shot, window: window, hold: false).flatMap(store.item)
+        }
+        guard let first = capture(), let second = capture() else { return expect(false, "naming captures are kept") }
+        let stem = { (item: ShelfItem) in item.url.deletingPathExtension().lastPathComponent }
+        expect(first.title == "build-server" && Naming.isNumbered(stem(first), from: "build-server"),
+               "a capture is called after its window, without the spinner")
+        expect(stem(second) != stem(first) && second.fileName == nil, "a second capture of the window is numbered on disk only")
+
+        let page = "Pricing: Plans | Example"
+        store.update(first.id) { $0.title = page }
+        store.update(second.id) { $0.title = page }
+        guard let named = store.item(first.id), let twin = store.item(second.id) else { return expect(false, "named captures stay") }
+        expect(named.fileName == "Pricing - Plans - Example" && twin.fileName == "Pricing - Plans - Example 2",
+               "a later title names what goes out, numbered when another has it")
+        expect(named.url == first.url && FileManager.default.fileExists(atPath: first.url.path), "the file on disk keeps its name")
+        let plain = store.exports.plain(named)
+        expect(plain?.lastPathComponent == "Pricing - Plans - Example.png"
+               && plain.flatMap { try? Data(contentsOf: $0) } == (try? Data(contentsOf: first.url)),
+               "a plain picture goes out as a copy under its new name")
+        expect(store.exports.plain(named) == plain, "the copy is made once for each name")
+        store.update(first.id) { $0.title = "Warp" }
+        expect(store.item(first.id)?.fileName == nil, "a title that is only the app's name leaves the file its own name")
+        store.unread.subtract([first.id, second.id])
+        store.remove([first.id, second.id], forGood: true)
     }
 
     /// Runs on the same disposable shelf without needing a visible screen.
