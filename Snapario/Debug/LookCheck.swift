@@ -13,12 +13,15 @@ extension SelfCheck {
     private static let only = ProcessInfo.processInfo.environment["SNAPARIO_LOOK_ONLY"]?.split(separator: ",").map(String.init)
     /// The site's pictures, for a shelf of real captures in place of the made-up ones.
     private static let samples = ProcessInfo.processInfo.environment["SNAPARIO_LOOK_SAMPLES"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+    /// A folder of real pictures, to draw each on the backgrounds Snapario makes and nothing else.
+    private static let pictures = ProcessInfo.processInfo.environment["SNAPARIO_LOOK_PICTURES"].map { URL(fileURLWithPath: $0, isDirectory: true) }
 
     func drawLooks() async {
         store.onNewItem = nil
         panel.orderOut(nil)
         guard let out = Self.out else { return expect(false, "SNAPARIO_LOOK names a folder") }
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        if let pictures = Self.pictures { return drawBackgrounds(of: pictures) }
         if Self.samples != nil { return await drawShelf() }
         await drawExports()
         await drawShelf()
@@ -57,6 +60,25 @@ extension SelfCheck {
         (bare.footer, bare.shadowStrength) = (false, 0)
         export("export-bare", bare)
         export("export-agent", CaptureFrame(.studio), .agent)
+    }
+
+    /// Real pictures as they would be shared, small, to judge a change to the backgrounds side
+    /// by side: `SNAPARIO_LOOK_PICTURES=<folder> Tools/check.sh look`.
+    private func drawBackgrounds(of folder: URL) {
+        let files = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [])
+            .filter { ["png", "jpg", "jpeg", "webp"].contains($0.pathExtension.lowercased()) }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+        for file in files {
+            guard let image = Upright.image(at: file) else { continue }
+            let name = file.deletingPathExtension().lastPathComponent
+            var item = ShelfItem(url: file, kind: .image, source: .snapario, createdAt: Date(timeIntervalSince1970: 1_700_000_000), sourceApp: "Safari",
+                                 pixelWidth: image.width, pixelHeight: image.height, ownsFile: false)
+            (item.title, item.sourceBundleID) = (name, "com.apple.Safari")
+            for look in [CaptureFrame.Background.adaptive, .studio] {
+                item.frame = CaptureFrame(look)
+                save(Annotator.stage(item, ShelfExports.options, longSide: 1100)?.image, as: "picture-\(name)-\(look.rawValue)")
+            }
+        }
     }
 
     private func drawShelf() async {

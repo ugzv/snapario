@@ -7,7 +7,8 @@
 #                                   keyboard for half a minute, so leave both alone.
 #
 # `isolation` and `video` click through only that part. SNAPARIO_LOOK_ONLY=editor,shelf draws
-# only the pictures whose names start with one of these.
+# only the pictures whose names start with one of these. SNAPARIO_LOOK_PICTURES=<folder> draws
+# each picture in that folder on the backgrounds Snapario makes, and nothing else.
 set -e
 MODE=${1:-store}
 ROOT=${0:A:h:h}
