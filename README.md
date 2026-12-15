@@ -1,24 +1,26 @@
 # <img src="site/assets/icon-180.png" width="32" height="32" alt=""> Snapario
 
-**Screenshots, ready to go.** Snapario is a small shelf for your Mac. Every screenshot lands on it, finds its place, and waits until you drop it into a chat, an email or a document. No more Desktop full of `Screenshot 2026-12-11 at 15.00.12.png`.
+**Screenshots, ready to go.** Snapario adds a small shelf to your Mac or Windows PC. Every screenshot lands there, ready to drop into a chat, an email or a document.
 
-[**Download for Mac**](https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg) · [snapario.com](https://snapario.com) · Free and open source · Apple silicon, macOS 26 or later
+[**Mac**](https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg) · [**Windows x64**](https://github.com/ugzv/snapario/releases/latest/download/Snapario-win-x64-Setup.exe) · [**Windows ARM64**](https://github.com/ugzv/snapario/releases/latest/download/Snapario-win-arm64-Setup.exe) · [snapario.com](https://snapario.com) · Free and open source
+
+Mac requires Apple silicon and macOS 26 or later. On Windows, choose x64 for Intel or AMD and ARM64 for Arm PCs. Windows may show an unknown publisher warning because the installers are unsigned.
 
 <img src="site/assets/shelf.png" width="330" alt="The Snapario shelf while planning a trip to Lisbon: a loft on airbnb.com, stills from a YouTube video and a walk in Maps">
 
 ## Click what you want
 
-Press **⌘3** and the screen holds still, even a video, an open menu or a tooltip. Point at a button, a photo or a paragraph, and Snapario finds its edges. Click, and it's on the shelf.
+Press **⌘3** on Mac or **Ctrl+Shift+3** on Windows and the screen holds still, even a video, an open menu or a tooltip. Point at a button, a photo or a paragraph, and Snapario finds its edges. Click, and it's on the shelf.
 
 - **Scroll** to take more or less: a line, the paragraph, the whole card.
-- **Drag roughly** and the frame glides to a clean fit. Hold ⌘ to drag freely.
+- **Drag roughly** and the frame glides to a clean fit. Hold ⌘ on Mac or Ctrl on Windows to drag freely.
 - **Shift-click** several things, even on two displays. They arrive together, in order.
 
 It learns too: correct its pick the same way twice, and it starts there next time.
 
 ## The shelf
 
-Shots you take together stay together, named after the page or window they came from. Drag one picture out, or grab the heading and take the whole set. Recordings, downloads, macOS screenshots and copied images can land here as well.
+Shots you take together stay together, named after the page or window they came from. Drag one picture out, or grab the heading and take the whole set. Recordings, downloads, screenshots from other apps and copied images can land here as well.
 
 Pin what you want to keep. The rest tidies itself up: used shots go a day later, unused ones go to the Trash after a week. Files in your own folders are never touched.
 
@@ -30,34 +32,34 @@ Double-click a picture to edit it. Click something to box it and type a note rig
 
 ## Shortcuts
 
-| | |
-|---|---|
-| ⌘3 | Screenshot: click, drag, or hold Space for a window |
-| ⇧⌘3 | Whole screen |
-| ⌥⌘3 | Same area again |
-| ⌘4 | Record the screen; press again to stop |
-| ⌃⌥C | Copy the newest set you haven't used |
-| ⌃⌥S | Show or hide the shelf |
+| Mac | Windows | Action |
+|---|---|---|
+| ⌘3 | Ctrl+Shift+3 | Take a screenshot. Click, drag, or hold Space for a window |
+| ⇧⌘3 | Ctrl+Alt+Shift+3 | Whole screen |
+| ⌥⌘3 | Ctrl+Shift+2 | Same area again |
+| ⌘4 | Ctrl+Shift+4 | Record the screen. Press again to stop |
+| ⌃⌥C | Ctrl+Alt+Shift+C | Copy the newest set you haven't used |
+| ⌃⌥S | Ctrl+Alt+Shift+S | Show or hide the shelf |
 
 To change one, open **Settings → Shortcuts**, click it and type the new keys. While Snapario holds ⌘3 and ⌘4, those keys won't switch browser tabs, so pick others there if you use them.
 
 ## For coding agents
 
-Snapario can hand your screenshots to Claude Code, Codex or any agent that speaks MCP. It knows which project a shot belongs to, from the terminal you were in or the local site you were testing. Connect it once, then ask "look at my last screenshot":
+Snapario can hand your screenshots to Claude Code, Codex or any agent that speaks MCP. It knows which project a shot belongs to, from the terminal you were in or the local site you were testing. Connect it once, then ask "look at my last screenshot." On Mac, run this command in Terminal.
 
 ```bash
 claude mcp add --scope user snapario -- /Applications/Snapario.app/Contents/MacOS/Snapario mcp
 ```
 
-**Settings → Advanced** copies this for you.
+**Settings → Advanced** copies the command for your computer. On Windows it points to `snapario-mcp.exe`.
 
 ## Privacy
 
-No account, no tracking. Pictures are read and named on your Mac. The only requests it makes are for website icons and a daily update check, and both can be turned off in Settings.
+No account, no tracking. Pictures are read and named on your computer. The only requests it makes are for website icons and a daily update check, and both can be turned off in Settings.
 
 ## Build from source
 
-Needs Xcode 27 or later.
+For Windows, see [Building Snapario for Windows](windows/DEVELOPING.md). On Mac, use Xcode 27 or later.
 
 ```bash
 git clone https://github.com/ugzv/snapario.git

@@ -112,29 +112,31 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .btn:active { transform: scale(0.97); }
 .btn-accent { background: var(--accent); color: var(--on-accent); }
 .btn-accent:hover { filter: brightness(1.08); }
-.btn-glass { background: rgb(255 255 255 / 0.18); color: #fff; -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
-.btn-glass:hover { background: rgb(255 255 255 / 0.28); }
+.get { height: 60px; padding: 0 24px; text-align: left; line-height: 1.1; }
+.get .ico { width: 25px; height: 25px; }
+.get small { display: block; font-size: 13px; font-weight: 550; letter-spacing: 0; margin-bottom: 2px; }
 .btn-small { height: 40px; padding: 0 18px; font-size: 15px; }
 .btn .ico { transition: translate 0.25s var(--spring); }
 .btn:hover .ico { translate: 0 1.5px; }
 .phone-send { display: none; }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 28px; }
 .note { margin-top: 14px; color: var(--faint); font-size: 14px; }
+.note a { text-underline-offset: 3px; }
+.note a:hover { color: white; }
 
 /* ---------- Hero ---------- */
 .hero { position: relative; container-type: size; height: clamp(600px, 100svh, 1040px); overflow: hidden; background: #14161c; color: #fff; }
 /* Sized by hand rather than by `object-fit`, so the frame stays on the people at every size. */
 .hero-pic { isolation: isolate; --w: max(108cqw, 150cqh); position: absolute; left: calc((100cqw - var(--w)) * 0.2); top: calc((100cqh - var(--w) / 1.5) * 0.7); width: var(--w); aspect-ratio: 3 / 2; }
 .hero-pic img { width: 100%; height: 100%; }
-.hero-pic::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(9 12 20 / 0.62), rgb(9 12 20 / 0.5) 27%, transparent 42%), linear-gradient(rgb(9 12 20 / 0.5), transparent 17%); }
+.hero-pic::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(9 12 20 / 0.64), rgb(9 12 20 / 0.55) 34%, transparent 52%); }
+.hero::after { content: ""; position: absolute; inset: 0 0 auto; height: 140px; pointer-events: none; background: linear-gradient(rgb(9 12 20 / 0.66), transparent); }
 .hero-row { position: relative; display: flex; align-items: center; justify-content: space-between; width: var(--hero); height: 100%; margin-inline: auto; padding-top: 56px; }
 .home { --hero: min(1200px, 80vw); }
 .hero h1 { max-width: 6.2em; font-size: clamp(46px, 4.7vw, 76px); line-height: 0.98; }
 .hero .sub { max-width: 22.5em; margin: 20px 0 0; color: rgb(255 255 255 / 0.88); font-size: clamp(17px, 1.35vw, 20px); }
 .hero .actions { justify-content: flex-start; }
-.hero .btn-glass { background: rgb(20 24 34 / 0.55); }
-.hero .btn-glass:hover { background: rgb(20 24 34 / 0.75); }
-.hero .note, .end .note { color: rgb(255 255 255 / 0.76); }
+.hero .note, .end .note { color: rgb(255 255 255 / 0.9); }
 .stop { display: inline-block; width: 0.17em; height: 0.17em; margin-left: 0.07em; border-radius: 0.05em; background: var(--accent); rotate: 9deg; }
 .sub { max-width: 36em; margin: 20px auto 0; color: var(--muted); font-size: clamp(18px, 1.6vw, 21px); }
 /* The frame follows the hand in white, then settles on the friends in orange, as in the app. */
@@ -819,7 +821,7 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 /* ---------- The close ---------- */
 .end { position: relative; isolation: isolate; display: grid; min-height: clamp(680px, 100svh, 1100px); margin-top: clamp(110px, 13vw, 180px); overflow: hidden; background: #3c5c93; color: #fff; text-align: center; }
 .end > img { position: absolute; z-index: -2; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; }
-.end::before { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(rgb(16 34 78 / 0.72), rgb(22 44 92 / 0.5) 46%, transparent 70%); }
+.end::before { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(rgb(16 34 78 / 0.72), rgb(16 34 78 / 0.62) 66%, transparent 88%); }
 .end > .wrap { padding-top: clamp(64px, 11svh, 130px); }
 .end h2 { max-width: 10.4em; margin-inline: auto; font-size: clamp(42px, min(6.6vw, 11svh), 100px); line-height: 0.97; }
 .end .sub, .head p { text-wrap: balance; }
@@ -884,7 +886,7 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
   /* Upright, the people come first and the words sit under them. */
   .hero { container-type: inline-size; height: auto; padding-bottom: 44px; }
   .hero-pic { --w: 200cqw; position: relative; left: -52cqw; top: 0; }
-  .hero-pic::after { background: linear-gradient(rgb(9 12 20 / 0.5), transparent 20%, transparent 70%, #14161c 98%); }
+  .hero-pic::after { background: linear-gradient(transparent 70%, #14161c 98%); }
   .hero-row { width: calc(100% - 40px); height: auto; margin-top: -22cqw; padding-top: 0; }
   .hero h1 { font-size: clamp(44px, 13vw, 76px); }
   .start-row img, .dad figure > img:first-child, .versus-pair, .keep-scene { border-radius: 22px; }
@@ -918,16 +920,23 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
   .bento { gap: 12px; }
   .found { gap: 6px; min-height: 90px; }
   .end > img { object-position: 50% 100%; }
+  .end > .wrap { padding-block: 42px; }
+  .end .sub { display: none; }
+  .end .actions { display: grid; justify-items: stretch; }
+  .end .get { justify-content: flex-start; }
+  .end::before { background: linear-gradient(rgb(16 34 78 / 0.76), rgb(16 34 78 / 0.62) 80%, transparent); }
   /* A phone has room for the time and not the whole name. */
   .file::after { content: var(--at) ".png"; font-size: 9.5px; }
 }
 @media (max-width: 380px) {
   .top-row { padding-left: 14px; gap: 4px; }
 }
-/* A phone cannot install it. */
-@media (hover: none) and (pointer: coarse) {
-  .for-mac { display: none; }
+/* Keep the installers available on touch PCs and in the download section on phones. */
+@media (max-width: 720px) and (hover: none) and (pointer: coarse) {
+  .hero .get, .hero .arm { display: none; }
   .phone-send { display: inline-flex; }
+}
+@media (hover: none) and (pointer: coarse) {
   .freeze { touch-action: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
