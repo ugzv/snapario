@@ -27,7 +27,12 @@ sealed class Tray : IDisposable
             NoLeftClickDelay = true,
             LeftClickCommand = new Command(app.ShowShelf),
         };
-        icon.ForceCreate();
+        try { icon.ForceCreate(); }
+        catch (InvalidOperationException) when (!icon.IsCreated)
+        {
+            // Explorer may not have a notification area yet. TaskbarIcon listens for
+            // TaskbarCreated and tries again. Setup and the shelf can open without it.
+        }
     }
 
     static MenuFlyoutItem Item(string text, Action action)
