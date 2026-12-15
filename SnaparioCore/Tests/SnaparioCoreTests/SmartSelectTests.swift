@@ -358,4 +358,15 @@ func cropping(name: String, boxes: [ScreenBox], from: CGPoint, to: CGPoint, expe
     #expect(thing(.surface, 300, 200) == .card)
     #expect(thing(.picture, 32, 32) == .icon)
     #expect(thing(.picture, 400, 300) == .image)
+    // Once the picture is read, three dots are an icon and a short word is text, whatever their shape.
+    func read(_ width: CGFloat, _ height: CGFloat, writing: Bool) -> Thing {
+        var box = ScreenBox(CGRect(x: 0, y: 0, width: width, height: height), .content)
+        box.isWriting = writing
+        return Thing(box)
+    }
+    #expect(read(16, 4, writing: false) == .icon)
+    #expect(read(8, 12, writing: false) == .icon)
+    #expect(read(100, 110, writing: false) == .image)
+    #expect(read(240, 14, writing: false) == .text)
+    #expect(read(18, 16, writing: true) == .text)
 }

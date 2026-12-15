@@ -24,6 +24,9 @@ public struct ScreenBox: Hashable, Sendable {
     public var cornerRadius: CGFloat?
     /// The blank round a whole paragraph or line that was read. Nil for anything else.
     public var room: CGFloat?
+    /// Whether detail is writing, once the picture was read: words are, an icon or a drawing is
+    /// not. Nil while only its shape is known.
+    public var isWriting: Bool?
 
     public func offsetBy(dx: CGFloat, dy: CGFloat) -> Self {
         var moved = self

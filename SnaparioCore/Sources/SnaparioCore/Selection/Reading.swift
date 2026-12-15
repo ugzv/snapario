@@ -736,6 +736,13 @@ enum Reading {
             return box.rect.insetBy(dx: -2, dy: -3).contains(line.rect) && more > line.rect.height * 0.7
                 && more <= line.rect.height * 4 && box.rect.height <= line.rect.height * 2.2
         }
+        // What holds no words is drawn: an icon, a logo, the picture of a product.
+        kept = kept.map { box in
+            guard box.isDetail, !words.contains(where: { $0.intersects(box.rect) }) else { return box }
+            var drawn = box
+            drawn.isWriting = false
+            return drawn
+        }
         // Several whole things it held, such as a title and the line below it, are a step out.
         kept += boxes.filter { $0.isDetail && $0.kind != .picture }.compactMap { box in
             let held = blocks.filter { $0.intersects(box.rect.insetBy(dx: 2, dy: 2)) }
@@ -760,13 +767,24 @@ enum Reading {
             kept.removeAll { $0.isDetail && $0.rect.isClose(to: icon, within: 5) }
             var unit = ScreenBox(icon, .content)
             unit.room = room(around: icon, among: all)
+            unit.isWriting = false
             kept.append(unit)
         }
+        func written(_ rect: CGRect) -> ScreenBox {
+            var box = ScreenBox(rect, .content)
+            box.isWriting = true
+            return box
+        }
         for (block, part) in zip(blocks, paragraphs) {
-            if part.count > 1 { kept += part.map { ScreenBox($0.rect, .content) } }
-            if part.count > 1 || part[0].words.count > 1 { kept += part.flatMap(\.words).map { ScreenBox($0, .content) } }
-            var unit = ScreenBox(block, .content)
+            if part.count > 1 { kept += part.map { written($0.rect) } }
+            if part.count > 1 || part[0].words.count > 1 { kept += part.flatMap(\.words).map(written) }
+            var unit = written(block)
             unit.room = room(around: block, among: all)
+            // One sign alone is how an icon is read, and a letter or two can be one misread:
+            // those go by their shape.
+            if part.count == 1, part[0].words.count == 1 {
+                unit.isWriting = part[0].shapes.first?.symbol == true ? false : part[0].letters > 2 ? true : nil
+            }
             kept.append(unit)
         }
         return kept

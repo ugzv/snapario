@@ -11,10 +11,16 @@ public enum Thing: String, CaseIterable, Sendable {
         case .picture: self = small ? .icon : .image
         case .surface: self = size.height > 60 ? .card : size.width <= 480 ? .button : .bar
         case .group: self = .group
-        // Writing is wider than it is high, even a single short word.
         case .content, .label:
-            let square = max(size.width, size.height) <= 1.35 * min(size.width, size.height)
-            self = small && square && size.height >= 12 ? .icon : .text
+            switch box.isWriting {
+            case true?: self = .text
+            // A long low strip that could not be read is still more likely a line of writing.
+            case false?: self = small ? .icon : size.height <= 28 && size.width >= size.height * 3 ? .text : .image
+            // Not read yet. Writing is wider than it is high, even a single short word.
+            case nil:
+                let square = max(size.width, size.height) <= 1.35 * min(size.width, size.height)
+                self = small && square && size.height >= 12 ? .icon : .text
+            }
         }
     }
 }
