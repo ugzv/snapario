@@ -597,10 +597,12 @@ sealed class SetRow : Grid
 
     async void Starting(UIElement sender, DragStartingEventArgs e)
     {
+        Trail.Note($"[shelf] A drag starts with {pressed.Count} items");
         var deferral = e.GetDeferral();
         try { await Begin(e); }
-        catch (Exception)
+        catch (Exception error)
         {
+            Trail.Note($"[shelf] The drag could not start: {error.Message}");
             e.Cancel = true;
             store.Show("Some items aren’t ready. Try dragging again.");
         }
@@ -638,6 +640,7 @@ sealed class SetRow : Grid
 
     void Dropped(UIElement sender, DropCompletedEventArgs e)
     {
+        Trail.Note($"[shelf] The drag ended: {e.DropResult}");
         store.Dragging = new HashSet<Guid>();
         var dragged = pressed;
         pressed = [];

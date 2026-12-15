@@ -757,6 +757,7 @@ sealed class EditorPicture : UserControl
                 if (moved) model.Save();
                 break;
             case Gestures.Draw:
+                Trail.Note($"[editor] A {(moved ? "drag" : "click")} with {model.Tool}{(onPicture ? "" : " beside the picture")}: {(moved ? draft?.ToString() ?? "no box" : "")}");
                 if (moved) Finish(spot, size);
                 else Tap(spot, size, onPicture);
                 break;

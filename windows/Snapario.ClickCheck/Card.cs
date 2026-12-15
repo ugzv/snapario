@@ -1,0 +1,114 @@
+using System.Drawing.Drawing2D;
+
+namespace Snapario.ClickCheck;
+
+/// <summary>
+/// The check's own window, the only thing it captures and records: a white window with an indigo
+/// badge, as on the Mac, and a line of text. It takes dropped files, so a drag out of the shelf
+/// can be seen to land. It runs on a thread of its own, so reach it through <see cref="Run{T}"/>.
+/// </summary>
+sealed class Card : Form
+{
+    public const string Title = "Snapario check card";
+    public readonly Panel Badge = new() { Location = new Point(170, 40), Size = new Size(180, 72), BackColor = Color.Indigo };
+    readonly Label words = new()
+    {
+        Text = "Snapario clicks through this window",
+        Location = new Point(40, 150), AutoSize = true, Font = new Font("Segoe UI", 16), ForeColor = Color.FromArgb(40, 40, 40),
+    };
+    /// <summary>The files dropped on it, newest last.</summary>
+    public readonly List<string> Dropped = [];
+
+    Card()
+    {
+        Text = Title;
+        StartPosition = FormStartPosition.Manual;
+        Location = new Point(40, 40);
+        ClientSize = new Size(520, 300);
+        BackColor = Color.White;
+        FormBorderStyle = FormBorderStyle.FixedSingle;
+        MaximizeBox = false;
+        using (var path = new GraphicsPath())
+        {
+            const int r = 36;
+            path.AddArc(0, 0, r, r, 180, 90);
+            path.AddArc(Badge.Width - r, 0, r, r, 270, 90);
+            path.AddArc(Badge.Width - r, Badge.Height - r, r, r, 0, 90);
+            path.AddArc(0, Badge.Height - r, r, r, 90, 90);
+            path.CloseFigure();
+            Badge.Region = new Region(path);
+        }
+        Controls.Add(Badge);
+        Controls.Add(words);
+        foreach (Control target in new Control[] { this, Badge, words })
+        {
+            target.AllowDrop = true;
+            target.DragEnter += (_, e) =>
+            {
+                Console.WriteLine($"A drag over the card offers {string.Join(", ", e.Data?.GetFormats() ?? [])} for {e.AllowedEffect}");
+                e.Effect = e.Data?.GetDataPresent(DataFormats.FileDrop) == true ? DragDropEffects.Copy : DragDropEffects.None;
+            };
+            target.DragOver += (_, e) => e.Effect = e.Data?.GetDataPresent(DataFormats.FileDrop) == true ? DragDropEffects.Copy : DragDropEffects.None;
+            target.DragDrop += (_, e) =>
+            {
+                var files = e.Data?.GetData(DataFormats.FileDrop) as string[];
+                Console.WriteLine($"Dropped on the card: {(files is null ? "no files" : string.Join(", ", files))}");
+                if (files is not null) lock (Dropped) Dropped.AddRange(files);
+            };
+        }
+    }
+
+    /// <summary>Opens the card on a thread of its own and returns once it is on screen.</summary>
+    public static Card Open()
+    {
+        Card? card = null;
+        using var shown = new ManualResetEventSlim();
+        var thread = new Thread(() =>
+        {
+            card = new Card();
+            card.Shown += (_, _) => shown.Set();
+            Application.Run(card);
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.IsBackground = true;
+        thread.Start();
+        shown.Wait();
+        return card!;
+    }
+
+    public T Run<T>(Func<T> work) => (T)Invoke(work);
+    public void Run(Action work) => Invoke(work);
+
+    /// <summary>A place in the window's client area, on the desktop.</summary>
+    public Point At(int x, int y) => Run(() => PointToScreen(new Point(x, y)));
+    public Rectangle BadgeOnScreen => Run(() => RectangleToScreen(Badge.Bounds));
+    /// <summary>The window as Windows draws it, without the invisible resize border.</summary>
+    public Rectangle Outer => Run(() => Native.VisibleBounds(Handle));
+    public double PixelsPerPoint => Run(() => DeviceDpi / 96.0);
+
+    /// <summary>Puts the card in front of other windows, so captures see it.</summary>
+    public void Front() => Run(() =>
+    {
+        TopMost = true;
+        TopMost = false;
+        Activate();
+    });
+
+    /// <summary>Changes colour, so a recording has something that moves.</summary>
+    public void Turn(int step) => Run(() =>
+    {
+        BackColor = step % 2 == 0 ? Color.White : Color.FromArgb(255, 236, 200);
+        Badge.BackColor = step % 2 == 0 ? Color.Indigo : Color.OrangeRed;
+    });
+
+    public bool ClipboardHasPicture() => Run(() => Clipboard.ContainsImage() || Clipboard.ContainsFileDropList());
+
+    /// <summary>Copies a plain picture, as another app's copy would.</summary>
+    public void CopyPicture() => Run(() =>
+    {
+        using var picture = new Bitmap(300, 200);
+        using (var g = Graphics.FromImage(picture)) g.Clear(Color.SeaGreen);
+        // Another app, Snapario too, may hold the clipboard for a moment.
+        Clipboard.SetDataObject(new DataObject(DataFormats.Bitmap, picture), copy: true, retryTimes: 20, retryDelay: 100);
+    });
+}

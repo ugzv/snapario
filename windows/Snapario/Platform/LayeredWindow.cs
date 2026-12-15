@@ -32,7 +32,7 @@ sealed class LayeredWindow : IDisposable
         }
         const uint ex = 0x80000 /* layered */ | 0x20 /* transparent */ | 0x8 /* topmost */ | 0x80 /* tool */ | 0x08000000 /* no activate */;
         Handle = CreateWindowEx(ex, "SnaparioLayer", null, 0x80000000 /* popup */, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, instance, IntPtr.Zero);
-        SetWindowDisplayAffinity(Handle, WDA_EXCLUDEFROMCAPTURE);
+        Capture.ScreenShooter.Hide(Handle);
     }
 
     /// <summary>Shows <paramref name="image"/> (premultiplied, as PixelImage is) at <paramref name="x"/>, <paramref name="y"/> on the desktop, in pixels, at this opacity.</summary>

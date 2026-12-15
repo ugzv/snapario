@@ -42,7 +42,16 @@ sealed record Shot(PixelImage Image, double Scale, double? CornerRadius = null)
 static class ScreenShooter
 {
     /// <summary>Keeps one of Snapario's windows out of every screen capture, its own included.</summary>
-    public static void Hide(IntPtr window) => SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE);
+    public static void Hide(IntPtr window)
+    {
+        if (!ShowsOwnWindows) SetWindowDisplayAffinity(window, WDA_EXCLUDEFROMCAPTURE);
+    }
+
+    /// <summary>
+    /// True under a scripted check (SNAPARIO_CHECK), whose pictures of the desktop must show the
+    /// shelf and the selection. Snapario's own captures and recordings may then show them too.
+    /// </summary>
+    static readonly bool ShowsOwnWindows = Environment.GetEnvironmentVariable("SNAPARIO_CHECK") is { Length: > 0 };
 
     /// <summary>Each display as it looks now, without the pointer.</summary>
     public static Shot? Display(Screen screen) =>

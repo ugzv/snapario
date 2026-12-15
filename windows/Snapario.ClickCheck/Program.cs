@@ -1,0 +1,553 @@
+using System.Diagnostics;
+using System.Text.Json.Nodes;
+using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Conditions;
+using FlaUI.Core.Definitions;
+using FlaUI.Core.Input;
+using FlaUI.Core.WindowsAPI;
+using FlaUI.UIA3;
+using Snapario.ClickCheck;
+using static FlaUI.Core.WindowsAPI.VirtualKeyShort;
+
+// Clicks through Snapario for Windows the way a person would: real keys, a real mouse, real drags
+// between windows. It starts the app on a made-up shelf, captures and records only a window of its
+// own, and judges each step by what lands on the shelf, on disk and on the clipboard. It needs the
+// screen and the keyboard, so it runs in CI, where the runner has a desktop of its own.
+//
+//   Snapario.ClickCheck <Snapario.exe> [folder for pictures]
+//
+// Each line says what was checked. The exit code is the number of checks that failed.
+
+if (args.Length < 1)
+{
+    Console.Error.WriteLine("Usage: Snapario.ClickCheck <Snapario.exe> [folder for pictures]");
+    return 2;
+}
+Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+var check = new Check(Path.GetFullPath(args[0]), Path.GetFullPath(args.Length > 1 ? args[1] : "look"));
+return check.Run();
+
+sealed class Check(string exe, string look)
+{
+    readonly string data = Path.Combine(Path.GetTempPath(), "snapario-clicks-" + Guid.NewGuid().ToString("N")[..8]);
+    readonly UIA3Automation automation = new();
+    ConditionFactory Find => automation.ConditionFactory;
+    readonly List<string> failed = [];
+    readonly List<string> lines = [];
+    Process app = null!;
+    Card card = null!;
+
+    public int Run()
+    {
+        Directory.CreateDirectory(data);
+        Directory.CreateDirectory(look);
+        Mouse.MovePixelsPerMillisecond = 2;
+        card = Card.Open();
+        var start = new ProcessStartInfo(exe) { UseShellExecute = false };
+        start.Environment["SNAPARIO_DATA"] = data;
+        // Leaves Snapario's windows in screen captures, so the pictures here show them.
+        start.Environment["SNAPARIO_CHECK"] = "clicks";
+        app = Process.Start(start) ?? throw new InvalidOperationException("Snapario did not start.");
+        Say($"Started Snapario {app.Id} on {data}");
+
+        Scenario("welcome", Welcome);
+        Scenario("selection", SelectionOpensAndEscapeCloses);
+        Scenario("click", ClickTakesWhatIsUnderIt);
+        Scenario("drag", CtrlDragTakesTheArea);
+        Scenario("window", SpaceTakesTheWindow);
+        Scenario("shelf", ShelfShowsThePictures);
+        Scenario("menu", MenuClosesOnAClickElsewhere);
+        Scenario("drag out", PictureDragsOut);
+        Scenario("editor", EditorMarksAndKeeps);
+        Scenario("recording", RecordingLands);
+        Scenario("sources", OtherSourcesLand);
+        Scenario("shortcuts", ShortcutCanBeChanged);
+
+        var trail = Path.Combine(data, "check.log");
+        if (File.Exists(trail)) Say("What Snapario noted:\n" + File.ReadAllText(trail));
+        var crash = Path.Combine(data, "crash.log");
+        Expect(!File.Exists(crash) && !app.HasExited, "Snapario is still running and wrote no crash.log");
+        if (File.Exists(crash)) Say(File.ReadAllText(crash));
+        if (!app.HasExited) app.Kill();
+        card.Run(card.Close);
+
+        Say(failed.Count == 0 ? $"All {lines.Count} checks passed." : $"{failed.Count} of {lines.Count} checks failed.");
+        if (Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY") is { Length: > 0 } summary)
+            File.AppendAllLines(summary, ["### Click-through check", "", .. lines.Select(l => "- " + l), ""]);
+        return failed.Count;
+    }
+
+    // MARK: Scenarios
+
+    void Welcome()
+    {
+        var setup = Wait(() => AppWindow("Set Up Snapario"), 30);
+        if (!Expect(setup is not null, "a new PC gets the welcome window")) return;
+        Picture("welcome", setup!);
+        Click(setup!.FindFirstDescendant(Find.ByAutomationId("setupDone")));
+        Expect(Wait(() => AppWindow("Set Up Snapario") is null), "Done closes it");
+        Expect(Wait(() => Settings()?["setup"]?.ToString() == "done"), "and the setup is kept as done");
+    }
+
+    void SelectionOpensAndEscapeCloses()
+    {
+        var before = Items().Count;
+        card.Front();
+        Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_3);
+        var overlay = Wait(Overlay, 5);
+        if (!Expect(overlay != IntPtr.Zero, "Ctrl+Shift+3 opens the selection")) return;
+        Expect(Native.Bounds(overlay) == Screen.PrimaryScreen!.Bounds, $"it covers the whole screen, taskbar too ({Native.Bounds(overlay)})");
+        Expect(Wait(() => Native.GetForegroundWindow() == overlay, 1), "it has the keyboard at once");
+        Shot("selecting");
+        Keyboard.Type(ESCAPE);
+        Expect(Wait(() => Overlay() == IntPtr.Zero, 3), "Escape right after the shortcut closes it");
+        Pause(0.5);
+        Expect(Items().Count == before, "and nothing lands");
+    }
+
+    void ClickTakesWhatIsUnderIt()
+    {
+        var before = Ids();
+        if (!OpenSelection()) return;
+        var badge = card.BadgeOnScreen;
+        var middle = new Point(badge.X + badge.Width / 2, badge.Y + badge.Height / 2);
+        Mouse.MoveTo(middle with { Y = middle.Y - 20 });
+        Mouse.MoveTo(middle);
+        Pause(0.4);
+        Mouse.Click();
+        var item = WaitForNew(before);
+        if (!Expect(item is not null, "a click takes what is under it")) return;
+        Expect(File.Exists(item!.Url), "its file is there");
+        var slack = 3 * card.PixelsPerPoint;
+        Expect(Math.Abs((item.Width ?? 0) - badge.Width) <= slack && Math.Abs((item.Height ?? 0) - badge.Height) <= slack,
+            $"the click took the badge: {item.Width}×{item.Height} for a {badge.Width}×{badge.Height} badge");
+        Expect(Wait(card.ClipboardHasPicture, 3), "the capture is on the clipboard");
+        Pause(1.5);
+        Expect(Items().Count == before.Count + 1, "only once: the clipboard watch knows Snapario's own copy");
+    }
+
+    void CtrlDragTakesTheArea()
+    {
+        var before = Ids();
+        if (!OpenSelection()) return;
+        var from = card.At(20, 130);
+        var to = new Point(from.X + 240, from.Y + 110);
+        Keyboard.Press(CONTROL);
+        Drag(from, to);
+        Keyboard.Release(CONTROL);
+        var item = WaitForNew(before);
+        if (!Expect(item is not null, "a Ctrl-drag takes an area")) return;
+        Expect(Math.Abs((item!.Width ?? 0) - 240) <= 2 && Math.Abs((item.Height ?? 0) - 110) <= 2,
+            $"exactly the area dragged: {item.Width}×{item.Height} for 240×110");
+    }
+
+    void SpaceTakesTheWindow()
+    {
+        var before = Ids();
+        if (!OpenSelection()) return;
+        Keyboard.Press(SPACE);
+        Pause(0.3);
+        Mouse.MoveTo(card.At(400, 250));
+        Pause(0.3);
+        Mouse.Click();
+        Keyboard.Release(SPACE);
+        var item = WaitForNew(before);
+        if (!Expect(item is not null, "holding Space and clicking takes a window")) return;
+        var outer = card.Outer;
+        Expect(item!.Window is not null && Math.Abs((item.Width ?? 0) - outer.Width) <= 4 && Math.Abs((item.Height ?? 0) - outer.Height) <= 4,
+            $"the whole window: {item.Width}×{item.Height} for a {outer.Width}×{outer.Height} window");
+    }
+
+    void ShelfShowsThePictures()
+    {
+        Expect(Items().All(i => !i.Used), "no capture counts as used before it is pasted or dragged");
+        var shelf = Shelf();
+        if (!Expect(shelf is not null, "the shelf is up")) return;
+        Picture("shelf", shelf!);
+        var pictures = Wait(() => shelf!.FindAllDescendants(Find.ByAutomationId("item")) is { Length: >= 3 } found ? found : null, 3);
+        Expect(pictures is not null, $"it shows each picture ({shelf!.FindAllDescendants(Find.ByAutomationId("item")).Length} of 3)");
+        var work = Screen.PrimaryScreen!.WorkingArea;
+        Expect(work.Contains(shelf.BoundingRectangle), $"it is wholly on screen, clear of the taskbar ({shelf.BoundingRectangle} in {work})");
+    }
+
+    void MenuClosesOnAClickElsewhere()
+    {
+        var picture = TallestPicture();
+        if (!Expect(picture is not null, "the shelf has a picture to right-click")) return;
+        // At a person's pace: a click without time between press and release is no one's.
+        Mouse.MoveTo(OnPicture(picture!));
+        Pause(0.2);
+        Mouse.Down(MouseButton.Right);
+        Pause(0.12);
+        Mouse.Up(MouseButton.Right);
+        var menu = Wait(Menu, 3);
+        if (!Expect(menu is not null, "a right-click opens a menu")) return;
+        Shot("item-menu");
+        var entries = menu!.FindAllDescendants(Find.ByControlType(ControlType.MenuItem)).Select(m => m.Name).ToList();
+        Say($"The menu says: {string.Join(", ", entries)}");
+        // The set's menu copies all of its items; one picture's offers to edit it.
+        Expect(entries.Contains("Edit Picture…"), "the one for that picture, not its set");
+        var r = menu!.BoundingRectangle;
+        var away = new[] { card.At(30, 280), card.At(30, 20), card.At(490, 280) }.FirstOrDefault(p => !r.Contains(p));
+        Mouse.Click(away);
+        Expect(Wait(() => Menu() is null, 3), "a click elsewhere closes it");
+    }
+
+    void PictureDragsOut()
+    {
+        var picture = TallestPicture();
+        if (!Expect(picture is not null, "the shelf has a picture to drag")) return;
+        lock (card.Dropped) card.Dropped.Clear();
+        Drag(OnPicture(picture!), card.At(440, 240), hold: true, during: () => Shot("drag-out-over"));
+        var dropped = Wait(() => { lock (card.Dropped) return card.Dropped.FirstOrDefault(); }, 5);
+        if (!Expect(dropped is not null, "a picture drags out of the shelf into another window")) return;
+        Expect(File.Exists(dropped) && Path.GetExtension(dropped).Equals(".png", StringComparison.OrdinalIgnoreCase),
+            $"as a picture file ({Path.GetFileName(dropped)})");
+        Expect(Wait(() => Items().Any(i => i.Used), 3), "and it counts as used");
+    }
+
+    void EditorMarksAndKeeps()
+    {
+        var picture = TallestPicture();
+        if (!Expect(picture is not null, "the shelf has a picture to open")) return;
+        var known = AppWindows().Select(w => w.Properties.NativeWindowHandle.ValueOrDefault).ToHashSet();
+        Mouse.DoubleClick(OnPicture(picture!));
+        var editor = Wait(() => AppWindows().FirstOrDefault(w => !known.Contains(w.Properties.NativeWindowHandle.ValueOrDefault)), 5);
+        if (!Expect(editor is not null, "a double-click opens the editor")) return;
+        Pause(1);
+        Picture("editor", editor!);
+        var handle = editor!.Properties.NativeWindowHandle.ValueOrDefault;
+        var r = editor.BoundingRectangle;
+        var middle = new Point(r.X + r.Width / 2, r.Y + r.Height / 2 - 40);
+        Drag(new Point(middle.X - 160, middle.Y + 30), new Point(middle.X - 40, middle.Y + 90));
+        Expect(Wait(() => Items().Any(i => i.Marks > 0), 3), "a drag on the picture boxes what it went round, and the box is kept");
+        Shot("editor-dragged");
+        var marks = Items().Sum(i => i.Marks);
+        // Beside the picture, which closes the new mark's note, as a person would.
+        Mouse.MoveTo(new Point(r.X + 40, middle.Y));
+        Pause(0.2);
+        Mouse.Click();
+        Pause(0.3);
+        Mouse.MoveTo(new Point(middle.X + 120, middle.Y - 60));
+        Pause(0.3);
+        Mouse.Click();
+        Expect(Wait(() => Items().Sum(i => i.Marks) > marks, 3), "a click on it marks what is under it");
+        Shot("editor-clicked");
+        // The close button in the title bar's top right, as a person closes it.
+        Mouse.MoveTo(new Point(r.Right - 22, r.Top + 16));
+        Pause(0.2);
+        Mouse.Click();
+        Expect(Wait(() => AppWindows().All(w => w.Properties.NativeWindowHandle.ValueOrDefault != handle), 3), "its close button closes it");
+    }
+
+    void RecordingLands()
+    {
+        var before = Ids();
+        card.Front();
+        Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_4);
+        if (!Expect(Wait(Overlay, 5) != IntPtr.Zero, "Ctrl+Shift+4 opens the recording picker")) return;
+        Pause(0.5);
+        Drag(card.At(30, 20), card.At(490, 280));
+        var start = Wait(() => InApp("recordStart"), 5);
+        if (!Expect(start is not null, "a drag gets a Start button")) return;
+        // The bar finds its place once its size is known.
+        Pause(0.5);
+        start = InApp("recordStart");
+        Shot("record-ready");
+        Say($"Start is at {start?.BoundingRectangle}; in front: {Native.Title(Native.GetForegroundWindow())}");
+        Click(start);
+        Expect(Wait(() => app.Id is var id && Native.Windows(id, "SnaparioLayer").Count > 0, 3), "the recorded area is outlined");
+        for (var step = 1; step <= 6; step++)
+        {
+            card.Turn(step);
+            Pause(0.4);
+            if (step == 3) Shot("recording");
+        }
+        // Starting can take a few seconds while the encoder gets ready.
+        var stop = Wait(() => InApp("recordStop"), 10);
+        if (!Expect(stop is not null, "a Stop button shows while recording"))
+        {
+            Say("Snapario's windows say: " + string.Join(" | ", AppWindows().SelectMany(w => w.FindAllDescendants(Find.ByControlType(ControlType.Text)))
+                .Select(t => t.Name).Where(n => !string.IsNullOrWhiteSpace(n))));
+            return;
+        }
+        Click(stop);
+        var video = Wait(() => Items().FirstOrDefault(i => !before.Contains(i.Id) && i.Kind == "video"), 15);
+        if (!Expect(video is not null, "a stopped recording lands on the shelf")) return;
+        var file = new FileInfo(video!.Url);
+        Expect(file.Exists && file.Length > 10_000 && IsMp4(file.FullName), $"as an MP4 with something in it ({(file.Exists ? file.Length : 0)} bytes)");
+    }
+
+    void OtherSourcesLand()
+    {
+        var before = Ids();
+        try { card.CopyPicture(); }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            Expect(false, $"the check can copy a picture: the clipboard is held by {Native.ClipboardHolder()}");
+            return;
+        }
+        Expect(Wait(() => Items().Any(i => !before.Contains(i.Id) && i.Source == "clipboard"), 5), "a picture copied in another app lands");
+
+        before = Ids();
+        var screenshots = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Screenshots");
+        Directory.CreateDirectory(screenshots);
+        SavePicture(Path.Combine(screenshots, $"Screenshot {DateTime.Now:yyyy-MM-dd HHmmss}.png"));
+        Expect(Wait(() => Items().Any(i => !before.Contains(i.Id) && i.Source == "screenshotFolder"), 5), "a Windows screenshot lands");
+
+        before = Ids();
+        var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+        Directory.CreateDirectory(downloads);
+        File.WriteAllText(Path.Combine(downloads, "Snapario check notes.txt"), "A download, as a browser leaves one.");
+        Expect(Wait(() => Items().Any(i => !before.Contains(i.Id) && i.Source == "downloads"), 5), "a download lands");
+    }
+
+    void ShortcutCanBeChanged()
+    {
+        var shelf = Shelf();
+        if (!Expect(shelf is not null, "the shelf is up for its menu")) return;
+        Click(shelf!.FindFirstDescendant(Find.ByName("More")));
+        var entry = Wait(() => automation.GetDesktop().FindAllDescendants(Find.ByControlType(ControlType.MenuItem))
+            .FirstOrDefault(m => m.Name.Contains("Settings")), 3);
+        if (!Expect(entry is not null, "the shelf's More menu has Settings")) return;
+        Click(entry);
+        var settings = Wait(() => AppWindow("Settings"), 5);
+        if (!Expect(settings is not null, "Settings opens")) return;
+        Click(settings!.FindFirstDescendant(Find.ByAutomationId("settingsShortcuts")));
+        var field = Wait(() => settings.FindFirstDescendant(Find.ByName("Capture an area or window").And(Find.ByControlType(ControlType.Button))), 3);
+        if (!Expect(field is not null, "the Shortcuts page lists Capture an area or window")) return;
+        Click(field);
+        Pause(0.4);
+        Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_7);
+        Expect(Wait(() => field!.Properties.ItemStatus.ValueOrDefault == "Ctrl+Shift+7", 3),
+            $"typing Ctrl+Shift+7 changes it ({field!.Properties.ItemStatus.ValueOrDefault})");
+        Picture("settings-shortcuts", settings);
+        settings.AsWindow().Close();
+        Wait(() => AppWindow("Settings") is null, 3);
+
+        card.Front();
+        Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_7);
+        Expect(Wait(Overlay, 5) != IntPtr.Zero, "the new keys open the selection");
+        Keyboard.Type(ESCAPE);
+        Wait(() => Overlay() == IntPtr.Zero, 3);
+        Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_3);
+        Pause(1.5);
+        Expect(Overlay() == IntPtr.Zero, "the old keys no longer do");
+        if (Overlay() != IntPtr.Zero) Keyboard.Type(ESCAPE);
+    }
+
+    // MARK: The app's state
+
+    sealed record Item(Guid Id, string Kind, string Source, string Url, int? Width, int? Height, bool Used, int Marks, long? Window);
+
+    /// <summary>The shelf as Snapario saved it last.</summary>
+    List<Item> Items()
+    {
+        var file = Path.Combine(data, "items.json");
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                if (!File.Exists(file)) return [];
+                if (JsonNode.Parse(File.ReadAllText(file)) is not JsonArray all) return [];
+                return all.OfType<JsonObject>().Select(i => new Item(
+                    Guid.Parse(i["id"]!.ToString()), i["kind"]?.ToString() ?? "", i["source"]?.ToString() ?? "", i["url"]?.ToString() ?? "",
+                    (int?)i["pixelWidth"], (int?)i["pixelHeight"], i["usedAt"] is not null,
+                    (i["markers"] as JsonArray)?.Count ?? 0, (long?)i["capturedWindow"])).ToList();
+            }
+            catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { Pause(0.1); }
+        }
+        return [];
+    }
+
+    HashSet<Guid> Ids() => Items().Select(i => i.Id).ToHashSet();
+    Item? WaitForNew(HashSet<Guid> before) => Wait(() => Items().FirstOrDefault(i => !before.Contains(i.Id)), 6);
+
+    JsonObject? Settings()
+    {
+        try { return JsonNode.Parse(File.ReadAllText(Path.Combine(data, "settings.json"))) as JsonObject; }
+        catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { return null; }
+    }
+
+    // MARK: Its windows
+
+    /// <summary>The selection over the screen. It is drawn by Snapario, so UI Automation sees nothing inside it.</summary>
+    IntPtr Overlay() => Native.Windows(app.Id, "SnaparioSelection").FirstOrDefault();
+
+    AutomationElement[] AppWindows() => automation.GetDesktop().FindAllChildren(Find.ByProcessId(app.Id));
+    AutomationElement? AppWindow(string title) => AppWindows().FirstOrDefault(w => w.Name == title);
+    AutomationElement? InApp(string id) => AppWindows().Select(w => w.FindFirstDescendant(Find.ByAutomationId(id))).FirstOrDefault(e => e is not null);
+
+    AutomationElement? Menu() => automation.GetDesktop().FindFirstDescendant(Find.ByControlType(ControlType.Menu).And(Find.ByProcessId(app.Id)));
+
+    /// <summary>The shelf, brought up with its shortcut when it has gone.</summary>
+    AutomationElement? Shelf()
+    {
+        if (AppWindow("Snapario") is { } shown) return shown;
+        Keyboard.TypeSimultaneously(CONTROL, ALT, SHIFT, KEY_S);
+        return Wait(() => AppWindow("Snapario"), 3);
+    }
+
+    /// <summary>
+    /// The tallest picture on the shelf, which leaves the most room beside its buttons, once the
+    /// shelf holds still: it settles a moment after a new item, and a person aims at what has.
+    /// </summary>
+    AutomationElement? TallestPicture()
+    {
+        var shelf = Shelf();
+        if (shelf is null) return null;
+        var still = Stopwatch.StartNew();
+        var waited = Stopwatch.StartNew();
+        var last = shelf.BoundingRectangle;
+        while (still.Elapsed < TimeSpan.FromSeconds(0.5) && waited.Elapsed < TimeSpan.FromSeconds(3))
+        {
+            Thread.Sleep(100);
+            if (shelf.BoundingRectangle is var now && now != last) { last = now; still.Restart(); }
+        }
+        return shelf.FindAllDescendants(Find.ByAutomationId("item")).OrderByDescending(p => p.BoundingRectangle.Height).FirstOrDefault();
+    }
+
+    bool OpenSelection()
+    {
+        card.Front();
+        Pause(0.3);
+        Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_3);
+        var open = Expect(Wait(Overlay, 5) != IntPtr.Zero, "the selection opens");
+        // The screen dims in, and the windows under the pointer are read, before a click means something.
+        Pause(0.6);
+        return open;
+    }
+
+    // MARK: Hands
+
+    /// <summary>
+    /// A place on a shelf picture clear of the buttons that show on it while it is pointed at:
+    /// a bar about 26 points tall along its bottom, and remove in its top right corner.
+    /// </summary>
+    static Point OnPicture(AutomationElement picture)
+    {
+        var r = picture.BoundingRectangle;
+        return new Point(r.X + r.Width / 4, r.Y + Math.Max(3, (r.Height - 26) / 2));
+    }
+
+    static Point Middle(AutomationElement element)
+    {
+        var r = element.BoundingRectangle;
+        return new Point(r.X + r.Width / 2, r.Y + r.Height / 2);
+    }
+
+    void Click(AutomationElement? element)
+    {
+        if (element is null) return;
+        Mouse.MoveTo(Middle(element));
+        Pause(0.2);
+        Mouse.Click();
+        Pause(0.3);
+    }
+
+    /// <summary>
+    /// A drag a person would make: press, a short move that starts it, then on to the end. With
+    /// <paramref name="hold"/> it waits over the target before letting go, as a drop between apps needs.
+    /// </summary>
+    /// <summary>To a point in small steps of real input, as a hand moves a mouse.</summary>
+    static void Glide(Point to)
+    {
+        var from = Mouse.Position;
+        var steps = Math.Max(1, (int)(Math.Max(Math.Abs(to.X - from.X), Math.Abs(to.Y - from.Y)) / 8));
+        for (var i = 1; i <= steps; i++)
+        {
+            Native.MovePointer(from.X + (to.X - from.X) * i / steps, from.Y + (to.Y - from.Y) * i / steps);
+            Thread.Sleep(6);
+        }
+    }
+
+    static void Drag(Point from, Point to, bool hold = false, Action? during = null)
+    {
+        Mouse.MoveTo(from);
+        Pause(0.2);
+        Mouse.Down(MouseButton.Left);
+        Pause(0.15);
+        Glide(new Point(from.X + Math.Sign(to.X - from.X) * 12, from.Y + Math.Sign(to.Y - from.Y) * 12));
+        Pause(hold ? 0.5 : 0.1);
+        Glide(to);
+        Pause(hold ? 0.8 : 0.2);
+        during?.Invoke();
+        Mouse.Up(MouseButton.Left);
+        Pause(0.2);
+    }
+
+    // MARK: Pictures
+
+    /// <summary>The desktop as it is.</summary>
+    void Shot(string name)
+    {
+        try { FlaUI.Core.Capturing.Capture.Screen().ToFile(Path.Combine(look, name + ".png")); }
+        catch (Exception e) { Say($"No picture of {name}: {e.Message}"); }
+    }
+
+    /// <summary>One window, as it is on the desktop.</summary>
+    void Picture(string name, AutomationElement window)
+    {
+        try { FlaUI.Core.Capturing.Capture.Element(window).ToFile(Path.Combine(look, name + ".png")); }
+        catch (Exception e) { Say($"No picture of {name}: {e.Message}"); }
+    }
+
+    static void SavePicture(string path)
+    {
+        using var picture = new Bitmap(400, 260);
+        using (var g = Graphics.FromImage(picture)) g.Clear(Color.SteelBlue);
+        picture.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+    }
+
+    static bool IsMp4(string path)
+    {
+        var head = new byte[12];
+        using var stream = File.OpenRead(path);
+        return stream.Read(head, 0, 12) == 12 && System.Text.Encoding.ASCII.GetString(head, 4, 4) == "ftyp";
+    }
+
+    // MARK: Checking
+
+    void Scenario(string name, Action run)
+    {
+        Say($"— {name}");
+        try { run(); }
+        catch (Exception e) { Expect(false, $"{name} stopped: {e.GetType().Name}: {e.Message}"); }
+        Shot(name.Replace(' ', '-') + "-after");
+        // Leave nothing open for the next one.
+        if (Overlay() != IntPtr.Zero)
+        {
+            Keyboard.Type(ESCAPE);
+            Wait(() => Overlay() == IntPtr.Zero, 2);
+        }
+        if (app.HasExited) throw new InvalidOperationException($"Snapario quit during {name}.");
+    }
+
+    bool Expect(bool ok, string what)
+    {
+        var line = (ok ? "✓ " : "✗ ") + what;
+        lines.Add(line);
+        if (!ok) failed.Add(what);
+        Say(line);
+        if (!ok && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true") Console.WriteLine($"::error::{what}");
+        return ok;
+    }
+
+    static T? Wait<T>(Func<T?> until, double seconds = 5)
+    {
+        var end = DateTime.UtcNow.AddSeconds(seconds);
+        while (true)
+        {
+            var value = until();
+            if (value is not null && !value.Equals(default(T))) return value;
+            if (DateTime.UtcNow > end) return value;
+            Pause(0.1);
+        }
+    }
+
+    static bool Wait(Func<bool> until, double seconds = 5) => Wait<object>(() => until() ? true : null, seconds) is not null;
+
+    static void Pause(double seconds) => Thread.Sleep(TimeSpan.FromSeconds(seconds));
+
+    static void Say(string line) => Console.WriteLine($"{DateTime.Now:HH:mm:ss.f} {line}");
+}

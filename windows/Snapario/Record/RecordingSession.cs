@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using Snapario.Capture;
 using Snapario.Core;
 using Snapario.Services;
@@ -138,7 +137,7 @@ sealed class RecordingSession(Rect area, CapturedWindow? window, IntPtr? windowH
         catch (Exception e)
         {
             // Whatever went wrong, the bar must go and the shortcut must work again.
-            Debug.WriteLine($"[record] Saving failed: {e.Message}");
+            Trail.Note($"[record] Saving failed: {e.Message}");
             Close(null, kept: keeping);
         }
     }
@@ -154,7 +153,7 @@ sealed class RecordingSession(Rect area, CapturedWindow? window, IntPtr? windowH
             if (await new RecordingFiles().Measure(file) is { } found) return found;
             await Task.Delay(200);
         }
-        Debug.WriteLine("[record] The recording's file was never completed");
+        Trail.Note("[record] The recording's file was never completed");
         return null;
     }
 
@@ -167,7 +166,7 @@ sealed class RecordingSession(Rect area, CapturedWindow? window, IntPtr? windowH
 
     void Fail(string reason)
     {
-        Debug.WriteLine($"[record] {reason}");
+        Trail.Note($"[record] {reason}");
         Close(null, kept: true);
     }
 

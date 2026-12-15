@@ -13,6 +13,18 @@ dotnet test windows/Snapario.Core.Tests
 
 The app itself (`Snapario/`) builds only on Windows, in CI or with Visual Studio 2026.
 
+`Snapario.ClickCheck/` uses the built app the way a person would, with real keys and a real
+mouse: it captures and records a window of its own, drags a picture out of the shelf, marks one in
+the editor and changes a shortcut in Settings, on a made-up shelf. CI runs it after every build and
+keeps its pictures. It takes the screen for about a minute, so on your own PC run it only when you
+can leave the PC alone. It starts the app with `SNAPARIO_DATA` on a new folder and with
+`SNAPARIO_CHECK` set, which leaves Snapario's own windows in screen pictures and has the app note
+what it does in `check.log` in that folder:
+
+```bash
+dotnet run --project windows/Snapario.ClickCheck -- <path to Snapario.exe> [folder for pictures]
+```
+
 ## Layout
 
 | Folder | What it holds |
@@ -20,6 +32,7 @@ The app itself (`Snapario/`) builds only on Windows, in CI or with Visual Studio
 | `Snapario.Core/` | Everything that needs no screen, ported from `SnaparioCore` and from the logic in the Mac app's `Store/`, `Picture/` and `Agent/` |
 | `Snapario.Core.Tests/` | Its tests, ported from `SnaparioCore/Tests` |
 | `Snapario/` | The WinUI 3 app: tray icon, shortcuts, capture, shelf, editor, settings |
+| `Snapario.ClickCheck/` | The click-through check, a program that drives the built app |
 
 Core folders mirror `SnaparioCore/Sources/SnaparioCore`, one `.cs` file for each `.swift` file, with the same name.
 
@@ -80,6 +93,6 @@ Rules:
   Actions on an item go on the item. A timed action shows its start, its running state, one
   Stop, and proof it landed.
 - Each `.checkpoint("name")` in the Mac's views becomes `AutomationProperties.AutomationId` with
-  the same name, for checks that click through the app later.
+  the same name, which the click-through check finds it by.
 - Mac things with no Windows counterpart, such as trackpad taps, are left out with a one-line
   comment that says so.

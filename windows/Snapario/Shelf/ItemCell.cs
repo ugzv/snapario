@@ -1,5 +1,6 @@
 using System.Numerics;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
@@ -341,6 +342,9 @@ sealed class ItemCell : Grid
         }
         ring.BorderBrush = ringed ? Brand.OrangeBrush() : Ui.Ink(0.14);
         ring.BorderThickness = new Thickness(ringed ? 2 : 0.5);
+        // What a screen reader says for it, and what the click-through check finds it by.
+        AutomationProperties.SetAutomationId(image, "item");
+        AutomationProperties.SetName(image, item.Title ?? System.IO.Path.GetFileName(item.Url));
         Dim();
         Canvas.SetZIndex(this, lifted ? 1 : 0);
         Lift();

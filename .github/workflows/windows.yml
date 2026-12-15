@@ -62,6 +62,9 @@ jobs:
             Write-Error "Snapario quit within 15 seconds."
           }
           if ($answer -notmatch '"serverInfo"') { Write-Error "The agent server did not answer." }
+      # Real keys and a real mouse on a made-up shelf: capture, the shelf, the editor, recording and Settings.
+      - name: Click through the app
+        run: dotnet run --project windows/Snapario.ClickCheck -c Release -- out/x64/Snapario.exe look
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
