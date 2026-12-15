@@ -741,7 +741,6 @@ sealed class EditorPicture : UserControl
         }
         // Before the capture goes: losing it ends whatever is still going on.
         gesture = Gestures.None;
-        surface.ReleasePointerCapture(e.Pointer);
         var (_, _, marks) = Frames();
         var size = marks.Size;
         var spot = new Point(at.X - marks.X, at.Y - marks.Y);
@@ -762,6 +761,8 @@ sealed class EditorPicture : UserControl
                 else Tap(spot, size, onPicture);
                 break;
         }
+        // Only now: losing the capture forgets the box being drawn, which the drag has just made into a mark.
+        surface.ReleasePointerCapture(e.Pointer);
         Forget();
         canvas.Invalidate();
         // The click may have taken the keyboard from the note that is open.
