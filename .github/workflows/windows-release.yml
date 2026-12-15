@@ -80,6 +80,7 @@ jobs:
   install:
     needs: build
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { arch: x64, runner: windows-latest }
@@ -94,13 +95,21 @@ jobs:
         shell: pwsh
         run: |
           $env:SNAPARIO_DATA = "$env:RUNNER_TEMP\shelf"
+          New-Item -ItemType Directory -Force $env:SNAPARIO_DATA | Out-Null
           $setup = Start-Process ".\Snapario-win-${{ matrix.arch }}-Setup.exe" -ArgumentList '--silent' -Wait -PassThru
           if ($setup.ExitCode) { throw "Setup exited with $($setup.ExitCode)" }
           $bin = "$env:LOCALAPPDATA\Snapario\current"
           $app = Start-Process "$bin\Snapario.exe" -PassThru
           Start-Sleep 15
           $app.Refresh()
-          if ($app.HasExited -or $app.MainWindowHandle -eq [IntPtr]::Zero) { throw "Snapario did not open its setup window" }
+          if ($app.HasExited -or $app.MainWindowHandle -eq [IntPtr]::Zero) {
+            if (Test-Path "$env:SNAPARIO_DATA\crash.log") { Get-Content "$env:SNAPARIO_DATA\crash.log" }
+            Get-WinEvent -LogName Application -MaxEvents 40 |
+              Where-Object { $_.ProviderName -in '.NET Runtime', 'Application Error', 'Windows Error Reporting' -and $_.Message -match 'Snapario' } |
+              ForEach-Object { $_.Message }
+            if ($app.HasExited) { throw "Snapario exited with code $($app.ExitCode)" }
+            throw "Snapario is running but did not open its setup window"
+          }
           Write-Host "Opened $($app.MainWindowTitle)"
           Stop-Process $app
           $answer = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | & "$bin\snapario-mcp.exe"
