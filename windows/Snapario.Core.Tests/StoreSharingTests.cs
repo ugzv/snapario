@@ -18,8 +18,10 @@ public class StoreSharingTests
     {
         var store = f.Open();
         var item = f.Add(store, "pasted");
+        await store.Idle();
         store.PutOnClipboard(item, item.Url);
         Assert.Equal(item.Url, f.Board.PictureFile);
+        var revision = store.Clipboard.Revision;
         // Soon after, the picture is held back, so an app that pastes it has to ask.
         await Eventually(() => f.Board.Held is not null);
         Assert.Null(f.Board.Picture);
@@ -30,6 +32,8 @@ public class StoreSharingTests
         Assert.Null(store.Item(item.Id)!.Value.UsedAt);
         var written = f.Board.ChangeCount;
         await Eventually(() => f.Board.ChangeCount > written);
+        // Arming the paste watch must not cancel an edit being copied for an agent.
+        Assert.Equal(revision, store.Clipboard.Revision);
 
         f.Board.PasteKeyHeld = true;
         Assert.Equal(png, f.Board.Ask());
@@ -47,7 +51,9 @@ public class StoreSharingTests
         var store = f.Open();
         var item = f.Add(store, "replaced");
         store.PutOnClipboard(item, item.Url);
+        var revision = store.Clipboard.Revision;
         f.Board.SetText("something else");
+        Assert.NotEqual(revision, store.Clipboard.Revision);
         await Task.Delay(100);
         // The picture was never held back: the clipboard still shows what was copied since.
         Assert.Null(f.Board.Held);

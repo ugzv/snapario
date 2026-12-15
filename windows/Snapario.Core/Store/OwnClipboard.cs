@@ -27,6 +27,7 @@ public sealed class OwnClipboard
     Action? onPaste;
     /// <summary>The clipboard's change count after the last write.</summary>
     long written = -1;
+    long copied = -1;
     int rearmsLeft;
     CancellationTokenSource? arming;
 
@@ -42,6 +43,16 @@ public sealed class OwnClipboard
 
     /// <summary>True while the clipboard still holds what was last put on it here.</summary>
     public bool Holds => board.ChangeCount == Volatile.Read(ref written);
+
+    /// <summary>Arming the paste watch rewrites the same picture. Keep the original copy's revision.</summary>
+    internal long Revision
+    {
+        get
+        {
+            var count = board.ChangeCount;
+            return count == Volatile.Read(ref written) ? copied : count;
+        }
+    }
 
     /// <summary>
     /// Copies the picture as both a named file and an image, so a paste gives the file where
@@ -61,7 +72,8 @@ public sealed class OwnClipboard
             this.onPaste = onPaste;
             rearmsLeft = Rearms;
         }
-        Volatile.Write(ref written, board.SetPicture(path, png));
+        copied = board.SetPicture(path, png);
+        Volatile.Write(ref written, copied);
         Arm(ArmDelay);
     }
 

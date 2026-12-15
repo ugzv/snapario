@@ -206,7 +206,7 @@ public sealed partial class ShelfStore
         // win the race with this explicit clipboard request.
         if (!refreshing) awaitingClipboard.Remove(id);
         if (!refreshing || item.KeepsWordsIn) board.Clear();
-        var revision = board.ChangeCount;
+        var revision = Clipboard.Revision;
         var folder = disk.NewExportFolder(id);
         ui.Track(CopyForAgentAsync(item, id, refreshing, revision, folder));
     }
@@ -216,7 +216,7 @@ public sealed partial class ShelfStore
         await ui.Yield();
         var file = await Task.Run(() => Annotator.Export(item, Annotator.Options.Agent, folder)).ConfigureAwait(false);
         await ui.Switch();
-        if (revision != platform.Board.ChangeCount || Item(id) is not ShelfItem current || current.Url != item.Url
+        if (revision != Clipboard.Revision || Item(id) is not ShelfItem current || current.Url != item.Url
             || current.AwaitingCheck == true || !current.Covered.SequenceEqual(item.Covered) || current.KeepsWordsIn != item.KeepsWordsIn
             || !(current.Markers ?? []).SequenceEqual(item.Markers ?? []) || file is null)
         {
