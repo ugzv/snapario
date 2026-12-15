@@ -87,7 +87,8 @@ enum Reading {
             !pictures.contains { $0.insetBy(dx: -2, dy: -2).contains(line.rect) } || page.isSetOnTop(line.rect)
         }
         let icons = page.icons(size: size, besides: lines.map(\.rect), frames: walls, pictures: pictures) + pictures.flatMap(page.badges)
-        let found = whole(merge(paragraphs(of: lines, walls: walls), lines: lines, icons: icons, into: boxes))
+        let found = withoutPatches(whole(merge(paragraphs(of: lines, walls: walls), lines: lines, icons: icons, into: boxes)),
+                                   of: pictures, words: words.map(\.rect))
         let buttons = pictures.flatMap(page.buttons).filter { button in !found.contains { $0.kind == .surface && $0.rect.isClose(to: button, within: 5) } }
         return found + buttons.map { ScreenBox($0, .surface) } + page.cards(below: found)
     }
@@ -788,6 +789,17 @@ enum Reading {
             kept.append(unit)
         }
         return kept
+    }
+
+    /// A flat patch of a photo, such as a wall or a window, has straight edges and is still no
+    /// button. A button has round corners or a word on it.
+    static func withoutPatches(_ boxes: [ScreenBox], of pictures: [CGRect], words: [CGRect]) -> [ScreenBox] {
+        boxes.filter { box in
+            guard box.kind == .surface, (box.cornerRadius ?? 0) <= 2,
+                  let photo = pictures.first(where: { $0.insetBy(dx: -3, dy: -3).contains(box.rect) }),
+                  box.rect.width * box.rect.height * 4 < photo.width * photo.height else { return true }
+            return words.contains { box.rect.contains(CGPoint(x: $0.midX, y: $0.midY)) }
+        }
     }
 
     /// A picture with what is drawn right against it: the screen of a computer has the grain of

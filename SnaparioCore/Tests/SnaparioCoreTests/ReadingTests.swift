@@ -103,3 +103,19 @@ private func parts(_ lines: [Reading.Line]) -> [Int] { Reading.paragraphs(of: li
     #expect(apart.count == 3)
 }
 
+/// Prevents: a wall or a window in a photo picked as a button, because it is flat and has
+/// straight edges. A tag with a word on it and a round button stay.
+@Test func aFlatPatchOfAPhotoIsNoButton() {
+    let photo = CGRect(x: 40, y: 40, width: 300, height: 220)
+    var wall = ScreenBox(CGRect(x: 100, y: 90, width: 74, height: 43), .surface)
+    wall.cornerRadius = 0
+    var tag = ScreenBox(CGRect(x: 48, y: 228, width: 90, height: 22), .surface)
+    tag.cornerRadius = 0
+    var pill = ScreenBox(CGRect(x: 60, y: 54, width: 120, height: 32), .surface)
+    pill.cornerRadius = 16
+    var outside = ScreenBox(CGRect(x: 360, y: 90, width: 74, height: 43), .surface)
+    outside.cornerRadius = 0
+    let kept = Reading.withoutPatches([wall, tag, pill, outside], of: [photo], words: [CGRect(x: 54, y: 232, width: 40, height: 12)])
+    #expect(kept.map(\.rect) == [tag.rect, pill.rect, outside.rect])
+}
+
