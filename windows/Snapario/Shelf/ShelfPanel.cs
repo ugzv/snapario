@@ -11,8 +11,8 @@ sealed class ShelfPanel(ShelfStore store, ShelfActions actions)
     public bool IsShown { get; private set; }
     /// <summary>True when the person opened it, rather than a new item.</summary>
     public bool OpenedByHand { get; private set; }
-    /// <summary>The item that just arrived, which the shelf shows landing.</summary>
-    public Guid? JustCaptured { get; set; }
+    /// <summary>Where on the desktop, in pixels, the capture that just arrived was taken: the shelf opens beside it, not on top.</summary>
+    public Core.Rect? JustCaptured { get; set; }
     /// <summary>Called when the shelf goes away.</summary>
     public event Action? Hidden;
 

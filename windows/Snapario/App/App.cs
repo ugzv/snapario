@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.XamlTypeInfo;
 using Snapario.Capture;
 using Snapario.Core;
+using Snapario.Record;
 using Snapario.Notes;
 using Snapario.Services;
 using Snapario.Shelf;

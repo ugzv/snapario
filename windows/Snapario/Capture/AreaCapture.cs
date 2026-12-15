@@ -2,7 +2,7 @@ using Snapario.Core;
 
 namespace Snapario.Capture;
 
-enum RecordingPhase { Ready, Recording, Saving }
+using Snapario.Record;
 
 /// <summary>
 /// Snapario's own screenshot and recording: the frozen screen to pick on, and the recording bar.
