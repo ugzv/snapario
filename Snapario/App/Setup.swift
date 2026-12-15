@@ -50,12 +50,17 @@ struct SetupView: View {
             VStack(spacing: 6) {
                 Image(nsImage: NSApp.applicationIconImage)
                     .resizable()
-                    .frame(width: 72, height: 72)
+                    .frame(width: 76, height: 76)
+                    .shadow(color: Brand.orange.opacity(0.28), radius: 14, y: 6)
+                    .padding(.bottom, 4)
                 Text(welcome ? "Welcome to Snapario" : "Snapario can’t see the screen yet")
-                    .font(.title2.bold())
-                Text("Screenshots wait on a shelf, ready to drop anywhere.\nIt lives in the menu bar: \(Text(Brand.glyph).foregroundStyle(.primary))")
+                    // Rounded, like the name in the logo.
+                    .font(.system(.title, design: .rounded, weight: .bold))
+                // The mark is drawn sitting on the line, as a letter would.
+                Text("Screenshots wait on a shelf, ready to drop anywhere.\nIt lives in the menu bar: \(Text(Brand.glyph).foregroundStyle(.primary).baselineOffset(-3))")
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                    .lineSpacing(2)
             }
             .padding(.top, 34)
             Form {
@@ -93,6 +98,11 @@ struct SetupView: View {
         }
         .toggleStyle(.switch)
         .tint(Brand.orange)
+        // A little of the icon's warmth behind the welcome.
+        .background(alignment: .top) {
+            EllipticalGradient(colors: [Brand.orange.opacity(0.14), Brand.orange.opacity(0)], center: .top, endRadiusFraction: 1)
+                .frame(height: 300)
+        }
         .background(Color(nsColor: .textBackgroundColor))
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             allowed = ScreenAccess.allowed
