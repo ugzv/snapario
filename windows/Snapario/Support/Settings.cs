@@ -84,15 +84,9 @@ static class Setting
 /// <summary>Where Snapario keeps its files.</summary>
 static class Folders
 {
-    /// <summary>%LocalAppData%\Snapario\Data, or SNAPARIO_DATA in a debug build, for scripted checks.</summary>
-    public static readonly string Data = Find();
-
-    static string Find()
-    {
-#if DEBUG
-        if (Environment.GetEnvironmentVariable("SNAPARIO_DATA") is { Length: > 0 } other) return other;
-#endif
-        // Not next to the program: Velopack replaces that folder with each update.
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Snapario", "Data");
-    }
+    /// <summary>
+    /// %LocalAppData%\Snapario\Data, or SNAPARIO_DATA for scripted checks: the same folder the
+    /// store and the agent server use. Not next to the program, which Velopack replaces with each update.
+    /// </summary>
+    public static readonly string Data = ShelfDisk.DefaultFolder;
 }

@@ -89,6 +89,8 @@ public sealed class ShelfExports
     // A group of large canvases should only need one full-size render at a time.
     Task lastExport = Task.CompletedTask;
     readonly Dictionary<Guid, string> ready = [];
+    /// <summary>Each item's plain file under the name it goes out by, when that is not the file's own.</summary>
+    readonly Dictionary<Guid, string> clones = [];
     /// <summary>
     /// The newest remake under way for each item. While one runs, the picture on file is out of
     /// date; a remake that is no longer the newest throws its picture away.
@@ -113,10 +115,37 @@ public sealed class ShelfExports
         if (ready.TryGetValue(item.Id, out var done) && !remaking.ContainsKey(item.Id)) return done;
         var options = Options;
         if (Display(item) is string screen) options.Wallpaper = desktops.GetValueOrDefault(screen)?.Image;
-        if (!Annotator.HasAdditions(item, options)) return item.Handout(null);
+        if (!Annotator.HasAdditions(item, options)) return Plain(item);
         var made = Annotator.Export(item, options, disk.NewExportFolder(item.Id));
         if (made is not null) ready[item.Id] = made;
         return made;
+    }
+
+    /// <summary>
+    /// A file with nothing added goes out as it is. One of Snapario's own that was named after
+    /// it was written goes out under that name, as a copy in a fresh folder, and the original
+    /// stays where an earlier paste may point.
+    /// </summary>
+    public string? Plain(ShelfItem item)
+    {
+        if (item.Handout(null) is not string original) return null;
+        var name = item.OutgoingName;
+        if (!item.OwnsFile || name == SwiftSupport.NameWithoutExtension(original)) return original;
+        if (clones.TryGetValue(item.Id, out var known) && SwiftSupport.NameWithoutExtension(known) == name) return known;
+        var folder = disk.NewExportFolder(item.Id);
+        var clone = Path.Combine(folder, PathText.SafeFileName(name) + Path.GetExtension(original));
+        try
+        {
+            Directory.CreateDirectory(folder);
+            File.Copy(original, clone);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return original;
+        }
+        clones[item.Id] = clone;
+        if (known is not null) Discard(known);
+        return clone;
     }
 
     /// <summary>
@@ -165,6 +194,7 @@ public sealed class ShelfExports
     {
         remaking.Remove(id);
         if (ready.Remove(id, out var old)) Discard(old);
+        if (clones.Remove(id, out var clone)) Discard(clone);
     }
 
     /// <summary>

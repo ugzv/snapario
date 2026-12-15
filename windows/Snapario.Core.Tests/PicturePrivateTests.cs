@@ -20,7 +20,12 @@ public class PicturePrivateTests : IDisposable
 
     sealed class Reader(params TextLine[] lines) : ITextReader
     {
-        public IReadOnlyList<TextLine> Read(PixelImage image) => lines;
+        public int Reads;
+        public IReadOnlyList<TextLine> Read(PixelImage image)
+        {
+            Reads++;
+            return lines;
+        }
     }
 
     sealed class Model(Func<string, string?> answer, bool ready = true) : ILanguageModel
@@ -59,6 +64,29 @@ public class PicturePrivateTests : IDisposable
             foreach (var bar in bars) pen.Fill(bar);
         });
         return folder.Item(image).Url;
+    }
+
+    /// Prevents the same picture being read again for hiding, naming, placing and grouping, and
+    /// a picture that was changed on disk being answered from what it said before.
+    [Fact]
+    public void ThePicturesTextIsReadOnceUntilTheFileChanges()
+    {
+        var path = Page();
+        var reader = new Reader(new TextLine([Word("one", 40, 100, 40)]));
+        Reading.Reader = reader;
+        Assert.Equal("one", PrivateDetails.Text(path));
+        Assert.Equal("one", PrivateDetails.Text(path));
+        Assert.Equal(1, reader.Reads);
+        File.SetLastWriteTimeUtc(path, File.GetLastWriteTimeUtc(path).AddMinutes(1));
+        Assert.Equal("one", PrivateDetails.Text(path));
+        Assert.Equal(2, reader.Reads);
+        // Only the newest forty are kept.
+        var others = Enumerable.Range(0, 41).Select(n => Path.Combine(Path.GetDirectoryName(path)!, $"copy{n}.png")).ToList();
+        foreach (var other in others) File.Copy(path, other);
+        foreach (var other in others) PrivateDetails.Text(other);
+        Assert.Equal(43, reader.Reads);
+        PrivateDetails.Text(path);
+        Assert.Equal(44, reader.Reads);
     }
 
     [Fact]
@@ -172,22 +200,24 @@ public class PicturePrivateTests : IDisposable
     public async Task AModelThatAnswersInTheWrongShapeIsNotTrustedAndWhatItNamesIsMadeFileSafe()
     {
         var path = Page();
+        var shot = new ShelfItem(path, ShelfItem.Kinds.Image, ShelfItem.Sources.Snapario, DateTimeOffset.Now, sourceApp: "Safari");
+        var bare = new ShelfItem(path, ShelfItem.Kinds.Image, ShelfItem.Sources.Snapario, DateTimeOffset.Now);
         Reading.Reader = new Reader(new TextLine([Word("Orders", 40, 100, 80)]));
         Namer.Model = new Model(_ => """{"name": "Orders: Open/Paid"}""");
-        Assert.Equal("Orders Open Paid", await Namer.Name(path, "Safari"));
+        Assert.Equal("Orders - Open Paid", await Namer.Name(shot));
         Namer.Model = new Model(_ => "I would call it Orders");
-        Assert.Null(await Namer.Name(path, null));
+        Assert.Null(await Namer.Name(bare));
         Namer.Model = new Model(_ => """{"name": 7}""");
-        Assert.Null(await Namer.Name(path, null));
+        Assert.Null(await Namer.Name(bare));
         Namer.Model = new Model(_ => null);
-        Assert.Null(await Namer.Name(path, null));
+        Assert.Null(await Namer.Name(bare));
         Namer.Model = new Model(_ => """{"name": "x"}""", ready: false);
-        Assert.Null(await Namer.Name(path, null));
+        Assert.Null(await Namer.Name(bare));
         Assert.False(Namer.IsReady);
         // A picture with no text has nothing to go by.
         Reading.Reader = new Reader();
         Namer.Model = new Model(_ => """{"name": "x"}""");
-        Assert.Null(await Namer.Name(path, null));
+        Assert.Null(await Namer.Name(bare));
     }
 
     [Fact]
@@ -232,24 +262,5 @@ public class PicturePrivateTests : IDisposable
         Assert.Null(Namer.ParsePeople("""{"names": "Anna"}"""));
         Assert.Null(Namer.ParsePeople("{"));
         Assert.Empty(Namer.ParsePeople("""{"names": [""" + $"\"{new string('x', 200)}\"" + "]}")!);
-    }
-
-    [Theory]
-    [InlineData("Orders page", "Orders page")]
-    [InlineData("a/b:c\\d", "a b c d")]
-    [InlineData("  ..Hidden file.. ", "Hidden file")]
-    [InlineData("two\nlines\there", "two lines here")]
-    [InlineData("many    spaces", "many spaces")]
-    [InlineData("", null)]
-    [InlineData(" . / : ", null)]
-    public void AFileNameHasNoSlashesColonsBreaksOrEdgeDots(string raw, string? expected) =>
-        Assert.Equal(expected, Namer.FileSafe(raw));
-
-    [Fact]
-    public void AFileNameIsCutToSixtyCharactersWithoutEndingInASpace()
-    {
-        var name = Namer.FileSafe(new string('a', 59) + " bbbbbbbb")!;
-        Assert.Equal(59, name.Length);
-        Assert.Equal(60, Namer.FileSafe(new string('é', 100))!.Length);
     }
 }

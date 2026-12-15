@@ -26,7 +26,7 @@ public class HandoutTests
     static ShelfItem Item(
         ShelfItem.Sources source = ShelfItem.Sources.Snapario, ShelfItem.Kinds kind = ShelfItem.Kinds.Image,
         string? title = WindowTitle, string? page = PageAddress, string? site = SiteName,
-        HiddenArea[]? hidden = null, bool? guarded = null, bool? awaiting = null)
+        HiddenArea[]? hidden = null, bool? guarded = null, bool? awaiting = null, string? named = null)
     {
         var item = new ShelfItem(Original, kind, source, DateTimeOffset.FromUnixTimeSeconds(1_000_000), sourceApp: App);
         item.Title = title;
@@ -36,6 +36,7 @@ public class HandoutTests
         item.Guarded = guarded;
         item.AwaitingCheck = awaiting;
         item.Project = ProjectName;
+        item.FileName = named;
         return item;
     }
 
@@ -123,7 +124,7 @@ public class HandoutTests
         foreach (var source in Sources)
         {
             var item = Item(source, title: origin.Title, page: origin.Page, site: origin.Site, hidden: areas.List,
-                guarded: areas.Guarded, awaiting: areas.Awaiting);
+                guarded: areas.Guarded, awaiting: areas.Awaiting, named: FileName);
             var strip = item.Strip is { } rows ? string.Join("\n", rows) : "";
             (string, string)[] outgoing =
             [
@@ -177,6 +178,10 @@ public class HandoutTests
         var strip = Item(hidden: areas.List).Strip is { } rows ? string.Join("\n", rows) : "";
         foreach (var part in new[] { App, $"{SiteName}/staff/janez-horvat/payslips", WindowTitle, ProjectName })
             Assert.True(strip.Contains(part), $"no {part}, strip: {strip}");
+
+        // Prevents a name given after the file was written being lost on the way out.
+        foreach (var source in Sources)
+            Assert.True(Item(source, hidden: areas.List, named: "Payslip review").OutgoingName == "Payslip review", $"{source}");
 
         foreach (var source in Sources)
         {

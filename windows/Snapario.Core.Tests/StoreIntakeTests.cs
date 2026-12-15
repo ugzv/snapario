@@ -30,7 +30,7 @@ public class StoreIntakeTests
         var store = f.Open();
         var id = store.AddCapture(StoreFixture.Shot(90, 50, window: 7), new ShelfWindow("Contoso Mail", "contoso.exe", "Inbox: today?"), hold: false)!.Value;
         var item = store.Item(id)!.Value;
-        Assert.Equal(Path.Combine(f.Disk.Captures, "Inbox today.png"), item.Url);
+        Assert.Equal(Path.Combine(f.Disk.Captures, "Inbox - today.png"), item.Url);
         Assert.Equal(("Contoso Mail", "contoso.exe", "Inbox: today?"), (item.SourceApp, item.SourceBundleID, item.Title));
         Assert.Equal((90, 50), (item.PixelWidth, item.PixelHeight));
         Assert.Equal(7u, item.CapturedWindow);
@@ -139,39 +139,5 @@ public class StoreIntakeTests
         await store.PlaceCaptured(id, "Marigold", []);
         await store.Idle();
         Assert.Equal("marigold.test", store.Item(id)!.Value.Project);
-    });
-
-    [Fact]
-    public Task ACapturedFileIsNamedAfterWhatTheModelSaysItShows() => StoreFixture.Run(async f =>
-    {
-        f.NameOf = (path, app) => Task.FromResult<string?>("Orders table " + app);
-        var store = f.Open();
-        var item = f.Add(store, "IMG_0001", ShelfItem.Sources.Clipboard, tweak: (ref ShelfItem i) =>
-        {
-            i.Title = null;
-            i.SourceApp = "Contoso";
-        });
-        await store.Idle();
-        var named = store.Item(item.Id)!.Value;
-        // A clipboard capture of ours is renamed, since the name shows wherever it is dropped.
-        Assert.Equal("Orders table Contoso", named.Title);
-        Assert.Equal("Orders table Contoso.png", Path.GetFileName(named.Url));
-        Assert.True(File.Exists(named.Url));
-        Assert.False(File.Exists(item.Url));
-
-        // A capture of Snapario's own is left alone: its path may be on the clipboard.
-        var own = f.Add(store, "kept", ShelfItem.Sources.Snapario, tweak: (ref ShelfItem i) => i.Title = null);
-        await store.Idle();
-        var kept = store.Item(own.Id);
-        Assert.NotNull(kept);
-        Assert.NotNull(kept.Value.Title);
-        Assert.StartsWith("Orders table", kept.Value.Title);
-        Assert.Equal(own.Url, kept.Value.Url);
-
-        // Turned off, nothing is named.
-        f.Settings.SetOn(SettingKeys.NameImages, false);
-        var third = f.Add(store, "quiet", tweak: (ref ShelfItem i) => i.Title = null);
-        await store.Idle();
-        Assert.Null(store.Item(third.Id)!.Value.Title);
     });
 }

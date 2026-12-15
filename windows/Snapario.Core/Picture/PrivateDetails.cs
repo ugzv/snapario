@@ -56,6 +56,44 @@ public static partial class PrivateDetails
         public Rect? BoundingBox() => BoundingBox(0..String.Length);
     }
 
+    /// <summary>
+    /// The lines read from the newest pictures. Looking for private details, naming, placing
+    /// and grouping each read the same picture, and reading is the slow part. One is kept as
+    /// long as the file and the reader are the same.
+    /// </summary>
+    sealed record Read(IReadOnlyList<Line> Lines, DateTime? Changed, ITextReader? Reader);
+
+    const int ReadLimit = 40;
+    static readonly Dictionary<string, Read> read = [];
+    /// <summary>The paths in the cache, oldest first.</summary>
+    static readonly List<string> readOrder = [];
+
+    /// <summary>The lines of text in a picture file, or null when it cannot be read.</summary>
+    static IReadOnlyList<Line>? Lines(string path, Pixels pixels)
+    {
+        DateTime? changed;
+        try { changed = File.GetLastWriteTimeUtc(path); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { changed = null; }
+        var reader = Reading.Reader;
+        lock (read)
+        {
+            if (read.TryGetValue(path, out var known) && known.Changed == changed && ReferenceEquals(known.Reader, reader)) return known.Lines;
+        }
+        if (pixels.Image is not { } image || Lines(image) is not { } lines) return null;
+        lock (read)
+        {
+            if (read.ContainsKey(path)) readOrder.Remove(path);
+            read[path] = new Read(lines, changed, reader);
+            readOrder.Add(path);
+            while (readOrder.Count > ReadLimit)
+            {
+                read.Remove(readOrder[0]);
+                readOrder.RemoveAt(0);
+            }
+        }
+        return lines;
+    }
+
     /// <summary>The lines of text in a picture, or null when it cannot be read.</summary>
     static IReadOnlyList<Line>? Lines(PixelImage image)
     {
@@ -75,7 +113,7 @@ public static partial class PrivateDetails
     /// cannot be read.
     /// </summary>
     public static string? Text(string path) =>
-        Upright.Image(path) is { } image && Lines(image) is { } lines ? string.Join("\n", lines.Select(l => l.String)) : null;
+        Lines(path, new Pixels(path)) is { } lines ? string.Join("\n", lines.Select(l => l.String)) : null;
 
     /// <summary>
     /// How much of a font's size its letters take: tall ones such as capitals above the
@@ -146,7 +184,7 @@ public static partial class PrivateDetails
     public static async Task<List<HiddenArea>?> Find(PrivacyLevel levels, string path)
     {
         var pixels = new Pixels(path);
-        if (pixels.Image is not { } image || Lines(image) is not { } lines) return null;
+        if (Lines(path, pixels) is not { } lines) return null;
         var areas = new List<HiddenArea>();
         if (levels.Contains(PrivacyLevel.Details)) areas.AddRange(Details(lines, pixels));
         if (levels.Contains(PrivacyLevel.People)) areas.AddRange(await People(lines, pixels));

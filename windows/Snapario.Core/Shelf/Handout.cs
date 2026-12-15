@@ -37,6 +37,10 @@ public partial record struct ShelfItem
         return prefix.Length != 0 && tabLine.StartsWith(prefix, StringComparison.Ordinal) ? tabLine : windowLine;
     }
 
+    /// <summary>The title a capture of this app's window gets, without what only says the app's state.</summary>
+    public static string? CaptureTitle(string? window, string? tab, string? app) =>
+        Naming.Cleaned(CaptureTitle(window, tab), app);
+
     /// <summary>The first <paramref name="count"/> characters, as Swift's <c>prefix</c> counts them.</summary>
     static string FirstCharacters(string text, int count)
     {
@@ -185,7 +189,7 @@ public partial record struct ShelfItem
     {
         get
         {
-            if (!KeepsWordsIn) return SwiftSupport.NameWithoutExtension(Url);
+            if (!KeepsWordsIn) return FileStem;
             return TimeName(Source.IsCapture() ? "Screenshot" : "Picture", CreatedAt);
         }
     }

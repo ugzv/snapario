@@ -15,10 +15,10 @@ public sealed partial class ShelfStore
     {
         var image = capture.Image;
         var marks = capture.Marks ?? [];
-        var title = ShelfItem.CaptureTitle(window?.Title, null);
+        var title = ShelfItem.CaptureTitle(window?.Title, null, window?.AppName);
         // The Mac marks the file as Retina by a point size below its pixel size. A PNG written
         // here carries none: the capture's own scale stays with the item's area.
-        if (disk.Keep(image.Encoded(ImageFormat.Png), image.Width, image.Height, title is null ? null : Namer.FileSafe(title)) is not ShelfItem item)
+        if (disk.Keep(image.Encoded(ImageFormat.Png), image.Width, image.Height, title is null ? null : Naming.FileName(title)) is not ShelfItem item)
             return null;
         item.SourceApp = window?.AppName;
         item.SourceBundleID = window?.AppId;
@@ -69,7 +69,7 @@ public sealed partial class ShelfStore
             ownsFile: true)
         {
             SourceBundleID = recording.Window?.AppId,
-            Title = ShelfItem.CaptureTitle(recording.Window?.Title, null),
+            Title = ShelfItem.CaptureTitle(recording.Window?.Title, null, recording.Window?.AppName),
             Duration = recording.Seconds,
         };
         // A recording cannot be covered, so one a rule applies to is not copied by itself.

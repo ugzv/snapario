@@ -1,0 +1,202 @@
+using System.Runtime.InteropServices;
+using Snapario.Capture;
+using Snapario.Core;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage;
+using Windows.Storage.Streams;
+using static Snapario.Platform.Native;
+
+namespace Snapario.Services;
+
+/// <summary>The services the shelf store asks of Windows.</summary>
+static class StoreServices
+{
+    public static StorePlatform Make() => new()
+    {
+        Board = new Board(),
+        Trash = new RecycleBin(),
+        Front = new Front(),
+        Recordings = new RecordingFiles(),
+        Wallpaper = new Wallpaper(),
+        Frames = new VideoFrames(),
+    };
+}
+
+/// <summary>The app's settings.json, as the store reads it.</summary>
+sealed class StoreSettings : ISettings
+{
+    public bool On(string name) => Setting.On(name);
+    public string[]? GetStrings(string name) => Setting.Get<string[]>(name);
+    public void SetStrings(string name, string[]? value) => Setting.Set(name, value);
+    public int GetInt(string name) => Setting.Get<int>(name);
+    public void SetInt(string name, int value) => Setting.Set(name, value);
+}
+
+/// <summary>
+/// The clipboard. Files go on it the way the Explorer copies them, with the picture beside them for
+/// apps that take only pictures. Snapario's own copies carry a mark, so its watcher skips them.
+/// </summary>
+sealed class Board : IBoard
+{
+    public const string OwnFormat = "Snapario.Own";
+
+    public long ChangeCount => GetClipboardSequenceNumber();
+
+    public void Clear() => Clipboard.Clear();
+
+    public void SetText(string text)
+    {
+        var package = Package();
+        package.SetText(text);
+        Put(package, history: true);
+    }
+
+    public void SetFiles(IReadOnlyList<string> files)
+    {
+        var package = Package();
+        package.SetStorageItems(Items(files));
+        Put(package, history: true);
+    }
+
+    public long SetPicture(string file, byte[] png)
+    {
+        var package = Package();
+        package.SetStorageItems(Items([file]));
+        package.SetBitmap(RandomAccessStreamReference.CreateFromStream(Stream(png)));
+        Put(package, history: true);
+        return ChangeCount;
+    }
+
+    public long SetHeldPicture(string file, Func<byte[]?> provide)
+    {
+        var package = Package();
+        package.SetStorageItems(Items([file]));
+        // Drawn only when an app asks for it, which can be on any thread.
+        package.SetDataProvider(StandardDataFormats.Bitmap, request =>
+        {
+            var deferral = request.GetDeferral();
+            try
+            {
+                if (provide() is byte[] png) request.SetData(RandomAccessStreamReference.CreateFromStream(Stream(png)));
+            }
+            finally { deferral.Complete(); }
+        });
+        Put(package, history: false);
+        return ChangeCount;
+    }
+
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+
+    public bool PasteKeyHeld => (GetAsyncKeyState(0x11) & 0x8000) != 0;
+
+    static DataPackage Package()
+    {
+        var package = new DataPackage { RequestedOperation = DataPackageOperation.Copy };
+        package.SetData(OwnFormat, Stream([1]));
+        return package;
+    }
+
+    static void Put(DataPackage package, bool history)
+    {
+        Clipboard.SetContentWithOptions(package, new ClipboardContentOptions { IsAllowedInHistory = history, IsRoamable = false });
+        Clipboard.Flush();
+    }
+
+    static List<IStorageItem> Items(IEnumerable<string> files) =>
+        files.Select(f => (IStorageItem)StorageFile.GetFileFromPathAsync(f).AsTask().GetAwaiter().GetResult()).ToList();
+
+    static InMemoryRandomAccessStream Stream(byte[] bytes)
+    {
+        var stream = new InMemoryRandomAccessStream();
+        using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
+        {
+            writer.WriteBytes(bytes);
+            writer.StoreAsync().AsTask().GetAwaiter().GetResult();
+            writer.FlushAsync().AsTask().GetAwaiter().GetResult();
+            writer.DetachStream();
+        }
+        stream.Seek(0);
+        return stream;
+    }
+}
+
+/// <summary>Sends a file to the Recycle Bin without asking, as the Mac moves it to the Trash.</summary>
+sealed class RecycleBin : ITrash
+{
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct SHFILEOPSTRUCT
+    {
+        public IntPtr hwnd;
+        public uint wFunc;
+        public string pFrom;
+        public string? pTo;
+        public ushort fFlags;
+        public bool fAnyOperationsAborted;
+        public IntPtr hNameMappings;
+        public string? lpszProgressTitle;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SHFileOperation(ref SHFILEOPSTRUCT op);
+
+    const uint FO_DELETE = 3;
+    const ushort FOF_SILENT = 0x4, FOF_NOCONFIRMATION = 0x10, FOF_ALLOWUNDO = 0x40, FOF_NOERRORUI = 0x400;
+
+    public bool MoveToTrash(string path)
+    {
+        if (!File.Exists(path) && !Directory.Exists(path)) return false;
+        var op = new SHFILEOPSTRUCT
+        {
+            wFunc = FO_DELETE,
+            pFrom = path + "\0\0",
+            fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI,
+        };
+        return SHFileOperation(ref op) == 0 && !op.fAnyOperationsAborted && !File.Exists(path);
+    }
+}
+
+/// <summary>The program in front, by its name and file.</summary>
+sealed class Front : IFrontApp
+{
+    public FrontApp? Current()
+    {
+        var window = GetForegroundWindow();
+        if (window == IntPtr.Zero) return null;
+        GetWindowThreadProcessId(window, out var pid);
+        if (pid == Environment.ProcessId) return null;
+        var path = ProcessPath(pid);
+        return path is null ? null : new FrontApp(WindowProbe.AppName(path), Path.GetFileName(path).ToLowerInvariant());
+    }
+}
+
+/// <summary>The size and length of a recording file, from what Windows knows about it.</summary>
+sealed class RecordingFiles : IRecordings
+{
+    public async Task<(Size Size, double Seconds)?> Measure(string file)
+    {
+        try
+        {
+            var video = await (await StorageFile.GetFileFromPathAsync(file)).Properties.GetVideoPropertiesAsync();
+            if (video.Width == 0 || video.Height == 0 || video.Duration <= TimeSpan.Zero) return null;
+            return (new Size(video.Width, video.Height), video.Duration.TotalSeconds);
+        }
+        catch (Exception) { return null; }
+    }
+}
+
+/// <summary>The desktop picture. Windows keeps one file for every display unless a slideshow is on.</summary>
+sealed class Wallpaper : IWallpaper
+{
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern bool SystemParametersInfo(uint action, uint size, System.Text.StringBuilder value, uint flags);
+
+    public string? Display(Area? area) => Current() is string path && File.Exists(path) ? path : null;
+
+    public Task<PixelImage?> Capture(string display) => Task.Run(() => Upright.Image(display, 3000));
+
+    static string? Current()
+    {
+        var path = new System.Text.StringBuilder(260);
+        // SPI_GETDESKWALLPAPER
+        return SystemParametersInfo(0x0073, (uint)path.Capacity, path, 0) && path.Length > 0 ? path.ToString() : null;
+    }
+}

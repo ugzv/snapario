@@ -190,7 +190,7 @@ internal sealed class StoreFixture : IDisposable
     /// <summary>What finds private details: nothing, unless a test says what.</summary>
     public Func<PrivacyLevel, string, Task<List<HiddenArea>?>> Find { get; set; } = (_, _) => Task.FromResult<List<HiddenArea>?>([]);
     public Func<string, string?> Text { get; set; } = _ => null;
-    public Func<string, string?, Task<string?>> NameOf { get; set; } = (_, _) => Task.FromResult<string?>(null);
+    public Func<ShelfItem, Task<string?>> NameOf { get; set; } = _ => Task.FromResult<string?>(null);
     public bool NamerReady { get; set; }
 
     /// <summary>Runs a test on a thread of its own, the shelf's, and cleans up after it.</summary>
@@ -223,7 +223,7 @@ internal sealed class StoreFixture : IDisposable
     {
         var store = new ShelfStore(
             Disk, Settings, Platform, folders ?? new ProjectFolders(Settings, Home, roots: Projects, windows: false), null,
-            new ShelfStore.Hooks { FindPrivate = (l, p) => Find(l, p), ReadText = p => Text(p), NameOf = (p, a) => NameOf(p, a), NamerIsReady = () => NamerReady });
+            new ShelfStore.Hooks { FindPrivate = (l, p) => Find(l, p), ReadText = p => Text(p), NameOf = i => NameOf(i), NamerIsReady = () => NamerReady });
         store.SuggestDelay = TimeSpan.FromMilliseconds(10);
         return store;
     }

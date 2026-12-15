@@ -43,6 +43,8 @@ public sealed partial class ShelfStore
         {
             unread.Remove(id);
             if (unread.Count == 0) SuggestTask();
+            // With its page read, the capture's title is as good as it gets without the model.
+            if (Item(id) is ShelfItem placed) Name(placed);
         }
     }
 

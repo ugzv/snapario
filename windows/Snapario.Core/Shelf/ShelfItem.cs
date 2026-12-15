@@ -37,8 +37,13 @@ public partial record struct ShelfItem
     public string? SourceBundleID { get; set; }
     /// <summary>The site a download came from or a capture shows, such as "github.com".</summary>
     public string? SourceHost { get; set; }
-    /// <summary>A short name for what a capture shows, made on device.</summary>
+    /// <summary>A short name for what a capture shows: its page or window title, or one made on device.</summary>
     public string? Title { get; set; }
+    /// <summary>
+    /// The name, without its extension, that the item goes out under when its title came
+    /// after its file was written. Null goes out under the file's own name. See <see cref="Naming"/>.
+    /// </summary>
+    public string? FileName { get; set; }
     /// <summary>The project the item is from, by its folder's name. Null for none.</summary>
     public string? Project { get; set; }
     /// <summary>What its project rests on. Null until it has been looked for.</summary>
@@ -135,6 +140,14 @@ public partial record struct ShelfItem
     /// <summary>The title, or the file's name while it has none.</summary>
     [JsonIgnore]
     public readonly string DisplayName => Title ?? SwiftSupport.LastPathComponent(Url);
+
+    /// <summary>The name, without its extension, that the item goes out under while its words may go.</summary>
+    [JsonIgnore]
+    public readonly string FileStem => FileName ?? SwiftSupport.NameWithoutExtension(Url);
+
+    /// <summary>True when the title gives no more than the app does, so a model may name the picture.</summary>
+    [JsonIgnore]
+    public readonly bool TitleSaysLittle => Naming.SaysLittle(Title, SourceApp);
 
     /// <summary>A picture that may be shown, changed and handed out: not one still being checked.</summary>
     [JsonIgnore]

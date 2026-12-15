@@ -158,7 +158,7 @@ public sealed partial class ShelfStore
             CopyForAgent(id, refreshing: true);
             return;
         }
-        var file = Annotator.HasAdditions(current, Exports.Options) ? made : current.Handout(null);
+        var file = Annotator.HasAdditions(current, Exports.Options) ? made : Exports.Plain(current);
         if (file is not null && (asked || stillOurs))
         {
             PutOnClipboard(current, file);
@@ -187,7 +187,7 @@ public sealed partial class ShelfStore
         if (Item(id) is not ShelfItem item || item.AwaitingCheck == true) return;
         if (!Annotator.HasAdditions(item, Exports.Options))
         {
-            if (item.Handout(null) is string file) PutOnClipboard(item, file);
+            if (Exports.Plain(item) is string file) PutOnClipboard(item, file);
             return;
         }
         awaitingClipboard[id] = message;

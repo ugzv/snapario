@@ -141,8 +141,15 @@ public sealed partial class ShelfStore
     readonly HashSet<Guid> unread = [];
     /// <summary>True while items are being placed in projects.</summary>
     bool placing;
-    /// <summary>Items the on-device model is naming now.</summary>
+    /// <summary>Items the language model is naming now or has been asked to.</summary>
     readonly HashSet<Guid> naming = [];
+    /// <summary>
+    /// The newest naming asked for. Each waits for the one before, since the model answers one
+    /// picture at a time.
+    /// </summary>
+    Task? lastNaming;
+    /// <summary>Items the model had no name for. They are asked again only after a restart.</summary>
+    readonly HashSet<Guid> namingFailed = [];
     CancellationTokenSource? grouping;
 
     /// <summary>How long a new capture waits before the shelf looks for a task it belongs to.</summary>
@@ -153,14 +160,14 @@ public sealed partial class ShelfStore
     {
         public Func<PrivacyLevel, string, Task<List<HiddenArea>?>> FindPrivate { get; init; } = PrivateDetails.Find;
         public Func<string, string?> ReadText { get; init; } = PrivateDetails.Text;
-        public Func<string, string?, Task<string?>> NameOf { get; init; } = Namer.Name;
+        public Func<ShelfItem, Task<string?>> NameOf { get; init; } = Namer.Name;
         public Func<bool> NamerIsReady { get; init; } = () => Namer.IsReady;
     }
 
     readonly Hooks hooks;
     Func<PrivacyLevel, string, Task<List<HiddenArea>?>> FindPrivate => hooks.FindPrivate;
     Func<string, string?> ReadText => hooks.ReadText;
-    Func<string, string?, Task<string?>> NameOf => hooks.NameOf;
+    Func<ShelfItem, Task<string?>> NameOf => hooks.NameOf;
     Func<bool> NamerIsReady => hooks.NamerIsReady;
 
     /// <summary>Raise this when the search for private details learns to find more.</summary>
@@ -276,6 +283,7 @@ public sealed partial class ShelfStore
             DeleteOwnedFile(replaced);
         }
         DismissTask();
+        item.FileName = FileNameFor(item);
         items = [.. items, item];
         Save();
         RefreshExport(item.Id);
@@ -295,7 +303,9 @@ public sealed partial class ShelfStore
         var index = Array.FindIndex(items, i => i.Id == id);
         if (index < 0) return false;
         var copy = Cloned();
+        var title = copy[index].Title;
         change(ref copy[index]);
+        if (copy[index].Title != title) copy[index].FileName = FileNameFor(copy[index]);
         items = copy;
         Save();
         return true;
