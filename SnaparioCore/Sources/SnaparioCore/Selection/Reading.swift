@@ -87,7 +87,7 @@ enum Reading {
             !pictures.contains { $0.insetBy(dx: -2, dy: -2).contains(line.rect) } || page.isSetOnTop(line.rect)
         }
         let icons = page.icons(size: size, besides: lines.map(\.rect), frames: walls, pictures: pictures) + pictures.flatMap(page.badges)
-        let found = merge(paragraphs(of: lines, walls: walls), lines: lines, icons: icons, into: boxes)
+        let found = whole(merge(paragraphs(of: lines, walls: walls), lines: lines, icons: icons, into: boxes))
         let buttons = pictures.flatMap(page.buttons).filter { button in !found.contains { $0.kind == .surface && $0.rect.isClose(to: button, within: 5) } }
         return found + buttons.map { ScreenBox($0, .surface) } + page.cards(below: found)
     }
@@ -788,6 +788,35 @@ enum Reading {
             kept.append(unit)
         }
         return kept
+    }
+
+    /// A picture with what is drawn right against it: the screen of a computer has the grain of
+    /// a photo and its stand has none, and they are one thing. Only what adds to one side counts,
+    /// and nothing that holds words.
+    static func whole(_ boxes: [ScreenBox]) -> [ScreenBox] {
+        var boxes = boxes
+        for index in boxes.indices where boxes[index].kind == .picture {
+            var picture = boxes[index].rect
+            var parts: Set<Int> = []
+            // The neck of a stand first, and then its foot.
+            for _ in 0..<2 {
+                for (other, box) in boxes.enumerated() where box.isDetail && box.isWriting == false && !parts.contains(other) {
+                    let part = box.rect, joined = picture.union(part)
+                    guard part.insetBy(dx: -3, dy: -3).intersects(picture), !picture.insetBy(dx: -2, dy: -2).contains(part),
+                          part.width * part.height <= picture.width * picture.height * 0.6,
+                          joined.width <= picture.width + 8 || joined.height <= picture.height + 8,
+                          !boxes.contains(where: { $0.isWriting == true && $0.rect.intersects(joined) && !$0.rect.intersects(picture) }) else { continue }
+                    picture = joined
+                    parts.insert(other)
+                }
+            }
+            guard !parts.isEmpty else { continue }
+            boxes[index].rect = picture
+            boxes[index].cornerRadius = nil
+            boxes = boxes.enumerated().filter { !parts.contains($0.offset) }.map(\.element)
+            return whole(boxes)
+        }
+        return boxes
     }
 
     /// Blank there is on every side of some writing, up to what it would get with nothing near.

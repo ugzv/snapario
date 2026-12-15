@@ -81,3 +81,25 @@ private func parts(_ lines: [Reading.Line]) -> [Int] { Reading.paragraphs(of: li
     #expect(Reading.evenStep(row([6, 4], at: [0, 7])) == nil)
     #expect(parts(row([6, 4], at: [0, 7]), cell: 8) == [2])
 }
+
+/// Prevents: the screen of a computer picked without the stand it is drawn on, since only the
+/// screen has the grain of a photo. A caption right under a photo must stay its own.
+@Test func aPictureTakesWhatIsDrawnAgainstIt() {
+    func box(_ rect: CGRect, _ kind: ScreenBox.Kind, writing: Bool? = nil) -> ScreenBox {
+        var box = ScreenBox(rect, kind)
+        box.isWriting = writing
+        return box
+    }
+    let screen = CGRect(x: 100, y: 100, width: 80, height: 50)
+    let neck = CGRect(x: 132, y: 152, width: 16, height: 10), foot = CGRect(x: 120, y: 163, width: 40, height: 5)
+    let drawn = Reading.whole([box(screen, .picture), box(neck, .content, writing: false), box(foot, .content, writing: false)])
+    #expect(drawn.map(\.rect) == [screen.union(neck).union(foot)])
+    #expect(drawn.first?.kind == .picture)
+
+    let caption = box(CGRect(x: 100, y: 152, width: 70, height: 12), .content, writing: true)
+    let beside = box(CGRect(x: 182, y: 100, width: 60, height: 50), .content, writing: false)
+    let apart = Reading.whole([box(screen, .picture), caption, beside])
+    #expect(apart.contains { $0.kind == .picture && $0.rect == screen }, "\(apart.map(\.rect))")
+    #expect(apart.count == 3)
+}
+
