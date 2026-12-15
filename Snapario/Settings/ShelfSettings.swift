@@ -67,7 +67,7 @@ struct ShelfSettings: View {
         } header: {
             Text("Opening and hiding")
         } footer: {
-            Text("Click the menu bar icon or press \(Shortcut.toggleShelf.label) to open the shelf. It hides after five idle minutes, or six seconds after a copy, paste or drop.")
+            Text("Click the menu bar icon\(Shortcut.chosen(.toggleShelf).map { " or press \($0.label)" } ?? "") to open the shelf. It hides after five idle minutes, or six seconds after a copy, paste or drop.")
         }
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
             hasPosition = ShelfPanel.hasSavedSpot

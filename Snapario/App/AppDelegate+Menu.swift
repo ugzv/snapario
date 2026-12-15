@@ -16,16 +16,16 @@ extension AppDelegate {
 
         menu.items = [
             .sectionHeader(title: "Screenshot"),
-            actionItem("Area or Window", symbol: "rectangle.dashed", shortcut: .capture, subtitle: "Hold Space to pick a window") { [weak self] in self?.capture?.begin() },
-            actionItem("Whole Screen", symbol: "inset.filled.rectangle", shortcut: .captureScreen) { [weak self] in self?.capture?.captureScreen() },
-            actionItem("Capture Again", symbol: "arrow.clockwise", shortcut: .captureAgain, enabled: capture?.canRepeat == true) { [weak self] in self?.capture?.repeatLast() },
+            actionItem("Area or Window", symbol: "rectangle.dashed", shortcut: .chosen(.capture), subtitle: "Hold Space to pick a window") { [weak self] in self?.capture?.begin() },
+            actionItem("Whole Screen", symbol: "inset.filled.rectangle", shortcut: .chosen(.captureScreen)) { [weak self] in self?.capture?.captureScreen() },
+            actionItem("Capture Again", symbol: "arrow.clockwise", shortcut: .chosen(.captureAgain), enabled: capture?.canRepeat == true) { [weak self] in self?.capture?.repeatLast() },
             .sectionHeader(title: "Video"),
         ] + video + [
             .sectionHeader(title: "Latest"),
-            actionItem("Add Notes", symbol: "square.and.pencil", shortcut: .addNotes, enabled: store.items.contains { $0.kind == .image }) { [weak self] in self?.annotateLatest() },
-            actionItem("Copy Newest Unused Set", symbol: "doc.on.doc", shortcut: .copyLatest, enabled: sets.contains { !$0.isUsed }) { [weak self] in self?.copyLatestSet() },
+            actionItem("Add Notes", symbol: "square.and.pencil", shortcut: .chosen(.addNotes), enabled: store.items.contains { $0.kind == .image }) { [weak self] in self?.annotateLatest() },
+            actionItem("Copy Newest Unused Set", symbol: "doc.on.doc", shortcut: .chosen(.copyLatest), enabled: sets.contains { !$0.isUsed }) { [weak self] in self?.copyLatestSet() },
             .sectionHeader(title: "Shelf"),
-            actionItem(panel?.isShown == true ? "Hide Shelf" : "Show Shelf", symbol: "tray.full", shortcut: .toggleShelf) { [weak self] in self?.toggleShelf() },
+            actionItem(panel?.isShown == true ? "Hide Shelf" : "Show Shelf", symbol: "tray.full", shortcut: .chosen(.toggleShelf)) { [weak self] in self?.toggleShelf() },
             actionItem("Clear Used Items", symbol: "checkmark.circle", subtitle: used.removalSummary, enabled: !used.isEmpty) { [store] in store.clearUsed() },
             actionItem(store.items.contains(where: { $0.pinned == true }) ? "Clear Shelf Including Pinned Sets" : "Clear Shelf", symbol: "trash", subtitle: store.items.removalSummary, enabled: !store.items.isEmpty) { [store] in store.clearAll() },
             .separator(),
@@ -43,17 +43,17 @@ extension AppDelegate {
         switch capture?.session?.phase {
         case nil:
             return [
-                actionItem("Area or Window", symbol: "rectangle.dashed.badge.record", shortcut: .record, tint: .systemRed, subtitle: "Hold Space to pick a window", handler: toggle),
-                actionItem("Whole Screen", symbol: "inset.filled.rectangle.badge.record", shortcut: .recordScreen, tint: .systemRed) { [weak self] in self?.capture?.toggleRecording(wholeScreen: true) },
+                actionItem("Area or Window", symbol: "rectangle.dashed.badge.record", shortcut: .chosen(.record), tint: .systemRed, subtitle: "Hold Space to pick a window", handler: toggle),
+                actionItem("Whole Screen", symbol: "inset.filled.rectangle.badge.record", shortcut: .chosen(.recordScreen), tint: .systemRed) { [weak self] in self?.capture?.toggleRecording(wholeScreen: true) },
             ]
         case .ready:
             return [
-                actionItem("Start Recording", symbol: "record.circle", shortcut: .record, tint: .systemRed, handler: toggle),
+                actionItem("Start Recording", symbol: "record.circle", shortcut: .chosen(.record), tint: .systemRed, handler: toggle),
                 actionItem("Cancel", symbol: "xmark", handler: discard),
             ]
         case .recording:
             return [
-                actionItem("Stop & Save", symbol: "stop.fill", shortcut: .record, tint: .systemRed, handler: toggle),
+                actionItem("Stop & Save", symbol: "stop.fill", shortcut: .chosen(.record), tint: .systemRed, handler: toggle),
                 actionItem("Discard Recording", symbol: "trash", handler: discard),
             ]
         case .saving:

@@ -75,7 +75,8 @@ struct ShelfView: View {
                             .frame(width: 28, height: 28)
                             .foregroundStyle(.secondary)
                             .padding(.top, 4)
-                        Text("Press \(Shortcut.capture.label) for a screenshot\nor drop a file here.")
+                        Text(Shortcut.chosen(.capture).map { "Press \($0.label) for a screenshot\nor drop a file here." }
+                             ?? "Click the camera for a screenshot\nor drop a file here.")
                             .font(.callout)
                             .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
@@ -218,8 +219,8 @@ struct ShelfView: View {
             Spacer(minLength: 0)
                 // The narrow shelf has no room for it in the middle.
                 .overlay { if layout.small { grabber } }
-            ShelfButton(title: "Screenshot (\(Shortcut.capture.label))", symbol: "camera", action: actions.capture)
-            ShelfButton(title: "Record Video (\(Shortcut.record.label))", symbol: "video", action: actions.record)
+            ShelfButton(title: "Screenshot" + Shortcut.chosen(.capture).inBrackets, symbol: "camera", action: actions.capture)
+            ShelfButton(title: "Record Video" + Shortcut.chosen(.record).inBrackets, symbol: "video", action: actions.record)
                 .checkpoint("shelfVideo")
             ShelfButton(title: "More", symbol: "ellipsis", action: actions.more)
         }

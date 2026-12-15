@@ -39,7 +39,7 @@ Double-click a picture to edit it. Click something to box it and type a note rig
 | ⌃⌥C | Copy the newest set you haven't used |
 | ⌃⌥S | Show or hide the shelf |
 
-While Snapario holds ⌘3 and ⌘4, those keys won't switch browser tabs. **Settings → Shortcuts** lists them all and says if another app took one.
+To change one, open **Settings → Shortcuts**, click it and type the new keys. While Snapario holds ⌘3 and ⌘4, those keys won't switch browser tabs, so pick others there if you use them.
 
 ## For coding agents
 

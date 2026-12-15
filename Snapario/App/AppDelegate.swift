@@ -12,7 +12,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var clipboard: ClipboardWatcher?
     private var screenshotFolders: [FolderWatcher] = []
     private var downloads: FolderWatcher?
-    private(set) var hotKeys: [HotKey] = []
     private var purgeTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -73,17 +72,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             timeout.hide(after: ShelfTimeout.unused)
         }
         self.capture = capture
-        if !isChecking { ScreenBoxes.warmUp() }
-        hotKeys = isChecking ? [] : [
-            HotKey(.record) { capture.toggleRecording() },
-            HotKey(.recordScreen) { capture.toggleRecording(wholeScreen: true) },
-            HotKey(.toggleShelf) { [weak self] in self?.toggleShelf() },
-            HotKey(.capture) { capture.begin() },
-            HotKey(.captureScreen) { capture.captureScreen() },
-            HotKey(.captureAgain) { capture.repeatLast() },
-            HotKey(.addNotes) { [weak self] in self?.annotateLatest() },
-            HotKey(.copyLatest) { [weak self] in self?.copyLatestSet() },
-        ]
+        if !isChecking {
+            ScreenBoxes.warmUp()
+            HotKeys.shared.start([
+                .record: { capture.toggleRecording() },
+                .recordScreen: { capture.toggleRecording(wholeScreen: true) },
+                .toggleShelf: { [weak self] in self?.toggleShelf() },
+                .capture: { capture.begin() },
+                .captureScreen: { capture.captureScreen() },
+                .captureAgain: { capture.repeatLast() },
+                .addNotes: { [weak self] in self?.annotateLatest() },
+                .copyLatest: { [weak self] in self?.copyLatestSet() },
+            ])
+        }
 
         purgeTimer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.store.purge() }

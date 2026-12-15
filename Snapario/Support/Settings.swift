@@ -16,6 +16,8 @@ nonisolated enum Setting {
     static let haptics = "selectionHaptics"
     static let showCursor = "recordCursor"
     static let recordingLimit = "recordingLimit"
+    /// The system-wide shortcuts the person changed, by `ShortcutAction`. See `HotKeys`.
+    static let shortcuts = "shortcuts"
 
     static var shelfOpening: ShelfOpening {
         UserDefaults.standard.string(forKey: opening).flatMap(ShelfOpening.init(rawValue:)) ?? .all

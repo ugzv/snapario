@@ -37,7 +37,7 @@ A build is signed to run on your Mac only, and doesn't update itself. To keep ma
 | `Picture/PrivateDetails`, `Picture/Redactor` | Finding and covering what is private | `Privacy/` |
 | `Agent/` | The `Snapario mcp` server | `Shelf/Handout` |
 | `Settings/` | The settings pages | |
-| `Support/` | Shortcuts, button styles, setting names, screen geometry | |
+| `Support/` | Shortcuts, button styles, setting names, screen geometry | `Keys/` |
 | `Debug/` | What `Tools/check.sh` runs | |
 
 ### From a capture to a paste
@@ -64,7 +64,7 @@ The agent server is a separate process that reads the saved shelf.
 | What an item remembers | An optional property on `ShelfItem`, so shelves saved earlier still load |
 | What an agent or the info strip is told | `Handout.swift` |
 | A setting | Its name in `Support/Settings.swift` and a control in `Settings/` |
-| A shortcut | `Support/Shortcut.swift`, then `AppDelegate.hotKeys` and `ShortcutGuide` in `SettingsView.swift` |
+| A shortcut | Its standard keys in `ShortcutAction`, its title in `Support/Shortcut.swift`, what it does in `AppDelegate`'s `HotKeys.shared.start`, and a row in `ShortcutSettings` |
 | How captures form sets | `Grouper` |
 | Which project a capture is from | `ShelfStore+Projects` has the clues and their order, `Projects.swift` matches them to folders |
 

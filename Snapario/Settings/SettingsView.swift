@@ -3,7 +3,7 @@ import SwiftUI
 extension AppDelegate {
     func showSettings() {
         Windows.shared.show(title: "Settings", size: CGSize(width: 764, height: 664), id: Windows.settingsID) { _ in
-            SettingsView(store: store, unavailable: Set(hotKeys.compactMap(\.unavailableShortcut))) { [weak self] in
+            SettingsView(store: store) { [weak self] in
                 self?.updateSources()
             }
         }
@@ -12,7 +12,6 @@ extension AppDelegate {
 
 struct SettingsView: View {
     let store: ShelfStore
-    let unavailable: Set<String>
     let updateSources: () -> Void
     @State var page = Page.general
 
@@ -78,7 +77,7 @@ struct SettingsView: View {
                     case .shelf: ShelfSettings(store: store, updateSources: updateSources)
                     case .sharing: SharingSettings(store: store)
                     case .privacy: PrivacySettings(store: store)
-                    case .shortcuts: ShortcutGuide(unavailable: unavailable)
+                    case .shortcuts: ShortcutSettings()
                     case .advanced: AdvancedSettings(store: store)
                     }
                 }
@@ -121,56 +120,5 @@ private struct SidebarRow: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-
-private struct ShortcutGuide: View {
-    let unavailable: Set<String>
-
-    var body: some View {
-        if !unavailable.isEmpty {
-            Label("For unavailable shortcuts, check other apps and System Settings → Keyboard → Keyboard Shortcuts. Then reopen Snapario.", systemImage: "exclamationmark.triangle")
-        }
-        Section("Screenshots") {
-            row("Capture an area or window", .capture)
-            row("Capture the whole screen", .captureScreen)
-            row("Capture the last area or window again", .captureAgain)
-        }
-        Section("Video") {
-            row("Select, start or stop recording", .record)
-            row("Record the whole screen", .recordScreen)
-        }
-        Section("Shelf") {
-            row("Show or hide the shelf", .toggleShelf)
-            row("Add notes to the latest picture", .addNotes)
-            row("Copy the newest unused set", .copyLatest)
-        }
-        Section("While selecting") {
-            LabeledContent("Pick a window", value: "Hold Space")
-            LabeledContent("Expand or shrink the selection", value: "Scroll or ↑ ↓")
-            LabeledContent("Drag without snapping", value: "Hold ⌘")
-            LabeledContent("Move an area while dragging", value: "Hold Space")
-            LabeledContent("Select multiple areas", value: "⇧ Click")
-            LabeledContent("Mark an item in its window", value: "⌥ Click")
-        }
-        Section("On the shelf") {
-            LabeledContent("Quick Preview", value: "Point and press Space")
-            LabeledContent("Edit a picture", value: "Double-click")
-            LabeledContent("Select multiple items", value: "⌘ Click")
-        }
-    }
-
-    private func row(_ action: String, _ shortcut: Shortcut) -> some View {
-        LabeledContent(action) {
-            if unavailable.contains(shortcut.label) {
-                Text("Unavailable").foregroundStyle(.secondary)
-            }
-            Text(shortcut.label)
-                .foregroundStyle(.primary)
-                .font(.body.weight(.medium))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(.quaternary, in: .rect(cornerRadius: 5))
-        }
     }
 }

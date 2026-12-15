@@ -27,12 +27,12 @@ struct SelectionBar: View {
                     if count == 0 { onCollect(false) } else { onSave() }
                 }
             } else {
-                Choice("Screenshot", symbol: "camera", key: Shortcut.capture.label, on: !state.recording) { onKind(false) }
-                Choice("Video", symbol: "video", key: Shortcut.record.label, on: state.recording, tint: .red) { onKind(true) }
+                Choice("Screenshot", symbol: "camera", key: Shortcut.chosen(.capture)?.label ?? "", on: !state.recording) { onKind(false) }
+                Choice("Video", symbol: "video", key: Shortcut.chosen(.record)?.label ?? "", on: state.recording, tint: .red) { onKind(true) }
                 BarSeparator()
                 Choice("Area", symbol: "rectangle.dashed", key: "click or drag", on: !state.windowMode) { onWindowMode(false) }
                 Choice("Window", symbol: "macwindow", key: "hold Space", on: state.windowMode) { onWindowMode(true) }
-                Choice("Screen", symbol: "inset.filled.rectangle", key: (state.recording ? Shortcut.recordScreen : .captureScreen).label, on: false, action: onScreen)
+                Choice("Screen", symbol: "inset.filled.rectangle", key: Shortcut.chosen(state.recording ? .recordScreen : .captureScreen)?.label ?? "", on: false, action: onScreen)
                 if state.recording {
                     VStack(spacing: 4) {
                         Text(state.windowMode ? "Click a window" : "Click or drag an area")

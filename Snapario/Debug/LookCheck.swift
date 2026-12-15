@@ -157,10 +157,15 @@ extension SelfCheck {
         }
         for page in SettingsView.Page.allCases {
             await shoot("settings-\(page.rawValue.lowercased())", CGSize(width: 764, height: 664)) {
-                SettingsView(store: store, unavailable: [], updateSources: {}, page: page)
+                SettingsView(store: store, updateSources: {}, page: page)
             }
         }
         await shoot("settings-default", CGSize(width: 732, height: 548), wait: 2.5) { DefaultStyleEditor(slot: .selection, initial: CaptureFrame(.adaptive)) }
+        // A shortcut waiting for new keys, once the last window's fields are gone.
+        await pause(0.5)
+        HotKeys.shared.listen(for: .record)
+        await shoot("settings-shortcuts-typing", CGSize(width: 764, height: 664)) { SettingsView(store: store, updateSources: {}, page: .shortcuts) }
+        HotKeys.shared.stopListening()
     }
 
     // MARK: Pictures

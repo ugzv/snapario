@@ -1,4 +1,5 @@
 import AppKit
+import SnaparioCore
 
 /// Runs a closure when its menu item is picked.
 private final class MenuAction: NSObject {
@@ -26,7 +27,7 @@ func actionItem(
 ) -> NSMenuItem {
     let action = MenuAction(handler)
     let item = NSMenuItem(title: title, action: #selector(MenuAction.run), keyEquivalent: shortcut?.key ?? "")
-    item.keyEquivalentModifierMask = shortcut?.modifiers ?? []
+    item.keyEquivalentModifierMask = shortcut?.flags ?? []
     item.state = isOn ? .on : .off
     item.target = action
     // A menu item holds its target weakly, so keep the action alive here.
