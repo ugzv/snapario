@@ -3,7 +3,7 @@
 # packaging steps need Windows and fail here, so only compiler errors count.
 set -uo pipefail
 cd "$(dirname "$0")"
-export PATH="$HOME/.dotnet:$PATH" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+export PATH="$PWD/../.build/dotnet:$PATH:$HOME/.dotnet" DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 
 if [[ "${1:-}" != "app" ]]; then
   dotnet test Snapario.Core.Tests 2>&1 | grep -E "error|Failed |Passed!|Failed!" || exit 1

@@ -5,13 +5,13 @@ is the reference: when the two disagree, the Mac app is right unless Windows wor
 
 ## Build and check
 
-Needs the .NET 9 SDK. The core and its tests run on any system, Mac included:
+Needs the .NET 10 SDK. The core and its tests run on any system, Mac included:
 
 ```bash
 dotnet test windows/Snapario.Core.Tests
 ```
 
-The app itself (`Snapario/`) builds only on Windows, in CI or with Visual Studio 2022.
+The app itself (`Snapario/`) builds only on Windows, in CI or with Visual Studio 2026.
 
 ## Layout
 

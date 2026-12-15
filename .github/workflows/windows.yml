@@ -20,7 +20,7 @@ env:
   DOTNET_NOLOGO: 1
 
 jobs:
-  # The runner's own .NET SDK builds net9.0, so no setup action is needed.
+  # The runner's own .NET SDK builds net10.0, so no setup action is needed.
   build:
     runs-on: windows-latest
     timeout-minutes: 30

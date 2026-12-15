@@ -3,7 +3,7 @@
        standard input and output. A WinUI app has no console, so it is a program of its own. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>snapario-mcp</AssemblyName>
     <RootNamespace>Snapario.Mcp</RootNamespace>
     <Nullable>enable</Nullable>
