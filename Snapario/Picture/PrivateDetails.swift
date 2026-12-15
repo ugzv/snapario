@@ -15,8 +15,29 @@ nonisolated enum PrivateDetails {
 
     private static let log = Logger.snapario("hide")
 
+    /// The lines read from the newest pictures. Looking for private details, naming, placing
+    /// and grouping each read the same picture, and reading is the slow part.
+    private final class Read {
+        let lines: [VNRecognizedText]
+        let changed: Date?
+        init(_ lines: [VNRecognizedText], changed: Date?) { (self.lines, self.changed) = (lines, changed) }
+    }
+    private nonisolated(unsafe) static let read: NSCache<NSURL, Read> = {
+        let cache = NSCache<NSURL, Read>()
+        cache.countLimit = 40
+        return cache
+    }()
+
     /// The lines of text in a picture, or nil when it cannot be read.
     private static func lines(in url: URL) -> [VNRecognizedText]? {
+        let changed = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+        if let known = read.object(forKey: url as NSURL), known.changed == changed { return known.lines }
+        guard let lines = recognize(in: url) else { return nil }
+        read.setObject(Read(lines, changed: changed), forKey: url as NSURL)
+        return lines
+    }
+
+    private static func recognize(in url: URL) -> [VNRecognizedText]? {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         // Keys and addresses are not words; correction would change them.
