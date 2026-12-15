@@ -25,6 +25,7 @@ extension SelfCheck {
         await drawSelection()
         await drawEditor()
         await drawWindows()
+        await drawTitleBars()
         await drawEmptyShelf()
     }
 
@@ -73,6 +74,21 @@ extension SelfCheck {
         store.selected = store.items.suffix(2).map(\.id)
         await shoot("shelf-selected", size) { shelf() }
         store.selected = []
+    }
+
+    /// Each kind of window once more, with its title bar.
+    private func drawTitleBars() async {
+        await shoot("window-settings", CGSize(width: 764, height: 664), titled: "Settings") { SettingsView(store: store, updateSources: {}, page: .shelf) }
+        await shoot("window-setup", SetupView.size, titled: "Set Up Snapario", showsTitle: false) { SetupView(welcome: true) { _ in } }
+        await shoot("window-setup-dark", SetupView.size, dark: true, titled: "Set Up Snapario", showsTitle: false) { SetupView(welcome: true) { _ in } }
+        let pictures = Array(store.items.filter { $0.kind == .image }.suffix(2))
+        await shoot("window-board", CGSize(width: 940, height: 680), titled: "Compare & Combine", wait: 2) {
+            PictureBoardView(store: store, window: nil, ids: pictures.map(\.id), mode: .wipe)
+        }
+        guard let page = store.items.first(where: { $0.title == "Orders" }) else { return }
+        await shoot("window-editor", CGSize(width: 1010, height: 720), titled: "Orders", wait: 2.5) {
+            MarkerEditor(item: page, store: store, window: nil, tool: .hide)
+        }
     }
 
     /// Last, since it takes everything off the made-up shelf.
@@ -206,19 +222,33 @@ extension SelfCheck {
 
     /// Shows a view in a window under the desktop picture and takes that window alone. Only the
     /// system can draw glass, so the view cannot be asked to draw itself.
-    private func shoot(_ name: String, _ size: CGSize, dark: Bool = false, pointing: Bool = false, wait seconds: Double = 1.2,
+    ///
+    /// With `titled` the window is one of Snapario's own, as `Windows.show` opens it, so the
+    /// picture shows how the title bar sits with what is under it.
+    private func shoot(_ name: String, _ size: CGSize, dark: Bool = false, pointing: Bool = false, titled: String? = nil, showsTitle: Bool = true, wait seconds: Double = 1.2,
                        @ViewBuilder _ view: () -> some View) async {
         guard wants(name) else { return }
-        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: 100, y: 100), size: size), styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: 100, y: 100), size: size),
+                              styleMask: titled == nil ? .borderless : [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.ignoresMouseEvents = true
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1)
-        let content = NSHostingView(rootView: ZStack(alignment: .top) {
-            LinearGradient(colors: dark ? [.indigo, .black] : Self.samples == nil ? [.cyan, .mint] : [.white, Color(white: 0.82)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            view()
-        }.frame(width: size.width, height: size.height))
-        window.contentView = content
+        let content: NSView
+        if let titled {
+            window.title = titled
+            if !showsTitle { window.titleVisibility = .hidden }
+            window.titlebarAppearsTransparent = true
+            window.contentViewController = NSHostingController(rootView: view())
+            window.setContentSize(size)
+            content = window.contentView ?? NSView()
+        } else {
+            content = NSHostingView(rootView: ZStack(alignment: .top) {
+                LinearGradient(colors: dark ? [.indigo, .black] : Self.samples == nil ? [.cyan, .mint] : [.white, Color(white: 0.82)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                view()
+            }.frame(width: size.width, height: size.height))
+            window.contentView = content
+        }
         window.orderFrontRegardless()
         defer { window.close() }
         await pause(seconds)
