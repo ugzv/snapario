@@ -82,11 +82,17 @@ struct CaptureFlight {
         }
     }
 
-    /// The two strongest hues in the picture, as light. One without colour gets Snapario's own.
+    /// The picture's two strongest hues and the one past them, as light. One without colour gets
+    /// Snapario's own, from orange to violet.
     private static func glow(of image: CGImage) -> [CGColor] {
         let side = 48
         let palette = AdaptivePalette(rgba: image.rgbaBytes(width: side, height: side) ?? [], side: side)
-        let hues = palette.intensity < 0.15 ? [0.045, 0.93] : [palette.hue, palette.secondary]
+        var hues: [CGFloat] = [0.045, 0.93, 0.76]
+        if palette.intensity >= 0.15 {
+            let step = palette.secondary - palette.hue
+            let on = palette.secondary + (step - step.rounded())
+            hues = [palette.hue, palette.secondary, on - on.rounded(.down)]
+        }
         return hues.map { NSColor(colorSpace: .sRGB, hue: $0, saturation: 0.8, brightness: 1, alpha: 1).cgColor }
     }
 

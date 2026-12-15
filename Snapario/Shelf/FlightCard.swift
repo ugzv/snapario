@@ -11,10 +11,10 @@ struct Release {
     var corner: CGFloat = 0
 }
 
-/// A captured picture as a card of Core Animation layers: it comes off the page, flies into its
-/// cell and is set down there. Core Animation moves it outside the app, so it stays smooth while
-/// the capture is being saved and the shelf laid out. Rects count from the bottom left of the
-/// layer it flies over.
+/// A captured picture as a card of Core Animation layers: it comes off the page in a ring of
+/// moving colour, flies into its cell leaving motes of light, and is set down there. Core
+/// Animation moves it outside the app, so it stays smooth while the capture is being saved and
+/// the shelf laid out. Rects count from the bottom left of the layer it flies over.
 final class FlightCard {
     static let liftTime = 0.28
     /// For the light to run over the picture. The shelf takes about as long to come up.
@@ -51,6 +51,10 @@ final class FlightCard {
     /// scaled with it.
     private let light = CALayer()
     private let rim = CALayer()
+    /// The colours round the edge, which stay while the capture is saved and go as it takes off.
+    private var aura: CALayer?
+    /// The picture's two colours, as light.
+    private var colors: [CGColor] = []
     /// What was captured, and the picture's whole rect there.
     private let area: CGRect
     private let whole: CGRect
@@ -117,42 +121,61 @@ final class FlightCard {
             layer.add(motion, forKey: key)
         }
 
+        self.colors = colors
         // As wide as it needs to be to read as light and not as a line.
-        let width = max(140, length * 0.5)
-        func band(_ colors: [CGColor?], at places: [NSNumber]? = nil) -> CAGradientLayer {
-            let band = CAGradientLayer()
-            band.colors = colors.compactMap { $0 }
-            band.locations = places
-            band.startPoint = CGPoint(x: 0, y: 0.5)
-            band.endPoint = CGPoint(x: 1, y: 0.5)
-            band.bounds = CGRect(x: 0, y: 0, width: width, height: length * 2)
-            band.transform = CATransform3DMakeRotation(atan2(way.dy, way.dx), 0, 0, 1)
-            band.position = CGPoint(x: to.x + way.dx * width, y: to.y + way.dy * width)
-            run(band, "position", [CGPoint(x: from.x - way.dx * width / 2, y: from.y - way.dy * width / 2),
-                                   CGPoint(x: to.x + way.dx * width / 2, y: to.y + way.dy * width / 2)], at: [0, 1])
-            return band
+        let width = max(120, length * 0.4)
+        let band = CAGradientLayer()
+        band.colors = [first.copy(alpha: 0), first.copy(alpha: 0.16), CGColor(gray: 1, alpha: 0.34), second.copy(alpha: 0.16), second.copy(alpha: 0)].compactMap { $0 }
+        band.startPoint = CGPoint(x: 0, y: 0.5)
+        band.endPoint = CGPoint(x: 1, y: 0.5)
+        band.bounds = CGRect(x: 0, y: 0, width: width, height: length * 2)
+        band.transform = CATransform3DMakeRotation(atan2(way.dy, way.dx), 0, 0, 1)
+        band.position = CGPoint(x: to.x + way.dx * width, y: to.y + way.dy * width)
+        run(band, "position", [CGPoint(x: from.x - way.dx * width / 2, y: from.y - way.dy * width / 2),
+                               CGPoint(x: to.x + way.dx * width / 2, y: to.y + way.dy * width / 2)], at: [0, 1])
+        /// When the light gets this far from the hand, of the whole way across.
+        func reaches(_ point: CGPoint) -> Double {
+            let along = ((point.x - from.x) * way.dx + (point.y - from.y) * way.dy) / length
+            return Self.shineTime * 0.8 * pow(Double(min(1, max(0, along))), 1.3)
         }
+        // Sizes that are to look the same however far the card has shrunk.
+        let unit = 1 / heldScale
+        let edge = place.insetBy(dx: -1, dy: -1), corner = heldCorner / heldScale + 1
 
         quietly {
-            light.addSublayer(band([first.copy(alpha: 0), first.copy(alpha: 0.28), CGColor(gray: 1, alpha: 0.4), second.copy(alpha: 0.28), second.copy(alpha: 0)]))
+            light.addSublayer(band)
 
-            // Seen only where the light is, so it reads along the lines.
-            let found = CALayer()
-            found.frame = light.bounds
-            for thing in release.things {
+            // Each thing found is outlined as the light reaches it, the largest of them only.
+            for thing in release.things.sorted(by: { $0.width * $0.height > $1.width * $1.height }).prefix(Self.mostThings) {
                 let spot = CALayer()
                 spot.frame = CGRect(x: place.minX + thing.minX, y: place.maxY - thing.maxY, width: thing.width, height: thing.height)
-                    .insetBy(dx: -2, dy: -2)
-                let along = (spot.frame.midX - from.x) * way.dx + (spot.frame.midY - from.y) * way.dy
-                spot.backgroundColor = along < length / 2 ? first : second
-                spot.cornerRadius = min(5, spot.frame.height / 3)
+                    .insetBy(dx: -3, dy: -2)
+                let middle = CGPoint(x: spot.frame.midX, y: spot.frame.midY)
+                let tint = reaches(middle) < Self.shineTime * 0.3 ? first : second
+                spot.backgroundColor = tint.copy(alpha: 0.13)
+                spot.borderColor = CGColor(gray: 1, alpha: 0.9)
+                spot.borderWidth = 1.2 * unit
+                spot.cornerRadius = min(6, spot.frame.height / 3)
                 spot.cornerCurve = .continuous
-                found.addSublayer(spot)
+                spot.shadowColor = tint
+                spot.shadowRadius = 4 * unit
+                spot.shadowOpacity = 1
+                spot.shadowOffset = .zero
+                spot.opacity = 0
+                light.addSublayer(spot)
+                flash(spot, after: reaches(middle), for: 0.3, grow: [1.05, 1, 1])
             }
-            found.mask = band([CGColor(gray: 0, alpha: 0), CGColor(gray: 0, alpha: 0.55), CGColor(gray: 0, alpha: 0)], at: [0, 0.6, 0.85])
-            light.addSublayer(found)
 
-            for (path, color) in zip(Self.ways(round: place.insetBy(dx: -1, dy: -1), from: from, corner: heldCorner / heldScale + 1), [first, second]) {
+            if let aura = Self.aura(round: edge, corner: corner, colors: colors, unit: unit, from: from) {
+                rim.addSublayer(aura)
+                let appear = CABasicAnimation(keyPath: "opacity")
+                appear.fromValue = 0
+                appear.duration = 0.16
+                aura.add(appear, forKey: "appear")
+                self.aura = aura
+            }
+
+            for (path, color) in zip(Self.ways(round: edge, from: from, corner: corner), [first, second]) {
                 // A wide soft trail with a bright one on it, and a white head.
                 for (thick, tint, strength, tail) in [(7.0, color, Float(0.35), 0.45), (3, color, 1, 0.4), (2, .white, 1, 0.12)] {
                     let trail = CAShapeLayer()
@@ -168,6 +191,24 @@ final class FlightCard {
                     run(trail, "strokeStart", [0, 0, 1], at: [0, tail * 0.6, 1])
                 }
             }
+
+            // Glints where the light turns the corners and where the two ways round meet.
+            let far = CGPoint(x: edge.minX + edge.maxX - from.x, y: edge.minY + edge.maxY - from.y)
+            let glints: [(CGPoint, CGFloat, CGColor)] = [
+                (CGPoint(x: from.x, y: from.y), 18, first),
+                (CGPoint(x: far.x, y: from.y), 13, first),
+                (CGPoint(x: from.x, y: far.y), 11, second),
+                (CGPoint(x: (from.x + far.x * 2) / 3, y: far.y), 9, second),
+                (far, 21, second),
+            ]
+            for (point, size, color) in glints {
+                // A little outside the edge, so it shows against the page and not the picture.
+                let out = CGPoint(x: point.x + (point.x < edge.midX ? -5 : 5) * unit, y: point.y + (point.y < edge.midY ? -5 : 5) * unit)
+                let glint = Self.glint(size * unit, glow: color)
+                glint.position = out
+                rim.addSublayer(glint)
+                flash(glint, after: reaches(point) + 0.02, for: 0.42, grow: [0.2, 1, 0.2], turn: 0.7)
+            }
         }
 
         // The corner at the hand comes up first, and the rest follows.
@@ -181,6 +222,167 @@ final class FlightCard {
         peel.duration = Self.shineTime
         peel.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeInEaseOut)]
         card.add(peel, forKey: "peel")
+    }
+
+    /// More outlines than this are a flicker, not things.
+    private static let mostThings = 24
+
+    /// Shows a layer for a moment, `delay` from now. It is unseen before and after.
+    private func flash(_ layer: CALayer, after delay: Double, for time: Double, grow: [CGFloat], turn: CGFloat = 0) {
+        let fade = CAKeyframeAnimation(keyPath: "opacity")
+        fade.values = [0, 1, 1, 0]
+        fade.keyTimes = [0, 0.25, 0.55, 1]
+        let size = CAKeyframeAnimation(keyPath: "transform.scale")
+        size.values = grow
+        let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+        spin.fromValue = -turn / 2
+        spin.toValue = turn / 2
+        let all = CAAnimationGroup()
+        all.animations = [fade, size, spin]
+        all.duration = time
+        all.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + delay
+        all.fillMode = .backwards
+        all.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        layer.add(all, forKey: "flash")
+    }
+
+    /// A four-pointed glint of white light, edged and haloed in `color` so it shows on a white
+    /// page too. It is unseen until flashed.
+    private static func glint(_ size: CGFloat, glow color: CGColor) -> CAShapeLayer {
+        let glint = CAShapeLayer()
+        glint.path = star(size)
+        glint.fillColor = .white
+        glint.strokeColor = color
+        glint.lineWidth = max(0.75, size / 14)
+        glint.shadowColor = color
+        glint.shadowRadius = size / 3
+        glint.shadowOpacity = 1
+        glint.shadowOffset = .zero
+        glint.opacity = 0
+        return glint
+    }
+
+    /// Four points with hollow sides, round the origin.
+    private static func star(_ size: CGFloat) -> CGPath {
+        let r = size / 2, path = CGMutablePath()
+        path.move(to: CGPoint(x: 0, y: r))
+        for tip in [CGPoint(x: r, y: 0), CGPoint(x: 0, y: -r), CGPoint(x: -r, y: 0), CGPoint(x: 0, y: r)] {
+            path.addQuadCurve(to: tip, control: .zero)
+        }
+        return path
+    }
+
+    /// The outline of `box` in colours that keep turning, bright along the line and fading to
+    /// both sides. `unit` is a screen point once the card is held, and white starts at `start`.
+    private static func aura(round box: CGRect, corner: CGFloat, colors: [CGColor], unit: CGFloat, from start: CGPoint) -> CALayer? {
+        let line = 2 * unit, soft = 11 * unit, margin = soft * 2.5
+        let frame = box.insetBy(dx: -margin, dy: -margin)
+        // Drawn small for a big capture: it only masks colour, and is shown smaller still.
+        let detail = min(2, 800 / max(frame.width, frame.height))
+        guard let context = CGContext(data: nil, width: Int((frame.width * detail).rounded(.up)), height: Int((frame.height * detail).rounded(.up)),
+                                      bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.scaleBy(x: detail, y: detail)
+        let r = min(max(corner, 0.1), box.width / 2, box.height / 2)
+        context.setStrokeColor(.white)
+        context.setLineWidth(line)
+        context.setShadow(offset: .zero, blur: soft * detail, color: .white)
+        // Twice, for a halo strong enough to carry colour.
+        for _ in 0..<2 {
+            context.addPath(CGPath(roundedRect: CGRect(x: margin, y: margin, width: box.width, height: box.height), cornerWidth: r, cornerHeight: r, transform: nil))
+            context.strokePath()
+        }
+        guard let glow = context.makeImage() else { return nil }
+
+        let aura = CALayer()
+        aura.frame = frame
+        let mask = CALayer()
+        mask.frame = aura.bounds
+        mask.contents = glow
+        aura.mask = mask
+        // Square and as wide as the diagonal, so it covers the outline whichever way it is turned.
+        let turning = CAGradientLayer()
+        turning.type = .conic
+        turning.startPoint = CGPoint(x: 0.5, y: 0.5)
+        turning.endPoint = CGPoint(x: 1, y: 0.5)
+        let side = hypot(frame.width, frame.height)
+        turning.bounds = CGRect(x: 0, y: 0, width: side, height: side)
+        turning.position = CGPoint(x: frame.width / 2, y: frame.height / 2)
+        // Each colour twice round, with white between, and the same at both ends of the turn.
+        let once = colors.flatMap { [CGColor.white, $0] }
+        turning.colors = once + once + [CGColor.white]
+        aura.addSublayer(turning)
+        // The colours keep going round for as long as the capture takes to save.
+        let angle = atan2(start.y - box.midY, start.x - box.midX)
+        let turn = CABasicAnimation(keyPath: "transform.rotation.z")
+        turn.fromValue = angle
+        turn.toValue = angle - 2 * .pi
+        turn.duration = 3.2
+        turn.repeatCount = .infinity
+        turning.add(turn, forKey: "turn")
+        return aura
+    }
+
+    /// Motes of light in the picture's colours, shed along the way and gone in a moment.
+    private func shed(along path: CGPath, like flight: CAAnimation) {
+        guard let first = colors.first, let second = colors.last else { return }
+        let motes = CAEmitterLayer()
+        motes.frame = stage.bounds
+        motes.emitterShape = .circle
+        motes.emitterSize = CGSize(width: 24, height: 24)
+        motes.emitterPosition = path.currentPoint
+        motes.birthRate = 0
+        motes.emitterCells = [(first, Self.mote, 70.0, 0.2), (second, Self.mote, 70, 0.2), (CGColor.white, Self.spark, 16, 0.42)].map { color, shape, rate, size in
+            let cell = CAEmitterCell()
+            cell.contents = shape
+            cell.color = color
+            cell.birthRate = Float(rate)
+            cell.lifetime = 0.5
+            cell.lifetimeRange = 0.2
+            cell.velocity = 16
+            cell.velocityRange = 14
+            cell.emissionRange = 2 * .pi
+            cell.scale = size
+            cell.scaleRange = size / 2
+            cell.scaleSpeed = -size
+            cell.alphaSpeed = -1.9
+            cell.spinRange = 2
+            return cell
+        }
+        // Under the card, whatever order the layers are drawn in.
+        motes.zPosition = -1
+        quietly { stage.insertSublayer(motes, below: card) }
+        let along = CAKeyframeAnimation(keyPath: "emitterPosition")
+        along.path = path
+        let flow = CAKeyframeAnimation(keyPath: "birthRate")
+        // Few while it is slow off the mark, or they gather in a clump.
+        flow.values = [0, 1, 1, 0]
+        flow.keyTimes = [0, 0.35, 0.85, 1]
+        for motion in [along, flow] {
+            motion.duration = flight.duration
+            motion.timingFunction = flight.timingFunction
+        }
+        motes.add(along, forKey: "along")
+        motes.add(flow, forKey: "flow")
+    }
+
+    /// A soft round mote and a small four-pointed spark, white, to be tinted.
+    private static let mote = drawn(32) { context in
+        guard let fade = CGGradient(colorsSpace: nil, colors: [CGColor.white, CGColor(gray: 1, alpha: 0)] as CFArray, locations: [0.25, 1]) else { return }
+        context.drawRadialGradient(fade, startCenter: CGPoint(x: 16, y: 16), startRadius: 0, endCenter: CGPoint(x: 16, y: 16), endRadius: 16, options: [])
+    }
+    private static let spark = drawn(32) { context in
+        context.translateBy(x: 16, y: 16)
+        context.addPath(star(30))
+        context.setFillColor(.white)
+        context.fillPath()
+    }
+
+    private static func drawn(_ side: Int, _ draw: (CGContext) -> Void) -> CGImage? {
+        guard let context = CGContext(data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        draw(context)
+        return context.makeImage()
     }
 
     /// The two ways round a box from one corner to the one across from it.
@@ -226,6 +428,12 @@ final class FlightCard {
         along.duration = glide.duration
         along.timingFunction = glide.timingFunction
         card.add(along, forKey: "position")
+        if let aura {
+            let fade = CABasicAnimation()
+            fade.duration = 0.24
+            quietly { move(aura, "opacity", to: 0, with: fade) }
+        }
+        shed(along: arc, like: along)
 
         let lean = CAKeyframeAnimation(keyPath: "transform.rotation.z")
         lean.values = [0, max(-0.09, min((start.x - end.x) / 6000, 0.09)), 0]
@@ -265,6 +473,17 @@ final class FlightCard {
         wave.duration = Self.setDownTime + Self.leaveTime
         wave.timingFunction = CAMediaTimingFunction(name: .easeOut)
         ripple.add(wave, forKey: "wave")
+
+        // Two glints off its corners, to say it is here.
+        let place = card.frame
+        for (at, size, tint, wait) in [(CGPoint(x: place.maxX + 2, y: place.maxY + 2), 14.0, colors.first, 0.02), (CGPoint(x: place.minX - 2, y: place.minY - 1), 9, colors.last, 0.1)] {
+            let glint = Self.glint(size, glow: tint ?? color)
+            quietly {
+                glint.position = at
+                stage.addSublayer(glint)
+            }
+            flash(glint, after: wait, for: 0.4, grow: [0.2, 1, 0.2], turn: 0.7)
+        }
     }
 
     /// Gives way to the real cell, which is drawn by now.
