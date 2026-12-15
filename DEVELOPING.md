@@ -98,4 +98,6 @@ Wait for **Windows release**. It installs and starts each build on its own archi
 
 Cloudflare Pages serves `site/`. The redirects in `functions/` send visitors to `snapario.com`. Deploy the committed website with `Tools/deploy-site.py`. It adds a content hash to each asset URL: deploying with Wrangler alone can leave returning visitors with old styles and scripts.
 
+The browser picks the installer in `site/downloads.js`. Run `node --test Tools/downloads.test.mjs` to check the choices. The version shown on the page comes from `functions/release.js`, which caches the latest GitHub tag for five minutes. Downloads always go straight to GitHub’s latest release.
+
 `swift Tools/RenderIcon.swift` draws the app icon, menu bar glyph, logo and site artwork again, with Fredoka from `Tools/Fonts`.

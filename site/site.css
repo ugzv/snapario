@@ -113,6 +113,11 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .btn-accent { background: var(--accent); color: var(--on-accent); }
 .btn-accent:hover { filter: brightness(1.08); }
 .get { height: 60px; padding: 0 24px; text-align: left; line-height: 1.1; }
+.get:not(.btn-accent) {
+  color: #fff; background: rgb(18 21 29 / 0.52); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.42);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+.get:not(.btn-accent):hover { background: rgb(18 21 29 / 0.75); }
 .get .ico { width: 25px; height: 25px; }
 .get small { display: block; font-size: 13px; font-weight: 550; letter-spacing: 0; margin-bottom: 2px; }
 .btn-small { height: 40px; padding: 0 18px; font-size: 15px; }
@@ -866,6 +871,10 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 @media (max-width: 1080px) {
   .hero-side { display: none; }
 }
+@media (861px <= width <= 1080px) {
+  .home .top.at-top { width: min(872px, 100% - 40px); }
+  .nav a { padding-inline: 8px; }
+}
 @media (max-width: 960px) {
   .start-row, .keep, .dad, .agents-grid, .hide-demo, .keys-grid, .faq { grid-template-columns: minmax(0, 1fr); }
   .tile, .tile-half { grid-column: 1 / -1; }
@@ -932,9 +941,11 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
   .top-row { padding-left: 14px; gap: 4px; }
 }
 /* Keep the installers available on touch PCs and in the download section on phones. */
+[data-device="mobile"] .hero .get, [data-device="mobile"] .other-windows { display: none; }
+[data-device="mobile"] .phone-send { display: inline-flex; }
 @media (max-width: 720px) and (hover: none) and (pointer: coarse) {
-  .hero .get, .hero .arm { display: none; }
-  .phone-send { display: inline-flex; }
+  body:not([data-device]) .hero .get, body:not([data-device]) .other-windows { display: none; }
+  body:not([data-device]) .phone-send { display: inline-flex; }
 }
 @media (hover: none) and (pointer: coarse) {
   .freeze { touch-action: auto; }

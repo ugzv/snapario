@@ -1,6 +1,7 @@
 // Everything around the demo Mac. Without it the page still reads: nothing waits to arrive, the
 // editor shows a finished picture, the pile is already tidy and the command can be selected.
 import { $, $$, el, place, still, cover, picture, Shelf, sampleShelf } from "./shelf.js";
+import { suggestedBuild } from "./downloads.js";
 
 const clamp = (value, low = 0, high = 1) => Math.min(Math.max(value, low), high);
 
@@ -75,7 +76,40 @@ if (!still) {
   }
 }
 
-/* ---------- A phone cannot install it, but it can share the link ---------- */
+/* ---------- Downloads and sharing ---------- */
+
+suggestedBuild(navigator).then((build) => {
+  if (!build) return;
+  document.body.dataset.device = build;
+  if (build === "mobile") return;
+
+  const selected = $(`#download [data-build="${build}"]`);
+  // The hero has room for one Windows button. Keep the other installer one click away.
+  if (build === "arm64") {
+    const x64 = $('.hero [data-build="x64"]');
+    const other = $(".other-windows a");
+    other.href = x64.href;
+    other.textContent = "Windows x64";
+    x64.replaceWith(selected.cloneNode(true));
+  }
+  for (const button of $$("[data-build]")) {
+    if (button.dataset.build === build) button.parentElement.prepend(button);
+    else button.classList.remove("btn-accent");
+  }
+
+  const shortcut = $(".btn", header);
+  shortcut.href = selected.href;
+  shortcut.title = selected.textContent.trim();
+  shortcut.setAttribute("aria-label", shortcut.title);
+  shortcut.prepend($(".ico", selected).cloneNode(true));
+});
+
+// The links always work, even if GitHub is slow to report the version.
+fetch("/release").then(async (response) => {
+  if (!response.ok) return;
+  const tag = await response.text();
+  if (tag) $("[data-release]").textContent = `Latest release (${tag})`;
+}).catch(() => {});
 
 for (const link of $$("[data-send]")) {
   link.addEventListener("click", async (event) => {
