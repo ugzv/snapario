@@ -17,8 +17,9 @@ final class Windows: NSObject, NSWindowDelegate {
     private var appBefore: NSRunningApplication?
 
     /// Opens a window, or brings forward the one already open with this `id`. `onClose` runs
-    /// when it closes, however that happens.
-    func show(title: String, subtitle: String? = nil, size: NSSize, id: String? = nil, onClose: (() -> Void)? = nil,
+    /// when it closes, however that happens. Without `showsTitle` the title bar stays empty,
+    /// for a window whose own heading says the same, and the title still names it elsewhere.
+    func show(title: String, subtitle: String? = nil, showsTitle: Bool = true, size: NSSize, id: String? = nil, onClose: (() -> Void)? = nil,
               @ViewBuilder content: (NSWindow) -> some View) {
         if let id, let window = open.first(where: { $0.identifier?.rawValue == id }) {
             NSApp.activate(ignoringOtherApps: true)
@@ -31,6 +32,7 @@ final class Windows: NSObject, NSWindowDelegate {
         if let id { window.identifier = NSUserInterfaceItemIdentifier(id) }
         window.title = title
         window.subtitle = subtitle ?? ""
+        if !showsTitle { window.titleVisibility = .hidden }
         // The content runs to the top edge, so the window reads as one surface.
         window.titlebarAppearsTransparent = true
         window.isReleasedWhenClosed = false

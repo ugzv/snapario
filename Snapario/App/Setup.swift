@@ -18,7 +18,7 @@ extension AppDelegate {
         let defaults = UserDefaults.standard
         let welcome = defaults.string(forKey: Setting.setup) != "done"
         if welcome { defaults.set("open", forKey: Setting.setup) }
-        Windows.shared.show(title: "Set Up Snapario", size: SetupView.size, id: Windows.setupID, onClose: { [weak self] in
+        Windows.shared.show(title: "Set Up Snapario", showsTitle: false, size: SetupView.size, id: Windows.setupID, onClose: { [weak self] in
             UserDefaults.standard.set("done", forKey: Setting.setup)
             self?.updateSources()
         }) { window in
@@ -39,7 +39,8 @@ extension AppDelegate {
 /// The first window on a new Mac: what Snapario needs, the keys that start it, and whether it
 /// opens at login. Each choice applies at once.
 struct SetupView: View {
-    static let size = CGSize(width: 540, height: 680)
+    /// Tall enough for all of it under the title bar, so nothing has to scroll.
+    static let size = CGSize(width: 540, height: 724)
     /// False when it opens later, because a capture found no screen access.
     let welcome: Bool
     let finish: (_ capture: Bool) -> Void
@@ -102,6 +103,8 @@ struct SetupView: View {
         .background(alignment: .top) {
             EllipticalGradient(colors: [Brand.orange.opacity(0.14), Brand.orange.opacity(0)], center: .top, endRadiusFraction: 1)
                 .frame(height: 300)
+                // From the window's very top, behind the title bar too.
+                .ignoresSafeArea()
         }
         .background(Color(nsColor: .textBackgroundColor))
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
