@@ -111,7 +111,7 @@ async function play() {
   if (!still) await wait(500);
   say("mine", "We nearly missed it.");
   if (!still) await wait(1300);
-  say("theirs", "Same again next year?");
+  say("theirs", el("b", "who leo", "Leo"), "Same again next year?");
 }
 
 // Where there is no room for the shelf, the photo is the whole opening.

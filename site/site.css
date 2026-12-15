@@ -128,7 +128,7 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .hero-pic img { width: 100%; height: 100%; }
 .hero-pic::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(9 12 20 / 0.62), rgb(9 12 20 / 0.5) 27%, transparent 42%), linear-gradient(rgb(9 12 20 / 0.5), transparent 17%); }
 .hero-row { position: relative; display: flex; align-items: center; justify-content: space-between; width: var(--hero); height: 100%; margin-inline: auto; padding-top: 56px; }
-.home { --hero: min(1400px, 86vw); }
+.home { --hero: min(1200px, 80vw); }
 .hero h1 { max-width: 6.2em; font-size: clamp(46px, 4.7vw, 76px); line-height: 0.98; }
 .hero .sub { max-width: 22.5em; margin: 20px 0 0; color: rgb(255 255 255 / 0.88); font-size: clamp(17px, 1.35vw, 20px); }
 .hero .actions { justify-content: flex-start; }
@@ -147,14 +147,25 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .hero-side { display: grid; justify-items: end; gap: 14px; width: 300px; flex: none; }
 .hero-side .shelf { width: 300px; background: rgb(244 245 248 / 0.84); -webkit-backdrop-filter: blur(30px) saturate(170%); backdrop-filter: blur(30px) saturate(170%); }
 .hero-side .shelf-list { height: min(300px, 40svh); overflow: auto; scrollbar-width: none; border-radius: 12px; margin: 0 8px; padding: 0; }
-.hero-chat { display: flex; flex-direction: column; width: 270px; height: min(288px, 37svh); padding: 12px; border-radius: 22px; background: rgb(255 255 255 / 0.94); color: #1d1d1f; font: 400 13.5px/1.35 var(--sys); box-shadow: 0 24px 50px rgb(0 0 0 / 0.32); }
-.hero-chat > p { display: flex; align-items: center; gap: 5px; padding-bottom: 9px; border-bottom: 1px solid rgb(0 0 0 / 0.08); }
-.hero-chat .av { width: 20px; height: 20px; border-radius: 50%; font-size: 10px; }
-.hero-chat b { margin-left: 3px; }
+/* WhatsApp, as it looks on a Mac. */
+.hero-chat { display: flex; flex-direction: column; width: 270px; height: min(352px, 44svh); border-radius: 18px; overflow: hidden; background: #efeae2; color: #111b21; font: 400 13.5px/1.35 var(--sys); box-shadow: 0 24px 50px rgb(0 0 0 / 0.32); }
+.hero-chat > p { display: flex; align-items: center; gap: 9px; padding: 9px 12px; background: #f0f2f5; border-bottom: 1px solid rgb(0 0 0 / 0.07); }
+.hero-chat > p img { width: 28px; height: 28px; }
+.hero-chat > p span { display: grid; }
+.hero-chat > p small { color: #667781; font-size: 11.5px; }
 /* New messages come in at the bottom and push the old ones up. */
-.hero-log { display: flex; flex: 1; flex-direction: column; justify-content: flex-end; gap: 6px; min-height: 0; overflow: hidden; }
-.hero-log .picture { flex: none; width: 152px; padding: 0; border-radius: 16px; overflow: hidden; background: none; }
-.hero-log .picture img { display: block; width: 100%; height: auto; }
+.hero-log { display: flex; flex: 1; flex-direction: column; justify-content: flex-end; gap: 5px; min-height: 0; overflow: hidden; padding: 10px 12px; }
+.hero-log .bubble { position: relative; max-width: 86%; padding: 5px 9px 6px; border-radius: 8px; box-shadow: 0 1px 0.5px rgb(11 20 26 / 0.13); }
+.hero-log .bubble.theirs { background: #fff; border-top-left-radius: 0; }
+.hero-log .bubble.mine { background: #d9fdd3; color: #111b21; border-top-right-radius: 0; }
+.hero-log .bubble::after { content: "21:14"; float: right; margin: 7px 0 -5px 10px; color: #667781; font-size: 10.5px; }
+.hero-log .bubble.mine::after { content: "21:14 ✓✓"; color: #53bdeb; }
+.hero-log .who { display: block; font-size: 12.5px; font-weight: 600; }
+.hero-log .who.maya { color: #c2410c; }
+.hero-log .who.leo { color: #0f766e; }
+.hero-log .picture { flex: none; width: 150px; padding: 3px; }
+.hero-log .picture img { display: block; width: 100%; height: auto; border-radius: 6px; }
+.hero-log .bubble.picture::after { position: absolute; right: 10px; bottom: 8px; margin: 0; color: #fff; text-shadow: 0 1px 2px rgb(0 0 0 / 0.6); }
 .hero-log .waiting { visibility: hidden; }
 .hero-carried { position: absolute; z-index: 5; transform-origin: 0 0; pointer-events: none; }
 .hero-carried img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 10px; box-shadow: 0 0 0 2px #fff, 0 22px 44px rgb(0 0 0 / 0.5); }
