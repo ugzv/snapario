@@ -11,12 +11,15 @@ extension SelfCheck {
     private static let out = ProcessInfo.processInfo.environment["SNAPARIO_LOOK"].map { URL(fileURLWithPath: $0, isDirectory: true) }
     /// Draws only what has one of these at the start of its name.
     private static let only = ProcessInfo.processInfo.environment["SNAPARIO_LOOK_ONLY"]?.split(separator: ",").map(String.init)
+    /// The site's pictures, for a shelf of real captures in place of the made-up ones.
+    private static let samples = ProcessInfo.processInfo.environment["SNAPARIO_LOOK_SAMPLES"].map { URL(fileURLWithPath: $0, isDirectory: true) }
 
     func drawLooks() async {
         store.onNewItem = nil
         panel.orderOut(nil)
         guard let out = Self.out else { return expect(false, "SNAPARIO_LOOK names a folder") }
         try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+        if Self.samples != nil { return await drawShelf() }
         await drawExports()
         await drawShelf()
         await drawSelection()
@@ -180,7 +183,7 @@ extension SelfCheck {
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1)
         let content = NSHostingView(rootView: ZStack(alignment: .top) {
-            LinearGradient(colors: dark ? [.indigo, .black] : [.cyan, .mint], startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(colors: dark ? [.indigo, .black] : Self.samples == nil ? [.cyan, .mint] : [.white, Color(white: 0.82)], startPoint: .topLeading, endPoint: .bottomTrailing)
             view()
         }.frame(width: size.width, height: size.height))
         window.contentView = content
@@ -224,6 +227,7 @@ extension SelfCheck {
     }
 
     static func seedLook() {
+        if let samples { return seedTrip(from: samples) }
         let pictures = folder.appendingPathComponent("Captures", isDirectory: true)
         try? FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
         var items: [ShelfItem] = []
@@ -246,6 +250,31 @@ extension SelfCheck {
         add("Build failed", MadeUpTerminal(), CGSize(width: 760, height: 300), minutes: 40, app: "Terminal", project: "harbour")
         add("Orders", MadeUpPage(), CGSize(width: 900, height: 620), minutes: 2, app: "Safari", host: "marigold.test", project: "marigold")
         add("Orders, paid", MadeUpPage(paid: true), CGSize(width: 900, height: 620), minutes: 1, app: "Safari", host: "marigold.test", project: "marigold")
+        try? JSONEncoder().encode(items).write(to: folder.appendingPathComponent("items.json"))
+    }
+
+    /// A shelf from planning a trip, with the site's real pictures, for the README:
+    /// `SNAPARIO_LOOK_SAMPLES=site/assets SNAPARIO_LOOK_ONLY=shelf-light Tools/check.sh look`.
+    private static func seedTrip(from assets: URL) {
+        var items: [ShelfItem] = []
+        func add(_ file: String, minutes: Double, app: String, bundle: String, title: String, host: String? = nil, set: UUID) {
+            let url = assets.appendingPathComponent(file)
+            let size = NSImage(contentsOf: url).flatMap { $0.representations.first }.map { CGSize(width: $0.pixelsWide, height: $0.pixelsHigh) }
+            var item = ShelfItem(url: url, kind: .image, source: .snapario, createdAt: Date() - minutes * 60, sourceApp: app,
+                                 pixelWidth: size.map { Int($0.width) }, pixelHeight: size.map { Int($0.height) }, ownsFile: false)
+            (item.title, item.sourceHost, item.sourceBundleID, item.setID) = (title, host, bundle, set)
+            (item.project, item.projectFrom) = ("Lisbon trip", .hand)
+            items.append(item)
+        }
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let (stay, video, walk) = (UUID(), UUID(), UUID())
+        add("photos/room.jpg", minutes: 3, app: "Safari", bundle: "com.apple.Safari", title: "Loft with a terrace", host: "airbnb.com", set: stay)
+        add("made/shot-loft.webp", minutes: 2, app: "Safari", bundle: "com.apple.Safari", title: "Loft with a terrace", host: "airbnb.com", set: stay)
+        add("photos/flat.jpg", minutes: 1, app: "Safari", bundle: "com.apple.Safari", title: "Sunny flat in Alfama", host: "airbnb.com", set: stay)
+        add("photos/tram.jpg", minutes: 42, app: "Safari", bundle: "com.apple.Safari", title: "48 hours in Lisbon", host: "youtube.com", set: video)
+        add("photos/viewpoint.jpg", minutes: 41, app: "Safari", bundle: "com.apple.Safari", title: "48 hours in Lisbon", host: "youtube.com", set: video)
+        add("photos/sardines.jpg", minutes: 40, app: "Safari", bundle: "com.apple.Safari", title: "48 hours in Lisbon", host: "youtube.com", set: video)
+        add("map.webp", minutes: 125, app: "Maps", bundle: "com.apple.Maps", title: "12 min walk", set: walk)
         try? JSONEncoder().encode(items).write(to: folder.appendingPathComponent("items.json"))
     }
 }

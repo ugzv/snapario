@@ -4,7 +4,7 @@
 
 [**Download for Mac**](https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg) · [snapario.com](https://snapario.com) · Free and open source · Apple silicon, macOS 26 or later
 
-<img src="site/assets/shelf.png" width="380" alt="The Snapario shelf with two sets of captures and a button for each project">
+<img src="site/assets/shelf.png" width="330" alt="The Snapario shelf while planning a trip to Lisbon: a loft on airbnb.com, stills from a YouTube video and a walk in Maps">
 
 ## Click what you want
 
