@@ -485,6 +485,9 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .bar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 66px; height: 54px; border-radius: 14px; font: 400 11px/1.3 var(--rounded); }
 .bar button:hover { background: rgb(255 255 255 / 0.1); }
 .bar button.on { background: rgb(255 255 255 / 0.2); font-weight: 650; }
+.bar button.main { background: var(--accent); font-weight: 650; }
+.bar button.main:hover { background: color-mix(in srgb, var(--accent) 90%, #fff); }
+.bar button.main kbd { color: rgb(255 255 255 / 0.8); }
 .bar button .ico { width: 19px; height: 19px; stroke-width: 1.8; }
 .bar kbd { min-width: 0; padding: 0; background: none; box-shadow: none; color: rgb(255 255 255 / 0.55); font: 500 9px/1.2 var(--rounded); }
 .bar > i { width: 1px; height: 36px; margin: 0 4px; background: rgb(255 255 255 / 0.18); }

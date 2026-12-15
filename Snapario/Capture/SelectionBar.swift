@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The choices while picking what to capture: a picture or a video, of an area, a window or
 /// the whole screen. Each button shows the key that does the same, and the one in force is
-/// filled.
+/// filled. The one that finishes the job is orange.
 struct SelectionBar: View {
     let state: SelectionState
     let onKind: (_ recording: Bool) -> Void
@@ -23,8 +23,10 @@ struct SelectionBar: View {
                     .font(.callout.weight(.medium)).foregroundStyle(.white).padding(.horizontal, 12)
                 Choice("Undo", symbol: "arrow.uturn.backward", key: "⌫", on: false) { state.batch.picks.undo() }
                     .disabled(count == 0)
-                Choice(count == 0 ? "Back" : "Save \(count)", symbol: "checkmark", key: count == 0 ? "" : "↩", on: true, tint: Brand.orange) {
-                    if count == 0 { onCollect(false) } else { onSave() }
+                if count == 0 {
+                    Choice("Back", symbol: "chevron.backward", key: "", on: false) { onCollect(false) }
+                } else {
+                    Choice("Save \(count)", symbol: "checkmark", key: "↩", on: false, main: true, action: onSave)
                 }
             } else {
                 Choice("Screenshot", symbol: "camera", key: Shortcut.chosen(.capture)?.label ?? "", on: !state.recording) { onKind(false) }
@@ -75,7 +77,7 @@ struct MarkingBar: View {
             Choice("Undo", symbol: "arrow.uturn.backward", key: "⌫", on: false, action: onUndo)
                 .disabled(state.marking?.marks.isEmpty != false)
                 .opacity(state.marking?.marks.isEmpty != false ? 0.35 : 1)
-            Choice("Copy", symbol: "checkmark", key: "⌘↩", on: true, action: onDone)
+            Choice("Copy", symbol: "checkmark", key: "⌘↩", on: false, main: true, action: onDone)
             Choice("Cancel", symbol: "xmark", key: "esc", on: false, action: onCancel)
         }
     }
@@ -114,16 +116,19 @@ private struct Choice: View {
     let key: String
     let on: Bool
     var tint: Color?
+    /// The button that finishes the job, in solid orange.
+    var main = false
     let action: () -> Void
 
     @State private var hovering = false
 
-    init(_ title: String, symbol: String, key: String, on: Bool, tint: Color? = nil, action: @escaping () -> Void) {
+    init(_ title: String, symbol: String, key: String, on: Bool, tint: Color? = nil, main: Bool = false, action: @escaping () -> Void) {
         self.title = title
         self.symbol = symbol
         self.key = key
         self.on = on
         self.tint = tint
+        self.main = main
         self.action = action
     }
 
@@ -132,23 +137,28 @@ private struct Choice: View {
             VStack(spacing: 3) {
                 Image(systemName: symbol)
                     .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(on ? tint ?? .white : .white.opacity(0.85))
+                    .foregroundStyle(on ? tint ?? .white : .white.opacity(main ? 1 : 0.85))
                     .frame(height: 20)
                 Text(title)
-                    .font(.caption.weight(on ? .semibold : .regular))
+                    .font(.caption.weight(on || main ? .semibold : .regular))
                 Text(key)
                     .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .foregroundStyle(.white.opacity(main ? 0.8 : 0.5))
             }
             .foregroundStyle(.white)
             .frame(width: 66, height: 54)
-            .background(.white.opacity(on ? 0.2 : hovering ? 0.1 : 0), in: .rect(cornerRadius: 14))
+            .background(fill, in: .rect(cornerRadius: 14))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .accessibilityLabel(title)
         .checkpoint(title)
+    }
+
+    private var fill: Color {
+        if main { return Brand.orange.opacity(hovering ? 0.9 : 1) }
+        return .white.opacity(on ? 0.2 : hovering ? 0.1 : 0)
     }
 }
 
