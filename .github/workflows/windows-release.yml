@@ -1,0 +1,57 @@
+name: Windows release
+
+# Builds Snapario for Windows from a released tag and adds its installers and update feed to
+# that GitHub release, next to the Mac disk image. Run it after `Tools/release.sh --publish`:
+#   gh workflow run windows-release.yml -f tag=v0.1.153
+# Installed copies find updates through Velopack, which reads the release's releases.*.json.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build and add to, such as v0.1.153
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+      - run: dotnet test windows/Snapario.Core.Tests
+      - run: dotnet tool install --global vpk --version 0.0.1298
+      - name: Build, pack and upload
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:TAG.TrimStart('v')
+          foreach ($arch in 'x64', 'arm64') {
+            $platform = if ($arch -eq 'x64') { 'x64' } else { 'ARM64' }
+            $out = "out/$arch"
+            # Both programs go in one folder and share its .NET runtime.
+            dotnet publish windows/Snapario -c Release -r "win-$arch" -p:Platform=$platform -p:Version=$version -o $out
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            dotnet publish windows/Snapario.Mcp -c Release -r "win-$arch" --self-contained -p:Version=$version -o $out
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            # The last release of this kind lets Velopack make a small delta update.
+            vpk download github --repoUrl https://github.com/${{ github.repository }} --channel "win-$arch" --token $env:GH_TOKEN -o releases
+            vpk pack --packId Snapario --packVersion $version --packDir $out --mainExe Snapario.exe `
+              --packTitle Snapario --packAuthors Futuristica --icon windows/Snapario/Assets/Snapario.ico `
+              --channel "win-$arch" --runtime "win-$arch" -o releases
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          vpk upload github --repoUrl https://github.com/${{ github.repository }} --token $env:GH_TOKEN `
+            -o releases --tag $env:TAG --merge --publish
