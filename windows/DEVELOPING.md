@@ -45,3 +45,41 @@ Core folders mirror `SnaparioCore/Sources/SnaparioCore`, one `.cs` file for each
 - Tests use xUnit: one class for each Swift test file, with the same test names in PascalCase. Draw
   test pictures with SkiaSharp, antialiased and on whole pixels as CoreGraphics would. If a tuned
   test fails only because Skia draws edges a little differently, fix the drawing, not the rule.
+
+## Porting the app
+
+The app is WinUI 3 written in C# alone, with no XAML files: views are built in code, and a
+control template that must be XAML is loaded from a string with `XamlReader.Load` (see
+`Support/Chrome.cs`). `./check.sh app` compiles it on a Mac; only Windows' packaging steps fail
+there, and the script ignores them. Nothing runs on a Mac, so read each WinUI and Win32 call
+with care: the UI thread (`App.Current.Queue`), desktop pixels against view points
+(`Window.Scale()`, `Screen.Scale`), and releasing what Win32 hands out.
+
+What is there to build on:
+
+| Need | Use |
+|---|---|
+| The shelf's items and what to do with them | `App.Current.Store` (`ShelfStore` in the core) |
+| A floating window: no frame, no taskbar button, on top, out of captures | `window.MakeFloating()`, `Place(rect)`, `ShowQuietly()` in `Support/Floating.cs` |
+| A see-through layer over everything, clicks pass through | `Platform/LayeredWindow.cs`, drawn with SkiaSharp into a `PixelImage` |
+| Drawing that a WinUI control can't do | `SkiaSharp.Views.Windows.SKXamlCanvas` |
+| Displays and their scales | `Platform/Screen.cs` |
+| Pictures of the screen and of windows; the window list | `Capture/ScreenShooter.cs`, `Capture/WindowProbe.cs` |
+| Buttons and the brand colour | `Support/Chrome.cs` (`Quiet`, `Primary`, `Pill`, `Subtle`), `Brand.Orange` |
+| Settings | `Setting` in `Support/Settings.cs`, same names as the Mac |
+| Shortcuts and their labels | `HotKeys.Shared`, `ShortcutAction.Title()` |
+| A menu at the pointer | `MenuFlyout`, or `Support/NativeMenu.cs` |
+| Win32 calls | `Platform/Native.cs`; add what is missing in your own file |
+
+Rules:
+
+- Behave as the Mac app does, and look like a Windows 11 app: Segoe UI Variable, Fluent
+  controls, Mica or Acrylic behind floating panels, 8-point corners. Keep the Mac's layout,
+  words and order. Shortcut labels come from `Shortcut.Label` ("Ctrl+Shift+3"), never ⌘.
+- Pictures come first on the shelf: they never shrink, turn to text or move on a timer.
+  Actions on an item go on the item. A timed action shows its start, its running state, one
+  Stop, and proof it landed.
+- Each `.checkpoint("name")` in the Mac's views becomes `AutomationProperties.AutomationId` with
+  the same name, for checks that click through the app later.
+- Mac things with no Windows counterpart, such as trackpad taps, are left out with a one-line
+  comment that says so.
