@@ -15,7 +15,7 @@ Tools/check.sh clicks                           # clicks through the app
 Tools/install.sh                                # builds the last commit into /Applications
 ```
 
-`Tools/check.sh` and its `look` mode show nothing and leave the mouse, the keyboard and the clipboard alone. `clicks` takes the screen and the keyboard for half a minute. Two `look` folders from before and after a change differ only where the change shows, and in clock times.
+`Tools/check.sh` and its `look` mode show nothing and leave the mouse, the keyboard and the clipboard alone. `clicks` takes the screen and the keyboard for half a minute. Two `look` folders from before and after a change differ only where the change shows, and in clock times. With `SNAPARIO_LOOK_PICTURES=<folder>`, `look` also draws each of your own pictures on Adaptive and on Studio.
 
 A debug build reads another shelf with `SNAPARIO_DATA=<folder>` and other projects with `SNAPARIO_PROJECTS=<folder>`. Add the `mcp` argument to get what an agent would be given.
 
@@ -45,7 +45,7 @@ A build is signed to run on your Mac only, and doesn't update itself. To keep ma
 1. `AreaCapture` opens a `SelectionPanel` on each screen over `FrozenScreens`. `SelectionView` takes the mouse and keys and writes `SelectionState`, which `SelectionOverlay` draws.
 2. What is picked comes out as a `Capture`. `CaptureIntake` gives it to `ShelfStore` and flies it to the shelf.
 3. `ShelfStore` holds the items and saves them through `ShelfDisk`. Every change goes through `update` (redraws the shared copy) or `record` (does not).
-4. `ShelfExports` makes the shared copy ahead of a drag with `Annotator`: covers first, then marks, then the background and info strip. The original file is never changed.
+4. `ShelfExports` makes the shared copy ahead of a drag with `Annotator`: covers first, then marks, then the background and info strip. The original file is never changed. A drag holds a small copy of it, which `DragLift` grows out of the thumbnail.
 5. `ShelfItem.handout` decides which file may go out, and `Handout.swift` which words.
 
 The agent server is a separate process that reads the saved shelf.
@@ -59,6 +59,8 @@ The agent server is a separate process that reads the saved shelf.
 | The edges of a shared photo | `PhotoEdges`, after `Card` found no card in it |
 | Where a drag stops | `SmartSelect+Drag` |
 | A background | `CaptureFrame.Background`, and `looks` there for the ones on offer. `FramedPicture+Background` draws it |
+| The colours of Adaptive and Studio | `AdaptivePalette` reads them from the picture, `Backdrop` turns them into light, folds and shade |
+| How a taken picture lifts and flies | `FlightCard`, started by `CaptureFlight` |
 | How a mark looks | `MarkViews` on screen, `Annotator` in the shared picture |
 | What counts as private | `PrivateText`, and raise `ShelfStore.searchRules` so saved pictures are searched again |
 | What an item remembers | An optional property on `ShelfItem`, so shelves saved earlier still load |
