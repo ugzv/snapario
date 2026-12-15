@@ -199,13 +199,14 @@ final class DragSurfaceView: NSView, NSDraggingSource {
         }
         let session = beginDraggingSession(with: dragItems, event: event, source: self)
         session.animatesToStartingPositionsOnCancelOrFail = true
-        session.draggingFormation = .none
+        // The pile macOS makes holds several together until `gather` has them.
+        session.draggingFormation = lifts.count > 1 ? .pile : .none
         store.dragging = Set(pressed.map(\.id))
         gather(lifts, in: session, grabbedAt: pointer)
     }
 
     /// Turns the thumbnails into the pictures being handed over, gathered under the pointer.
-    /// Should the drag not take the change, it goes on with the thumbnails.
+    /// Should the drag not hand its items back, it goes on with the thumbnails as macOS piles them.
     private func gather(_ lifts: [DragLift], in session: NSDraggingSession, grabbedAt grabbed: NSPoint) {
         gathering?.cancel()
         gathering = Task { [weak self] in
@@ -215,10 +216,14 @@ final class DragSurfaceView: NSView, NSDraggingSource {
                 // Quick off the shelf and soft into the hand.
                 let eased = 1 - pow(1 - progress, 3)
                 let pointer = self.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+                var reached = false
                 session.enumerateDraggingItems(options: [], for: self, classes: [NSURL.self], searchOptions: [:]) { item, _, _ in
                     guard let file = item.item as? URL, let lift = lifts.first(where: { $0.file.path == file.path }) else { return }
+                    reached = true
                     item.setDraggingFrame(lift.frame(at: eased, pointer: pointer, grabbed: grabbed, flipped: self.isFlipped), contents: lift.image(at: eased))
                 }
+                guard reached else { return }
+                session.draggingFormation = .none
                 if progress >= 1 { return }
                 try? await Task.sleep(for: .milliseconds(12))
             }
