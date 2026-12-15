@@ -27,7 +27,7 @@ A build is signed to run on your Mac only, and doesn't update itself. To keep ma
 
 | In the app | What it does | Its logic in the core |
 |---|---|---|
-| `App/` | Startup, the menu bar, when the shelf leaves | |
+| `App/` | Startup and the setup window, the menu bar, when the shelf leaves | |
 | `Capture/` | Freezing the screen, picking on it, marking before copying | `Selection/` |
 | `Record/` | Video and its key frames | `Recording/` |
 | `Store/` | What is on the shelf, on disk, and handed to other apps | `Shelf/` |

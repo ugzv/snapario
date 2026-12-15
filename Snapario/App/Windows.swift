@@ -6,14 +6,20 @@ import SwiftUI
 final class Windows: NSObject, NSWindowDelegate {
     static let shared = Windows()
     private var open: [NSWindow] = []
+    private var onClose: [ObjectIdentifier: () -> Void] = [:]
     static let settingsID = "settings"
+    static let setupID = "setup"
     var hasOpen: Bool { !open.isEmpty }
-    var editing: Bool { open.contains { $0.identifier?.rawValue != Self.settingsID } }
+    /// True while a picture is open for editing, which keeps the shelf up.
+    var editing: Bool { open.contains { ![Self.settingsID, Self.setupID].contains($0.identifier?.rawValue) } }
     /// The app that was in front before the first window opened. It gets the front back
     /// when the last one closes, so a paste lands where the work was.
     private var appBefore: NSRunningApplication?
 
-    func show(title: String, subtitle: String? = nil, size: NSSize, id: String? = nil, @ViewBuilder content: (NSWindow) -> some View) {
+    /// Opens a window, or brings forward the one already open with this `id`. `onClose` runs
+    /// when it closes, however that happens.
+    func show(title: String, subtitle: String? = nil, size: NSSize, id: String? = nil, onClose: (() -> Void)? = nil,
+              @ViewBuilder content: (NSWindow) -> some View) {
         if let id, let window = open.first(where: { $0.identifier?.rawValue == id }) {
             NSApp.activate(ignoringOtherApps: true)
             window.makeKeyAndOrderFront(nil)
@@ -34,6 +40,7 @@ final class Windows: NSObject, NSWindowDelegate {
         window.center()
         comeForward(with: window)
         open.append(window)
+        if let onClose { self.onClose[ObjectIdentifier(window)] = onClose }
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -59,8 +66,10 @@ final class Windows: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        open.removeAll { $0 === notification.object as? NSWindow }
+        guard let window = notification.object as? NSWindow else { return }
+        open.removeAll { $0 === window }
         stepBack()
+        onClose.removeValue(forKey: ObjectIdentifier(window))?()
     }
 
     private func stepBack() {

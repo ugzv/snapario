@@ -42,6 +42,8 @@ final class AreaCapture {
     var onRecorded: ((Recording) -> Void)?
     /// Called when a recording the user meant to keep could not be saved.
     var onRecordingFailed: (() -> Void)?
+    /// Called when macOS does not let Snapario see the screen, so nothing could be captured.
+    var onNoAccess: (() -> Void)?
     /// The recording being set up or made, if any.
     private(set) var session: RecordingSession?
     /// From the moment the screen freezes until the capture or recording is over.
@@ -63,7 +65,7 @@ final class AreaCapture {
         guard panels.isEmpty, freezing == nil else { return false }
         guard CGPreflightScreenCaptureAccess() else {
             Self.log.error("No Screen Recording access")
-            askForAccess()
+            onNoAccess?()
             return false
         }
         shooter.lookUp()
@@ -274,23 +276,6 @@ final class AreaCapture {
             last = (.area(screen.local(area), frame), screen)
         }
         repeatLast()
-    }
-
-    /// Explains why nothing was captured and opens the settings page that fixes it. macOS
-    /// shows its own prompt only once, so after that the shortcut would otherwise do nothing.
-    private func askForAccess() {
-        // Also adds Snapario to the list in System Settings.
-        CGRequestScreenCaptureAccess()
-        let alert = NSAlert()
-        alert.messageText = "Allow Snapario to capture your screen"
-        alert.informativeText = "In System Settings, turn on Snapario under Screen & System Audio Recording. Then quit and reopen Snapario."
-        alert.addButton(withTitle: "Open System Settings")
-        alert.addButton(withTitle: "Not Now")
-        NSApp.activate()
-        if alert.runModal() == .alertFirstButtonReturn,
-           let settings = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-            NSWorkspace.shared.open(settings)
-        }
     }
 
     #if DEBUG

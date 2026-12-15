@@ -7,7 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = ShelfStore()
     private(set) var panel: ShelfPanel?
     private(set) var capture: AreaCapture?
-    private var timeout: ShelfTimeout?
+    private(set) var timeout: ShelfTimeout?
     private var menuBarIcon: MenuBarIcon?
     private var clipboard: ClipboardWatcher?
     private var screenshotFolders: [FolderWatcher] = []
@@ -60,7 +60,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { store.markUsed(ids, byHand: false) }
         }
 
-        updateSources()
         let intake = CaptureIntake(store: store, panel: panel)
         let capture = AreaCapture { intake.keep($0) }
         capture.onRecordingChange = { [weak self] in self?.menuBarIcon?.recordingChanged() }
@@ -71,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             store.reportLostRecording()
             timeout.hide(after: ShelfTimeout.unused)
         }
+        capture.onNoAccess = { [weak self] in self?.showSetup() }
         self.capture = capture
         if !isChecking {
             ScreenBoxes.warmUp()
@@ -89,15 +89,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         purgeTimer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.store.purge() }
         }
-        if hasUnusedSets || store.startupNotice != nil {
-            panel.show()
-            timeout.hide(after: ShelfTimeout.unused)
-        }
+        if hasUnusedSets || store.startupNotice != nil { showShelf() }
         if let notice = store.startupNotice { store.show(toast: notice) }
         menuBarIcon = MenuBarIcon(
             store: store, capture: capture,
             menu: { [weak self] in self?.menu() ?? NSMenu() },
             onClick: { [weak self] in self?.toggleShelf() })
+        // A new Mac is set up first, so the folders macOS asks about come after the reason.
+        if isChecking || checkSetUp() { updateSources() } else { showSetup() }
 
         // Not in the middle of a capture or an edit.
         Updater.start { [weak self] in self?.capture?.isBusy == true || Windows.shared.hasOpen }
@@ -189,9 +188,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSSound.beep()
             return
         }
-        panel?.show()
-        // The copy below shortens this. It is here for a copy that is held back.
-        timeout?.hide(after: ShelfTimeout.unused)
+        // The copy below shortens the shelf's wait. The wait is here for a copy that is held back.
+        showShelf()
         store.copy(latest.items)
     }
 

@@ -166,6 +166,8 @@ extension SelfCheck {
         HotKeys.shared.listen(for: .record)
         await shoot("settings-shortcuts-typing", CGSize(width: 764, height: 664)) { SettingsView(store: store, updateSources: {}, page: .shortcuts) }
         HotKeys.shared.stopListening()
+        await shoot("setup", SetupView.size) { SetupView(welcome: true) { _ in } }
+        await shoot("setup-dark", SetupView.size, dark: true) { SetupView(welcome: true) { _ in } }
     }
 
     // MARK: Pictures

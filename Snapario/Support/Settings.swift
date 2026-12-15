@@ -18,6 +18,8 @@ nonisolated enum Setting {
     static let recordingLimit = "recordingLimit"
     /// The system-wide shortcuts the person changed, by `ShortcutAction`. See `HotKeys`.
     static let shortcuts = "shortcuts"
+    /// Where the first-run setup stands: absent, "open", or "done".
+    static let setup = "setup"
 
     static var shelfOpening: ShelfOpening {
         UserDefaults.standard.string(forKey: opening).flatMap(ShelfOpening.init(rawValue:)) ?? .all
