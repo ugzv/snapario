@@ -263,7 +263,13 @@ export class Shelf {
     if (frame.h < 56) actions.push(remove);
     if (frame.w >= actions.length * 26 + 6) cell.append(el("div", "glass-bar along", ...actions));
     if (item.hidden) cell.append(el("span", "corner-mark", icon("eye-off")));
-    if (item.used) cell.append(el("span", "corner-mark used", icon("check"), "Used"));
+    if (item.used) {
+      // As in the app: the mark names the app the picture went to, and pops in as it lands.
+      const app = item.usedIn ? el("img") : null;
+      if (app) Object.assign(app, { src: `/assets/icons/${item.usedIn.toLowerCase()}.png`, alt: "" });
+      cell.append(el("span", "corner-mark used" + (item.justUsed ? " fresh" : ""), icon("check"), app, item.usedIn || "Used"));
+      item.justUsed = false;
+    }
 
     // Only a shelf that can copy several lets them be selected.
     const use = (event) => (this.on.copy && (event.metaKey || event.ctrlKey) ? this.toggle(item.id) : this.on.send?.(item));

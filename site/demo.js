@@ -259,35 +259,40 @@ async function fly(item, rect, about, shelfComing) {
   card.append(light);
   const off = `${right ? 0 : 100}% ${low ? 0 : 100}%`, on = `${right ? 100 : 0}% ${low ? 100 : 0}%`;
   light.animate([{ backgroundPosition: off }, { backgroundPosition: on }], { duration: 460, easing: "cubic-bezier(0.3, 0.1, 0.4, 1)", fill: "forwards" }).finished.then(() => light.remove());
-  flight.append(card);
+  // A ring of colour turns round it while it is held up, and lets go as it leaves.
+  const ring = el("i", "aura");
+  flight.append(ring, card);
   const look = (l) => {
+    const transform = `rotate(${l.lean || 0}rad) scale(${l.press || 1})`;
     place(card, {
       left: l.x, top: l.y, width: l.w, height: l.h, "border-radius": l.corner,
       "box-shadow": `0 0 0 ${l.edge}px #fff, 0 ${l.drop}px ${l.blur}px rgb(${255 * l.glow} ${84 * l.glow} ${36 * l.glow} / ${l.shade})`,
-      transform: `rotate(${l.lean || 0}rad) scale(${l.press || 1})`,
+      transform,
     });
+    place(ring, { left: l.x - 5, top: l.y - 5, width: l.w + 10, height: l.h + 10, "border-radius": l.corner + 5, opacity: l.ring, transform });
     cover(face, rect.w, rect.h, l.w, l.h);
   };
 
-  const flat = { ...rect, corner: 0, edge: 0, drop: 0, blur: 0, shade: 0, glow: 1 };
+  const flat = { ...rect, corner: 0, edge: 0, drop: 0, blur: 0, shade: 0, glow: 1, ring: 0 };
   const shrink = Math.min(0.9, 560 / Math.max(rect.w, rect.h));
   const w = rect.w * shrink;
   const h = rect.h * shrink;
   const short = Math.min(w, h);
   const lifted = {
     x: rect.x + (rect.w - w) / 2, y: rect.y + (rect.h - h) / 2 - 10, w, h,
-    corner: Math.min(12, short / 6), edge: 1.5, drop: 10, blur: 34, shade: 0.5, glow: 1,
+    corner: Math.min(12, short / 6), edge: 1.5, drop: 10, blur: 34, shade: 0.5, glow: 1, ring: 0.9,
   };
+  const done = () => (ring.remove(), card.remove());
   look(flat);
   await tween(420, (t) => look(mix(flat, lifted, t)), { ease: spring });
   if (shelfComing) await sleep(300);
-  if (flown !== epoch) return card.remove();
+  if (flown !== epoch) return done();
 
   item.arriving = true;
   shelf.add(item, about.origin, about.icon);
   $(".shelf-list", shelfRoot).scrollTop = 0;
   const target = rectOf(shelf.cell(item.id));
-  const landed = { ...target, corner: 7, edge: 0.5, drop: 0.5, blur: 1.5, shade: 0.14, glow: 0 };
+  const landed = { ...target, corner: 7, edge: 0.5, drop: 0.5, blur: 1.5, shade: 0.14, glow: 0, ring: 0 };
   const a = middle(lifted);
   const b = middle(landed);
   const distance = Math.hypot(b.x - a.x, b.y - a.y);
@@ -298,9 +303,10 @@ async function fly(item, rect, about, shelfComing) {
     l.x = (1 - t) ** 2 * a.x + 2 * (1 - t) * t * over.x + t * t * b.x - l.w / 2;
     l.y = (1 - t) ** 2 * a.y + 2 * (1 - t) * t * over.y + t * t * b.y - l.h / 2;
     l.lean = lean * Math.sin(Math.PI * t);
+    l.ring = Math.max(0, lifted.ring * (1 - t * 3.5));
     look(l);
   }, { ease: carried });
-  if (flown !== epoch) return card.remove();
+  if (flown !== epoch) return done();
 
   const ripple = place(el("div", "ripple"), (({ x, y, w: width, h: height }) => ({ left: x, top: y, width, height }))(grow(target, 9)));
   flight.append(ripple);
@@ -312,7 +318,7 @@ async function fly(item, rect, about, shelfComing) {
   }, { ease: (t) => t });
   item.arriving = false;
   if (flown === epoch) shelf.render();
-  card.remove();
+  done();
 }
 
 /* ---------- Freezing, picking and marking ---------- */
@@ -710,12 +716,20 @@ addEventListener("keyup", (event) => {
 
 /* ---------- Dragging out, and what arrives ---------- */
 
+/** As in the app: the thumbnail lifts off its cell and turns into the picture that will arrive. */
 function makeGhost(item, cell) {
-  const { w, h } = rectOf(cell);
+  const from = rectOf(cell);
   const face = item.node();
-  cover(face, item.w, item.h, w, h);
-  const node = place(el("div", "ghost", face), { width: w, height: h });
+  const node = el("div", "ghost", sentPicture(item), el("div", "ghost-thumb", face));
   screen.append(node);
+  const { w, h } = rectOf(node);
+  cover(face, item.w, item.h, w, h);
+  if (!still) {
+    place(node, { scale: from.w / w });
+    node.offsetWidth; // It starts at the cell's size, then grows.
+    place(node, { scale: 1 });
+  }
+  node.classList.add("held");
   slack.classList.add("wanted");
   return { node, w, h };
 }
@@ -833,7 +847,7 @@ async function send(item, posted) {
   if (stale()) return;
   log.append(message("sam", "Sam Rivera", "21:02", el("p", "", text), sentPicture(item)));
   clearComposer();
-  item.used = true;
+  Object.assign(item, { used: true, usedIn: "Slack", justUsed: !still });
   shelf.render();
   posted?.();
   while (log.children.length > 6) log.firstElementChild.remove();

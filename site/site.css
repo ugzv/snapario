@@ -414,7 +414,10 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .cell:hover .glass-bar, .cell:focus-within .glass-bar { opacity: 1; pointer-events: auto; }
 .corner-mark { position: absolute; left: 3px; bottom: 3px; padding: 3px 6px; border-radius: 99px; background: rgb(20 20 22 / 0.72); color: #fff; font-size: 9px; display: flex; pointer-events: none; }
 .cell:hover .corner-mark { opacity: 0; }
-.corner-mark.used { left: auto; bottom: auto; right: 3px; top: 3px; gap: 3px; align-items: center; font-weight: 600; }
+.corner-mark.used { left: auto; bottom: auto; right: 3px; top: 3px; gap: 3px; align-items: center; font-weight: 600; transform-origin: 100% 0; }
+.corner-mark.used img { width: 11px; height: 11px; }
+.corner-mark.used.fresh { animation: mark-in 0.35s cubic-bezier(0.3, 1.5, 0.5, 1) backwards; }
+@keyframes mark-in { from { opacity: 0; scale: 0.4; } }
 .file-line { position: relative; display: flex; align-items: center; gap: 9px; width: 100%; padding: 4px 4px; border-radius: 8px; text-align: left; font: 400 13px/1.25 var(--rounded); }
 .file-line:hover { background: rgb(0 0 0 / 0.06); }
 .file-line > i { flex: none; width: 24px; height: 30px; border-radius: 4px; background: #fff linear-gradient(#c9c9ce 0 0) 5px 9px / 14px 2px no-repeat; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.2); }
@@ -497,11 +500,17 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .card-fly { position: absolute; overflow: hidden; }
 .card-fly > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .card-fly > .shine { inset: 0; background: linear-gradient(var(--way), transparent 34%, rgb(255 84 36 / 0.35) 44%, rgb(255 255 255 / 0.6) 50%, rgb(255 45 125 / 0.35) 56%, transparent 66%) 0 0 / 300% 300%; }
+.aura { position: absolute; background: conic-gradient(from var(--turn), #ff5424, #ff2d7d, #8a5cff, #ff5424); filter: blur(7px); animation: turn 3.2s linear infinite; }
+@property --turn { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
+@keyframes turn { to { --turn: 360deg; } }
 .ripple { position: absolute; border: 2px solid var(--accent); border-radius: 16px; }
 .shot { position: relative; overflow: hidden; background: #17151a; color: #1d1d1f; font: 400 14px/1.45 var(--sys); text-align: left; }
 .shot > .scene { right: auto; bottom: auto; transform-origin: 0 0; }
-.ghost { position: absolute; z-index: 38; border-radius: 7px; overflow: hidden; background: #fff; box-shadow: 0 14px 30px rgb(0 0 0 / 0.4); opacity: 0.95; pointer-events: none; }
-.ghost > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.ghost { position: absolute; z-index: 38; border-radius: 9px; overflow: hidden; background: #fff; box-shadow: 0 14px 30px rgb(0 0 0 / 0.4); opacity: 0.95; pointer-events: none; transition: scale 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.ghost > .sent { margin: 0; max-width: none; box-shadow: none; }
+.ghost-thumb { position: absolute; inset: 0; overflow: hidden; transition: opacity 0.22s; }
+.ghost-thumb > * { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.ghost.held .ghost-thumb { opacity: 0; }
 
 .keycast { position: absolute; z-index: 35; left: 36px; bottom: 28px; display: flex; gap: 8px; pointer-events: none; }
 .keycast kbd { display: grid; place-items: center; min-width: 58px; height: 58px; padding: 0 12px; border-radius: 14px; background: rgb(255 255 255 / 0.94); box-shadow: 0 4px 0 rgb(0 0 0 / 0.28); color: #1d1d1f; font: 600 23px/1 var(--sys); animation: key 0.35s var(--spring); }
