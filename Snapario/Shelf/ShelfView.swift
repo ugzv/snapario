@@ -312,6 +312,8 @@ private struct DragPreview: View {
         }
         .frame(width: 28, height: 28)
         .clipShape(.rect(cornerRadius: Self.corner))
+        // A hairline, as on the shelf's own pictures, so a white one keeps its edge on the glass.
+        .overlay { RoundedRectangle(cornerRadius: Self.corner).strokeBorder(.separator, lineWidth: 0.5) }
         .contentShape(.rect)
         .task {
             guard item.awaitingCheck != true else { return }

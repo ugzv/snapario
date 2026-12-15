@@ -63,7 +63,8 @@ struct SettingsView: View {
             }
             .frame(width: 180)
             .background(.regularMaterial)
-            Divider()
+            // Its edge runs the window's whole height, title bar included.
+            .overlay(alignment: .trailing) { Divider().ignoresSafeArea() }
             VStack(alignment: .leading, spacing: 0) {
                 Text(page.rawValue)
                     .font(.title2.bold())
