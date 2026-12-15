@@ -1,0 +1,78 @@
+using Snapario.Core;
+using Snapario.Platform;
+using Snapario.Shelf;
+
+namespace Snapario.Capture;
+
+/// <summary>What the person picked in the overlay.</summary>
+abstract record Pick
+{
+    /// <summary>Where it is, in desktop pixels.</summary>
+    public Rect Place(Screen screen) => this switch
+    {
+        AreaPick area => Pixels(screen.ToDesktop(area.Rect)),
+        WindowPick window => window.Bounds,
+        _ => Rect.Null,
+    };
+
+    /// <summary>A box of whole pixels: each edge rounded to the nearest one.</summary>
+    public static Rect Pixels(Rect rect)
+    {
+        double x0 = rect.MinX.Rounded(), y0 = rect.MinY.Rounded();
+        return new Rect(x0, y0, rect.MaxX.Rounded() - x0, rect.MaxY.Rounded() - y0);
+    }
+}
+
+/// <summary>
+/// An area in the screen's own points, counted from its top left. Only an obstructed element
+/// needs a window to supply its pixels.
+/// </summary>
+sealed record AreaPick(Rect Rect, CaptureFrame? Frame = null, uint? Window = null) : Pick;
+
+/// <summary>One window, with its bounds in desktop pixels.</summary>
+sealed record WindowPick(uint Id, Rect Bounds) : Pick;
+
+/// <summary>A picture just taken, with what the shelf wants to know about it. A video's is <see cref="Record.Recording"/>.</summary>
+/// <param name="Scale">Its pixels to a point.</param>
+/// <param name="Area">Where on the desktop it was taken, in pixels.</param>
+/// <param name="WindowId">The window that was picked, if one was: with the area, what it takes to capture the same place again.</param>
+sealed record Taken(PixelImage Image, double Scale, Rect Area, uint? WindowId = null, CaptureFrame? Frame = null)
+{
+    /// <summary>The boxes drawn while capturing.</summary>
+    public Marker[] Marks { get; init; } = [];
+    public Guid? Batch { get; init; }
+    public PickHistory.Choice? Correction { get; init; }
+    /// <summary>How the selection it came from was let go, if it came from one.</summary>
+    public Release? Release { get; init; }
+    /// <summary>That selection, which stays on screen until the picture has lifted off it.</summary>
+    public SelectionPanel? Selection { get; init; }
+
+    public static Taken From(Shot shot, Rect area, uint? windowId = null, CaptureFrame? frame = null) =>
+        new(shot.Image, shot.Scale, area, windowId, frame);
+
+    public ShelfCapture ToShelf() => new(Image, Scale, Area, WindowId, Marks, Frame, Batch);
+}
+
+static class ScreenExtensions
+{
+    /// <summary>What the shelf and the picks call a display.</summary>
+    public static uint DisplayId(this Screen screen) => Hwnd.Id(screen.Handle);
+
+    /// <summary>The whole display, in its own points.</summary>
+    public static Rect Whole(this Screen screen) => new(Point.Zero, screen.Points);
+
+    /// <summary>The display a place on the desktop belongs to: the one holding its middle, or else the nearest.</summary>
+    public static Screen? Holding(this IReadOnlyList<Screen> screens, Rect desktop)
+    {
+        var middle = desktop.Center;
+        return screens.FirstOrDefault(s => s.Bounds.Contains(middle))
+            ?? screens.OrderBy(s => Distance(s.Bounds, middle)).FirstOrDefault();
+    }
+
+    static double Distance(Rect rect, Point point)
+    {
+        var dx = Math.Max(0, Math.Max(rect.MinX - point.X, point.X - rect.MaxX));
+        var dy = Math.Max(0, Math.Max(rect.MinY - point.Y, point.Y - rect.MaxY));
+        return Math.Sqrt(dx * dx + dy * dy);
+    }
+}

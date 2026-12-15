@@ -19,6 +19,7 @@ static class StoreServices
         Recordings = new RecordingFiles(),
         Wallpaper = new Wallpaper(),
         Frames = new VideoFrames(),
+        LocalServers = new LocalServer(),
     };
 }
 

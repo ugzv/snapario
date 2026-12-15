@@ -40,6 +40,8 @@ public partial class App : Application, IXamlMetadataProvider
     public App()
     {
         Current = this;
+        // A tray app has no main window: closing Settings or the editor must not end it.
+        DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
@@ -61,6 +63,10 @@ public partial class App : Application, IXamlMetadataProvider
             },
             More: MenuFromShelf);
         Panel = new ShelfPanel(Store, actions);
+        // The parts that reach into each other, joined here so none needs to know the others.
+        ItemMenu.OpenLooks = SetLooks.Open;
+        Settings.SettingsWindow.HasShelfSpot = () => ShelfPanel.HasSavedSpot;
+        Settings.SettingsWindow.ForgetShelfSpot = ShelfPanel.ForgetSpot;
         Panel.Hidden += () => Store.Selected = [];
         Store.OnPreview = item => Panel.Preview(item);
         Timeout = new ShelfTimeout(Panel, Store);

@@ -1,0 +1,661 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Snapario.Core;
+using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage;
+using FontWeights = Microsoft.UI.Text.FontWeights;
+
+namespace Snapario.Shelf;
+
+/// <summary>What the pointer is over in a set's row.</summary>
+enum HoverKind
+{
+    Outside,
+    /// <summary>On the heading, above the pictures: a drag takes the whole set.</summary>
+    Row,
+    /// <summary>On one picture: a drag takes that one.</summary>
+    Item,
+}
+
+readonly record struct RowHover(HoverKind Kind, Guid Id = default)
+{
+    public static readonly RowHover Outside = new(HoverKind.Outside);
+    public static readonly RowHover Row = new(HoverKind.Row);
+    public static RowHover On(Guid id) => new(HoverKind.Item, id);
+}
+
+/// <summary>One download or document: a small picture of it beside its name.</summary>
+sealed class FileLine : Grid
+{
+    /// <summary>The space between the line and the ring round it.</summary>
+    public const double RingGap = 3;
+    const double Corner = 5;
+
+    readonly ItemCell cell;
+    readonly TextBlock name = Ui.Text("", 13, FontWeights.Medium);
+    readonly TextBlock detail = Ui.Text("", 13, null, Ui.Ink(0.55));
+    readonly Border ring = new() { CornerRadius = new CornerRadius(Corner + RingGap), IsHitTestVisible = false };
+
+    public ItemCell Cell => cell;
+
+    public FileLine(ShelfItem item, ShelfStore store)
+    {
+        cell = new ItemCell(item, store, Corner) { Width = 36, Height = 46 };
+        IsHitTestVisible = false;
+        // Room for the remove button.
+        Padding = new Thickness(RingGap, RingGap, RingGap + 24, RingGap);
+        ColumnSpacing = 8;
+        ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        name.TextTrimming = TextTrimming.CharacterEllipsis;
+        detail.TextTrimming = TextTrimming.CharacterEllipsis;
+        var text = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+        text.Children.Add(name);
+        text.Children.Add(detail);
+        SetColumn(text, 1);
+        Children.Add(cell);
+        Children.Add(text);
+        // The ring is drawn over the whole line, round its padding.
+        SetColumnSpan(ring, 2);
+        Children.Add(ring);
+    }
+
+    /// <summary>Where it came from and when, for a file that has no header to say it.</summary>
+    public void Update(ShelfItem item, string? where, bool ringed)
+    {
+        cell.Update(item, ringed: false, lifted: false, showsSource: false);
+        name.Text = item.DisplayName;
+        name.Foreground = Ui.Ink(item.UsedAt is null ? 0.9 : 0.55);
+        detail.Text = where ?? "";
+        detail.Visibility = where is null ? Visibility.Collapsed : Visibility.Visible;
+        ring.BorderBrush = Brand.OrangeBrush();
+        ring.BorderThickness = new Thickness(ringed ? 2 : 0);
+    }
+}
+
+/// <summary>
+/// Dragging the heading takes the whole set. Dragging a thumbnail takes that item. One layer on
+/// top of the whole row handles every pointer action there: hover, drag, double-click and the
+/// menu. It works out by position whether the pointer is on one picture or on the row.
+/// </summary>
+sealed class SetRow : Grid
+{
+    const double HeaderHeight = Chrome.PillHeight;
+    const double Dragged = 52;
+
+    readonly ShelfStore store;
+    readonly ShelfPanel panel;
+    readonly ShelfLayout layout;
+    ShelfSet group;
+    DateTimeOffset now;
+
+    RowHover hover = RowHover.Outside;
+    HashSet<Guid> folded = [];
+    bool expanded;
+    CancellationTokenSource? folding;
+
+    readonly Dictionary<Guid, ItemCell> cells = [];
+    readonly Dictionary<Guid, FileLine> lines = [];
+    readonly JustifiedPanel pictures = new() { Spacing = 5 };
+    readonly StackPanel fileLines = new() { Spacing = 2, Margin = new Thickness(-FileLine.RingGap) };
+    readonly StackPanel content = new() { Spacing = Cells.HeadingGap, Margin = new Thickness(8) };
+    readonly Grid header = new() { Height = HeaderHeight, ColumnSpacing = 6 };
+    readonly Grid body = new() { Background = Ui.Black(0.001) };
+    readonly Grid surface = new() { Background = Ui.Black(0.001), CanDrag = true };
+    readonly Canvas controls = new();
+    readonly StackPanel extras = new() { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 8) };
+    readonly Button clear;
+    // What a press would take, and where it was.
+    List<ShelfItem> pressed = [];
+    Windows.Foundation.Point pressPoint;
+    bool consumed;
+    string controlsKey = "";
+
+    public Guid Id => group.Id;
+    public ShelfSet Group => group;
+
+    public SetRow(ShelfSet group, ShelfStore store, ShelfPanel panel, ShelfLayout layout, DateTimeOffset now)
+    {
+        this.group = group;
+        this.store = store;
+        this.panel = panel;
+        this.layout = layout;
+        this.now = now;
+        CornerRadius = new CornerRadius(8);
+        HorizontalAlignment = HorizontalAlignment.Stretch;
+
+        clear = Chrome.Pill("Clear", () => store.Remove(Group.Items.Select(i => i.Id).ToList()));
+        clear.HorizontalAlignment = HorizontalAlignment.Right;
+        clear.VerticalAlignment = VerticalAlignment.Top;
+        clear.Margin = new Thickness(0, 8, 8, 0);
+        clear.Visibility = Visibility.Collapsed;
+
+        content.Children.Add(header);
+        body.Children.Add(content);
+        body.Children.Add(surface);
+        body.Children.Add(controls);
+        body.Children.Add(clear);
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetRow(extras, 1);
+        Children.Add(body);
+        Children.Add(extras);
+
+        // Hover is read on the whole body, so the controls on a picture do not count as leaving it.
+        body.PointerEntered += (_, e) => Pointed(e);
+        body.PointerMoved += (_, e) => Pointed(e);
+        body.PointerExited += (_, _) => Leave();
+        Unloaded += (_, _) => Leave();
+        surface.PointerPressed += Pressed;
+        surface.Tapped += SurfaceTapped;
+        surface.DoubleTapped += SurfaceDoubleTapped;
+        surface.ContextRequested += Menu;
+        surface.DragStarting += Starting;
+        surface.DropCompleted += Dropped;
+        Update(group, now);
+    }
+
+    // MARK: What the row shows
+
+    List<ShelfItem> Visible => expanded
+        ? [.. group.Items]
+        : group.Items.Where(i => !folded.Contains(i.Id) || store.Selected.Contains(i.Id) || !i.CanStack).ToList();
+
+    Guid? HoveredItem => hover.Kind == HoverKind.Item ? hover.Id : null;
+    bool HoveringRow => hover.Kind != HoverKind.Outside;
+    /// <summary>Downloads and documents are listed by name, one line each: a page of text shows little at thumbnail size. Pictures always show as pictures.</summary>
+    bool ListsByName => group.Items.All(i => i.Kind == ShelfItem.Kinds.File);
+    /// <summary>One file says everything on its own line, so its row needs no header.</summary>
+    bool HasHeader => !ListsByName || group.Items.Length > 1;
+    /// <summary>The captures come from more than one app, so each thumbnail carries its own app icon and the row shows none.</summary>
+    bool MixedApps => group.IsCapture && group.Items.Select(i => i.SourceHost ?? i.SourceBundleID).Distinct().Count() > 1;
+    bool ShowsClear => HoveringRow && group.Items.Length > 1;
+    bool WholeSetTargeted => hover.Kind == HoverKind.Row && group.Items.Length > 1;
+
+    /// <summary>
+    /// Fewer pictures get bigger previews: up to three share one row, so each is large enough to
+    /// read, and a long burst spreads over more, smaller rows.
+    /// </summary>
+    int ThumbnailRows => Visible.Count switch { <= 3 => 1, <= 6 => 2, <= 9 => 3, var n => (n + 3) / 4 };
+
+    bool Ringed(ShelfItem item) => store.Selected.Contains(item.Id) || WholeSetTargeted || HoveredItem == item.Id;
+
+    /// <summary>Takes in how the set is now. Cells and lines are kept for items that stay.</summary>
+    public void Update(ShelfSet next, DateTimeOffset clock)
+    {
+        var itemsChanged = !group.Items.SequenceEqual(next.Items);
+        group = next;
+        now = clock;
+        if (itemsChanged || folding is null) Fold();
+        Render();
+    }
+
+    /// <summary>Looks for pictures that are nearly the same, off the UI thread.</summary>
+    void Fold()
+    {
+        folding?.Cancel();
+        var items = group.Items;
+        if (items.Length <= 1 || !items.Any(i => i.CanStack))
+        {
+            folding = new CancellationTokenSource();
+            if (folded.Count != 0) folded = [];
+            return;
+        }
+        var cancel = folding = new CancellationTokenSource();
+        var queue = App.Current!.Queue;
+        _ = Task.Run(() => ThumbnailCache.Similar(items)).ContinueWith(task =>
+        {
+            if (!task.IsCompletedSuccessfully) return;
+            queue.TryEnqueue(() =>
+            {
+                if (cancel.IsCancellationRequested) return;
+                folded = task.Result;
+                Render();
+            });
+        });
+    }
+
+    /// <summary>Draws everything from what is known now. Cheap when nothing changed.</summary>
+    public void Render()
+    {
+        Background = Ui.Ink(WholeSetTargeted ? 0.09 : 0.045);
+        var items = Visible;
+        UpdateHeader();
+        UpdateContent(items);
+        UpdateExtras();
+        clear.Visibility = ShowsClear ? Visibility.Visible : Visibility.Collapsed;
+        var clearTip = ItemMenu.RemovalSummary(group.Items) ?? "Remove this set from the shelf";
+        if (clear.Tag as string != clearTip)
+        {
+            clear.Tag = clearTip;
+            ToolTipService.SetToolTip(clear, clearTip);
+        }
+        var dragTip = group.Items.Length > 1
+            ? $"Drag an item on its own or drag the heading for all {group.Items.Length}."
+            : "Drag to another app. Ctrl-click to select multiple items.";
+        if (surface.Tag as string != dragTip)
+        {
+            surface.Tag = dragTip;
+            ToolTipService.SetToolTip(surface, dragTip);
+        }
+        // The controls follow the layout, which happens after this.
+        App.Current!.Queue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, UpdateControls);
+    }
+
+    void UpdateContent(List<ShelfItem> items)
+    {
+        var wanted = new List<UIElement>();
+        if (ListsByName)
+        {
+            var detail = group.Items.Length == 1
+                ? string.Join(" · ", new[] { Origin, Age }.Where(t => t is not null))
+                : null;
+            foreach (var item in Enumerable.Reverse(group.Items))
+            {
+                if (!lines.TryGetValue(item.Id, out var line)) lines[item.Id] = line = new FileLine(item, store);
+                line.Update(item, detail, Ringed(item));
+                wanted.Add(line);
+            }
+            Sync(fileLines, wanted);
+            Forget(lines, group.Items);
+            SwapList(fileLines);
+            return;
+        }
+        pictures.Rows = ThumbnailRows;
+        pictures.TallestRow = layout.ThumbnailHeight;
+        // Newest first, like the sets themselves: the picture just taken is top left.
+        foreach (var item in Enumerable.Reverse(items))
+        {
+            if (!cells.TryGetValue(item.Id, out var cell)) cells[item.Id] = cell = new ItemCell(item, store);
+            cell.Update(item, Ringed(item), HoveredItem == item.Id, MixedApps);
+            wanted.Add(cell);
+        }
+        Sync(pictures, wanted);
+        Forget(cells, items);
+        SwapList(pictures);
+    }
+
+    /// <summary>The cells' own state changed (dragging, arriving): they dim or show again.</summary>
+    public void Dim()
+    {
+        foreach (var cell in cells.Values) cell.Dim();
+        foreach (var line in lines.Values) line.Cell.Dim();
+    }
+
+    static void Sync(Panel panel, List<UIElement> wanted)
+    {
+        if (panel.Children.Count == wanted.Count && !wanted.Where((c, i) => !ReferenceEquals(panel.Children[i], c)).Any()) return;
+        panel.Children.Clear();
+        foreach (var child in wanted) panel.Children.Add(child);
+    }
+
+    static void Forget<T>(Dictionary<Guid, T> kept, IEnumerable<ShelfItem> items)
+    {
+        var present = items.Select(i => i.Id).ToHashSet();
+        foreach (var gone in kept.Keys.Where(id => !present.Contains(id)).ToList()) kept.Remove(gone);
+    }
+
+    UIElement? list;
+
+    void SwapList(UIElement next)
+    {
+        if (ReferenceEquals(list, next)) return;
+        if (list is not null) content.Children.Remove(list);
+        list = next;
+        content.Children.Add(next);
+    }
+
+    /// <summary>What can be done with pictures that are nearly the same.</summary>
+    void UpdateExtras()
+    {
+        var pair = group.Items.Length == 2 && Grouper.SameFrame(group.Items[0], group.Items[1]) && PictureBoard.Available(group.Items);
+        var stacked = folded.Count != 0;
+        var key = $"{pair}|{stacked}|{expanded}|{folded.Count}";
+        if (extras.Tag as string == key) return;
+        extras.Tag = key;
+        extras.Children.Clear();
+        extras.Visibility = pair || stacked ? Visibility.Visible : Visibility.Collapsed;
+        if (pair)
+            extras.Children.Add(Chrome.Pill(Ui.Labelled(ShelfGlyphs.Compare, "Compare"), () => PictureBoardView.Open(group.Items, store, compare: true)));
+        if (stacked)
+        {
+            extras.Children.Add(Chrome.Pill(Ui.Labelled(ShelfGlyphs.Stack, expanded ? "Hide Similar" : $"Show {folded.Count} Similar"), () =>
+            {
+                expanded = !expanded;
+                Render();
+            }));
+        }
+    }
+
+    // MARK: The heading
+
+    void UpdateHeader()
+    {
+        header.Visibility = HasHeader ? Visibility.Visible : Visibility.Collapsed;
+        if (!HasHeader) return;
+        // Built again only when something it says has changed.
+        var first = group.Items[0];
+        var said = $"{ShowsClear}|{group.IsPinned}|{MixedApps}|{group.IsUsed}|{Title}|{Origin}|{Age}|{layout.Small}|{first.Id}|{first.SourceHost}|{first.SourceBundleID}";
+        if (header.Tag as string == said) return;
+        header.Tag = said;
+        header.Children.Clear();
+        header.ColumnDefinitions.Clear();
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        // Room for "Clear", so it never covers the text.
+        header.Padding = new Thickness(0, 0, ShowsClear ? 52 : 0, 0);
+        UIElement icon;
+        if (group.IsPinned) icon = Ui.Glyph(ShelfGlyphs.Pin, 14, Brand.OrangeBrush());
+        else if (MixedApps) icon = new Grid { Width = 16, Height = 16, Children = { Ui.Glyph(ShelfGlyphs.Stack, 14, Ui.Ink(0.55)) } };
+        else icon = new SourceIcon(group.Items[0]) { Opacity = group.IsUsed ? 0.6 : 1 };
+        ((FrameworkElement)icon).VerticalAlignment = VerticalAlignment.Center;
+        header.Children.Add(icon);
+        // A narrow header names the site only when that leaves the title whole.
+        var fits = new FirstThatFits { HorizontalAlignment = HorizontalAlignment.Stretch };
+        var origin = Origin;
+        fits.Children.Add(Heading(origin));
+        fits.Children.Add(Heading(layout.Small ? null : origin));
+        Grid.SetColumn(fits, 1);
+        header.Children.Add(fits);
+    }
+
+    Grid Heading(string? origin)
+    {
+        var line = new Grid { ColumnSpacing = 4, VerticalAlignment = VerticalAlignment.Center };
+        var quiet = Ui.Ink(0.55);
+        var title = Ui.Text(Title, 12, FontWeights.Medium, quiet);
+        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Auto) });
+        var column = 1;
+        line.Children.Add(title);
+        // The title takes what the rest leaves; it is only ever cut once nothing else is.
+        line.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
+        line.ColumnDefinitions[0].MaxWidth = double.PositiveInfinity;
+        void Part(UIElement part)
+        {
+            line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Grid.SetColumn((FrameworkElement)part, column++);
+            line.Children.Add(part);
+        }
+        if (origin is not null)
+        {
+            Part(Ui.Text("·", 12, null, quiet));
+            var site = Ui.Text(origin, 12, null, quiet);
+            site.TextTrimming = TextTrimming.CharacterEllipsis;
+            site.MaxWidth = 130;
+            Part(site);
+        }
+        Part(Ui.Text("·", 12, null, quiet));
+        Part(Ui.Text(Age, 12, null, quiet));
+        return line;
+    }
+
+    /// <summary>The name of the item in focus, or else what the whole set is.</summary>
+    string Title
+    {
+        get
+        {
+            var items = group.Items;
+            // A file's line shows its own name, so the header above the lines stays put.
+            ShelfItem? pointed = ListsByName ? null : items.Cast<ShelfItem?>().FirstOrDefault(i => i!.Value.Id == HoveredItem);
+            ShelfItem? only = items.Length == 1 ? items[0] : null;
+            if ((pointed ?? only) is ShelfItem one)
+            {
+                if (one.Title is string title) return title;
+                if (!group.IsCapture) return Path.GetFileName(one.Url);
+                return one.Kind == ShelfItem.Kinds.Video ? "Recording" : "Screenshot";
+            }
+            if (items.Length == 2 && Grouper.SameFrame(items[0], items[1])) return "Before & After";
+            if (!group.IsCapture) return $"{items.Length} files";
+            var kinds = items.Select(i => i.Kind).ToHashSet();
+            var noun = kinds.SetEquals([ShelfItem.Kinds.Image]) ? "screenshots" : kinds.SetEquals([ShelfItem.Kinds.Video]) ? "recordings" : "captures";
+            return $"{items.Length} {noun}";
+        }
+    }
+
+    /// <summary>How old the set is.</summary>
+    string Age
+    {
+        get
+        {
+            var minutes = (int)(now - group.Newest).TotalMinutes;
+            return minutes < 1 ? "now" : minutes < 60 ? $"{minutes}m" : minutes < 1440 ? $"{minutes / 60}h" : $"{minutes / 1440}d";
+        }
+    }
+
+    /// <summary>The one site or app the set, or the item pointed at, came from.</summary>
+    string? Origin
+    {
+        get
+        {
+            var shown = group.Items.Where(i => i.Id == HoveredItem).ToList();
+            if (shown.Count == 0) shown = [.. group.Items];
+            var origins = shown.Select(i => i.SourceHost ?? (group.IsCapture ? i.SourceApp : null)).Where(o => o is not null).Distinct().ToList();
+            return origins.Count == 1 ? origins[0] : null;
+        }
+    }
+
+    // MARK: Finding what is under the pointer
+
+    /// <summary>What stands for each shown item when the pointer is placed: a file's whole line, or a picture's cell.</summary>
+    List<(ShelfItem Item, FrameworkElement View)> Placed()
+    {
+        var placed = new List<(ShelfItem, FrameworkElement)>();
+        foreach (var item in group.Items)
+        {
+            if (lines.TryGetValue(item.Id, out var line) && ListsByName && line.Parent is not null) placed.Add((item, line));
+            else if (cells.TryGetValue(item.Id, out var cell) && cell.Parent is not null) placed.Add((item, cell));
+        }
+        return placed;
+    }
+
+    /// <summary>
+    /// The picture the pointer is on, or the nearest one when it is in a gap, beside a short row or
+    /// in the margin under the pictures. Only above them, on the heading, is it on no picture, so
+    /// what lights up is what a press would take.
+    /// </summary>
+    ShelfItem? ItemAt(Windows.Foundation.Point point)
+    {
+        var placed = Placed();
+        var frames = placed.Select(p => Ui.Bounds(p.View, body)).ToList();
+        return Cells.Cell(new Point(point.X, point.Y), frames, yUp: false) is int index ? placed[index].Item : null;
+    }
+
+    /// <summary>The frame of an item's cell, or of its line, as seen from <paramref name="from"/>, when it is on screen.</summary>
+    public Rect? FrameOf(Guid id, UIElement from, bool line = false)
+    {
+        FrameworkElement? view = line ? (lines.TryGetValue(id, out var l) ? l : null) : (cells.TryGetValue(id, out var c) ? c : null);
+        if (view is null || view.Parent is null || view.ActualWidth <= 0 || view.XamlRoot is null) return null;
+        return Ui.Bounds(view, from);
+    }
+
+    public ItemCell? CellOf(Guid id) => cells.TryGetValue(id, out var cell) && cell.Parent is not null ? cell : null;
+
+    // MARK: Hover
+
+    void SetHover(RowHover next)
+    {
+        if (next == hover) return;
+        var entered = !HoveringRow && next.Kind != HoverKind.Outside;
+        hover = next;
+        // A pointer on the row may be about to drag it: get its pictures ready to hand out.
+        if (entered) store.PrepareExports(group.Items);
+        Render();
+    }
+
+    void Pointed(PointerRoutedEventArgs e)
+    {
+        if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch) return;
+        UpdateHover(e.GetCurrentPoint(body).Position);
+    }
+
+    void UpdateHover(Windows.Foundation.Point point)
+    {
+        if (!panel.IsShown) return;
+        panel.HoveredRow = this;
+        if (panel.Scrolling) return;
+        var hit = ItemAt(point);
+        panel.Previewer.Point(hit);
+        SetHover(hit is ShelfItem found ? RowHover.On(found.Id) : RowHover.Row);
+    }
+
+    /// <summary>After a scroll: where the pointer rests now is what it is on.</summary>
+    public void UpdateHoverFromCursor()
+    {
+        if (panel.CursorIn(body) is { } point && point.X >= 0 && point.Y >= 0 && point.X < body.ActualWidth && point.Y < body.ActualHeight) UpdateHover(point);
+        else Leave();
+    }
+
+    public void ClearHover()
+    {
+        panel.Previewer.StopPointing();
+        SetHover(RowHover.Outside);
+    }
+
+    /// <summary>The picture the pointer is on now, if any.</summary>
+    public Guid? PointedItemId => panel.CursorIn(body) is { } p && p.X >= 0 && p.Y >= 0 && p.X < body.ActualWidth && p.Y < body.ActualHeight ? ItemAt(p)?.Id : null;
+
+    void Leave()
+    {
+        if (ReferenceEquals(panel.HoveredRow, this)) panel.HoveredRow = null;
+    }
+
+    /// <summary>The controls of the item pointed at, drawn on it. None while something is being dragged.</summary>
+    void UpdateControls()
+    {
+        if (store.Dragging.Count != 0 || HoveredItem is not Guid id || group.Items.All(i => i.Id != id)
+            || FrameOf(id, body, ListsByName && lines.ContainsKey(id)) is not Rect found)
+        {
+            controls.Children.Clear();
+            controlsKey = "";
+            return;
+        }
+        var item = group.Items.First(i => i.Id == id);
+        var isLine = ListsByName && lines.ContainsKey(id);
+        // The same controls stay as they are, so a press on one is not lost to a redraw.
+        var key = $"{id}|{Math.Round(found.Width)}x{Math.Round(found.Height)}|{item.Kind}|{item.PrivacyStep()}|{item.IsReadyPicture}|{item.CapturedArea is not null}|{item.OwnsFile}";
+        if (key != controlsKey || controls.Children.Count == 0)
+        {
+            controls.Children.Clear();
+            controlsKey = key;
+            controls.Children.Add(ItemControls.Make(item, store, new Windows.Foundation.Size(found.Width, found.Height), isLine, item.Kind != ShelfItem.Kinds.File));
+        }
+        var view = controls.Children[0];
+        Canvas.SetLeft(view, found.X);
+        Canvas.SetTop(view, found.Y);
+    }
+
+    // MARK: Press and drag
+
+    void Pressed(object sender, PointerRoutedEventArgs e)
+    {
+        panel.Previewer.StopPointing();
+        var point = e.GetCurrentPoint(surface);
+        if (!point.Properties.IsLeftButtonPressed) return;
+        pressPoint = point.Position;
+        var hit = ItemAt(point.Position);
+        consumed = false;
+        if (hit is ShelfItem picked && e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Control))
+        {
+            store.ToggleSelection(picked.Id);
+            consumed = true;
+            pressed = [];
+            return;
+        }
+        pressed = hit is ShelfItem found && store.Selected.Contains(found.Id) ? [.. store.Selection]
+            : hit is ShelfItem one ? [one] : [.. group.Items];
+    }
+
+    void SurfaceTapped(object sender, TappedRoutedEventArgs e)
+    {
+        if (consumed)
+        {
+            consumed = false;
+            return;
+        }
+        if (ItemAt(e.GetPosition(surface)) is ShelfItem hit && hit.Kind == ShelfItem.Kinds.Video) store.OnPreview?.Invoke(hit);
+    }
+
+    void SurfaceDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        var hit = ItemAt(e.GetPosition(surface));
+        if (hit is ShelfItem { Kind: ShelfItem.Kinds.Video }) return;
+        ShelfItem? target = hit ?? (pressed.Count > 0 ? pressed[0] : null);
+        if (target is ShelfItem first) Notes.MarkerEditor.Open(store.Item(first.Id) ?? first, store);
+    }
+
+    /// <summary>Right click: the menu, the way to do the same without dragging.</summary>
+    void Menu(UIElement sender, ContextRequestedEventArgs e)
+    {
+        if (group.Items.Length == 0) return;
+        var placed = e.TryGetPosition(surface, out var point);
+        var hit = placed ? ItemAt(point) : null;
+        e.Handled = true;
+        ItemMenu.Show(hit is ShelfItem one ? [one] : [.. group.Items], store, surface, placed ? point : null);
+    }
+
+    async void Starting(UIElement sender, DragStartingEventArgs e)
+    {
+        var deferral = e.GetDeferral();
+        try { await Begin(e); }
+        catch (Exception)
+        {
+            e.Cancel = true;
+            store.Show("Some items aren’t ready. Try dragging again.");
+        }
+        finally { deferral.Complete(); }
+    }
+
+    /// <summary>Hands the files to the drag: the dressed-up picture when there is one, with a preview for each.</summary>
+    async Task Begin(DragStartingEventArgs e)
+    {
+        if (pressed.Count == 0)
+        {
+            e.Cancel = true;
+            return;
+        }
+        // A picture whose hidden parts could not be covered stays behind.
+        var handed = new List<(ShelfItem Item, string File)>();
+        foreach (var entry in pressed)
+            if (store.Item(entry.Id) is ShelfItem item && store.FileFor(item) is string file) handed.Add((item, file));
+        if (handed.Count != pressed.Count)
+        {
+            store.Show("Some items aren’t ready. Try dragging again.");
+            e.Cancel = true;
+            return;
+        }
+        pressed = handed.Select(h => h.Item).ToList();
+        var files = new List<IStorageItem>();
+        foreach (var (_, file) in handed) files.Add(await StorageFile.GetFileFromPathAsync(file));
+        e.Data.SetStorageItems(files, readOnly: true);
+        e.Data.RequestedOperation = DataPackageOperation.Copy;
+        e.AllowedOperations = DataPackageOperation.Copy;
+        var preview = DragPreview.Make(handed.Select(h => h.Item).ToList(), this, pressPoint);
+        if (preview is not null) e.DragUI.SetContentFromSoftwareBitmap(preview.Value.Image, preview.Value.Anchor);
+        store.Dragging = pressed.Select(i => i.Id).ToHashSet();
+    }
+
+    void Dropped(UIElement sender, DropCompletedEventArgs e)
+    {
+        store.Dragging = new HashSet<Guid>();
+        var dragged = pressed;
+        pressed = [];
+        ClearHover();
+        // A drop that nothing accepted is no use.
+        if (e.DropResult == DataPackageOperation.None) return;
+        // A drop back onto the shelf is not a use.
+        if (panel.ContainsCursor()) return;
+        var ids = dragged.Select(i => i.Id).ToHashSet();
+        store.Selected = store.Selected.Where(id => !ids.Contains(id)).ToList();
+        store.DidDragOut(dragged);
+    }
+
+    /// <summary>The size an item's cell has now, for the picture that lifts with a drag.</summary>
+    public Windows.Foundation.Size? CellSize(Guid id) =>
+        cells.TryGetValue(id, out var cell) && cell.ActualWidth > 0 ? new Windows.Foundation.Size(cell.ActualWidth, cell.ActualHeight) : null;
+
+    public Rect? CellFrameInSurface(Guid id) => FrameOf(id, surface);
+
+    internal static double FallbackSize => Dragged;
+}

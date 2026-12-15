@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using Snapario.Capture;
 using Snapario.Core;
+using Snapario.Services;
 
 namespace Snapario.Record;
 
@@ -9,21 +11,174 @@ enum RecordingPhase { Ready, Recording, Saving }
 sealed record Recording(ShelfRecording File, Rect Area, CapturedWindow? Window);
 
 /// <summary>
-/// One recording, from its bar on screen to the saved file. STUB: the recording port replaces this
-/// file, keeping this API.
+/// One recording, from the moment its place is picked until its file is handed over: ready with
+/// a Start button, then recording with the time and Stop, then saving.
 /// </summary>
 /// <param name="area">What to record, in desktop pixels.</param>
 /// <param name="window">The picked window, when one was picked: it is recorded by itself, wherever it moves.</param>
-/// <param name="onEnd">The recording, or null when there is none; and whether the person meant to keep it.</param>
+/// <param name="onEnd">The recording, or null when there is none; and whether the person meant to keep it.
+/// It is called once, and false for "kept" means the person threw it away or never started. A kept recording that is null could not be saved.</param>
 sealed class RecordingSession(Rect area, CapturedWindow? window, IntPtr? windowHandle, Action onChange, Action<Recording?, bool> onEnd)
 {
     public RecordingPhase Phase { get; private set; } = RecordingPhase.Ready;
-    /// <summary>Puts up the bar and the outline, ready to start.</summary>
-    public void Present() { }
-    /// <summary>The shortcut or the bar's button: start when ready, stop and save when recording.</summary>
-    public void Advance() { }
-    public void Cancel() => onEnd(null, false);
-    /// <summary>Stops, and saves or drops what was recorded.</summary>
-    public Task Finish(bool keeping) => Task.CompletedTask;
-    internal (Rect, CapturedWindow?, IntPtr?, Action) Unused => (area, window, windowHandle, onChange);
+    /// <summary>The picked place, in desktop pixels.</summary>
+    public Rect Area => area;
+    /// <summary>When recording began, while it is under way.</summary>
+    public DateTimeOffset? Since { get; private set; }
+    /// <summary>True from the press of Start until recording runs or fails.</summary>
+    public bool Starting { get; private set; }
+
+    readonly Recorder recorder = new();
+    RecordingOutline? outline;
+    Microsoft.UI.Dispatching.DispatcherQueueTimer? limit;
+    bool ended;
+
+    /// <summary>Outlines the place and puts the bar beside it, ready to start.</summary>
+    public void Present()
+    {
+        outline = new RecordingOutline(area);
+        RecordingBar.Present(area, this);
+        onChange();
+    }
+
+    /// <summary>The one key and button that carries on: starts when ready, stops when recording.</summary>
+    public void Advance()
+    {
+        switch (Phase)
+        {
+            case RecordingPhase.Ready: Start(); break;
+            case RecordingPhase.Recording: Stop(); break;
+        }
+    }
+
+    public void Start()
+    {
+        if (Phase != RecordingPhase.Ready || Starting || ended) return;
+        Starting = true;
+        recorder.OnEnded = () => Queue.TryEnqueue(Stop);
+        RecordingBar.Refresh(this);
+        _ = StartAsync();
+    }
+
+    static Microsoft.UI.Dispatching.DispatcherQueue Queue => App.Current!.Queue;
+
+    async Task StartAsync()
+    {
+        try
+        {
+            if (CaptureSource.Find(area, windowHandle) is not { } source)
+            {
+                Fail("Could not find what to record");
+                return;
+            }
+            var file = App.Current!.Store.Disk.NewRecording(DateTimeOffset.Now);
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            await recorder.Start(source, file);
+        }
+        catch (Exception e)
+        {
+            Fail($"Could not start recording: {e.Message}");
+            return;
+        }
+        finally
+        {
+            Starting = false;
+        }
+        Since = DateTimeOffset.Now;
+        outline?.Draw(dashed: false);
+        Set(RecordingPhase.Recording);
+        limit = Queue.CreateTimer();
+        limit.Interval = Recorder.Limit;
+        limit.IsRepeating = false;
+        limit.Tick += (_, _) => Stop();
+        limit.Start();
+    }
+
+    public void Stop()
+    {
+        if (Phase != RecordingPhase.Recording) return;
+        _ = Finish(keeping: true);
+    }
+
+    /// <summary>Leaves without recording, or throws away what is being recorded.</summary>
+    public void Cancel()
+    {
+        switch (Phase)
+        {
+            case RecordingPhase.Ready when !Starting: Close(null, kept: false); break;
+            case RecordingPhase.Recording: _ = Finish(keeping: false); break;
+        }
+    }
+
+    /// <summary>Stops and keeps the recording, or drops it, returning once it is handed over.</summary>
+    public async Task Finish(bool keeping)
+    {
+        if (Phase != RecordingPhase.Recording) return;
+        limit?.Stop();
+        limit = null;
+        Set(RecordingPhase.Saving);
+        try
+        {
+            var file = await recorder.Stop();
+            if (!keeping)
+            {
+                // To the Recycle Bin, in case the button was pressed by mistake.
+                if (file is not null) new RecycleBin().MoveToTrash(file);
+                Close(null, kept: false);
+                return;
+            }
+            if (file is null || await Measure(file) is not { } found)
+            {
+                Close(null, kept: true);
+                return;
+            }
+            var found_window = window is null ? null : new ShelfWindow(window.AppName, window.AppId, window.Title);
+            Close(new Recording(new ShelfRecording(file, found.Size, found.Seconds, found_window), area, window), kept: true);
+        }
+        catch (Exception e)
+        {
+            // Whatever went wrong, the bar must go and the shortcut must work again.
+            Debug.WriteLine($"[record] Saving failed: {e.Message}");
+            Close(null, kept: keeping);
+        }
+    }
+
+    /// <summary>
+    /// How long a movie file runs and how large its picture is. Null when it cannot be read, such
+    /// as one that was never finished. The file may take a moment to be readable once written.
+    /// </summary>
+    static async Task<(Size Size, double Seconds)?> Measure(string file)
+    {
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            if (await new RecordingFiles().Measure(file) is { } found) return found;
+            await Task.Delay(200);
+        }
+        Debug.WriteLine("[record] The recording's file was never completed");
+        return null;
+    }
+
+    void Set(RecordingPhase phase)
+    {
+        Phase = phase;
+        RecordingBar.Refresh(this);
+        onChange();
+    }
+
+    void Fail(string reason)
+    {
+        Debug.WriteLine($"[record] {reason}");
+        Close(null, kept: true);
+    }
+
+    void Close(Recording? recording, bool kept)
+    {
+        if (ended) return;
+        ended = true;
+        limit?.Stop();
+        RecordingBar.Dismiss(this);
+        outline?.Dispose();
+        outline = null;
+        onEnd(recording, kept);
+    }
 }

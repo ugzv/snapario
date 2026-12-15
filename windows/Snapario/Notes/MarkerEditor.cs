@@ -1,11 +1,386 @@
+using System.Diagnostics;
+using Microsoft.UI.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Snapario.Core;
+using Snapario.Platform;
+using Windows.System;
+using Windows.UI.Core;
+using static Snapario.Platform.Native;
+using Field = Microsoft.UI.Xaml.Controls.TextBox;
+using Tools = Snapario.Notes.MarkupModel.Tools;
 
 namespace Snapario.Notes;
 
-/// <summary>The picture editor. STUB: the editor port replaces this file, keeping this API.</summary>
+/// <summary>
+/// The picture editor: one picture on its background, just as it will be shared, with the tools under
+/// it. Click a thing to mark it and type what is off, hide what is private, or change the
+/// background. Every change is saved as it is made, and changes made on the shelf show up here, so
+/// the window and the shelf never disagree.
+/// </summary>
 static class MarkerEditor
 {
+    static readonly Dictionary<Guid, EditorWindow> windows = [];
+
     /// <summary>True while an editor window is open, when the app must not restart for an update.</summary>
-    public static bool HasOpen => false;
-    public static void Open(ShelfItem item, ShelfStore store) { }
+    public static bool HasOpen => windows.Count > 0 || SetLooks.HasOpen;
+
+    /// <summary>Opens the editor for an item, sized to the picture. Another kind of file opens in its own app.</summary>
+    public static void Open(ShelfItem item, ShelfStore store, Tools tool = Tools.Mark)
+    {
+        if (item.Kind != ShelfItem.Kinds.Image)
+        {
+            try { Process.Start(new ProcessStartInfo(item.Url) { UseShellExecute = true }); }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception or FileNotFoundException) { App.Beep(); }
+            return;
+        }
+        if (windows.TryGetValue(item.Id, out var open))
+        {
+            open.Raise(tool);
+            return;
+        }
+        var window = new EditorWindow(item, store, tool);
+        windows[item.Id] = window;
+        window.Closed += (_, _) => windows.Remove(item.Id);
+    }
+}
+
+/// <summary>The window of one editor, which moves on to the copy when the picture is cropped.</summary>
+sealed class EditorWindow : Window
+{
+    readonly ShelfStore store;
+    /// <summary>The pictures being edited, last, after the ones it was cropped from.</summary>
+    readonly List<MarkupModel> models = [];
+    EditorContent? content;
+
+    public EditorWindow(ShelfItem item, ShelfStore store, Tools tool)
+    {
+        this.store = store;
+        Title = item.Title ?? "Edit Picture";
+        if (Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported()) SystemBackdrop = new MicaBackdrop();
+        var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Snapario.ico");
+        if (File.Exists(icon)) AppWindow.SetIcon(icon);
+        models.Add(new MarkupModel(store.Item(item.Id) ?? item, store) { Tool = tool });
+        Mount();
+        Place(item);
+        Closed += (_, _) =>
+        {
+            content?.Detach();
+            content = null;
+        };
+        Activated += (_, e) =>
+        {
+            if (e.WindowActivationState == WindowActivationState.Deactivated) content?.ReleaseKeys();
+        };
+        Activate();
+        // The app lives in the tray, so Windows may not bring a new window to the front by itself.
+        SetForegroundWindow(this.Handle());
+    }
+
+    /// <summary>Asked to open a picture that is already open: brings it forward.</summary>
+    public void Raise(Tools tool)
+    {
+        if (tool != Tools.Mark && models[^1].Tool != tool) models[^1].Tool = tool;
+        Activate();
+        SetForegroundWindow(this.Handle());
+    }
+
+    /// <summary>Shows the picture last in the list, and lets go of the one before.</summary>
+    void Mount()
+    {
+        content?.Detach();
+        var model = models[^1];
+        model.OnCropped = GoOn;
+        content = new EditorContent(model, () => Close());
+        Content = content;
+    }
+
+    void GoOn(ShelfItem copy)
+    {
+        models.Add(new MarkupModel(copy, store, uncrop: () =>
+        {
+            models.RemoveAt(models.Count - 1);
+            models[^1].ComeBack();
+            // Once the editor has left it, or it would close along with its picture.
+            DispatcherQueue.TryEnqueue(() => store.Remove([copy.Id]));
+            Mount();
+        }));
+        Mount();
+    }
+
+    /// <summary>Sizes the window to the picture, on the screen the pointer is on, and puts it in the middle.</summary>
+    void Place(ShelfItem item)
+    {
+        var screen = Screen.UnderPointer() ?? Screen.All().FirstOrDefault();
+        if (screen is null) return;
+        var aspect = (double)(item.PixelWidth ?? 16) / Math.Max(item.PixelHeight ?? 10, 1);
+        const double pictureHeight = 600;
+        var width = Math.Min(Math.Max(pictureHeight * aspect, 640), 1180) + 48;
+        var height = pictureHeight + 120;
+        var work = screen.WorkArea;
+        // First onto the screen, so that its scale is the window's, then to size.
+        AppWindow.Move(new Windows.Graphics.PointInt32((int)work.X + 80, (int)work.Y + 80));
+        double w = Math.Min(width * screen.Scale, work.Width - 40), h = Math.Min(height * screen.Scale, work.Height - 80);
+        AppWindow.ResizeClient(new Windows.Graphics.SizeInt32((int)w, (int)h));
+        var outer = AppWindow.Size;
+        AppWindow.Move(new Windows.Graphics.PointInt32(
+            (int)(work.X + Math.Max((work.Width - outer.Width) / 2, 0)), (int)(work.Y + Math.Max((work.Height - outer.Height) / 2, 0))));
+    }
+}
+
+/// <summary>
+/// What fills the editor's window: the actions, the picture and the tools. Keys are watched here, since
+/// the text field of a note swallows them before the window sees them.
+/// </summary>
+sealed class EditorContent : Grid
+{
+    readonly MarkupModel model;
+    readonly Action close;
+    readonly PictureZoom zoom = new();
+    readonly EditorPicture picture;
+    readonly EditorActions actions;
+    readonly EditorBar bar;
+    bool started, detached, drawing, siteIcon;
+
+    ShelfStore Store => model.Store;
+
+    public EditorContent(MarkupModel model, Action close)
+    {
+        this.model = model;
+        this.close = close;
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        // On a PC without Mica the window has no colour of its own.
+        if (!Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported())
+            Background = NoteViews.Page();
+
+        actions = new EditorActions(model, zoom, close) { Margin = new Thickness(16, 6, 16, 0) };
+        picture = new EditorPicture(model, zoom) { Margin = new Thickness(0, 4, 0, 0) };
+        bar = new EditorBar(model) { Margin = new Thickness(0, 14, 0, 14) };
+        SetRow(actions, 0);
+        SetRow(picture, 1);
+        SetRow(bar, 2);
+        Children.Add(actions);
+        Children.Add(picture);
+        Children.Add(bar);
+
+        model.Changed += OnModel;
+        model.EditingChanged += OnEditing;
+        zoom.Changed += OnZoom;
+        Store.Changed += OnStore;
+        PreviewKeyDown += Pressing;
+        PreviewKeyUp += Releasing;
+        Loaded += (_, _) => Start();
+    }
+
+    // What is shown
+
+    async void Start()
+    {
+        if (started || detached) return;
+        started = true;
+        picture.Focus(FocusState.Programmatic);
+        RefreshIcon();
+        Draw();
+        var url = model.Item.Url;
+        var small = await Task.Run(() => Upright.Image(url, 480));
+        if (detached) return;
+        model.SetSmall(small);
+        var found = await MarkupModel.ThingsIn(url);
+        if (detached) return;
+        model.Learn(found.Boxes, found.Size);
+    }
+
+    void OnModel()
+    {
+        if (detached) return;
+        actions.Update();
+        bar.Update();
+        picture.Refresh();
+        Draw();
+    }
+
+    /// <summary>What was typed is saved a moment after the note closes, not in the middle of what closed it.</summary>
+    void OnEditing() => DispatcherQueue.TryEnqueue(() =>
+    {
+        if (!detached) model.Save();
+    });
+
+    void OnZoom()
+    {
+        if (detached) return;
+        actions.Update();
+        picture.Refresh();
+        Draw();
+    }
+
+    /// <summary>The shelf can hide and show details too, or change the background, while this window is open.</summary>
+    void OnStore()
+    {
+        if (detached) return;
+        if (Store.Item(model.Item.Id) is not { } saved)
+        {
+            close();
+            return;
+        }
+        model.FollowHidden(saved.Hidden);
+        model.Follow(saved.Frame);
+        RefreshIcon();
+        actions.Update();
+        bar.Update();
+        Draw();
+    }
+
+    void RefreshIcon()
+    {
+        var options = Store.Exports.Options;
+        siteIcon = model.Item.SourceHost is { } host && options.Favicons is { } folder
+            && CaptureStrip.SourceIcon.Favicon(host, folder, options.Projects) is not null;
+    }
+
+    /// <summary>All that changes how the picture is drawn. Marks are drawn on top, so they are not part of it.</summary>
+    sealed record Request(ShelfItem Item, bool Bare, string[]? Strip, bool HasSiteIcon, int Pixels)
+    {
+        /// <summary>A crop is picked from the whole picture, without its background.</summary>
+        public bool Same(Request other) =>
+            Item.Covered.SequenceEqual(other.Item.Covered) && Item.Frame == other.Item.Frame
+            && Item.DesktopImage == other.Item.DesktopImage && Item.AwaitingCheck == other.Item.AwaitingCheck
+            && Bare == other.Bare && (Strip is null) == (other.Strip is null) && (Strip ?? []).SequenceEqual(other.Strip ?? [])
+            && HasSiteIcon == other.HasSiteIcon && Pixels == other.Pixels;
+    }
+
+    Request Wanted()
+    {
+        var item = Store.Item(model.Item.Id) ?? model.Item;
+        item.Hidden = model.Hidden.Count == 0 ? null : [.. model.Hidden];
+        item.Frame = model.Look;
+        return new Request(item, model.Tool == Tools.Crop, item.Strip, siteIcon, zoom.Pixels(XamlRoot?.RasterizationScale ?? 1));
+    }
+
+    /// <summary>
+    /// Draws the picture as it will be shared. While one is being drawn newer requests wait, and only
+    /// the last of them is drawn next, so it keeps up with a slider.
+    /// </summary>
+    async void Draw()
+    {
+        if (drawing) return;
+        drawing = true;
+        try
+        {
+            Request? done = null;
+            while (!detached)
+            {
+                var now = Wanted();
+                if (done is not null && now.Same(done)) break;
+                var options = await Store.Exports.Presentation(now.Item);
+                var made = await Task.Run(() => Build(now, options));
+                done = now;
+                if (made is null) continue;
+                if (detached)
+                {
+                    made.Dispose();
+                    break;
+                }
+                picture.Stage = made;
+            }
+        }
+        finally { drawing = false; }
+    }
+
+    static Stage? Build(Request now, Annotator.Options options)
+    {
+        var item = now.Item;
+        if (!now.Bare && Annotator.Stage(item, options, now.Pixels) is { } made)
+            return new Stage(made.Image, item.Covered, made.Place);
+        return Redactor.Picture(item.Url, item.Covered) is { } plain ? new Stage(plain, item.Covered) : null;
+    }
+
+    // Keys
+
+    static bool Held(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
+
+    /// <summary>True when the event came from this window's own content, and not from a menu or a dialog over it.</summary>
+    bool Inside(object? source)
+    {
+        for (var node = source as DependencyObject; node is not null; node = VisualTreeHelper.GetParent(node))
+            if (ReferenceEquals(node, this)) return true;
+        return false;
+    }
+
+    void Pressing(object sender, KeyRoutedEventArgs e)
+    {
+        if (detached || !Inside(e.OriginalSource)) return;
+        if (Pressed(e.Key, Held(VirtualKey.Control), Held(VirtualKey.Shift))) e.Handled = true;
+    }
+
+    void Releasing(object sender, KeyRoutedEventArgs e)
+    {
+        if (!detached && zoom.KeyUp(e.Key)) e.Handled = true;
+    }
+
+    public void ReleaseKeys() => zoom.ReleaseKeys();
+
+    /// <summary>True when the key was taken.</summary>
+    bool Pressed(VirtualKey key, bool ctrl, bool shift)
+    {
+        // Ctrl+Enter ends the edit, whatever else is going on.
+        if (key == VirtualKey.Enter && ctrl)
+        {
+            if (actions.CanFinish) close();
+            return true;
+        }
+        // Delete takes the open mark away, when the keyboard is not in its note.
+        if (key == VirtualKey.Delete && !ctrl && model.Open is { } mark && FocusManager.GetFocusedElement(XamlRoot) is not Field)
+        {
+            model.Remove(mark);
+            return true;
+        }
+        if (model.Open is { } open)
+        {
+            // While a note is being typed the keys are the field's, but for those that end it and
+            // those that zoom. Until it has words, Space and Ctrl+Z are about the picture.
+            var empty = open.Note.Length == 0;
+            var undoes = ctrl && key == VirtualKey.Z;
+            if (!(empty && (key == VirtualKey.Space || undoes) || ctrl && !undoes)) return model.EndNote(key);
+        }
+        if (model.Tool == Tools.Crop && key == VirtualKey.Escape)
+        {
+            model.EndCrop();
+            return true;
+        }
+        if (key == VirtualKey.Enter && !ctrl && bar.Confirm()) return true;
+        if (zoom.KeyDown(key, ctrl)) return true;
+        // Ctrl+Z takes back the last change, Ctrl+Shift+Z or Ctrl+Y puts it back. While a note is being
+        // typed it undoes typing instead. Matched by letter, not by key position.
+        if (ctrl && key == VirtualKey.Z)
+        {
+            if (shift) model.Redo(); else model.Undo();
+            return true;
+        }
+        if (ctrl && key == VirtualKey.Y)
+        {
+            model.Redo();
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>Saves what is left, copies the finished picture if it was changed, and stops listening.</summary>
+    public void Detach()
+    {
+        if (detached) return;
+        detached = true;
+        model.Changed -= OnModel;
+        model.EditingChanged -= OnEditing;
+        zoom.Changed -= OnZoom;
+        Store.Changed -= OnStore;
+        zoom.Stop();
+        picture.Detach();
+        model.Save();
+        model.KeepLook();
+        if (model.Edited) Store.CopyFinishedPicture(model.Item.Id);
+    }
 }

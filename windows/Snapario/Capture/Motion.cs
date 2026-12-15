@@ -1,0 +1,99 @@
+using System.Diagnostics;
+using Snapario.Core;
+using Windows.UI.ViewManagement;
+
+namespace Snapario.Capture;
+
+/// <summary>Seconds on a clock that only runs forward, for animations and for the pace of a hand.</summary>
+static class Clock
+{
+    static readonly Stopwatch watch = Stopwatch.StartNew();
+    public static double Now => watch.Elapsed.TotalSeconds;
+}
+
+/// <summary>Whether the person has turned animations off in Windows.</summary>
+static class Calm
+{
+    static bool value;
+    static double askedAt = double.NegativeInfinity;
+
+    public static bool On
+    {
+        get
+        {
+            // Asked once a second at most: the answer rarely changes, and asking is not free.
+            if (Clock.Now - askedAt < 1) return value;
+            askedAt = Clock.Now;
+            try { value = !new UISettings().AnimationsEnabled; }
+            catch (Exception) { value = false; }
+            return value;
+        }
+    }
+}
+
+static class Easing
+{
+    /// <summary>SwiftUI's easeOut, near enough: quick at first, then settling.</summary>
+    public static double Out(double t)
+    {
+        t = Math.Clamp(t, 0, 1);
+        return 1 - (1 - t) * (1 - t) * (1 - t);
+    }
+}
+
+/// <summary>A number that moves to its next value over a short time and can be turned round on the way.</summary>
+sealed class Eased(double value = 0)
+{
+    double from = value, to = value, start, duration;
+
+    public double Target => to;
+
+    public double At(double now)
+    {
+        if (duration <= 0 || now >= start + duration) return to;
+        return from + (to - from) * Easing.Out((now - start) / duration);
+    }
+
+    public bool Active(double now) => duration > 0 && now < start + duration;
+
+    /// <summary>Goes to <paramref name="target"/>; with no duration it is there at once.</summary>
+    public void To(double target, double now, double seconds = 0)
+    {
+        if (target == to) return;
+        from = seconds > 0 ? At(now) : target;
+        to = target;
+        start = now;
+        duration = seconds;
+    }
+}
+
+/// <summary>A box that glides to its next place: its outline, its corner and its label travel together.</summary>
+sealed class EasedRect
+{
+    Rect from, to;
+    double fromRadius, toRadius, start, duration;
+    bool has;
+
+    public bool Has => has;
+    public Rect Target => to;
+
+    public (Rect Rect, double Radius) At(double now)
+    {
+        if (duration <= 0 || now >= start + duration) return (to, toRadius);
+        var p = Easing.Out((now - start) / duration);
+        double L(double a, double b) => a + (b - a) * p;
+        return (new Rect(L(from.MinX, to.MinX), L(from.MinY, to.MinY), L(from.Width, to.Width), L(from.Height, to.Height)),
+            L(fromRadius, toRadius));
+    }
+
+    public bool Active(double now) => duration > 0 && now < start + duration;
+
+    public void To(Rect rect, double radius, double now, double seconds)
+    {
+        if (has && rect == to && radius == toRadius) return;
+        (from, fromRadius) = has && seconds > 0 ? At(now) : (rect, radius);
+        (to, toRadius, start, duration, has) = (rect, radius, now, seconds, true);
+    }
+
+    public void Clear() => has = false;
+}

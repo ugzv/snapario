@@ -1,0 +1,238 @@
+using System.Runtime.InteropServices.WindowsRuntime;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Snapario.Core;
+using Windows.Graphics.Imaging;
+using Windows.Storage;
+using Windows.Storage.FileProperties;
+
+namespace Snapario.Shelf;
+
+/// <summary>Turning pictures into what XAML draws, and asking Windows for the pictures of files.</summary>
+static class Bitmaps
+{
+    /// <summary>A picture XAML can draw. Use it from the UI thread.</summary>
+    public static WriteableBitmap From(PixelImage image)
+    {
+        var bitmap = new WriteableBitmap(Math.Max(image.Width, 1), Math.Max(image.Height, 1));
+        var rgba = image.Pixels;
+        var bgra = new byte[rgba.Length];
+        for (var i = 0; i + 3 < rgba.Length; i += 4)
+        {
+            bgra[i] = rgba[i + 2];
+            bgra[i + 1] = rgba[i + 1];
+            bgra[i + 2] = rgba[i];
+            bgra[i + 3] = rgba[i + 3];
+        }
+        bgra.CopyTo(bitmap.PixelBuffer);
+        bitmap.Invalidate();
+        return bitmap;
+    }
+
+    /// <summary>A picture for the drag preview, which Windows takes as a software bitmap.</summary>
+    public static SoftwareBitmap Software(PixelImage image)
+    {
+        var rgba = image.Pixels;
+        var bgra = new byte[rgba.Length];
+        for (var i = 0; i + 3 < rgba.Length; i += 4)
+        {
+            bgra[i] = rgba[i + 2];
+            bgra[i + 1] = rgba[i + 1];
+            bgra[i + 2] = rgba[i];
+            bgra[i + 3] = rgba[i + 3];
+        }
+        return SoftwareBitmap.CreateCopyFromBuffer(bgra.AsBuffer(), BitmapPixelFormat.Bgra8, image.Width, image.Height, BitmapAlphaMode.Premultiplied);
+    }
+
+    /// <summary>
+    /// What Windows draws for a file: a thumbnail of its contents, such as a video's first frame
+    /// or a document's first page, or else its icon. Null when it can say neither.
+    /// </summary>
+    public static async Task<(PixelImage Image, bool IsIcon)?> OfFile(string path, int side)
+    {
+        try
+        {
+            var file = await StorageFile.GetFileFromPathAsync(path);
+            using var thumbnail = await file.GetThumbnailAsync(ThumbnailMode.SingleItem, (uint)Math.Max(side, 16), ThumbnailOptions.ResizeThumbnail);
+            if (thumbnail is null || thumbnail.Size == 0) return null;
+            var decoder = await BitmapDecoder.CreateAsync(thumbnail);
+            var data = await decoder.GetPixelDataAsync(
+                BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, new BitmapTransform(),
+                ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
+            var bgra = data.DetachPixelData();
+            var rgba = new byte[bgra.Length];
+            for (var i = 0; i + 3 < bgra.Length; i += 4)
+            {
+                rgba[i] = bgra[i + 2];
+                rgba[i + 1] = bgra[i + 1];
+                rgba[i + 2] = bgra[i];
+                rgba[i + 3] = bgra[i + 3];
+            }
+            return (new PixelImage((int)decoder.PixelWidth, (int)decoder.PixelHeight, rgba), thumbnail.Type == ThumbnailType.Icon);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+}
+
+/// <summary>One preview, as made.</summary>
+sealed class Made(PixelImage pixels, bool isIcon, int side, DateTime? modified)
+{
+    public PixelImage Pixels { get; } = pixels;
+    /// <summary>
+    /// True when no preview could be made and this is the file's icon, which is shown whole and
+    /// never cut to fill a cell.
+    /// </summary>
+    public bool IsIcon { get; } = isIcon;
+    /// <summary>
+    /// The pixels asked for on the longer side. A bigger cell or a sharper screen needs a new
+    /// preview; a smaller one reuses this.
+    /// </summary>
+    public int Side { get; } = side;
+    /// <summary>When the file was last changed, as the preview was made.</summary>
+    public DateTime? Modified { get; } = modified;
+
+    ImageSource? image;
+    /// <summary>The picture XAML draws. Ask on the UI thread.</summary>
+    public ImageSource Image => image ??= Bitmaps.From(Pixels);
+
+    /// <summary>Width over height.</summary>
+    public double Aspect => Pixels.Height > 0 ? (double)Pixels.Width / Pixels.Height : 1;
+}
+
+/// <summary>What it takes to make one preview.</summary>
+/// <param name="Hiding">Parts of the picture to cover, so the shelf never shows what was hidden.</param>
+sealed record PreviewRequest(string Url, ShelfItem.Kinds Kind, HiddenArea[] Hiding, int Pixels)
+{
+    /// <summary>Names one preview: the file, and the parts of it that are covered.</summary>
+    public string Key
+    {
+        get
+        {
+            if (Hiding.Length == 0) return Url;
+            var hash = new HashCode();
+            foreach (var area in Hiding) hash.Add(area);
+            return $"{Url}#{hash.ToHashCode()}";
+        }
+    }
+}
+
+/// <summary>Makes and keeps file previews. Use it from the UI thread.</summary>
+sealed class ThumbnailCache
+{
+    public static ThumbnailCache Shared { get; } = new();
+
+    const int Capacity = 400;
+    readonly Dictionary<string, Made> cache = [];
+    readonly Queue<string> order = new();
+    /// <summary>Previews being made now, so two askers share one piece of work.</summary>
+    readonly Dictionary<string, Task<Made>> making = [];
+    /// <summary>Four at a time: a shelf of fifty pictures should not wake fifty decoders.</summary>
+    static readonly SemaphoreSlim busy = new(4);
+
+    /// <summary>
+    /// Goes up when files may have changed behind the shelf's back, so each picture on screen
+    /// checks its file again.
+    /// </summary>
+    public int Epoch { get; private set; }
+    public event Action? EpochChanged;
+
+    /// <summary>How long to wait before each new look at a file that may still be arriving.</summary>
+    public static readonly TimeSpan[] Rechecks = [TimeSpan.FromMilliseconds(400), TimeSpan.FromMilliseconds(1500), TimeSpan.FromSeconds(4)];
+    /// <summary>A file changed this short a time ago may still be being written.</summary>
+    static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Call when files may have been edited or replaced while nothing was looking, such as each
+    /// time the shelf is shown.
+    /// </summary>
+    public void FilesMayHaveChanged()
+    {
+        Epoch++;
+        EpochChanged?.Invoke();
+    }
+
+    public static PreviewRequest Request(ShelfItem item, int pixels) => new(item.Url, item.Kind, item.Covered, pixels);
+
+    /// <summary>
+    /// A preview that is already made, for use where waiting is not possible. It may be a little
+    /// out of date; <see cref="Preview"/> checks.
+    /// </summary>
+    public Made? Cached(string url, HiddenArea[] hiding) => cache.GetValueOrDefault(new PreviewRequest(url, ShelfItem.Kinds.Image, hiding, 0).Key);
+
+    /// <summary>True when a preview should be asked for again soon: the file may still be arriving.</summary>
+    public bool IsUnsettled(Made made, PreviewRequest request)
+    {
+        if (made.IsIcon && request.Kind != ShelfItem.Kinds.File) return true;
+        return made.Modified is DateTime modified && DateTime.UtcNow - modified < SettleTime;
+    }
+
+    static DateTime? ModifiedAt(string path)
+    {
+        try { return File.Exists(path) ? File.GetLastWriteTimeUtc(path) : null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>
+    /// The preview of a file, with the hidden parts covered the way they are when sent. One made
+    /// earlier is used again unless the file has changed since, more pixels are needed now, or it
+    /// is an icon standing in for a picture that could not be read then.
+    /// </summary>
+    public async Task<Made> Preview(PreviewRequest request)
+    {
+        var key = request.Key;
+        var modified = ModifiedAt(request.Url);
+        if (cache.TryGetValue(key, out var hit) && hit.Side >= request.Pixels && hit.Modified == modified
+            && !(hit.IsIcon && request.Kind != ShelfItem.Kinds.File))
+            return hit;
+        if (making.TryGetValue(key, out var running) && (await running).Side >= request.Pixels) return await running;
+        var task = Make(request, modified);
+        making[key] = task;
+        Made made;
+        try { made = await task; }
+        finally { if (making.GetValueOrDefault(key) == task) making.Remove(key); }
+        Keep(key, made);
+        return made;
+    }
+
+    void Keep(string key, Made made)
+    {
+        if (!cache.ContainsKey(key)) order.Enqueue(key);
+        cache[key] = made;
+        while (cache.Count > Capacity && order.TryDequeue(out var oldest)) cache.Remove(oldest);
+    }
+
+    static async Task<Made> Make(PreviewRequest request, DateTime? modified)
+    {
+        await busy.WaitAsync();
+        try
+        {
+            PixelImage? image = null;
+            var icon = false;
+            if (request.Kind == ShelfItem.Kinds.Image)
+                image = await Task.Run(() => Redactor.Picture(request.Url, request.Hiding, request.Pixels));
+            // Windows draws what the picture decoder cannot read: videos, documents, odd formats.
+            // Never for a picture with hidden parts: its preview would show them.
+            if (image is null && request.Hiding.Length == 0 && await Bitmaps.OfFile(request.Url, request.Pixels) is { } shown)
+                (image, icon) = (shown.Image, shown.IsIcon);
+            // Nothing is drawn for a picture that cannot be covered: a clear stand-in keeps its place.
+            if (image is null) (image, icon) = (new PixelImage(1, 1, new byte[4]), true);
+            return new Made(image, icon, request.Pixels, modified);
+        }
+        finally
+        {
+            busy.Release();
+        }
+    }
+
+    /// <summary>Compare a small, low-pass version in memory. Never read a protected original.</summary>
+    public static HashSet<Guid> Similar(IReadOnlyList<ShelfItem> items)
+    {
+        var samples = new Dictionary<Guid, byte[]>();
+        foreach (var item in items.Where(i => i.CanStack))
+            if (Upright.Image(item.Url, 96)?.RgbaBytes(32, 32, Quality.High) is byte[] sample) samples[item.Id] = sample;
+        return Grouper.Stacked(items, samples);
+    }
+}
