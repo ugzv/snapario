@@ -71,6 +71,8 @@ final class ShelfExports {
     // A group of large canvases should only need one full-size render at a time.
     private var lastExport: Task<Void, Never>?
     private var ready: [UUID: URL] = [:]
+    /// Each finished picture, small, for the hand during a drag.
+    private var faces: [UUID: CGImage] = [:]
     /// Each item's plain file under the name it goes out by, when that is not the file's own.
     private var clones: [UUID: URL] = [:]
     /// The newest remake under way for each item. While one runs, the picture on file is out
@@ -96,7 +98,24 @@ final class ShelfExports {
         guard Annotator.hasAdditions(item, options) else { return plain(item) }
         let made = Annotator.export(item, options, into: ShelfDisk.newExportFolder(for: item.id))
         if let made { ready[item.id] = made }
+        faces[item.id] = nil
         return made
+    }
+
+    /// The finished picture, small. Made with the picture, or now when a drag came first.
+    func face(of id: UUID) -> CGImage? {
+        if let face = faces[id] { return face }
+        guard let file = ready[id], remaking[id] == nil, let face = Self.small(file) else { return nil }
+        faces[id] = face
+        return face
+    }
+
+    /// As many pixels as a picture held in the hand shows.
+    private nonisolated static func small(_ file: URL) -> CGImage? {
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 480,
+        ] as CFDictionary)
     }
 
     /// A file with nothing added goes out as it is. One of Snapario's own that was named after
@@ -132,8 +151,9 @@ final class ShelfExports {
             guard remaking[id] == run else { return }
             let options = await Self.presentation(for: item, remember: true)
             guard remaking[id] == run else { return }
-            let made = await Task.detached(priority: .userInitiated) {
-                Annotator.export(item, options, into: folder)
+            let (made, face) = await Task.detached(priority: .userInitiated) {
+                let made = Annotator.export(item, options, into: folder)
+                return (made, made.flatMap(Self.small))
             }.value
             guard remaking[id] == run else {
                 try? FileManager.default.removeItem(at: folder)
@@ -142,6 +162,7 @@ final class ShelfExports {
             remaking[id] = nil
             let old = ready[id]
             ready[id] = made
+            faces[id] = face
             if let old, old != made { Self.discard(old) }
             done(made, options.desktopID)
         }
@@ -150,6 +171,7 @@ final class ShelfExports {
     /// Call when the item leaves the shelf.
     func forget(_ id: UUID) {
         remaking[id] = nil
+        faces[id] = nil
         ready.removeValue(forKey: id).map(Self.discard)
         clones.removeValue(forKey: id).map(Self.discard)
     }
@@ -159,6 +181,7 @@ final class ShelfExports {
     func forgetAll() -> [UUID] {
         ready.values.forEach(Self.discard)
         ready = [:]
+        faces = [:]
         return Array(remaking.keys)
     }
 

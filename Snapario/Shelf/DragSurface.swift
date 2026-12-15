@@ -51,6 +51,8 @@ final class DragSurfaceView: NSView, NSDraggingSource {
     private var mouseDownEvent: NSEvent?
     /// What the current press would drag: one picture, or the whole set.
     private var pressed: [ShelfItem] = []
+    /// Turns the thumbnails into the pictures in the hand, as a drag begins.
+    private var gathering: Task<Void, Never>?
     private(set) var hover: RowHover = .outside
 
     private static let cornerRadius: CGFloat = 7
@@ -181,25 +183,51 @@ final class DragSurfaceView: NSView, NSDraggingSource {
             return
         }
         pressed = handed.map(\.item)
-        let dragItems = handed.map { item, url in
-            let dragItem = NSDraggingItem(pasteboardWriter: url as NSURL)
-            // Each preview starts on top of its own thumbnail, so it lifts from where it sits.
+        let scale = window?.backingScaleFactor ?? 2
+        let lifts = handed.enumerated().map { place, entry in
+            // Each starts on top of its own thumbnail, so it lifts from where it sits.
             let size = Self.fallbackSize
-            let start = frame(of: item)
+            let start = frame(of: entry.item)
                 ?? NSRect(x: pointer.x - size / 2, y: pointer.y - size / 2, width: size, height: size)
-            dragItem.setDraggingFrame(start, contents: Self.preview(of: item, size: start.size, scale: window?.backingScaleFactor ?? 2))
+            return DragLift(file: entry.url, start: start, thumbnail: Self.preview(of: entry.item, size: start.size, scale: scale),
+                            face: store.face(of: entry.item), place: place, count: handed.count, grabbedAt: pointer, scale: scale)
+        }
+        let dragItems = lifts.map { lift in
+            let dragItem = NSDraggingItem(pasteboardWriter: lift.file as NSURL)
+            dragItem.setDraggingFrame(lift.frame(at: 0, pointer: pointer, grabbed: pointer, flipped: isFlipped), contents: lift.image(at: 0))
             return dragItem
         }
         let session = beginDraggingSession(with: dragItems, event: event, source: self)
         session.animatesToStartingPositionsOnCancelOrFail = true
-        // Several pictures gather into a pile under the pointer.
-        session.draggingFormation = pressed.count > 1 ? .pile : .none
+        session.draggingFormation = .none
         store.dragging = Set(pressed.map(\.id))
+        gather(lifts, in: session, grabbedAt: pointer)
+    }
+
+    /// Turns the thumbnails into the pictures being handed over, gathered under the pointer.
+    /// Should the drag not take the change, it goes on with the thumbnails.
+    private func gather(_ lifts: [DragLift], in session: NSDraggingSession, grabbedAt grabbed: NSPoint) {
+        gathering?.cancel()
+        gathering = Task { [weak self] in
+            let began = ContinuousClock.now
+            while !Task.isCancelled, let self, let window = self.window {
+                let progress = min(1, (ContinuousClock.now - began) / .seconds(DragLift.time))
+                // Quick off the shelf and soft into the hand.
+                let eased = 1 - pow(1 - progress, 3)
+                let pointer = self.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+                session.enumerateDraggingItems(options: [], for: self, classes: [NSURL.self], searchOptions: [:]) { item, _, _ in
+                    guard let file = item.item as? URL, let lift = lifts.first(where: { $0.file.path == file.path }) else { return }
+                    item.setDraggingFrame(lift.frame(at: eased, pointer: pointer, grabbed: grabbed, flipped: self.isFlipped), contents: lift.image(at: eased))
+                }
+                if progress >= 1 { return }
+                try? await Task.sleep(for: .milliseconds(12))
+            }
+        }
     }
 
     /// The thumbnail drawn the way the shelf shows it: the same part of the picture, corners
     /// rounded. `scale` is the screen's pixels to a point.
-    private static func preview(of item: ShelfItem, size: NSSize, scale: CGFloat) -> NSImage {
+    static func preview(of item: ShelfItem, size: NSSize, scale: CGFloat) -> NSImage {
         let made = ThumbnailCache.shared.cached(for: item.url, hiding: item.covered)
         let source = made?.image ?? NSWorkspace.shared.icon(forFile: item.url.path)
         let frame = made.flatMap { $0.isIcon ? nil : Cells.frame(of: CellShape(aspect: $0.aspect, trueSize: item.trueSize(scale: scale)), in: size) }
@@ -219,6 +247,7 @@ final class DragSurfaceView: NSView, NSDraggingSource {
     }
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        gathering?.cancel()
         store?.dragging = []
         let dragged = pressed
         pressed = []

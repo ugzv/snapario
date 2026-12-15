@@ -20,6 +20,12 @@ extension ShelfStore {
         markUsed(files.map(\.id))
     }
 
+    /// What will go out for this item, small, to show in the hand during a drag. Nil when
+    /// that is the file as it is, which its thumbnail already shows.
+    func face(of item: ShelfItem) -> CGImage? {
+        exports.face(of: item.id)
+    }
+
     /// Call after items were dropped into another app. Marks them used, and when they carry
     /// notes, puts the notes on the clipboard so one paste adds them next to the pictures.
     func didDragOut(_ picked: [ShelfItem]) {

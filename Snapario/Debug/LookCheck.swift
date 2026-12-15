@@ -25,6 +25,7 @@ extension SelfCheck {
         if Self.samples != nil { return await drawShelf() }
         await drawExports()
         await drawShelf()
+        drawDrag()
         await drawSelection()
         await drawEditor()
         await drawWindows()
@@ -96,6 +97,38 @@ extension SelfCheck {
         store.selected = store.items.suffix(2).map(\.id)
         await shoot("shelf-selected", size) { shelf() }
         store.selected = []
+    }
+
+    /// Pictures leaving the shelf: on their thumbnails as the drag begins, half way, and in the
+    /// hand. One alone, then three.
+    private func drawDrag() {
+        let pictures = Array(store.items.filter { $0.kind == .image }.suffix(3))
+        for (name, picked) in [("drag-one", Array(pictures.suffix(1))), ("drag-several", pictures)] where wants(name) {
+            let grabbed = NSPoint(x: 90, y: 150)
+            let lifts = picked.reversed().enumerated().map { place, item in
+                let start = NSRect(x: 30 + CGFloat(place) * 128, y: 110, width: 120, height: 80)
+                let face = Annotator.render(item, ShelfExports.options)?.0.scaled(by: 0.2)
+                return DragLift(file: item.url, start: start, thumbnail: DragSurfaceView.preview(of: item, size: start.size, scale: 2),
+                                face: face, place: place, count: picked.count, grabbedAt: grabbed, scale: 2)
+            }
+            let size = CGSize(width: 1260, height: 300)
+            guard let canvas = CGContext.rgba(Int(size.width) * 2, Int(size.height) * 2, space: CGColorSpace(name: CGColorSpace.sRGB)) else { continue }
+            canvas.scaleBy(x: 2, y: 2)
+            canvas.setFillColor(CGColor(gray: 0.93, alpha: 1))
+            canvas.fill(CGRect(origin: .zero, size: size))
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: canvas, flipped: false)
+            for (column, progress) in [0, 0.5, 1].enumerated() {
+                // The pointer has moved a little by the time the picture is in the hand.
+                let pointer = NSPoint(x: grabbed.x + 60 * progress, y: grabbed.y - 20 * progress)
+                for lift in lifts.reversed() {
+                    let frame = lift.frame(at: progress, pointer: pointer, grabbed: grabbed, flipped: false).offsetBy(dx: CGFloat(column) * 420, dy: 0)
+                    lift.image(at: progress).draw(in: frame)
+                }
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            save(canvas.makeImage(), as: name)
+        }
     }
 
     /// Each kind of window once more, with its title bar.
