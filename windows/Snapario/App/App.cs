@@ -42,6 +42,9 @@ public partial class App : Application, IXamlMetadataProvider
         Current = this;
         // A tray app has no main window: closing Settings or the editor must not end it.
         DispatcherShutdownMode = DispatcherShutdownMode.OnExplicitShutdown;
+        UnhandledException += (_, e) => CrashLog.Write(e.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => CrashLog.Write(e.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, e) => CrashLog.Write(e.Exception);
     }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)

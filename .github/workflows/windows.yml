@@ -34,4 +34,36 @@ jobs:
       - name: Build the app for x64 and ARM64
         run: |
           dotnet publish windows/Snapario -c Release -r win-x64 -p:Platform=x64 -o out/x64
+          dotnet publish windows/Snapario.Mcp -c Release -r win-x64 --self-contained -o out/x64
           dotnet publish windows/Snapario -c Release -r win-arm64 -p:Platform=ARM64 -o out/arm64
+      # On a made-up shelf: the app must still run after a while, and its first window shows.
+      - name: Start the app and the agent server
+        shell: pwsh
+        run: |
+          $env:SNAPARIO_DATA = "$env:RUNNER_TEMP\shelf"
+          New-Item -ItemType Directory -Force $env:SNAPARIO_DATA | Out-Null
+          $app = Start-Process out/x64/Snapario.exe -PassThru
+          Start-Sleep 15
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $picture = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          New-Item -ItemType Directory -Force look | Out-Null
+          $picture.Save("look/desktop.png")
+          $alive = -not $app.HasExited
+          if ($alive) { Stop-Process $app }
+          $answer = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | out/x64/snapario-mcp.exe
+          Write-Output "Agent server: $answer"
+          if (Test-Path "$env:SNAPARIO_DATA\crash.log") { Get-Content "$env:SNAPARIO_DATA\crash.log" }
+          if (-not $alive) {
+            Get-WinEvent -LogName Application -MaxEvents 30 |
+              Where-Object { $_.ProviderName -in '.NET Runtime', 'Application Error' } |
+              ForEach-Object { $_.Message }
+            Write-Error "Snapario quit within 15 seconds."
+          }
+          if ($answer -notmatch '"serverInfo"') { Write-Error "The agent server did not answer." }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: look
+          path: look
