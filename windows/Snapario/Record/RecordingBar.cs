@@ -73,6 +73,8 @@ sealed class RecordingBar : Window
 
     RecordingBar()
     {
+        // What Alt+Tab and a screen reader call it.
+        Title = "Recording";
         this.MakeFloating(takesFocus: true);
         SystemBackdrop = new DesktopAcrylicBackdrop();
         // Round corners, where Windows has them.
@@ -83,7 +85,7 @@ sealed class RecordingBar : Window
         // Return starts; Escape leaves, and only before recording: it never throws away.
         root.KeyDown += OnKeyDown;
         Content = root;
-        content.SizeChanged += (_, e) => Fit(new Core.Size(e.NewSize.Width, e.NewSize.Height));
+        content.SizeChanged += (_, _) => FitContent();
         clockTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
         clockTimer.Interval = TimeSpan.FromMilliseconds(500);
         clockTimer.Tick += (_, _) => UpdateClock();
@@ -204,10 +206,20 @@ sealed class RecordingBar : Window
             if (session.Phase != RecordingPhase.Ready) MakeActive(false);
         }
         content.Child = row;
-        // The new content has not been measured yet, so this is a first guess: its size changing places it properly.
-        row.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
-        var wanted = content.Padding.Left + content.Padding.Right;
-        Fit(new Core.Size(row.DesiredSize.Width + wanted, row.DesiredSize.Height + content.Padding.Top + content.Padding.Bottom));
+        // Its buttons have their full size only once they are loaded: a first guess now, then again.
+        row.Loaded += (_, _) => FitContent();
+        FitContent();
+    }
+
+    /// <summary>
+    /// Sizes the window to what the bar holds. The content is measured with all the room it could
+    /// want: laid out in the window, it is never larger than the window, so a window sized from that
+    /// would never grow.
+    /// </summary>
+    void FitContent()
+    {
+        content.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        Fit(new Core.Size(content.DesiredSize.Width, content.DesiredSize.Height));
     }
 
     void UpdateClock()
