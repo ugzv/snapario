@@ -4,6 +4,8 @@ name: Windows release
 # that GitHub release, next to the Mac disk image. Run it after `Tools/release.sh --publish`:
 #   gh workflow run windows-release.yml -f tag=v0.1.153
 # Installed copies find updates through Velopack, which reads the release's releases.*.json.
+# To try the installers first, build from the branch and keep them on the run instead:
+#   gh workflow run windows-release.yml -f tag=v0.1.153 -f publish=false
 
 on:
   workflow_dispatch:
@@ -11,6 +13,10 @@ on:
       tag:
         description: Release tag to build and add to, such as v0.1.153
         required: true
+      publish:
+        description: Add to the release; otherwise build from the branch and keep the installers on the run
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -26,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.tag }}
+          ref: ${{ inputs.publish && inputs.tag || github.sha }}
           persist-credentials: false
       - run: dotnet test windows/Snapario.Core.Tests
       - run: dotnet tool install --global vpk --version 0.0.1298
@@ -53,5 +59,11 @@ jobs:
               --channel "win-$arch" --runtime "win-$arch" -o releases
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
+          if ('${{ inputs.publish }}' -ne 'true') { exit 0 }
           vpk upload github --repoUrl https://github.com/${{ github.repository }} --token $env:GH_TOKEN `
             -o releases --tag $env:TAG --merge --publish
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !inputs.publish }}
+        with:
+          name: installers
+          path: releases/*Setup.exe
