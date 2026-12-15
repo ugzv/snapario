@@ -77,6 +77,16 @@ enum WindowProbe {
         return describe(hit, among: windows)
     }
 
+    /// The app whose window is at this point of the screens, in AppKit's points, by bundle
+    /// identifier: where a drop landed. The bare desktop is the Finder's. Nil on the Dock and
+    /// the menu bar, where what is under the pointer is not a window to be found.
+    static func app(at point: CGPoint) -> String? {
+        if let window = appWindows(popups: true).first(where: { $0.bounds.contains(point.flippedOnMainScreen) }) {
+            return NSRunningApplication(processIdentifier: window.pid)?.bundleIdentifier
+        }
+        return NSScreen.screens.contains { $0.visibleFrame.contains(point) } ? "com.apple.finder" : nil
+    }
+
     /// The window with this id, for a capture of one picked window.
     static func window(id: CGWindowID) -> CapturedWindow? {
         let windows = appWindows(popups: true)

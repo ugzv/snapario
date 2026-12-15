@@ -359,6 +359,7 @@ extension SelfCheck {
             item.projectFrom = project == nil ? nil : .hand
             item.frame = CaptureFrame(.adaptive)
             item.usedAt = used ? item.createdAt : nil
+            item.usedIn = used ? "com.apple.mail" : nil
             items.append(item)
         }
         add("Evening", MadeUpPhoto(), CGSize(width: 640, height: 400), minutes: 900, app: "Photos", used: true)

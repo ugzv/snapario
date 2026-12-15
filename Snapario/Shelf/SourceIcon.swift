@@ -39,12 +39,22 @@ struct SourceIcon: View {
     /// App icons already looked up. Finding one asks the system where the app is, which is
     /// too slow to repeat every time a row is drawn.
     private static var icons: [String: NSImage] = [:]
+    private static var names: [String: String] = [:]
 
-    private static func icon(of bundleID: String) -> NSImage? {
+    static func icon(of bundleID: String) -> NSImage? {
         if let known = icons[bundleID] { return known }
         guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
         let icon = NSWorkspace.shared.icon(forFile: app.path)
         icons[bundleID] = icon
         return icon
+    }
+
+    /// The app's name as the Finder shows it, without ".app".
+    static func name(of bundleID: String) -> String? {
+        if let known = names[bundleID] { return known }
+        guard let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return nil }
+        let name = FileManager.default.displayName(atPath: app.path).replacing(/\.app$/, with: "")
+        names[bundleID] = name
+        return name
     }
 }

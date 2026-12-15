@@ -133,6 +133,30 @@ private struct ControlBar<Content: View>: View {
     }
 }
 
+/// Says a picture was used, and where it went when a drop or a paste told.
+struct UsedMark: View {
+    /// The app it went to, by bundle identifier.
+    let app: String?
+
+    var body: some View {
+        let name = app.flatMap(SourceIcon.name), icon = app.flatMap(SourceIcon.icon)
+        // The word goes on a picture too small to spare the room.
+        ViewThatFits(in: .horizontal) {
+            CornerMark {
+                Image(systemName: "checkmark")
+                if let icon { Image(nsImage: icon).resizable().frame(width: 11, height: 11) }
+                Text(name ?? "Used")
+                    .lineLimit(1)
+            }
+            .frame(minWidth: 110, alignment: .trailing)
+            CornerMark(round: true) {
+                if let icon { Image(nsImage: icon).resizable().frame(width: 11, height: 11) } else { Image(systemName: "checkmark") }
+            }
+        }
+        .help(name.map { "Used in \($0)" } ?? "Used in a copy, paste, drag or agent request")
+    }
+}
+
 /// What is so about a picture, said in its corner. Dark like the controls that take its
 /// place on hover, so it reads on any picture.
 struct CornerMark<Content: View>: View {

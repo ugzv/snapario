@@ -255,7 +255,7 @@ final class DragSurfaceView: NSView, NSDraggingSource {
         // A drop back onto the shelf is not a use.
         if let window, window.frame.contains(screenPoint) { return }
         store?.selected.removeAll { id in dragged.contains { $0.id == id } }
-        store?.didDragOut(dragged)
+        store?.didDragOut(dragged, into: WindowProbe.app(at: screenPoint))
     }
 
     // MARK: Menu, the way to do the same without dragging

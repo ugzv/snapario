@@ -127,18 +127,12 @@ struct ItemCell: View {
             }
             .overlay(alignment: .topTrailing) {
                 if item.usedAt != nil && !lifted {
-                    // The word goes on a picture too small to spare the room.
-                    ViewThatFits(in: .horizontal) {
-                        CornerMark {
-                            Image(systemName: "checkmark")
-                            Text("Used")
-                        }
-                        .frame(minWidth: 110, alignment: .trailing)
-                        CornerMark(round: true) { Image(systemName: "checkmark") }
-                    }
-                    .help("Used in a copy, paste, drag or agent request")
+                    UsedMark(app: item.usedIn)
+                        .transition(.scale(scale: 0.4, anchor: .topTrailing).combined(with: .opacity))
                 }
             }
+            // It pops in as the drop or the paste lands.
+            .animation(.spring(duration: 0.35, bounce: 0.45), value: item.usedAt)
             .overlay {
                 RoundedRectangle(cornerRadius: corner)
                     .strokeBorder(ringed ? AnyShapeStyle(.tint) : AnyShapeStyle(.separator), lineWidth: ringed ? 2 : 0.5)

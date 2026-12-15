@@ -237,10 +237,12 @@ final class ShelfStore {
 
     /// `byHand` is false for an agent reading through the agent server: that is no reason for
     /// the shelf to leave.
-    func markUsed(_ ids: [UUID], byHand: Bool = true) {
+    /// `app` is where they went, by bundle identifier, when that is known.
+    func markUsed(_ ids: [UUID], byHand: Bool = true, in app: String? = nil) {
         let now = Date()
         for index in items.indices where ids.contains(items[index].id) {
             items[index].usedAt = now
+            if let app, app != Bundle.main.bundleIdentifier { items[index].usedIn = app }
         }
         save()
         if byHand { onUsed?() }

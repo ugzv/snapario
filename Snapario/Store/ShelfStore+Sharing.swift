@@ -26,16 +26,17 @@ extension ShelfStore {
         exports.face(of: item.id)
     }
 
-    /// Call after items were dropped into another app. Marks them used, and when they carry
-    /// notes, puts the notes on the clipboard so one paste adds them next to the pictures.
-    func didDragOut(_ picked: [ShelfItem]) {
+    /// Call after items were dropped into another app, `app` by its bundle identifier. Marks
+    /// them used, and when they carry notes, puts the notes on the clipboard so one paste adds
+    /// them next to the pictures.
+    func didDragOut(_ picked: [ShelfItem], into app: String? = nil) {
         let current = picked.compactMap { item($0.id) }
         if current.contains(where: { ($0.markers ?? []).contains { !$0.note.isEmpty } }) {
             NSPasteboard.shelf.clearContents()
             NSPasteboard.shelf.setString(Self.details(for: current), forType: .string)
             show(toast: "Notes copied. Press ⌘V to paste them.")
         }
-        markUsed(picked.map(\.id))
+        markUsed(picked.map(\.id), in: app)
     }
 
     func copyDetails(of picked: [ShelfItem]) {
@@ -182,8 +183,9 @@ extension ShelfStore {
     /// Puts an item on the clipboard. A paste of it counts as a use, like a drag.
     func putOnClipboard(_ item: ShelfItem, file: URL, forAgent: Bool = false) {
         let id = item.id
+        // The shelf never comes to the front, so the app in front is the one that pasted.
         let pasted: () -> Void = { [weak self] in
-            self?.markUsed([id])
+            self?.markUsed([id], in: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
         }
         clipboard.put(file, of: id, forAgent: forAgent, onPaste: pasted)
     }

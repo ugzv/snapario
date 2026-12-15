@@ -87,6 +87,8 @@ public struct ShelfItem: Identifiable, Codable, Hashable, Sendable {
     public var pixelHeight: Int?
     /// Set when the item was dragged out or copied.
     public var usedAt: Date?
+    /// The app it went to, by bundle identifier, when a drop or a paste told.
+    public var usedIn: String?
     /// True when the file lives in Snapario's own folder and may be deleted with the item.
     public var ownsFile: Bool
 
