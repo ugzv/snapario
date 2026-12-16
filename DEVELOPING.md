@@ -1,25 +1,32 @@
 # Working on Snapario
 
-`README.md` is the guide for people who use the app. This page is for changing it.
+This guide covers the Mac app and the website. For the Windows app, see [Building Snapario for Windows](windows/DEVELOPING.md).
 
 ## Build and check
 
-Needs macOS 26 and Xcode 27, or later.
+On a Mac with macOS 26 and Xcode 27 or later, build and open a local copy.
 
 ```bash
+git clone https://github.com/ugzv/snapario.git
+cd snapario
 xcodebuild -project Snapario.xcodeproj -scheme Snapario -derivedDataPath .build/xcode build
+open .build/xcode/Build/Products/Debug/Snapario.app
+```
+
+Choose a check to run from the same folder.
+
+```bash
 swift test --package-path SnaparioCore          # the logic, in a few seconds
 Tools/check.sh                                  # the app on a made-up shelf, in ten seconds
 Tools/check.sh look [folder]                    # draws every window and export to pictures
 Tools/check.sh clicks                           # clicks through the app
-Tools/install.sh                                # builds the last commit into /Applications
 ```
 
 `Tools/check.sh` and its `look` mode show nothing and leave the mouse, the keyboard and the clipboard alone. `clicks` takes the screen and the keyboard for half a minute. Two `look` folders from before and after a change differ only where the change shows, and in clock times. With `SNAPARIO_LOOK_PICTURES=<folder>`, `look` also draws each of your own pictures on Adaptive and on Studio.
 
 A debug build reads another shelf with `SNAPARIO_DATA=<folder>` and other projects with `SNAPARIO_PROJECTS=<folder>`. Add the `mcp` argument to get what an agent would be given.
 
-A build is signed to run on your Mac only, and doesn't update itself. To keep macOS permissions from one build to the next, sign with your own team as described in `Config/Signing.xcconfig`.
+To install the latest local commit in `/Applications`, run `Tools/install.sh`. A local build is signed to run on your Mac only, and doesn't update itself. To keep macOS permissions from one build to the next, sign with your own team as described in `Config/Signing.xcconfig`.
 
 ## Where things are
 

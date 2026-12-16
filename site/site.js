@@ -83,6 +83,10 @@ suggestedBuild(navigator).then((build) => {
   if (!build) return;
   document.body.dataset.device = build;
   if (build === "mobile") return;
+  if (build !== "mac" && !pickedKeys) {
+    windowsKeys.checked = true;
+    light(activeShortcut);
+  }
 
   const selected = $(`#download [data-build="${build}"]`);
   // The hero has room for one Windows button. Keep the other installer one click away.
@@ -392,15 +396,25 @@ once(hideDemo, () => {
 /* ---------- Keyboard ---------- */
 
 const keySection = $("[data-keys]");
-const shortcuts = $$("[data-lights]", keySection);
-const caps = $$("[data-k]", keySection);
+const windowsKeys = $('[value="windows"]', keySection);
+const shortcuts = $$(".shortcuts button", keySection);
+const caps = $$(".board i", keySection);
+let activeShortcut = shortcuts[0];
+let pickedKeys = false;
 let cycle;
 
 function light(shortcut) {
-  const lit = shortcut.dataset.lights.split(" ");
+  activeShortcut = shortcut;
+  const combo = $(windowsKeys.checked ? ".win-keys" : ".mac-keys", shortcut);
+  const lit = $$("kbd", combo).map(key => key.textContent);
   for (const other of shortcuts) other.classList.toggle("on", other === shortcut);
-  for (const cap of caps) cap.classList.toggle("lit", lit.includes(cap.dataset.k));
+  for (const cap of caps) cap.classList.toggle("lit", lit.includes(cap.textContent));
 }
+keySection.addEventListener("change", () => {
+  pickedKeys = true;
+  clearInterval(cycle);
+  light(activeShortcut);
+});
 for (const shortcut of shortcuts) {
   for (const type of ["pointerenter", "focus", "click"]) {
     shortcut.addEventListener(type, () => {
@@ -409,7 +423,7 @@ for (const shortcut of shortcuts) {
     });
   }
 }
-light(shortcuts[0]);
+light(activeShortcut);
 if (!still) {
   once(keySection, () => {
     let next = 1;
