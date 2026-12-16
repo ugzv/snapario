@@ -8,14 +8,6 @@ namespace Snapario.Capture;
 /// <summary>A picture of a screen or a window, and how many of its pixels make a point.</summary>
 sealed record Shot(PixelImage Image, double Scale, double? CornerRadius = null)
 {
-    /// <summary>The part of this shot inside <paramref name="rect"/>, in points from the shot's top left.</summary>
-    public Shot? Cut(Rect rect)
-    {
-        var pixels = new Rect((rect.MinX * Scale).Rounded(), (rect.MinY * Scale).Rounded(),
-            (rect.Width * Scale).Rounded(), (rect.Height * Scale).Rounded());
-        return Image.Cropping(pixels) is PixelImage part ? new Shot(part, Scale) : null;
-    }
-
     /// <summary>
     /// A window shot may come from a different display density. Never stretch a changed window to
     /// fit an old selection. Both rects are desktop pixels.
@@ -53,12 +45,48 @@ static class ScreenShooter
     /// </summary>
     static readonly bool ShowsOwnWindows = Environment.GetEnvironmentVariable("SNAPARIO_CHECK") is { Length: > 0 };
 
-    /// <summary>Each display as it looks now, without the pointer.</summary>
-    public static Shot? Display(Screen screen) =>
-        Grab(screen.Bounds) is PixelImage image ? new Shot(image, screen.Scale) : null;
+    /// <summary>Part or all of one display as it looks now, without the pointer.</summary>
+    public static Task<Shot?> Display(Screen screen, Rect? area = null) =>
+        Take(() => Grab(area ?? screen.Bounds) is PixelImage image ? new Shot(image, screen.Scale) : null);
+
+    static readonly HashSet<IntPtr> printing = [];
+
+    /// <summary>
+    /// PrintWindow asks the other app to paint. It may never return. Keep at most one call
+    /// outstanding for a window, even if the person starts another capture.
+    /// </summary>
+    public static Task<Shot?> Window(IntPtr window, Rect? expected = null) => Take(() =>
+    {
+        lock (printing) if (!printing.Add(window)) return null;
+        try
+        {
+            if (expected is Rect bounds && WindowProbe.Bounds(window) != bounds) return null;
+            return Print(window);
+        }
+        finally { lock (printing) printing.Remove(window); }
+    });
+
+    static async Task<Shot?> Take(Func<Shot?> shoot)
+    {
+        var task = Task.Run(() =>
+        {
+            try { return shoot(); }
+            catch (Exception e)
+            {
+                Trail.Note($"[capture] Could not take a picture: {e.Message}");
+                return null;
+            }
+        });
+        try { return await task.WaitAsync(TimeSpan.FromMilliseconds(800)); }
+        catch (TimeoutException)
+        {
+            Trail.Note("[capture] A picture did not arrive in time");
+            return null;
+        }
+    }
 
     /// <summary>Part of the desktop, in desktop pixels, at the scale of the display it is on.</summary>
-    public static PixelImage? Grab(Rect desktop)
+    static PixelImage? Grab(Rect desktop)
     {
         var r = desktop.Integral();
         int w = (int)r.Width, h = (int)r.Height;
@@ -75,7 +103,7 @@ static class ScreenShooter
     /// One window by itself: nothing in front of it, no shadow, and clear corners where Windows 11
     /// rounds them.
     /// </summary>
-    public static Shot? Window(IntPtr window)
+    static Shot? Print(IntPtr window)
     {
         if (!IsWindow(window) || !GetWindowRect(window, out var outer)) return null;
         var frame = WindowProbe.Frame(window);

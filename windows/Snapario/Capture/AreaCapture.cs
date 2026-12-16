@@ -25,11 +25,6 @@ sealed class AreaCapture
     FrozenScreens? frozen;
     /// <summary>The selection now waiting for the screens to be frozen, if one is.</summary>
     Guid? freezing;
-    /// <summary>
-    /// How long it waits before opening on the live screen instead, so a stalled capture
-    /// service never leaves the shortcut dead.
-    /// </summary>
-    static readonly TimeSpan FreezeLimit = TimeSpan.FromSeconds(1);
     /// <summary>The last thing captured, so it can be captured again.</summary>
     (Pick Pick, Screen Screen)? last;
     List<SelectionPanel> panels = [];
@@ -119,22 +114,7 @@ sealed class AreaCapture
         // Windows cannot move under the overlay, so one reading serves every hover.
         var windows = WindowProbe.AppWindows(popups: true);
 
-        // The frozen screens or the limit, whichever comes first, opens it, once.
-        void Open(FrozenScreens taken)
-        {
-            if (freezing != turn) return;
-            freezing = null;
-            frozen = taken;
-            Show(windows);
-        }
-        _ = Wait();
         _ = Freeze();
-
-        async Task Wait()
-        {
-            await Task.Delay(FreezeLimit);
-            Open(new FrozenScreens(windows));
-        }
 
         async Task Freeze()
         {
@@ -145,7 +125,10 @@ sealed class AreaCapture
                 Debug.WriteLine($"Freezing failed: {e}");
                 taken = new FrozenScreens(windows);
             }
-            Open(taken);
+            if (freezing != turn) return;
+            freezing = null;
+            frozen = taken;
+            Show(windows);
         }
     }
 
@@ -154,32 +137,33 @@ sealed class AreaCapture
         var batch = new SelectionState.Collection();
         try
         {
-            panels = screens.Select(screen => new SelectionPanel(screen, windows, frozen?.Image(screen), batch, Events(screen))).ToList();
+            // Keep each panel as it is made, so failure on a later display releases all of them.
+            foreach (var screen in screens)
+                panels.Add(new SelectionPanel(screen, windows, frozen?.Image(screen), batch, Events(screen)));
+            Choose(selectingForRecording);
+            GetCursorPos(out var at);
+            var pointer = new Point(at.X, at.Y);
+            foreach (var each in panels)
+            {
+                each.View.Opened(each.Contains(pointer) ? each.Screen.ToPoints(pointer) : null);
+                each.Show();
+            }
+            (panels.FirstOrDefault(p => p.Contains(pointer)) ?? panels.FirstOrDefault())?.MakeKey();
+            foreach (var each in panels) each.View.PlaceBar();
+            foreach (var each in panels) LookAt(each);
+            Watch();
         }
         catch (Exception e)
         {
             // A selection that cannot open must not leave the shortcut dead.
-            Debug.WriteLine($"The selection could not open: {e}");
+            Trail.Note($"[capture] The selection could not open: {e}");
             foreach (var made in panels) made.Dispose();
             panels = [];
             frozen = null;
             selectingForRecording = false;
+            GiveBackKeyboard();
             App.Beep();
-            return;
         }
-        Choose(selectingForRecording);
-        GetCursorPos(out var at);
-        var pointer = new Point(at.X, at.Y);
-        foreach (var each in panels)
-        {
-            each.View.Opened(each.Contains(pointer) ? each.Screen.ToPoints(pointer) : null);
-            each.Show();
-        }
-        // Keyed without activating Snapario's other windows, so the keyboard works.
-        (panels.FirstOrDefault(p => p.Contains(pointer)) ?? panels.FirstOrDefault())?.MakeKey();
-        foreach (var each in panels) each.View.PlaceBar();
-        foreach (var each in panels) LookAt(each);
-        Watch();
     }
 
     /// <summary>
@@ -385,7 +369,6 @@ sealed class AreaCapture
         }
         if (forRecording)
         {
-            GiveBackKeyboard();
             Prepare(pick, screen);
             return;
         }
@@ -434,10 +417,10 @@ sealed class AreaCapture
         switch (pick)
         {
             case AreaPick area:
-                var image = await Task.Run(() => ScreenShooter.Grab(place));
-                return image is null ? null : Taken.From(new Shot(image, screen.Scale).Isolated(area.Frame), place, frame: area.Frame);
+                var image = await ScreenShooter.Display(screen, place);
+                return image is null ? null : Taken.From(image.Isolated(area.Frame), place, frame: area.Frame);
             case WindowPick window:
-                var shot = await Task.Run(() => ScreenShooter.Window(Hwnd.Of(window.Id)));
+                var shot = await ScreenShooter.Window(Hwnd.Of(window.Id));
                 return shot is null ? null : Taken.From(shot, place, window.Id);
         }
         return null;
@@ -524,7 +507,9 @@ sealed class AreaCapture
                 RecordingChanged?.Invoke();
             });
         session = started;
-        started.Present();
+        var keyboard = before;
+        before = IntPtr.Zero;
+        started.Present(keyboard);
     }
 
     /// <summary>The click-through check presses a choice of the selection's bar by its name, such as "Window" or "Cancel".</summary>

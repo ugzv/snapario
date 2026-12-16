@@ -39,14 +39,16 @@ static class RecordingPlace
 sealed class RecordingBar : Window
 {
     static RecordingBar? shared;
-    static readonly Color Red = Color.FromArgb(255, 255, 69, 58);
+    static readonly Color Red = Color.FromArgb(255, 208, 48, 41);
+    const double ButtonHeight = 34;
 
     /// <summary>The space between the bar and the place it belongs to, in points.</summary>
     const double Gap = 12;
 
     RecordingSession? session;
+    IntPtr keyboardOwner;
     Core.Rect area;
-    readonly Border content = new() { Padding = new Thickness(8), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+    readonly Border content = new() { Padding = new Thickness(9), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     readonly DispatcherQueueTimer clockTimer;
     TextBlock? clock;
     Button? start;
@@ -54,10 +56,10 @@ sealed class RecordingBar : Window
     bool placedAgain;
 
     /// <summary>Puts the bar up beside <paramref name="area"/> (desktop pixels), ready to start.</summary>
-    public static void Present(Core.Rect area, RecordingSession session)
+    public static void Present(Core.Rect area, RecordingSession session, IntPtr keyboard)
     {
         shared ??= new RecordingBar();
-        shared.Attach(area, session);
+        shared.Attach(area, session, keyboard);
     }
 
     /// <summary>Shows the session's phase again, as it changed.</summary>
@@ -80,7 +82,7 @@ sealed class RecordingBar : Window
         // Round corners, where Windows has them.
         var round = 2;
         DwmSetWindowAttribute(this.Handle(), DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int));
-        var root = new Grid { RequestedTheme = ElementTheme.Dark, Background = new SolidColorBrush(Color.FromArgb(0x59, 0, 0, 0)) };
+        var root = new Grid { RequestedTheme = ElementTheme.Dark, Background = new SolidColorBrush(Color.FromArgb(232, 26, 27, 31)) };
         root.Children.Add(content);
         // Return starts; Escape leaves, and only before recording: it never throws away.
         root.KeyDown += OnKeyDown;
@@ -91,10 +93,11 @@ sealed class RecordingBar : Window
         clockTimer.Tick += (_, _) => UpdateClock();
     }
 
-    void Attach(Core.Rect area, RecordingSession session)
+    void Attach(Core.Rect area, RecordingSession session, IntPtr keyboard)
     {
         this.area = area;
         this.session = session;
+        keyboardOwner = keyboard;
         lastSize = Core.Size.Zero;
         placedAgain = false;
         Build();
@@ -105,6 +108,7 @@ sealed class RecordingBar : Window
     void Detach()
     {
         clockTimer.Stop();
+        MakeActive(false);
         session = null;
         clock = null;
         start = null;
@@ -121,7 +125,14 @@ sealed class RecordingBar : Window
         var hwnd = this.Handle();
         var style = GetWindowLongPtr(hwnd, GWL_EXSTYLE);
         SetWindowLongPtr(hwnd, GWL_EXSTYLE, active ? style & ~WS_EX_NOACTIVATE : style | WS_EX_NOACTIVATE);
-        if (!active) return;
+        if (!active)
+        {
+            // NOACTIVATE only affects future clicks. Return the keys now, unless the
+            // person already switched apps while the recorder was getting ready.
+            if (GetForegroundWindow() == hwnd && IsWindow(keyboardOwner)) SetForegroundWindow(keyboardOwner);
+            keyboardOwner = IntPtr.Zero;
+            return;
+        }
         Activate();
         start?.Focus(FocusState.Programmatic);
     }
@@ -151,7 +162,7 @@ sealed class RecordingBar : Window
         start = null;
         // The place a bar belongs depends on the phase, so it is worked out again.
         lastSize = Core.Size.Zero;
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Height = 30 };
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Height = ButtonHeight };
         if (session.Phase == RecordingPhase.Ready && !session.Starting)
         {
             clockTimer.Stop();
@@ -163,14 +174,13 @@ sealed class RecordingBar : Window
             }, () => session.Start());
             AutomationProperties.SetAutomationId(start, "recordStart");
             // Return then works at once, as the bar opens: the button is what holds the keyboard.
-            start.Loaded += (_, _) => start.Focus(FocusState.Programmatic);
+            start.Loaded += (sender, _) => ((Button)sender).Focus(FocusState.Programmatic);
             row.Children.Add(start);
             row.Children.Add(Neutral(Label("Cancel", weight: Microsoft.UI.Text.FontWeights.Medium), () => session.Cancel(), null));
-            MakeActive(true);
         }
         else if (session.Phase == RecordingPhase.Recording && session.Since is DateTimeOffset since)
         {
-            var dot = new Ellipse { Width = 10, Height = 10, Fill = new SolidColorBrush(Red), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            var dot = new Ellipse { Width = 10, Height = 10, Fill = new SolidColorBrush(Color.FromArgb(255, 255, 95, 89)), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
             Pulse(dot);
             // The running time is what says it has started.
             // Digits all as wide as each other, so the time does not jitter as it counts.
@@ -203,7 +213,7 @@ sealed class RecordingBar : Window
             row.Children.Add(new ProgressRing { Width = 16, Height = 16, IsActive = true, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
             row.Children.Add(Label(session.Starting ? "Starting…" : "Saving…"));
             row.Children.Add(new Border { Width = 2 });
-            if (session.Phase != RecordingPhase.Ready) MakeActive(false);
+            MakeActive(false);
         }
         content.Child = row;
         // Its buttons have their full size only once they are loaded: a first guess now, then again.
@@ -293,9 +303,9 @@ sealed class RecordingBar : Window
         var button = new Button
         {
             Content = content,
-            Height = 30,
+            Height = ButtonHeight,
             Padding = new Thickness(14, 0, 14, 0),
-            CornerRadius = new CornerRadius(15),
+            CornerRadius = new CornerRadius(ButtonHeight / 2),
             BorderThickness = new Thickness(0),
             Foreground = new SolidColorBrush(Colors.White),
             Template = Plain.Value,
@@ -315,8 +325,8 @@ sealed class RecordingBar : Window
     static Button Neutral(object content, Action click, string? tip)
     {
         var button = Chrome.Quiet(content, click);
-        button.Height = 30;
-        button.CornerRadius = new CornerRadius(15);
+        button.Height = ButtonHeight;
+        button.CornerRadius = new CornerRadius(ButtonHeight / 2);
         if (tip is not null) ToolTipService.SetToolTip(button, tip);
         return button;
     }

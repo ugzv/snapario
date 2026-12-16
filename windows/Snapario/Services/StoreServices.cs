@@ -55,25 +55,24 @@ sealed class Board : IBoard
     public void SetFiles(IReadOnlyList<string> files)
     {
         var package = Package();
-        package.SetStorageItems(Items(files));
+        OfferFiles(package, files);
         Put(package, history: true);
     }
 
     public long SetPicture(string file, byte[] png)
     {
         var package = Package();
-        package.SetStorageItems(Items([file]));
+        OfferFiles(package, [file]);
         package.SetBitmap(RandomAccessStreamReference.CreateFromStream(Stream(png)));
         Put(package, history: true);
-        // Kept on the clipboard after Snapario quits.
-        Clipboard.Flush();
+        // Quit flushes outstanding offers. Flushing here would block on all their providers.
         return ChangeCount;
     }
 
     public long SetHeldPicture(string file, Func<byte[]?> provide)
     {
         var package = Package();
-        package.SetStorageItems(Items([file]));
+        OfferFiles(package, [file]);
         // Drawn only when an app asks for it, which can be on any thread.
         package.SetDataProvider(StandardDataFormats.Bitmap, request =>
         {
@@ -104,22 +103,29 @@ sealed class Board : IBoard
     static void Put(DataPackage package, bool history) =>
         Clipboard.SetContentWithOptions(package, new ClipboardContentOptions { IsAllowedInHistory = history, IsRoamable = false });
 
-    static List<IStorageItem> Items(IEnumerable<string> files) =>
-        files.Select(f => (IStorageItem)StorageFile.GetFileFromPathAsync(f).AsTask().GetAwaiter().GetResult()).ToList();
-
-    static InMemoryRandomAccessStream Stream(byte[] bytes)
+    // Resolving a path can wait on a cloud drive. Publish the formats at once, then resolve
+    // the files only if an app actually asks to paste them.
+    static void OfferFiles(DataPackage package, IReadOnlyList<string> files)
     {
-        var stream = new InMemoryRandomAccessStream();
-        using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
+        package.SetDataProvider(StandardDataFormats.StorageItems, async request =>
         {
-            writer.WriteBytes(bytes);
-            writer.StoreAsync().AsTask().GetAwaiter().GetResult();
-            writer.FlushAsync().AsTask().GetAwaiter().GetResult();
-            writer.DetachStream();
-        }
-        stream.Seek(0);
-        return stream;
+            var deferral = request.GetDeferral();
+            try
+            {
+                var items = new List<IStorageItem>(files.Count);
+                foreach (var file in files)
+                    items.Add(await StorageFile.GetFileFromPathAsync(file).AsTask().ConfigureAwait(false));
+                request.SetData(items);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or COMException)
+            {
+                Trail.Note($"[clipboard] Could not supply files: {e.HResult}");
+            }
+            finally { deferral.Complete(); }
+        });
     }
+
+    static IRandomAccessStream Stream(byte[] bytes) => new MemoryStream(bytes, writable: false).AsRandomAccessStream();
 }
 
 /// <summary>Sends a file to the Recycle Bin without asking, as the Mac moves it to the Trash.</summary>

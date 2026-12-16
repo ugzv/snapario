@@ -101,7 +101,7 @@ sealed class SelectionMarking
     {
         if (press is not Point start || state.Marking is not { } marking) return;
         press = null;
-        Rect? drawn = marking.Draft is not null ? Box(start, point, snapping) : null;
+        var drawn = Box(start, point, snapping);
         marking.Draft = null;
         if (drawn is Rect box && box.Width > SelectionView.MinSide && box.Height > SelectionView.MinSide)
         {

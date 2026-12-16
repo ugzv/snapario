@@ -17,7 +17,7 @@ sealed class FrozenScreens
     /// Windows picked whole: at first the one under the pointer and the front one, which are the
     /// ones that can be showing something passing.
     /// </summary>
-    readonly Dictionary<uint, Shot> windows = [];
+    readonly Dictionary<uint, Task<Shot?>> windows = [];
     Dictionary<uint, Task<Shot?>> pending = [];
 
     /// <summary>With nothing taken yet.</summary>
@@ -42,19 +42,12 @@ sealed class FrozenScreens
         if (windows.FirstOrDefault(w => w.Bounds.Contains(at)) is { } under) likely.Add(under.Handle);
         if (windows.FirstOrDefault() is { } front) likely.Add(front.Handle);
 
-        var displays = screens.Select(screen => (Id: screen.DisplayId(), Shot: Task.Run(() => Safe(() => ScreenShooter.Display(screen))))).ToList();
-        var picked = likely.Select(handle => (Id: Hwnd.Id(handle), Shot: Task.Run(() => Safe(() => ScreenShooter.Window(handle))))).ToList();
+        var displays = screens.Select(screen => (Id: screen.DisplayId(), Shot: ScreenShooter.Display(screen))).ToList();
+        // A slow app must not hold up the picker or cost it the frozen display.
+        foreach (var handle in likely) frozen.windows[Hwnd.Id(handle)] = ScreenShooter.Window(handle);
         foreach (var display in displays) if (await display.Shot is { } shot) frozen.screens[display.Id] = shot;
-        foreach (var window in picked) if (await window.Shot is { } shot) frozen.windows[window.Id] = shot;
-        Debug.WriteLine($"Froze {frozen.screens.Count} screens and {frozen.windows.Count} windows in {started.ElapsedMilliseconds} ms");
+        Debug.WriteLine($"Froze {frozen.screens.Count} screens in {started.ElapsedMilliseconds} ms");
         return frozen;
-    }
-
-    /// <summary>A picture that cannot be taken is none, and never stops the others.</summary>
-    static Shot? Safe(Func<Shot?> take)
-    {
-        try { return take(); }
-        catch (Exception) { return null; }
     }
 
     public Shot? Of(Screen screen) => screens.GetValueOrDefault(screen.DisplayId());
@@ -68,19 +61,12 @@ sealed class FrozenScreens
         return Picture(id);
     }
 
-    public async Task<Shot?> Picture(uint id)
+    public Task<Shot?> Picture(uint id)
     {
         if (windows.TryGetValue(id, out var shot)) return shot;
-        if (!Sources.TryGetValue(id, out var source)) return null;
-        if (pending.TryGetValue(id, out var task)) return await task;
-        task = Task.Run(() =>
-        {
-            // A popup may have closed, or an app moved, since the freeze.
-            if (WindowProbe.Bounds(source.Handle) != source.Bounds) return null;
-            return Safe(() => ScreenShooter.Window(source.Handle));
-        });
-        pending[id] = task;
-        return await task;
+        if (!Sources.TryGetValue(id, out var source)) return Task.FromResult<Shot?>(null);
+        if (pending.TryGetValue(id, out var task)) return task;
+        return pending[id] = ScreenShooter.Window(source.Handle, source.Bounds);
     }
 
     /// <summary>The picture a pick stands for, or null when it was not on screen.</summary>
@@ -93,8 +79,15 @@ sealed class FrozenScreens
         {
             case WindowPick window:
                 if (await Picture(window.Id) is { } whole) return Taken.From(whole, window.Bounds, window.Id);
-                // A vanished menu can still be recovered from the frozen display.
-                if (!(Sources.TryGetValue(window.Id, out var gone) && !gone.IsOrdinary)) return null;
+                // A visible window can still be recovered from the frozen display. Never
+                // substitute another app's pixels for an obscured window.
+                if (!Sources.TryGetValue(window.Id, out var gone)) return null;
+                if (gone.IsOrdinary)
+                {
+                    if (Sources.Values.TakeWhile(w => w.Handle != gone.Handle).Any(w => w.Bounds.Intersects(window.Bounds))) return null;
+                    return Of(screen)?.Portion(window.Bounds, screen.Bounds) is Shot visible
+                        ? Taken.From(visible, window.Bounds, window.Id) : null;
+                }
                 rect = screen.ToPoints(window.Bounds).Intersection(screen.Whole());
                 frame = new CaptureFrame(CaptureFrame.Backgrounds.Adaptive);
                 source = null;
@@ -110,7 +103,8 @@ sealed class FrozenScreens
         Shot? cut = null;
         if (source is uint id && Sources.TryGetValue(id, out var from))
             cut = (await Picture(id))?.Portion(place, from.Bounds);
-        cut ??= Of(screen)?.Cut(rect);
+        // Use the very same pixel edges as the preview and Capture Again, even at 125% DPI.
+        cut ??= Of(screen)?.Portion(place, screen.Bounds);
         return cut is null ? null : Taken.From(cut.Isolated(frame), place, frame: frame);
     }
 }

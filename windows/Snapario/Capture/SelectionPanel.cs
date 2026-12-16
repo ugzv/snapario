@@ -46,7 +46,7 @@ sealed class SelectionPanel : IDisposable
     public bool IsClosed { get; private set; }
 
     readonly int width, height;
-    IntPtr memory, bitmap, bits;
+    IntPtr memory, bitmap, previousBitmap;
     SKSurface? surface;
     DispatcherQueueTimer? frames;
     bool dirty, tracking, leaving;
@@ -64,12 +64,20 @@ sealed class SelectionPanel : IDisposable
             (int)screen.Bounds.X, (int)screen.Bounds.Y, width, height, IntPtr.Zero, IntPtr.Zero, GetModuleHandle(null), IntPtr.Zero);
         if (Handle == IntPtr.Zero) throw new InvalidOperationException("The selection window could not be made.");
         ScreenShooter.Hide(Handle);
-        panels[Handle] = this;
-        MakeBitmap();
-        View = new SelectionView(this, screen, windows, still, batch, events);
-        frames = App.Current!.Queue.CreateTimer();
-        frames.Interval = TimeSpan.FromMilliseconds(15);
-        frames.Tick += (_, _) => Tick();
+        try
+        {
+            MakeBitmap();
+            View = new SelectionView(this, screen, windows, still, batch, events);
+            frames = App.Current!.Queue.CreateTimer();
+            frames.Interval = TimeSpan.FromMilliseconds(15);
+            frames.Tick += (_, _) => Tick();
+            panels[Handle] = this;
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
     }
 
     static void Register()
@@ -95,11 +103,13 @@ sealed class SelectionPanel : IDisposable
         {
             memory = CreateCompatibleDC(screen);
             var header = new BITMAPINFOHEADER { biSize = Marshal.SizeOf<BITMAPINFOHEADER>(), biWidth = width, biHeight = -height, biPlanes = 1, biBitCount = 32 };
-            bitmap = CreateDIBSection(screen, ref header, 0, out bits, IntPtr.Zero, 0);
+            bitmap = CreateDIBSection(screen, ref header, 0, out var bits, IntPtr.Zero, 0);
             if (bitmap == IntPtr.Zero) throw new InvalidOperationException("The selection's picture could not be made.");
-            SelectObject(memory, bitmap);
+            previousBitmap = SelectObject(memory, bitmap);
+            if (previousBitmap == IntPtr.Zero) throw new InvalidOperationException("The selection's bitmap could not be selected.");
             // Windows wants the colours already multiplied by the alpha, as this is.
-            surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul), bits, width * 4);
+            surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul), bits, width * 4)
+                ?? throw new InvalidOperationException("The selection's surface could not be made.");
         }
         finally { ReleaseDC(IntPtr.Zero, screen); }
     }
@@ -212,12 +222,13 @@ sealed class SelectionPanel : IDisposable
             DestroyWindow(window);
             surface?.Dispose();
             surface = null;
+            if (previousBitmap != IntPtr.Zero) SelectObject(memory, previousBitmap);
             if (bitmap != IntPtr.Zero) DeleteObject(bitmap);
             if (memory != IntPtr.Zero) DeleteDC(memory);
             bitmap = memory = IntPtr.Zero;
         });
         Handle = IntPtr.Zero;
-        View.Close();
+        View?.Close();
     }
 
     // Messages
@@ -242,6 +253,9 @@ sealed class SelectionPanel : IDisposable
 
     IntPtr? Receive(uint msg, IntPtr w, IntPtr l)
     {
+        // Use the keys that were down when the mouse moved, even if they have since come up.
+        const int MK_CONTROL = 0x8, MK_SHIFT = 0x4;
+        var control = ((long)w & MK_CONTROL) != 0;
         switch (msg)
         {
             case WM_ERASEBKGND:
@@ -255,7 +269,7 @@ sealed class SelectionPanel : IDisposable
                     var track = new TRACKMOUSEEVENT { cbSize = Marshal.SizeOf<TRACKMOUSEEVENT>(), dwFlags = TME_LEAVE, hwndTrack = Handle };
                     tracking = TrackMouseEvent(ref track);
                 }
-                View.MouseMoved(PointOf(l));
+                View.MouseMoved(PointOf(l), control);
                 return Done();
             case WM_MOUSELEAVE:
                 tracking = false;
@@ -263,10 +277,10 @@ sealed class SelectionPanel : IDisposable
                 return Done();
             case WM_LBUTTONDOWN:
                 SetCapture(Handle);
-                View.MouseDown(PointOf(l));
+                View.MouseDown(PointOf(l), control, ((long)w & MK_SHIFT) != 0);
                 return Done();
             case WM_LBUTTONUP:
-                View.MouseUp(PointOf(l));
+                View.MouseUp(PointOf(l), control);
                 if (GetCapture() == Handle) ReleaseCapture();
                 return Done();
             case WM_RBUTTONDOWN:

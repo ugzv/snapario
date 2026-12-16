@@ -33,6 +33,8 @@ sealed class ClipboardWatcher : IDisposable
     const int Tries = 4;
     readonly DispatcherQueueTimer wait;
     int triesLeft;
+    bool reading, disposed;
+    uint? lastRead;
 
     public ClipboardWatcher(Action<byte[], int, int> onImage)
     {
@@ -52,27 +54,52 @@ sealed class ClipboardWatcher : IDisposable
         wait.Start();
     }
 
-    void Check()
+    // GetClipboardData can wait for another program to render its bitmap. Neither that wait
+    // nor decoding a full display should keep a shortcut from reaching the picker.
+    async void Check()
     {
-        if (!OpenClipboard(MessageWindow.Shared.Handle))
+        if (reading)
         {
-            // Someone else has it open: look again in a moment.
-            if (--triesLeft > 0) wait.Start();
+            wait.Start();
             return;
         }
+        reading = true;
+        try
+        {
+            var result = await Task.Run(ReadPicture);
+            if (disposed) return;
+            if (result is null)
+            {
+                if (--triesLeft > 0) wait.Start();
+                return;
+            }
+            lastRead = result.Value.Revision;
+            if (result.Value.Png is { } bytes)
+                onImage(bytes, result.Value.Width, result.Value.Height);
+        }
+        finally { reading = false; }
+    }
+
+    (uint Revision, byte[]? Png, int Width, int Height)? ReadPicture()
+    {
+        if (!OpenClipboard(IntPtr.Zero)) return null;
+        uint revision;
         byte[]? data = null;
         try
         {
+            revision = GetClipboardSequenceNumber();
             // Only a bare image counts. Copied files are already files, and an image that comes
             // with text is a copy from a document or spreadsheet, not a capture.
-            if (IsClipboardFormatAvailable(CF_HDROP) || IsClipboardFormatAvailable(CF_UNICODETEXT)
+            if (revision == lastRead || IsClipboardFormatAvailable(CF_HDROP) || IsClipboardFormatAvailable(CF_UNICODETEXT)
                 || IsClipboardFormatAvailable(OwnMark) || privateFormats.Any(IsClipboardFormatAvailable)
-                || IsClipboardFormatAvailable(noHistory)) return;
+                || IsClipboardFormatAvailable(noHistory)) return (revision, null, 0, 0);
             data = Read(png) is byte[] encoded ? encoded : Dib(Read(CF_DIBV5) ?? Read(CF_DIB));
+            // Delayed rendering can itself advance the sequence and send a second notification.
+            revision = GetClipboardSequenceNumber();
         }
         finally { CloseClipboard(); }
-        if (data is null || PixelImage.Decode(data) is not PixelImage image) return;
-        if (image.Encoded(ImageFormat.Png) is byte[] pngData) onImage(pngData, image.Width, image.Height);
+        if (data is null || PixelImage.Decode(data) is not PixelImage image) return (revision, null, 0, 0);
+        return (revision, image.Encoded(ImageFormat.Png), image.Width, image.Height);
     }
 
     static byte[]? Read(uint format)
@@ -84,7 +111,9 @@ sealed class ClipboardWatcher : IDisposable
         if (pointer == IntPtr.Zero) return null;
         try
         {
-            var bytes = new byte[(int)GlobalSize(handle)];
+            var size = GlobalSize(handle);
+            if (size == 0 || size > (nuint)Array.MaxLength) return null;
+            var bytes = new byte[(int)size];
             Marshal.Copy(pointer, bytes, 0, bytes.Length);
             return bytes;
         }
@@ -113,6 +142,7 @@ sealed class ClipboardWatcher : IDisposable
 
     public void Dispose()
     {
+        disposed = true;
         RemoveClipboardFormatListener(MessageWindow.Shared.Handle);
         MessageWindow.Shared.ClipboardChanged -= Changed;
         wait.Stop();

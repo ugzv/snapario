@@ -21,12 +21,14 @@ sealed class SelectionBar
     /// <summary>Words in the bar: one line, or a heading with a quieter line under it.</summary>
     public sealed record Words(string Heading, string? Hint = null, double? Width = null) : Part;
 
-    const double CellWidth = 76, CellHeight = 54, Gap = 4, Padding = 6, Clear = 12, Corner = 20;
+    const double CellWidth = 76, CellHeight = 60, Gap = 4, Padding = 6, Clear = 12, Corner = 18;
     /// <summary>How tall the bar is, with the room round it.</summary>
     public const double Height = CellHeight + 2 * Padding + 2 * Clear;
-    static readonly SKColor Red = SKColors.Red;
+    static readonly SKColor Red = new(255, 95, 89);
+    static SKFont KeyFont => Drawing.Font(10.5, SKFontStyleWeight.Medium);
 
     readonly List<(Part Part, Rect Rect)> placed = [];
+    double scale = 1;
     /// <summary>The bar with the room round it for its shadow, in the screen's points.</summary>
     public Rect Frame { get; private set; }
     /// <summary>The titles of the choice the pointer is on and the one pressed: a bar is made anew each time, so only a name lasts.</summary>
@@ -93,7 +95,7 @@ sealed class SelectionBar
 
     static double WidthOf(Part part) => part switch
     {
-        Choice => CellWidth,
+        Choice choice => Math.Max(CellWidth, Math.Ceiling(Drawing.Width(choice.Key, KeyFont)) + 12),
         Separator => 1 + 2 * Gap,
         Words { Width: double width } => width,
         Words words => Drawing.Width(words.Heading, Drawing.Font(12.5, SKFontStyleWeight.Medium)) + 24,
@@ -108,26 +110,31 @@ sealed class SelectionBar
     {
         var inner = parts.Sum(WidthOf) + Gap * (parts.Count - 1) + 2 * Padding;
         var width = inner + 2 * Clear;
-        var height = Height;
-        var x = (screen.Width - width) / 2;
-        var y = atTop ? 40 : screen.Height - bottom - height;
-        Frame = new Rect(x, y, width, height);
+        // A portrait display at high DPI can have fewer points than the bar. Keep both
+        // end buttons on screen, with the same scale for drawing and hit testing.
+        scale = Math.Min(1, screen.Width / width);
+        var x = (screen.Width - width * scale) / 2;
+        var y = atTop ? 40 : screen.Height - bottom - Height * scale;
+        Frame = new Rect(x, y, width * scale, Height * scale);
         placed.Clear();
-        var left = x + Clear + Padding;
+        var left = Clear + Padding;
         foreach (var part in parts)
         {
             var w = WidthOf(part);
             var h = part is Separator ? 36 : CellHeight;
-            placed.Add((part, new Rect(left, y + Clear + Padding + (CellHeight - h) / 2, w, h)));
+            placed.Add((part, new Rect(left, Clear + Padding + (CellHeight - h) / 2, w, h)));
             left += w + Gap;
         }
     }
 
-    Rect Glass => Frame.Inset(Clear);
+    Point Local(Point point) => new((point.X - Frame.X) / scale, (point.Y - Frame.Y) / scale);
 
     /// <summary>The choice under a point, if there is one.</summary>
-    public Choice? At(Point point) =>
-        placed.FirstOrDefault(p => p.Part is Choice && p.Rect.Contains(point)).Part as Choice;
+    public Choice? At(Point point)
+    {
+        var local = Local(point);
+        return placed.FirstOrDefault(p => p.Part is Choice && p.Rect.Contains(local)).Part as Choice;
+    }
 
     public void Hover(Point? point) => hovered = point is Point p ? At(p)?.Title : null;
 
@@ -135,7 +142,7 @@ sealed class SelectionBar
     public bool Press(Point point)
     {
         pressed = At(point)?.Title;
-        return pressed is not null || Glass.Contains(point);
+        return pressed is not null || Holds(point);
     }
 
     /// <summary>Runs the choice the button was pressed and let go on, if it is enabled.</summary>
@@ -155,15 +162,18 @@ sealed class SelectionBar
         return true;
     }
 
-    public bool Holds(Point point) => Glass.Contains(point);
+    public bool Holds(Point point) => Frame.Inset(Clear * scale).Contains(point);
 
     public void Draw(SKCanvas canvas)
     {
-        var glass = Glass;
-        Drawing.Shadowed(canvas, glass, Corner, Drawing.Black(0.4), 14, 4);
-        using (var fill = Drawing.Fill(Drawing.Black(0.76)))
+        canvas.Save();
+        canvas.Translate((float)Frame.X, (float)Frame.Y);
+        canvas.Scale((float)scale);
+        var glass = new Rect(0, 0, Frame.Width / scale, Height).Inset(Clear);
+        Drawing.Shadowed(canvas, glass, Corner, Drawing.Black(0.32), 14, 4);
+        using (var fill = Drawing.Fill(new SKColor(26, 27, 31, 237)))
             canvas.DrawRoundRect(Drawing.R(glass), (float)Corner, (float)Corner, fill);
-        using (var edge = Drawing.Stroke(Drawing.White.Fade(0.14), 1))
+        using (var edge = Drawing.Stroke(Drawing.White.Fade(0.2), 1))
             canvas.DrawRoundRect(Drawing.R(glass.Inset(0.5)), (float)Corner - 0.5f, (float)Corner - 0.5f, edge);
 
         foreach (var (part, rect) in placed)
@@ -182,6 +192,7 @@ sealed class SelectionBar
                     break;
             }
         }
+        canvas.Restore();
     }
 
     static void DrawWords(SKCanvas canvas, Words words, Rect rect)
@@ -201,17 +212,18 @@ sealed class SelectionBar
     void DrawChoice(SKCanvas canvas, Choice choice, Rect rect)
     {
         var lit = choice.Enabled && choice.Title == hovered;
-        var back = choice.On ? 0.2 : lit ? (choice.Title == pressed ? 0.16 : 0.1) : 0;
+        var back = choice.On ? 0.17 : lit ? (choice.Title == pressed ? 0.16 : 0.1) : 0;
         if (back > 0)
         {
             using var fill = Drawing.Fill(Drawing.White.Fade(back));
-            canvas.DrawRoundRect(Drawing.R(rect), 14, 14, fill);
+            canvas.DrawRoundRect(Drawing.R(rect), 12, 12, fill);
         }
         var opacity = choice.Enabled ? 1 : 0.35;
         var ink = choice.On ? choice.Tint ?? Drawing.White : Drawing.White.Fade(0.85);
-        Glyphs.Draw(canvas, choice.Glyph, rect.MidX, rect.MinY + 14.5, 17, ink.Fade(ink.Alpha / 255.0 * opacity));
-        var title = Drawing.Font(11, choice.On ? SKFontStyleWeight.SemiBold : SKFontStyleWeight.Normal);
-        Drawing.Text(canvas, choice.Title, rect.MidX, rect.MinY + 36, title, Drawing.White.Fade(opacity), centered: true);
-        Drawing.Text(canvas, choice.Key, rect.MidX, rect.MinY + 48, Drawing.Font(9, SKFontStyleWeight.Medium), Drawing.White.Fade(0.55 * opacity), centered: true);
+        var top = rect.MinY + (choice.Key.Length == 0 ? 7 : 0);
+        Glyphs.Draw(canvas, choice.Glyph, rect.MidX, top + 15, 17, ink.Fade(ink.Alpha / 255.0 * opacity));
+        var title = Drawing.Font(12, choice.On ? SKFontStyleWeight.SemiBold : SKFontStyleWeight.Medium);
+        Drawing.Text(canvas, choice.Title, rect.MidX, top + 38, title, Drawing.White.Fade(opacity), centered: true);
+        Drawing.Text(canvas, choice.Key, rect.MidX, top + 52, KeyFont, Drawing.White.Fade(0.72 * opacity), centered: true);
     }
 }

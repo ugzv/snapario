@@ -33,10 +33,10 @@ sealed class RecordingSession(Rect area, CapturedWindow? window, IntPtr? windowH
     bool ended;
 
     /// <summary>Outlines the place and puts the bar beside it, ready to start.</summary>
-    public void Present()
+    public void Present(IntPtr keyboard)
     {
         outline = new RecordingOutline(area);
-        RecordingBar.Present(area, this);
+        RecordingBar.Present(area, this, keyboard);
         onChange();
     }
 

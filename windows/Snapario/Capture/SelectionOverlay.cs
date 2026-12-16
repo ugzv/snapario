@@ -148,7 +148,7 @@ sealed class SelectionOverlay
         var parts = new List<(double Width, Action<SKCanvas, double, double> Draw)>();
         if (target.Window is { } window)
         {
-            var icon = AppIcons.Of(window.Path);
+            var icon = AppIcons.Of(window.Path, invalidate);
             if (icon is not null) parts.Add((18, (c, x, y) => c.DrawImage(icon, new SKRect((float)x, (float)y - 9, (float)x + 18, (float)y + 9),
                 new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear))));
             var title = window.Name ?? "Window";
@@ -318,7 +318,8 @@ sealed class SelectionOverlay
     /// </summary>
     void Callout(SKCanvas canvas, Rect area, Point pointer, Rect bounds)
     {
-        var text = $"{(int)area.Width} × {(int)area.Height}";
+        var pixels = Pick.Pixels(screen.ToDesktop(area));
+        var text = $"{pixels.Width} × {pixels.Height}";
         if (state.Fit is not null)
         {
             TextLabel(canvas, text, LabelSpot(area, bounds, 62));
@@ -391,7 +392,7 @@ sealed class SelectionOverlay
         if (!labelled) return;
         var right = pointer.X + 110 < bounds.MaxX;
         var down = pointer.Y + 44 < bounds.MaxY;
-        var text = state.Recording ? "Drag an area" : $"{(int)pointer.X}, {(int)pointer.Y}";
+        var text = state.Recording ? "Drag an area" : $"{(pointer.X * screen.Scale).Rounded()}, {(pointer.Y * screen.Scale).Rounded()}";
         var width = Drawing.Width(text, Drawing.Font(11.5, SKFontStyleWeight.Medium)) + 22;
         var x = right ? pointer.X + 14 : pointer.X - 96;
         var y = down ? pointer.Y + 14 : pointer.Y - 38;

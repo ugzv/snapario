@@ -215,7 +215,7 @@ sealed class SelectionView
     {
         if (State.Marking is not null || Settling) return;
         State.Pointer = point;
-        State.OverBar = point is Point p && bar.Frame.Contains(p);
+        State.OverBar = point is Point p && bar.Holds(p);
         UpdateHover();
         PlaceBar();
     }
@@ -263,7 +263,7 @@ sealed class SelectionView
             return;
         }
         var all = window is not null && index == levels.Count - 1;
-        var candidate = SmartSelect.Cut(index, levels).Intersection(Bounds).Integral();
+        var candidate = SmartSelect.Cut(index, levels).Intersection(Bounds);
         var kind = levels[index].Kind;
         var found = !all && kind is ScreenBox.Kinds.Picture or ScreenBox.Kinds.Surface ? CardBounds(candidate, window) : null;
         var rect = found?.Rect ?? candidate;
@@ -305,7 +305,10 @@ sealed class SelectionView
     (Rect Rect, double Radius)? CardBounds(Rect near, Rect? within)
     {
         if (State.Recording || FrozenImage is null) return null;
-        if (SmartSelect.Card(near, FrozenImage, Bounds.Size) is not { } found) return null;
+        // The pixels stay frozen for this whole pick. A pointer crossing one photo can
+        // otherwise copy and scan millions of pixels on every mouse move.
+        if (card?.Near != near) card = (near, SmartSelect.Card(near, FrozenImage, Bounds.Size));
+        if (card?.Found is not { } found) return null;
         return (within ?? Bounds).Contains(found.Rect) ? found : null;
     }
 
@@ -318,7 +321,7 @@ sealed class SelectionView
 
     // Pointer events
 
-    public void MouseMoved(Point point)
+    public void MouseMoved(Point point, bool control)
     {
         if (!entered)
         {
@@ -329,7 +332,7 @@ sealed class SelectionView
         if (barPressed) return;
         if (leftDown)
         {
-            Dragged(point);
+            Dragged(point, control);
             return;
         }
         bar.Hover(point);
@@ -339,7 +342,7 @@ sealed class SelectionView
             return;
         }
         State.Pointer = point;
-        State.OverBar = bar.Frame.Contains(point);
+        State.OverBar = bar.Holds(point);
         marking?.Moved(point);
     }
 
@@ -363,9 +366,9 @@ sealed class SelectionView
     }
 
     /// <summary>Ctrl held lets an edge go anywhere.</summary>
-    static bool Snaps => Setting.On(Setting.SnapEdges) && !Ctrl;
+    static bool Snaps(bool control) => !control && Setting.On(Setting.SnapEdges);
 
-    public void MouseDown(Point point)
+    public void MouseDown(Point point, bool control, bool shift)
     {
         State.OptionHeld = Alt;
         if (!finished && (State.Marking is not null || !barHidden) && bar.Press(point))
@@ -376,11 +379,11 @@ sealed class SelectionView
         if (State.Marking is not null)
         {
             leftDown = true;
-            marking?.Pressed(point, Snaps);
+            marking?.Pressed(point, Snaps(control));
             return;
         }
         if (Settling) return;
-        if (Shift && !State.Recording && !State.Batch.Collecting)
+        if (shift && !State.Recording && !State.Batch.Collecting)
         {
             events.Collect(true);
             if (!State.Batch.Collecting) return;
@@ -398,15 +401,15 @@ sealed class SelectionView
             return;
         }
         leftDown = true;
-        drag = new Drag(point) { Snapping = Snaps };
+        drag = new Drag(point) { Snapping = Snaps(control) };
         pace = (0, Clock.Now);
     }
 
-    void Dragged(Point point)
+    void Dragged(Point point, bool control)
     {
         if (State.Marking is not null)
         {
-            marking?.Dragged(point, Snaps);
+            marking?.Dragged(point, Snaps(control));
             return;
         }
         if (drag is not { } d) return;
@@ -423,7 +426,7 @@ sealed class SelectionView
             pace = ((pace.Speed + speed) / 2, Clock.Now);
         }
         d.Corner = point;
-        d.Snapping = Snaps;
+        d.Snapping = Snaps(control);
         State.Target = null;
         State.Pointer = point;
         if (restedAt is Point rested && point.DistanceTo(rested) > 3) restedAt = null;
@@ -458,7 +461,8 @@ sealed class SelectionView
     void UpdateDrag()
     {
         if (drag is not { } d) return;
-        var raw = Rect.FromCorners(d.Anchor, d.Corner).Intersection(Bounds).Integral();
+        // A whole desktop pixel can be a fraction of a point. Round only in Pick.Pixels.
+        var raw = Rect.FromCorners(d.Anchor, d.Corner).Intersection(Bounds);
         var wasSettled = shownSettled;
         shownSettled = false;
         if (movingFrom is not null || !d.Snapping)
@@ -487,9 +491,9 @@ sealed class SelectionView
     /// <summary>What a release would take, with the outline of the card that is, if it is one.</summary>
     (Rect Rect, SelectionState.CaughtFit? Fit) Settled(SmartSelect.Crop crop, Drag d)
     {
-        if (card?.Near != crop.Rect) card = (crop.Rect, CardBounds(crop.Rect, WindowUnder(d.Press)));
-        if (card?.Found is { } found) return (found.Rect, new SelectionState.CaughtFit(found.Rect, found.Radius));
-        return (crop.Rect.Intersection(Bounds).Integral(), crop.Held is Rect held ? new SelectionState.CaughtFit(held) : null);
+        if (CardBounds(crop.Rect, WindowUnder(d.Press)) is { } found)
+            return (found.Rect, new SelectionState.CaughtFit(found.Rect, found.Radius));
+        return (crop.Rect.Intersection(Bounds), crop.Held is Rect held ? new SelectionState.CaughtFit(held) : null);
     }
 
     void EndDrag()
@@ -502,7 +506,7 @@ sealed class SelectionView
         State.Drag(null);
     }
 
-    public void MouseUp(Point point)
+    public void MouseUp(Point point, bool control)
     {
         if (barPressed)
         {
@@ -513,11 +517,13 @@ sealed class SelectionView
         leftDown = false;
         if (State.Marking is not null)
         {
-            marking?.Released(point, Snaps);
+            marking?.Released(point, Snaps(control));
             return;
         }
         if (State.WindowMode || drag is null) return;
         State.OptionHeld = Alt;
+        // On a quick release Windows can combine or skip the last mouse moves.
+        if (drag.Corner != point || drag.Snapping != Snaps(control)) Dragged(point, control);
         waiting?.Cancel();
         if (State.Area is not Rect shown || drag is not { } d)
         {
@@ -694,7 +700,7 @@ sealed class SelectionView
         if (Settling) return;
         State.OptionHeld = Alt;
         if (State.Area is null || drag is not { } d) return;
-        var snapping = Snaps;
+        var snapping = Snaps(Ctrl);
         if (d.Snapping == snapping) return;
         d.Snapping = snapping;
         UpdateDrag();

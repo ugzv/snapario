@@ -38,8 +38,6 @@ static partial class CaptureNative
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hwnd, int command);
     [DllImport("user32.dll")] public static extern bool BringWindowToTop(IntPtr hwnd);
     [DllImport("user32.dll")] public static extern IntPtr SetFocus(IntPtr hwnd);
-    [DllImport("user32.dll")] public static extern bool AttachThreadInput(uint from, uint to, bool attach);
-    [DllImport("kernel32.dll")] public static extern uint GetCurrentThreadId();
     [DllImport("gdi32.dll")] public static extern IntPtr GetStockObject(int index);
     [DllImport("user32.dll")] public static extern bool SetLayeredWindowAttributes(IntPtr hwnd, uint key, byte alpha, uint flags);
 
@@ -55,7 +53,6 @@ static partial class CaptureNative
     /// <summary>True while the key is down, whatever window has the keyboard.</summary>
     public static bool IsDown(int key) => (GetAsyncKeyState(key) & 0x8000) != 0;
 
-    public static bool Shift => IsDown(VK_SHIFT);
     public static bool Ctrl => IsDown(VK_CONTROL);
     public static bool Alt => IsDown(VK_MENU);
 
@@ -67,28 +64,16 @@ static partial class CaptureNative
     }
 
     /// <summary>
-    /// Brings a window of this app to the front with the keyboard, which Windows allows only to
-    /// the app that last had input. A shortcut's own message counts, and borrowing the input
-    /// of the window in front covers the rest.
+    /// The shortcut lets the picker ask for the keyboard. Keep input queues separate so a
+    /// window that stops answering cannot freeze the picker. AreaCapture.Watch handles refusal.
     /// </summary>
     public static void TakeForeground(IntPtr hwnd)
     {
-        var front = Platform.Native.GetForegroundWindow();
-        var frontThread = front == IntPtr.Zero ? 0 : Platform.Native.GetWindowThreadProcessId(front, out _);
-        var mine = GetCurrentThreadId();
-        var attached = frontThread != 0 && frontThread != mine && AttachThreadInput(mine, frontThread, true);
-        try
-        {
-            Platform.Native.SetWindowPos(hwnd, Platform.Native.HWND_TOPMOST, 0, 0, 0, 0,
-                Platform.Native.SWP_NOMOVE | Platform.Native.SWP_NOSIZE | Platform.Native.SWP_NOACTIVATE);
-            BringWindowToTop(hwnd);
-            Platform.Native.SetForegroundWindow(hwnd);
-            SetFocus(hwnd);
-        }
-        finally
-        {
-            if (attached) AttachThreadInput(mine, frontThread, false);
-        }
+        Platform.Native.SetWindowPos(hwnd, Platform.Native.HWND_TOPMOST, 0, 0, 0, 0,
+            Platform.Native.SWP_NOMOVE | Platform.Native.SWP_NOSIZE | Platform.Native.SWP_NOACTIVATE);
+        BringWindowToTop(hwnd);
+        Platform.Native.SetForegroundWindow(hwnd);
+        SetFocus(hwnd);
     }
 }
 

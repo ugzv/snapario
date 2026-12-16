@@ -24,14 +24,15 @@ public static class Program
             main.RedirectActivationToAsync(AppInstance.GetCurrent().GetActivatedEventArgs()).AsTask().Wait();
             return 0;
         }
-        main.Activated += (_, _) => App.Current?.ShowShelf();
-
         Application.Start(start =>
         {
             var context = new DispatcherQueueSynchronizationContext(DispatcherQueue.GetForCurrentThread());
             SynchronizationContext.SetSynchronizationContext(context);
-            _ = new App();
+            var app = new App();
+            // Redirected launches can arrive off the UI thread, even while the shelf is hidden.
+            main.Activated += (_, _) => app.Queue.TryEnqueue(app.ShowShelf);
         });
+        GC.KeepAlive(main);
         return 0;
     }
 }

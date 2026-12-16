@@ -31,7 +31,17 @@ static class Floating
         window.AppWindow.IsShownInSwitchers = false;
         var ex = GetWindowLongPtr(hwnd, GWL_EXSTYLE) | WS_EX_TOOLWINDOW;
         if (!takesFocus) ex |= WS_EX_NOACTIVATE;
+        if (!resizable)
+        {
+            // The presenter can leave a raised edge. It eats into the shelf and recording controls.
+            const long caption = 0x00C00000, thickFrame = 0x00040000;
+            const long windowEdge = 0x100, clientEdge = 0x200, staticEdge = 0x20000;
+            SetWindowLongPtr(hwnd, GWL_STYLE, GetWindowLongPtr(hwnd, GWL_STYLE) & ~(caption | thickFrame));
+            ex &= ~(windowEdge | clientEdge | staticEdge);
+        }
         SetWindowLongPtr(hwnd, GWL_EXSTYLE, ex & ~WS_EX_APPWINDOW);
+        const uint frameChanged = 0x20;
+        SetWindowPos(hwnd, IntPtr.Zero, 0, 0, 0, 0, frameChanged | SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOMOVE | SWP_NOSIZE);
         ScreenShooter.Hide(hwnd);
     }
 
