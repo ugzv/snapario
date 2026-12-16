@@ -59,10 +59,9 @@ public sealed class OwnClipboard
     /// files are taken and the image elsewhere. The clipboard watcher skips anything that
     /// carries a file. Nothing happens when the picture cannot be read.
     /// </summary>
-    public bool Put(string path, Guid item, bool forAgent, Action onPaste)
+    public bool Put(string path, Guid item, bool forAgent, Action onPaste, byte[]? png = null)
     {
-        byte[] png;
-        try { png = File.ReadAllBytes(path); }
+        try { png ??= File.ReadAllBytes(path); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         var change = board.SetPicture(path, png);
         if (change < 0) return false;

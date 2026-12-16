@@ -28,13 +28,16 @@ public sealed partial class ShelfStore
         await ui.Yield();
         await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         var image = capture.Image;
-        var png = await Task.Run(image.CapturePng);
-        await ui.Switch();
         var title = ShelfItem.CaptureTitle(window?.Title, null, window?.AppName);
+        var (png, saved) = await Task.Run(() =>
+        {
+            var bytes = image.CapturePng();
+            return (bytes, disk.Keep(bytes, image.Width, image.Height, title is null ? null : Naming.FileName(title)));
+        });
+        await ui.Switch();
         // The Mac marks the file as Retina by a point size below its pixel size. A PNG written
         // here carries none: the capture's own scale stays with the item's area.
-        if (disk.Keep(png, image.Width, image.Height, title is null ? null : Naming.FileName(title)) is not ShelfItem item)
-            return null;
+        if (saved is not ShelfItem item) return null;
         item.SourceApp = window?.AppName;
         item.SourceBundleID = window?.AppId;
         item.Title = title;
@@ -54,7 +57,7 @@ public sealed partial class ShelfStore
         {
             // A marked picture must wait for its marks. Otherwise paste can use the plain
             // picture until the dressed-up one replaces it (see ExportMade).
-            if (marks.Length == 0) PutOnClipboard(item, item.Url);
+            if (marks.Length == 0) PutOnClipboard(item, item.Url, png: png);
             else awaitingClipboard = (item.Id, ready, marks.Length == 1 ? "Copied with 1 mark." : $"Copied with {marks.Length} marks.");
         }
 

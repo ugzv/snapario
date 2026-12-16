@@ -77,6 +77,22 @@ public class StoreDiskTests
     });
 
     [Fact]
+    public Task SimultaneousCapturesWithTheSameTitleNeverReplaceEachOther() => StoreFixture.Run(async f =>
+    {
+        var pictures = await Task.WhenAll(Enumerable.Range(0, 12).Select(n => Task.Run(() =>
+        {
+            var png = StoreFixture.Png(30 + n, 20, SKColors.Red);
+            return (png, item: f.Disk.Keep(png, 30 + n, 20, "Inbox"));
+        })));
+        foreach (var (png, item) in pictures)
+        {
+            Assert.NotNull(item);
+            Assert.Equal(png, File.ReadAllBytes(item.Value.Url));
+        }
+        Assert.Equal(pictures.Length, Directory.GetFiles(f.Disk.Captures).Length);
+    });
+
+    [Fact]
     public Task ANewPictureIsSavedUnderAReadableNameAndAnItemIsMadeForIt() => StoreFixture.Run(f =>
     {
         var item = f.Disk.Keep(StoreFixture.Png(30, 20, SKColors.Red), 30, 20)!.Value;

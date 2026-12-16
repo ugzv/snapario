@@ -256,10 +256,10 @@ public sealed partial class ShelfStore
     }
 
     /// <summary>Puts an item on the clipboard. A paste of it counts as a use, like a drag.</summary>
-    public bool PutOnClipboard(ShelfItem item, string file, bool forAgent = false)
+    public bool PutOnClipboard(ShelfItem item, string file, bool forAgent = false, byte[]? png = null)
     {
         var id = item.Id;
-        if (Clipboard.Put(file, id, forAgent, () => MarkUsed([id]))) return true;
+        if (Clipboard.Put(file, id, forAgent, () => MarkUsed([id]), png)) return true;
         Show("Couldn’t copy the picture. Try again from the shelf.");
         return false;
     }

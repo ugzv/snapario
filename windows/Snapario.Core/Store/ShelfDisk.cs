@@ -140,16 +140,31 @@ public sealed class ShelfDisk
     /// </summary>
     public ShelfItem? Keep(byte[]? png, int width, int height, string? name = null, ShelfItem.Sources source = ShelfItem.Sources.Snapario)
     {
+        if (png is null) return null;
         var now = DateTimeOffset.Now;
+        string? owned = null;
         try
         {
             Directory.CreateDirectory(Captures);
-            var file = Unused(Captures, name ?? ShelfItem.TimeName("Screenshot", now), "png");
-            if (png is null) return null;
-            File.WriteAllBytes(file, png);
-            return new ShelfItem(file, ShelfItem.Kinds.Image, source, now, pixelWidth: width, pixelHeight: height, ownsFile: true);
+            name ??= ShelfItem.TimeName("Screenshot", now);
+            while (true)
+            {
+                var file = Unused(Captures, name, "png");
+                FileStream stream;
+                try { stream = File.Open(file, FileMode.CreateNew, FileAccess.Write, FileShare.None); }
+                // A clipboard image or another capture took the same name in the meantime.
+                catch (IOException) when (File.Exists(file)) { continue; }
+                owned = file;
+                using (stream) stream.Write(png);
+                return new ShelfItem(file, ShelfItem.Kinds.Image, source, now, pixelWidth: width, pixelHeight: height, ownsFile: true);
+            }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            try { if (owned is not null) File.Delete(owned); }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
+            return null;
+        }
     }
 
     public string NewRecording(DateTimeOffset date) => Unused(Captures, ShelfItem.TimeName("Recording", date), "mp4");
