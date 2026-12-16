@@ -117,11 +117,11 @@ struct SetRow: View {
                 .fill(.quaternary.opacity(wholeSetTargeted ? 0.9 : 0.45))
                 .animation(.easeOut(duration: 0.12), value: wholeSetTargeted)
         }
-        .task(id: group.items) {
+        .task(id: group.items, priority: .utility) {
             let items = group.items
             guard items.count > 1, items.contains(where: \.canStack) else { folded = []; return }
-            let similar = await Task.detached(priority: .utility) { ThumbnailCache.similar(in: items) }.value
-            if !Task.isCancelled { folded = similar }
+            let similar = await ThumbnailCache.similar(in: items)
+            if !Task.isCancelled, folded != similar { folded = similar }
         }
     }
 

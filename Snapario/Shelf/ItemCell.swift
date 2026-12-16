@@ -14,8 +14,14 @@ struct ItemCell: View {
 
     /// The screen's pixels to a point. It changes when the shelf moves to another screen.
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.accessibilityReduceMotion) private var calm
     /// The preview last made for this cell.
     @State private var made: ThumbnailCache.Made?
+
+    private struct Load: Equatable {
+        let request: ThumbnailCache.Request
+        let epoch: Int
+    }
 
     private var request: ThumbnailCache.Request {
         let size = item.trueSize(scale: 1)
@@ -25,34 +31,34 @@ struct ItemCell: View {
                 aspect: size.map { $0.width / $0.height }, largestCell: ShelfLayout.largestCell, scale: displayScale))
     }
 
-    /// The preview to draw. One made earlier shows at once, with no blank frame first, and
-    /// the last one stays up while a new one is made.
-    private var shown: ThumbnailCache.Made? {
-        ThumbnailCache.shared.cached(for: item.url, hiding: item.covered) ?? made
-    }
-
     /// The picture's shape and true size. The shape comes from the preview once there is
     /// one, so a video or a document, whose size is not on file, gets a cell of its own
     /// shape. A file icon has no shape to keep.
-    private var shape: CellShape {
+    private func shape(for shown: ThumbnailCache.Made?) -> CellShape {
         let trueSize = item.trueSize(scale: displayScale)
         if let shown { return CellShape(aspect: shown.isIcon ? 1 : shown.aspect, trueSize: shown.isIcon ? nil : trueSize) }
         return CellShape(aspect: trueSize.map { $0.width / $0.height } ?? 1, trueSize: trueSize)
     }
 
     var body: some View {
+        let request = request
+        let cache = ThumbnailCache.shared
+        // A cell may outlive its cache entry, but never reuse it across a change of covers.
+        let shown = cache.cached(for: request.url, hiding: request.hiding) ?? (made?.request == request ? made : nil)
+        let shape = shape(for: shown)
         // The layout picks the cell's size from the shape and the room in the row. The clip
         // trims the part of the picture that spills over.
         Thumbnail(made: shown, shape: shape)
-            .task(id: [AnyHashable(request), AnyHashable(ThumbnailCache.shared.epoch)]) {
-                let cache = ThumbnailCache.shared, request = request
+            .task(id: Load(request: request, epoch: cache.epoch)) {
                 var latest = await cache.preview(request)
-                made = latest
+                guard !Task.isCancelled else { return }
+                if made !== latest { made = latest }
                 // A file that just landed may not be whole yet: look again until it settles.
                 for wait in ThumbnailCache.rechecks where cache.isUnsettled(latest, for: request) {
                     guard (try? await Task.sleep(for: wait)) != nil else { return }
                     latest = await cache.preview(request)
-                    made = latest
+                    guard !Task.isCancelled else { return }
+                    if made !== latest { made = latest }
                 }
             }
             .clipShape(.rect(cornerRadius: corner))
@@ -132,14 +138,14 @@ struct ItemCell: View {
                 }
             }
             // It pops in as the drop or the paste lands.
-            .animation(.spring(duration: 0.35, bounce: 0.45), value: item.usedAt)
+            .animation(calm ? nil : .spring(duration: 0.28, bounce: 0.25), value: item.usedAt)
             .overlay {
                 RoundedRectangle(cornerRadius: corner)
                     .strokeBorder(ringed ? AnyShapeStyle(.tint) : AnyShapeStyle(.separator), lineWidth: ringed ? 2 : 0.5)
             }
             .shadow(color: .black.opacity(lifted ? 0.28 : 0.14), radius: lifted ? 5 : 1.5, y: lifted ? 2 : 0.5)
-            .scaleEffect(lifted ? Cells.lift : 1)
-            .animation(.spring(duration: 0.22, bounce: 0.3), value: lifted)
+            .scaleEffect(lifted && !calm ? Cells.lift : 1)
+            .animation(calm ? nil : .snappy(duration: 0.18), value: lifted)
             .animation(.easeOut(duration: 0.12), value: ringed)
             .zIndex(lifted ? 1 : 0)
             .overlay { CellMarker(id: item.id) }

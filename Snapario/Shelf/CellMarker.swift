@@ -11,12 +11,23 @@ struct CellMarker: NSViewRepresentable {
     func makeNSView(context: Context) -> MarkerView { MarkerView() }
 
     func updateNSView(_ view: MarkerView, context: Context) {
-        view.id = id
         view.line = line
+        guard view.id != id else { return }
+        Self.unregister(view)
+        view.id = id
         // A table is an object, so a default made by the dictionary's subscript is not kept.
         let table = Self.markers[id] ?? .weakObjects()
         table.add(view)
         Self.markers[id] = table
+    }
+
+    static func dismantleNSView(_ view: MarkerView, coordinator: ()) { unregister(view) }
+
+    private static func unregister(_ view: MarkerView) {
+        guard let id = view.id, let table = markers[id] else { return }
+        table.remove(view)
+        if table.count == 0 { markers[id] = nil }
+        view.id = nil
     }
 
     final class MarkerView: NSView {

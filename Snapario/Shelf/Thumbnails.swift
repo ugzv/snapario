@@ -14,21 +14,23 @@ import SwiftUI
         /// True when no preview could be made and this is the file's icon, which is shown
         /// whole and never cut to fill a cell.
         let isIcon: Bool
-        /// The pixels asked for on the longer side. A bigger cell or a sharper screen needs
-        /// a new preview; a smaller one reuses this.
-        let pixels: Int
+        let request: Request
         /// When the file was last changed, as the preview was made.
         let modified: Date?
 
-        init(image: NSImage, isIcon: Bool, pixels: Int, modified: Date?) {
+        init(image: NSImage, isIcon: Bool, request: Request, modified: Date?) {
             self.image = image
             self.isIcon = isIcon
-            self.pixels = pixels
+            self.request = request
             self.modified = modified
         }
 
         /// Width over height.
         var aspect: CGFloat { image.size.height > 0 ? image.size.width / image.size.height : 1 }
+
+        var cost: Int {
+            image.representations.reduce(0) { $0 + $1.pixelsWide * $1.pixelsHigh * 4 }
+        }
     }
 
     /// What it takes to make one preview.
@@ -43,7 +45,12 @@ import SwiftUI
     /// Goes up when files may have changed behind the shelf's back, so each picture on
     /// screen checks its file again.
     private(set) var epoch = 0
-    @ObservationIgnored private let cache = NSCache<NSString, Made>()
+    @ObservationIgnored private let cache: NSCache<NSString, Made> = {
+        let cache = NSCache<NSString, Made>()
+        cache.totalCostLimit = 32 * 1024 * 1024
+        cache.countLimit = 128
+        return cache
+    }()
     /// Previews being made now, so two askers share one piece of work.
     @ObservationIgnored private var making: [Request: Task<Made, Never>] = [:]
 
@@ -64,7 +71,9 @@ import SwiftUI
     /// A preview that is already made, for use where waiting is not possible. It may be a
     /// little out of date; `preview` checks.
     func cached(for url: URL, hiding: [HiddenArea] = []) -> Made? {
-        cache.object(forKey: Self.key(url, hiding))
+        guard let hit = cache.object(forKey: Self.key(url, hiding)),
+              hit.request.url == url, hit.request.hiding == hiding else { return nil }
+        return hit
     }
 
     /// True when a preview should be asked for again soon: the file may still be arriving.
@@ -77,19 +86,27 @@ import SwiftUI
     /// One made earlier is used again unless the file has changed since, more pixels are
     /// needed now, or it is an icon standing in for a picture that could not be read then.
     func preview(_ request: Request) async -> Made {
-        let key = Self.key(request.url, request.hiding)
-        let modified = (try? request.url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-        if let hit = cache.object(forKey: key), hit.pixels >= request.pixels, hit.modified == modified,
-           !(hit.isIcon && request.kind != .file) {
-            return hit
-        }
         if let running = making[request] { return await running.value }
-        let task = Task { await Self.make(request, modified: modified) }
+        let task = Task {
+            let modified = await Self.modificationDate(request.url)
+            if let hit = cached(for: request.url, hiding: request.hiding),
+               hit.request.pixels >= request.pixels, hit.modified == modified, !(hit.isIcon && request.kind != .file) {
+                return hit
+            }
+            let made = await Self.make(request, modified: modified)
+            // A small selection preview can finish after the full cell.
+            if let hit = cached(for: request.url, hiding: request.hiding), !hit.isIcon,
+               hit.modified == modified, hit.request.pixels >= request.pixels { return hit }
+            cache.setObject(made, forKey: Self.key(request.url, request.hiding), cost: made.cost)
+            return made
+        }
         making[request] = task
-        let made = await task.value
-        making[request] = nil
-        cache.setObject(made, forKey: key)
-        return made
+        defer { making[request] = nil }
+        return await task.value
+    }
+
+    @concurrent private static func modificationDate(_ url: URL) async -> Date? {
+        (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
     }
 
     private static func make(_ request: Request, modified: Date?) async -> Made {
@@ -111,11 +128,11 @@ import SwiftUI
         }
         return Made(
             image: image ?? NSWorkspace.shared.icon(forFile: request.url.path), isIcon: image == nil,
-            pixels: request.pixels, modified: modified)
+            request: request, modified: modified)
     }
 
     /// Compare a small, low-pass version in memory. Never read a protected original.
-    nonisolated static func similar(in items: [ShelfItem]) -> Set<UUID> {
+    @concurrent static func similar(in items: [ShelfItem]) async -> Set<UUID> {
         var samples: [UUID: [UInt8]] = [:]
         for item in items where item.canStack {
             if Task.isCancelled { return [] }

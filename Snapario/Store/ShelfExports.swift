@@ -54,9 +54,18 @@ final class ShelfExports {
         guard let screen = display(for: item) else { return result }
         let id = screen.displayID
         let now = Date()
-        desktops = desktops.filter { now.timeIntervalSince($0.value.time) < 60 }
-        let current = desktops[id] ?? Desktop(bounds: screen.frame.flippedOnMainScreen)
-        desktops[id] = current
+        let current: Desktop
+        if let prior = desktops[id], now.timeIntervalSince(prior.time) < 60 {
+            current = prior
+        } else {
+            current = Desktop(bounds: screen.frame.flippedOnMainScreen)
+            desktops[id] = current
+            // The last full-screen snapshot should also go away when captures stop.
+            Task { [weak current] in
+                try? await Task.sleep(for: .seconds(60))
+                if desktops[id] === current { desktops[id] = nil }
+            }
+        }
         if let image = await current.task.value {
             current.image = image
             result.wallpaper = image
@@ -72,7 +81,12 @@ final class ShelfExports {
     private var lastExport: Task<Void, Never>?
     private var ready: [UUID: URL] = [:]
     /// Each finished picture, small, for the hand during a drag.
-    private var faces: [UUID: CGImage] = [:]
+    private let faces: NSCache<NSUUID, CGImage> = {
+        let cache = NSCache<NSUUID, CGImage>()
+        cache.totalCostLimit = 12 * 1024 * 1024
+        cache.countLimit = 48
+        return cache
+    }()
     /// Each item's plain file under the name it goes out by, when that is not the file's own.
     private var clones: [UUID: URL] = [:]
     /// The newest remake under way for each item. While one runs, the picture on file is out
@@ -98,15 +112,15 @@ final class ShelfExports {
         guard Annotator.hasAdditions(item, options) else { return plain(item) }
         let made = Annotator.export(item, options, into: ShelfDisk.newExportFolder(for: item.id))
         if let made { ready[item.id] = made }
-        faces[item.id] = nil
+        faces.removeObject(forKey: item.id as NSUUID)
         return made
     }
 
     /// The finished picture, small. Made with the picture, or now when a drag came first.
     func face(of id: UUID) -> CGImage? {
-        if let face = faces[id] { return face }
+        if let face = faces.object(forKey: id as NSUUID) { return face }
         guard let file = ready[id], remaking[id] == nil, let face = Self.small(file) else { return nil }
-        faces[id] = face
+        faces.setObject(face, forKey: id as NSUUID, cost: face.bytesPerRow * face.height)
         return face
     }
 
@@ -162,7 +176,8 @@ final class ShelfExports {
             remaking[id] = nil
             let old = ready[id]
             ready[id] = made
-            faces[id] = face
+            if let face { faces.setObject(face, forKey: id as NSUUID, cost: face.bytesPerRow * face.height) }
+            else { faces.removeObject(forKey: id as NSUUID) }
             if let old, old != made { Self.discard(old) }
             done(made, options.desktopID)
         }
@@ -171,7 +186,7 @@ final class ShelfExports {
     /// Call when the item leaves the shelf.
     func forget(_ id: UUID) {
         remaking[id] = nil
-        faces[id] = nil
+        faces.removeObject(forKey: id as NSUUID)
         ready.removeValue(forKey: id).map(Self.discard)
         clones.removeValue(forKey: id).map(Self.discard)
     }
@@ -181,7 +196,7 @@ final class ShelfExports {
     func forgetAll() -> [UUID] {
         ready.values.forEach(Self.discard)
         ready = [:]
-        faces = [:]
+        faces.removeAllObjects()
         return Array(remaking.keys)
     }
 
