@@ -349,7 +349,7 @@ sealed partial class Check(string exe, string look)
                 Mouse.Click();
             }
             finally { Keyboard.Release(SPACE); }
-            var item = Wait(() => Items().FirstOrDefault(i => !before.Contains(i.Id)), 3);
+            var item = Wait(() => Items().FirstOrDefault(i => i.Kind == "image" && !before.Contains(i.Id)), 3);
             Expect(item?.Window is not null && item.Width == outer.Width && item.Height == outer.Height,
                 $"Space-click takes the visible window before its app answers ({item?.Width}×{item?.Height} for {outer.Width}×{outer.Height})");
         });
@@ -509,7 +509,8 @@ sealed partial class Check(string exe, string look)
             if (step == 3) Shot("recording");
         }
         Click(stop);
-        var video = Wait(() => Items().FirstOrDefault(i => !before.Contains(i.Id) && i.Kind == "video"), 15);
+        // The encoder has up to 20 seconds to finish, then Windows reads the file's dimensions.
+        var video = Wait(() => Items().FirstOrDefault(i => !before.Contains(i.Id) && i.Kind == "video"), 25);
         if (!Expect(video is not null, "a stopped recording lands on the shelf")) return;
         var file = new FileInfo(video!.Url);
         Expect(file.Exists && file.Length > 10_000 && IsMp4(file.FullName), $"as an MP4 with something in it ({(file.Exists ? file.Length : 0)} bytes)");
@@ -614,6 +615,13 @@ sealed partial class Check(string exe, string look)
 
     sealed record Item(Guid Id, string Kind, string Source, string Url, int? Width, int? Height, bool Used, int Marks, long? Window);
 
+    // Let Snapario replace the file while the check reads the previous version.
+    JsonNode? ReadJson(string name)
+    {
+        using var stream = File.Open(Path.Combine(data, name), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return JsonNode.Parse(stream);
+    }
+
     /// <summary>The shelf as Snapario saved it last.</summary>
     List<Item> Items()
     {
@@ -623,7 +631,7 @@ sealed partial class Check(string exe, string look)
             try
             {
                 if (!File.Exists(file)) return [];
-                if (JsonNode.Parse(File.ReadAllText(file)) is not JsonArray all) return [];
+                if (ReadJson("items.json") is not JsonArray all) return [];
                 return all.OfType<JsonObject>().Select(i => new Item(
                     Guid.Parse(i["id"]!.ToString()), i["kind"]?.ToString() ?? "", i["source"]?.ToString() ?? "", i["url"]?.ToString() ?? "",
                     (int?)i["pixelWidth"], (int?)i["pixelHeight"], i["usedAt"] is not null,
@@ -639,7 +647,7 @@ sealed partial class Check(string exe, string look)
 
     JsonObject? Settings(string file = "settings.json")
     {
-        try { return JsonNode.Parse(File.ReadAllText(Path.Combine(data, file))) as JsonObject; }
+        try { return ReadJson(file) as JsonObject; }
         catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { return null; }
     }
 
@@ -661,15 +669,16 @@ sealed partial class Check(string exe, string look)
     {
         // A shelf can be visible while WinUI replaces its accessibility tree during a landing.
         // Check the window itself before deciding to send the toggle shortcut.
-        IntPtr Handle() => Native.Windows(app.Id).FirstOrDefault(w => Native.Title(w) == "Snapario");
-        var handle = Wait(Handle, 0.3);
+        var handle = Wait(ShelfHandle, 0.3);
         if (handle == IntPtr.Zero)
         {
             Keyboard.TypeSimultaneously(CONTROL, ALT, SHIFT, KEY_S);
-            handle = Wait(Handle, 3);
+            handle = Wait(ShelfHandle, 3);
         }
         return handle == IntPtr.Zero ? null : Wait(() => automation.FromHandle(handle), 3);
     }
+
+    IntPtr ShelfHandle() => Native.Windows(app.Id).FirstOrDefault(w => Native.Title(w) == "Snapario");
 
     /// <summary>
     /// The tallest picture on the shelf, which leaves the most room beside its buttons, once the
@@ -678,9 +687,16 @@ sealed partial class Check(string exe, string look)
     AutomationElement? TallestPicture()
     {
         var shelf = SettledShelf();
-        if (shelf is null) return null;
+        var reopened = false;
         return Wait(() =>
         {
+            // After a drop the shelf can finish hiding just as we start aiming for the next picture.
+            if (!reopened && ShelfHandle() == IntPtr.Zero)
+            {
+                reopened = true;
+                shelf = SettledShelf();
+            }
+            if (shelf is null) return null;
             var bounds = shelf.BoundingRectangle;
             return shelf.FindAllDescendants(Find.ByAutomationId("item"))
                 .Where(p => p.BoundingRectangle.Height > 0 && bounds.Contains(Middle(p)))

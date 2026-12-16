@@ -80,6 +80,22 @@ public class StoreDiskTests
     });
 
     [Fact]
+    public Task SavingARecordingWhileTheAgentReadsKeepsBothSnapshots() => StoreFixture.Run(f =>
+    {
+        var old = new ShelfItem("first.png", ShelfItem.Kinds.Image, ShelfItem.Sources.Snapario, DateTimeOffset.Now);
+        var movie = new ShelfItem("next.mp4", ShelfItem.Kinds.Video, ShelfItem.Sources.Snapario, DateTimeOffset.Now);
+        f.Disk.Save([old]);
+        var file = Path.Combine(f.Disk.Folder, "items.json");
+        using var reader = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        f.Disk.Save([old, movie]);
+        Assert.Equal(new[] { old.Id, movie.Id }, f.Disk.Items().Select(i => i.Id));
+        using var snapshot = System.Text.Json.JsonDocument.Parse(reader);
+        Assert.Equal(1, snapshot.RootElement.GetArrayLength());
+        Assert.Equal(old.Id, snapshot.RootElement[0].GetProperty("id").GetGuid());
+        Assert.Empty(Directory.GetFiles(f.Disk.Folder, "*.tmp"));
+    });
+
+    [Fact]
     public Task AReaderNeverSeesAHalfWrittenListWhileTheAppSaves() => StoreFixture.Run(async f =>
     {
         var items = Enumerable.Range(0, 200).Select(n => new ShelfItem($"C:\\x\\{n}.png", ShelfItem.Kinds.File, ShelfItem.Sources.Dropped, DateTimeOffset.Now)).ToArray();

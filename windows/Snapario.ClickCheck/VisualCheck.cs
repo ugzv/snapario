@@ -101,7 +101,7 @@ sealed partial class Check
             {
                 try
                 {
-                    var all = JsonNode.Parse(File.ReadAllText(Path.Combine(data, "items.json")))!.AsArray();
+                    if (ReadJson("items.json") is not JsonArray all) return false;
                     var saved = all.OfType<JsonObject>().FirstOrDefault(i => Guid.Parse(i["id"]!.ToString()) == item!.Id);
                     return saved?["sourceHost"]?.ToString() == host;
                 }
