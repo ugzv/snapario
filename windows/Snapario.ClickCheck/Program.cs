@@ -275,7 +275,9 @@ sealed partial class Check(string exe, string look)
         var middle = new Point(badge.X + badge.Width / 2, badge.Y + badge.Height / 2);
         Mouse.MoveTo(middle with { Y = middle.Y - 20 });
         Mouse.MoveTo(middle);
-        Pause(0.4);
+        // A real capture excludes the picker, so screen sampling cannot see its highlight.
+        // Give the emulated CPU time to find the badge. Check the actual saved pixels below.
+        Thread.Sleep(Emulated ? Deadline(4) : TimeSpan.FromSeconds(0.4));
         Mouse.Click();
         var item = WaitForNew(before);
         if (!Expect(item is not null, "a click takes what is under it")) return;
@@ -423,6 +425,8 @@ sealed partial class Check(string exe, string look)
 
     void EditorMarksAndKeeps()
     {
+        // The shelf hides six seconds after a drop. In the VM that can be mid-aim.
+        if (Emulated) Wait(() => ShelfHandle() == IntPtr.Zero, 1.5);
         var picture = TallestPicture();
         if (!Expect(picture is not null, "the shelf has a picture to open")) return;
         var known = AppWindows().Select(w => w.Properties.NativeWindowHandle.ValueOrDefault).ToHashSet();
@@ -442,7 +446,11 @@ sealed partial class Check(string exe, string look)
         var from = new Point(middle.X - 160, middle.Y + 30);
         Mouse.MoveTo(from);
         if (!Expect(Wait(() => Native.GetForegroundWindow() == handle && Native.OwnsPoint(app.Id, from)),
-            "the editor has focus at the start of the drag")) return;
+            "the editor has focus at the start of the drag"))
+        {
+            Say($"In front: {Native.Title(Native.GetForegroundWindow())}. Under the pointer: {Native.Title(Native.WindowFromPoint(from))}.");
+            return;
+        }
         Drag(from, new Point(middle.X - 40, middle.Y + 90), during: () => Shot("editor-drawing"));
         Expect(Wait(() => Items().Any(i => i.Marks > 0), 3), "a drag on the picture boxes what it went round, and the box is kept");
         Shot("editor-dragged");
@@ -492,8 +500,8 @@ sealed partial class Check(string exe, string look)
         Say($"Start is at {start?.BoundingRectangle}; in front: {Native.Title(Native.GetForegroundWindow())}");
         Click(start);
         Expect(Wait(() => app.Id is var id && Native.Windows(id, "SnaparioLayer").Count > 0, 3), "the recorded area is outlined");
-        // Starting can take a few seconds while the encoder gets ready.
-        var stop = Wait(() => InApp("recordStop"), 10);
+        // Recorder allows five seconds for the first frame and fifteen for the encoder.
+        var stop = Wait(() => InApp("recordStop"), 20);
         if (!Expect(stop is not null, "a Stop button shows while recording"))
         {
             Say("Snapario's windows say: " + string.Join(" | ", AppWindows().SelectMany(w => w.FindAllDescendants(Find.ByControlType(ControlType.Text)))
