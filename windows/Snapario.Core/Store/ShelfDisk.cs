@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace Snapario.Core;
 
@@ -182,10 +184,11 @@ public sealed class ShelfDisk
         {
             Directory.CreateDirectory(Folder);
             File.WriteAllText(temp, text);
-            // Windows can deny a rename over an open file even when the reader shares
-            // deletion. Replace leaves that reader on the old snapshot.
-            if (OperatingSystem.IsWindows() && File.Exists(file)) File.Replace(temp, file, null);
-            else File.Move(temp, file, overwrite: true);
+            try { File.Move(temp, file, overwrite: true); }
+            catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows() && File.Exists(file))
+            {
+                if (!ReplaceOpenFile(temp, file)) throw;
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -193,6 +196,33 @@ public sealed class ShelfDisk
             catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
         }
     }
+
+    // On Windows a normal rename can fail while the agent reads the previous list.
+    // FileRenameInfoEx swaps the name in one step and leaves that reader on its snapshot.
+    static bool ReplaceOpenFile(string temp, string file)
+    {
+        const uint deleteAccess = 0x10000, renameInfoEx = 22;
+        const int replaceExisting = 1, posixSemantics = 2;
+        using var handle = CreateFileW(temp, deleteAccess, FileShare.ReadWrite | FileShare.Delete,
+            IntPtr.Zero, FileMode.Open, 0, IntPtr.Zero);
+        if (handle.IsInvalid) return false;
+
+        // FILE_RENAME_INFO holds flags, a pointer-aligned null root, byte count and UTF-16 path.
+        var path = Path.GetFullPath(file);
+        int lengthAt = 2 * IntPtr.Size, bytes = path.Length * sizeof(char);
+        var info = new byte[lengthAt + sizeof(int) + bytes + sizeof(char)];
+        BitConverter.TryWriteBytes(info, replaceExisting | posixSemantics);
+        BitConverter.TryWriteBytes(info.AsSpan(lengthAt), bytes);
+        MemoryMarshal.AsBytes(path.AsSpan()).CopyTo(info.AsSpan(lengthAt + sizeof(int)));
+        return SetFileInformationByHandle(handle, renameInfoEx, info, info.Length);
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    static extern SafeFileHandle CreateFileW(string path, uint access, FileShare share, IntPtr security,
+        FileMode mode, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll")]
+    static extern bool SetFileInformationByHandle(SafeFileHandle file, uint kind, byte[] info, int size);
 
     /// <summary>Returns true when a copy of an unreadable list was needed.</summary>
     static bool KeepUnreadable(string file, bool complete)
