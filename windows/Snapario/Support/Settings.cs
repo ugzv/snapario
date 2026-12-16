@@ -85,7 +85,7 @@ static class Setting
 static class Folders
 {
     /// <summary>
-    /// %LocalAppData%\Snapario\Data, or SNAPARIO_DATA for scripted checks: the same folder the
+    /// %LocalAppData%\SnaparioData, or SNAPARIO_DATA for scripted checks: the same folder the
     /// store and the agent server use. Not next to the program, which Velopack replaces with each update.
     /// </summary>
     public static readonly string Data = ShelfDisk.DefaultFolder;

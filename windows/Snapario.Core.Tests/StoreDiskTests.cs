@@ -10,13 +10,44 @@ public class StoreDiskTests
     {
         var other = Environment.GetEnvironmentVariable("SNAPARIO_DATA");
         if (string.IsNullOrEmpty(other))
-            Assert.EndsWith(Path.Combine("Snapario", "Data"), ShelfDisk.DefaultFolder);
+            Assert.Equal(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SnaparioData"), ShelfDisk.DefaultFolder);
         else
             Assert.Equal(other, ShelfDisk.DefaultFolder);
         var disk = new ShelfDisk(@"C:\Temp\Shelf");
         Assert.Equal(@"C:\Temp\Shelf", disk.Folder);
         Assert.Equal(new[] { "Captures", "Exports", "Agent", "Favicons" }, new[] { disk.Captures, disk.Exports, disk.Agent, disk.Favicons }.Select(Path.GetFileName));
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task UpdatingOrReinstallingKeepsCapturesAndNeverMovesDroppedOriginals(bool reinstall) => StoreFixture.Run(f =>
+    {
+        var old = new ShelfDisk(Path.Combine(f.Root, "Snapario", "Data"));
+        Directory.CreateDirectory(old.Captures);
+        var original = Path.Combine(f.Root, "Snapario", "Data-other", "photo.jpg");
+        var image = Path.Combine(old.Captures, "capture.png");
+        File.WriteAllText(image, "image contents");
+        var capture = new ShelfItem(image, ShelfItem.Kinds.Image, ShelfItem.Sources.Snapario, DateTimeOffset.Now)
+        {
+            OwnsFile = true, Markers = [new Marker(0.1, 0.2, "note")]
+        };
+        old.Save([capture, new ShelfItem(original, ShelfItem.Kinds.Image, ShelfItem.Sources.Dropped, DateTimeOffset.Now)]);
+        string? backup = null;
+        if (reinstall)
+        {
+            backup = Path.Combine(f.Root, "Snapario_0123456789abcdef");
+            Directory.Move(Path.Combine(f.Root, "Snapario"), backup);
+        }
+        var moved = new ShelfDisk(ShelfDisk.DataFolder(f.Root, backup));
+        Assert.Equal(Path.Combine(f.Root, "SnaparioData"), moved.Folder);
+        Assert.Equal(moved.Folder, ShelfDisk.DataFolder(f.Root));
+        var items = moved.Items();
+        Assert.Equal(capture.Id, items[0].Id);
+        Assert.Equal("image contents", File.ReadAllText(items[0].Url));
+        Assert.Equal("note", items[0].Markers!.Single().Note);
+        Assert.Equal(original, items[1].Url);
+    });
 
     [Fact]
     public Task TheListsAreSavedWholeAndReadBack() => StoreFixture.Run(f =>

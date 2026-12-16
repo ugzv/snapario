@@ -8,14 +8,66 @@ namespace Snapario.Core;
 /// </summary>
 public sealed class ShelfDisk
 {
-    /// <summary>
-    /// %LocalAppData%\Snapario\Data, or the folder SNAPARIO_DATA names, for scripted checks and tests.
-    /// Not next to the program: an update replaces that folder.
-    /// </summary>
+    static string Local => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+    /// <summary>Keep captures and settings outside the directory replaced by Setup.</summary>
     public static string DefaultFolder =>
-        Environment.GetEnvironmentVariable("SNAPARIO_DATA") is { Length: > 0 } other
-            ? other
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Snapario", "Data");
+        Environment.GetEnvironmentVariable("SNAPARIO_DATA") is { Length: > 0 } other ? other :
+        OperatingSystem.IsWindows() ? DataFolder(Local) : Path.Combine(Local, "SnaparioData");
+
+    // Velopack 0.0.1298 renames the entire old install to Snapario_<16 random characters>
+    // before this hook. The installer deletes that rollback folder as soon as the hook returns.
+    public static void PreservePreviousInstall()
+    {
+        foreach (var old in Directory.EnumerateDirectories(Local, "Snapario_????????????????"))
+        {
+            var name = Path.GetFileName(old);
+            if (name.Length != 25 || !name[9..].All(char.IsAsciiLetterOrDigit) ||
+                !File.Exists(Path.Combine(old, "current", "Snapario.exe")) ||
+                !File.Exists(Path.Combine(old, "Update.exe")) ||
+                !Directory.Exists(Path.Combine(old, "Data")) ||
+                File.GetAttributes(old).HasFlag(FileAttributes.ReparsePoint)) continue;
+            DataFolder(Local, old);
+        }
+    }
+
+    // Ordinary updates leave Data in the old location. Full reinstalls only expose it in the
+    // rollback directory. Rename on the same volume so even a large library moves in one step.
+    internal static string DataFolder(string local, string? rollback = null)
+    {
+        var folder = Path.Combine(local, "SnaparioData");
+        var previous = Path.Combine(local, "Snapario", "Data");
+        var source = rollback is null ? previous : Path.Combine(rollback, "Data");
+        if (!Directory.Exists(source) || File.GetAttributes(source).HasFlag(FileAttributes.ReparsePoint)) return folder;
+        if (Directory.Exists(folder))
+        {
+            // A second library must never overwrite the first one.
+            if (rollback is null) return folder;
+            folder += "-" + Guid.NewGuid().ToString("N");
+        }
+        try { Directory.Move(source, folder); }
+        catch (IOException) when (!Directory.Exists(source) && Directory.Exists(folder)) { return folder; }
+
+        var disk = new ShelfDisk(folder);
+        var saved = disk.Read<ShelfItem>(disk.ItemsFile);
+        if (saved.Complete && Rebase(saved.Kept, previous, folder)) disk.Save(saved.Kept);
+        return folder;
+    }
+
+    static bool Rebase(List<ShelfItem> items, string previous, string folder)
+    {
+        var prefix = previous + Path.DirectorySeparatorChar;
+        var changed = false;
+        for (int i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+            if (item.Url is null || !item.Url.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+            item.Url = folder + item.Url[previous.Length..];
+            items[i] = item;
+            changed = true;
+        }
+        return changed;
+    }
 
     public string Folder { get; }
     /// <summary>Clipboard images are written here so they can be dragged as files.</summary>
@@ -44,7 +96,17 @@ public sealed class ShelfDisk
     // MARK: The lists
 
     /// <summary>The items as last saved.</summary>
-    public List<ShelfItem> Items() => Read<ShelfItem>(ItemsFile).Kept;
+    public List<ShelfItem> Items() => ReadItems().Kept;
+
+    (List<ShelfItem> Kept, bool Complete) ReadItems()
+    {
+        var items = Read<ShelfItem>(ItemsFile);
+        // Setup can stop between moving the library and updating the list. A damaged list
+        // also needs its readable paths restored before the store checks which files exist.
+        if (OperatingSystem.IsWindows() && Folder.Equals(Path.Combine(Local, "SnaparioData"), StringComparison.OrdinalIgnoreCase))
+            Rebase(items.Kept, Path.Combine(Local, "Snapario", "Data"), Folder);
+        return items;
+    }
 
     public List<HideRule> Rules() => Read<HideRule>(RulesFile).Kept;
 
@@ -54,7 +116,7 @@ public sealed class ShelfDisk
     /// </summary>
     public (List<ShelfItem> Items, List<HideRule> Rules, string? Notice) Load()
     {
-        var items = Read<ShelfItem>(ItemsFile);
+        var items = ReadItems();
         var rules = Read<HideRule>(RulesFile);
         string? notice = null;
         if (KeepUnreadable(ItemsFile, items.Complete)) notice = "Couldn’t load some items. Snapario kept a copy of the shelf list.";

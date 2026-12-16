@@ -30,6 +30,12 @@ The release workflow runs the same checks against the installed x64 and ARM64 ap
 `SNAPARIO_REAL_CAPTURE=1` so Windows leaves Snapario's own windows out of screenshots as it does
 in normal use. For pictures of the interface, use the Windows build's `look` artifact.
 
+The shelf lives in `%LOCALAPPDATA%\SnaparioData`, outside the installation. Older versions
+kept it in `Snapario\Data`. The app and agent move that folder on a normal update. During
+a reinstall, the Velopack install hook moves it before Setup removes the old installation.
+When changing Velopack, check the rollback directory name in `ShelfDisk`. The release test
+reinstalls twice and checks the settings, shelf entry, path and original PNG bytes.
+
 Before publishing, also run the installed build on a clean Windows 11 desktop without Visual
 Studio or the Visual C++ redistributable. Developer machines can supply libraries missing
 from the installer. Keep the terminal out of the way and leave the desktop alone throughout

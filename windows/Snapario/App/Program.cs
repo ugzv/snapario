@@ -1,6 +1,7 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.Windows.AppLifecycle;
+using Snapario.Core;
 using Velopack;
 
 namespace Snapario;
@@ -15,7 +16,9 @@ public static class Program
     [STAThread]
     static int Main(string[] args)
     {
-        VelopackApp.Build().Run();
+        VelopackApp.Build()
+            .OnAfterInstallFastCallback(_ => ShelfDisk.PreservePreviousInstall())
+            .Run();
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
         var main = AppInstance.FindOrRegisterForKey("Snapario");

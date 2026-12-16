@@ -98,10 +98,11 @@ jobs:
       - name: Install and start Snapario and its agent server
         shell: pwsh
         run: |
-          $env:SNAPARIO_DATA = "$env:RUNNER_TEMP\shelf"
-          New-Item -ItemType Directory -Force $env:SNAPARIO_DATA | Out-Null
           $setup = Start-Process ".\Snapario-win-${{ matrix.arch }}-Setup.exe" -ArgumentList '--silent' -Wait -PassThru
           if ($setup.ExitCode) { throw "Setup exited with $($setup.ExitCode)" }
+          & .\windows\Test-InstallerData.ps1 -SetupPath ".\Snapario-win-${{ matrix.arch }}-Setup.exe"
+          $env:SNAPARIO_DATA = "$env:RUNNER_TEMP\shelf"
+          New-Item -ItemType Directory -Force $env:SNAPARIO_DATA | Out-Null
           $bin = "$env:LOCALAPPDATA\Snapario\current"
           $app = Start-Process "$bin\Snapario.exe" -PassThru
           Start-Sleep 15
