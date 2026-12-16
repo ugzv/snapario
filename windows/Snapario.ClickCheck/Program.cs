@@ -27,7 +27,7 @@ Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
 var check = new Check(Path.GetFullPath(args[0]), Path.GetFullPath(args.Length > 1 ? args[1] : "look"));
 return check.Run();
 
-sealed class Check(string exe, string look)
+sealed partial class Check(string exe, string look)
 {
     readonly string data = Path.Combine(Path.GetTempPath(), "snapario-clicks-" + Guid.NewGuid().ToString("N")[..8]);
     readonly UIA3Automation automation = new();
@@ -45,6 +45,7 @@ sealed class Check(string exe, string look)
         card = Card.Open();
         if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
         {
+            if (Environment.GetEnvironmentVariable("SNAPARIO_VISUAL_CHECK") == "1") EnableRunnerAnimations();
             // Windows 11 can open Start over a newly installed app on first logon.
             Keyboard.Type(ESCAPE);
             card.Front();
@@ -60,6 +61,11 @@ sealed class Check(string exe, string look)
         Say($"Started Snapario {app.Id} on {data}");
 
         Scenario("welcome", Welcome);
+        if (Environment.GetEnvironmentVariable("SNAPARIO_VISUAL_CHECK") == "1")
+        {
+            Scenario("browser", CaptureBrowserPages);
+            return Finish();
+        }
         Scenario("selection", SelectionOpensAndEscapeCloses);
         Scenario("slow clipboard", SlowClipboardDoesNotBlockCapture);
         Scenario("click", ClickTakesWhatIsUnderIt);
@@ -76,7 +82,11 @@ sealed class Check(string exe, string look)
         Scenario("shortcuts", ShortcutCanBeChanged);
         Scenario("relaunch", SecondLaunchShowsExistingShelf);
         Scenario("saved shelf", RestoreAndDragSeveral);
+        return Finish();
+    }
 
+    int Finish()
+    {
         var trail = Path.Combine(data, "check.log");
         if (File.Exists(trail)) Say("What Snapario noted:\n" + File.ReadAllText(trail));
         var crash = Path.Combine(data, "crash.log");
@@ -646,8 +656,9 @@ sealed class Check(string exe, string look)
         }
     }
 
-    static void Drag(Point from, Point to, bool hold = false, Action? during = null)
+    void Drag(Point from, Point to, bool hold = false, Action? during = null)
     {
+        if (hold) card.AcceptsDrop.Reset();
         Mouse.MoveTo(from);
         Pause(0.2);
         Mouse.Down(MouseButton.Left);
@@ -655,7 +666,9 @@ sealed class Check(string exe, string look)
         Glide(new Point(from.X + Math.Sign(to.X - from.X) * 12, from.Y + Math.Sign(to.Y - from.Y) * 12));
         Pause(hold ? 0.5 : 0.1);
         Glide(to);
-        Pause(hold ? 0.8 : 0.2);
+        // Wait for the receiving app to show the copy cursor before releasing the file.
+        if (hold) card.AcceptsDrop.Wait(TimeSpan.FromSeconds(4));
+        Pause(hold ? 0.4 : 0.2);
         during?.Invoke();
         Mouse.Up(MouseButton.Left);
         Pause(0.2);

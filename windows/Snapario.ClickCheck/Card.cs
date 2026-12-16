@@ -19,6 +19,7 @@ sealed class Card : Form
     };
     /// <summary>The files dropped on it, newest last.</summary>
     public readonly List<string> Dropped = [];
+    public readonly ManualResetEventSlim AcceptsDrop = new();
 
     Card()
     {
@@ -48,6 +49,7 @@ sealed class Card : Form
             {
                 Console.WriteLine($"A drag over the card offers {string.Join(", ", e.Data?.GetFormats() ?? [])} for {e.AllowedEffect}");
                 e.Effect = e.Data?.GetDataPresent(DataFormats.FileDrop) == true ? DragDropEffects.Copy : DragDropEffects.None;
+                if (e.Effect == DragDropEffects.Copy) AcceptsDrop.Set();
             };
             target.DragOver += (_, e) => e.Effect = e.Data?.GetDataPresent(DataFormats.FileDrop) == true ? DragDropEffects.Copy : DragDropEffects.None;
             target.DragDrop += (_, e) =>

@@ -30,6 +30,11 @@ The release workflow runs the same checks against the installed x64 and ARM64 ap
 `SNAPARIO_REAL_CAPTURE=1` so Windows leaves Snapario's own windows out of screenshots as it does
 in normal use. For pictures of the interface, use the Windows build's `look` artifact.
 
+Run `gh workflow run windows.yml -f visual=true` to also open public sites in fresh Edge and Chrome
+profiles. The check captures each tab, checks its host, cache file and visible site icon, then drags
+a capture to another app. The `look/web` folder includes screenshots and timestamped frames of a
+capture landing on the shelf. Run this on a disposable desktop because it records the whole screen.
+
 ## Layout
 
 | Folder | What it holds |
