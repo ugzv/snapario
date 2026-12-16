@@ -184,14 +184,19 @@ sealed partial class Check(string exe, string look)
     void SlowClipboardDoesNotBlockCapture()
     {
         card.Front();
+        IntPtr picker;
         try
         {
             if (!Expect(card.DelayPicture(), "Windows requests the delayed clipboard picture")) return;
             Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_3);
-            Expect(Wait(Overlay, 3) != IntPtr.Zero, "the picker opens while the other app is still busy");
+            picker = Wait(Overlay, 3);
+            if (!Expect(picker != IntPtr.Zero, "the picker opens while the other app is still busy")) return;
         }
         finally { card.Resume(); }
-        if (Wait(Overlay, 3) != IntPtr.Zero) Keyboard.Type(ESCAPE);
+        // The overlay can become visible before Windows gives it the keyboard.
+        if (!Expect(Wait(() => Native.GetForegroundWindow() == picker),
+            "the picker has the keyboard after the delayed copy")) return;
+        Keyboard.Type(ESCAPE);
         Expect(Wait(() => Overlay() == IntPtr.Zero), "the picker closes after the slow copy");
     }
 
@@ -333,7 +338,10 @@ sealed partial class Check(string exe, string look)
         card.WhileBusy(() =>
         {
             Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_3);
-            if (!Expect(Wait(Overlay, 3) != IntPtr.Zero, "a busy window does not block the picker")) return;
+            var picker = Wait(Overlay, 3);
+            if (!Expect(picker != IntPtr.Zero, "a busy window does not block the picker")) return;
+            if (!Expect(Wait(() => Native.GetForegroundWindow() == picker, 3),
+                "the picker takes the keyboard while the window is busy")) return;
             Keyboard.Press(SPACE);
             try
             {
@@ -343,7 +351,7 @@ sealed partial class Check(string exe, string look)
             finally { Keyboard.Release(SPACE); }
             var item = Wait(() => Items().FirstOrDefault(i => !before.Contains(i.Id)), 3);
             Expect(item?.Window is not null && item.Width == outer.Width && item.Height == outer.Height,
-                "Space-click takes the visible window before its app answers");
+                $"Space-click takes the visible window before its app answers ({item?.Width}×{item?.Height} for {outer.Width}×{outer.Height})");
         });
     }
 
@@ -653,9 +661,14 @@ sealed partial class Check(string exe, string look)
     {
         // A shelf can be visible while WinUI replaces its accessibility tree during a landing.
         // Check the window itself before deciding to send the toggle shortcut.
-        if (!Wait(() => Native.Windows(app.Id).Any(w => Native.Title(w) == "Snapario"), 0.3))
+        IntPtr Handle() => Native.Windows(app.Id).FirstOrDefault(w => Native.Title(w) == "Snapario");
+        var handle = Wait(Handle, 0.3);
+        if (handle == IntPtr.Zero)
+        {
             Keyboard.TypeSimultaneously(CONTROL, ALT, SHIFT, KEY_S);
-        return Wait(() => AppWindow("Snapario"), 3);
+            handle = Wait(Handle, 3);
+        }
+        return handle == IntPtr.Zero ? null : Wait(() => automation.FromHandle(handle), 3);
     }
 
     /// <summary>
