@@ -19,6 +19,9 @@ static class Native
     [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Point point);
 
+    public static bool OwnsPoint(int process, Point point) =>
+        GetWindowThreadProcessId(WindowFromPoint(point), out var owner) != 0 && owner == process;
+
     // MARK: Moving the pointer
 
     /// <summary>

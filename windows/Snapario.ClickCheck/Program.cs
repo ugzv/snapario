@@ -29,6 +29,11 @@ return check.Run();
 
 sealed partial class Check(string exe, string look)
 {
+    // Software CPU emulation also slows the driver and Windows UI Automation.
+    // Native runs keep their original response limits.
+    static readonly bool Emulated = Environment.GetEnvironmentVariable("SNAPARIO_EMULATED") == "1";
+    internal static TimeSpan Deadline(double seconds) => TimeSpan.FromSeconds(seconds * (Emulated ? 8 : 1));
+
     readonly string data = Path.Combine(Path.GetTempPath(), "snapario-clicks-" + Guid.NewGuid().ToString("N")[..8]);
     readonly UIA3Automation automation = new();
     ConditionFactory Find => automation.ConditionFactory;
@@ -42,6 +47,11 @@ sealed partial class Check(string exe, string look)
         Directory.CreateDirectory(data);
         Directory.CreateDirectory(look);
         Mouse.MovePixelsPerMillisecond = 2;
+        if (Emulated)
+        {
+            Say("Running under CPU emulation with longer UI Automation and input waits.");
+            automation.ConnectionTimeout = Deadline(2);
+        }
         var actions = Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true";
         if (actions && Environment.GetEnvironmentVariable("SNAPARIO_WAIT_FOR_WSL_PROMPT") == "true") WaitForFirstLogon();
         card = Card.Open();
@@ -50,10 +60,12 @@ sealed partial class Check(string exe, string look)
             if (Environment.GetEnvironmentVariable("SNAPARIO_VISUAL_CHECK") == "1") EnableRunnerAnimations();
             // Windows 11 can open Start over a newly installed app on first logon.
             Keyboard.Type(ESCAPE);
-            card.Front();
-            Mouse.Click(card.At(40, 100));
-            Pause(0.5);
         }
+        card.Front();
+        if (!Wait(() => card.Covers(card.At(40, 100))))
+            throw new InvalidOperationException("The test desktop is covered before setup.");
+        Mouse.Click(card.At(40, 100));
+        Pause(0.5);
         var start = new ProcessStartInfo(exe) { UseShellExecute = false };
         start.Environment["SNAPARIO_DATA"] = data;
         // Leaves Snapario's windows in screen captures, so the pictures here show them.
@@ -140,8 +152,10 @@ sealed partial class Check(string exe, string look)
     {
         var setup = Wait(() => AppWindow("Set Up Snapario"), 30);
         if (!Expect(setup is not null, "a new PC gets the welcome window")) return;
-        Picture("welcome", setup!);
-        Click(setup!.FindFirstDescendant(Find.ByAutomationId("setupDone")));
+        setup!.SetForeground();
+        var done = Wait(() => setup.FindFirstDescendant(Find.ByAutomationId("setupDone")));
+        Picture("welcome", setup);
+        Click(done);
         Expect(Wait(() => AppWindow("Set Up Snapario") is null), "Done closes it");
         Expect(Wait(() => Settings()?["setup"]?.ToString() == "done"), "and the setup is kept as done");
     }
@@ -184,7 +198,7 @@ sealed partial class Check(string exe, string look)
             if (!Expect(Wait(() => AppWindow("Snapario") is null), "the shelf hides before relaunch")) return;
         }
         using var again = Process.Start(app.StartInfo)!;
-        Expect(again.WaitForExit(15000) && again.ExitCode == 0, "the second launch hands over to the first");
+        Expect(again.WaitForExit(Deadline(15)) && again.ExitCode == 0, "the second launch hands over to the first");
         Expect(Wait(() => AppWindow("Snapario") is not null), "the original process brings the shelf back");
     }
 
@@ -403,10 +417,11 @@ sealed partial class Check(string exe, string look)
         Mouse.DoubleClick();
         var editor = Wait(() => AppWindows().FirstOrDefault(w => !known.Contains(w.Properties.NativeWindowHandle.ValueOrDefault)), 5);
         if (!Expect(editor is not null, "a double-click opens the editor")) return;
-        Pause(1);
-        Picture("editor", editor!);
-        Expect(ShelfIsClearOf(editor!), "the shelf leaves the editor unobstructed");
         var handle = editor!.Properties.NativeWindowHandle.ValueOrDefault;
+        // The window can appear before its drawing surface is ready, or stay blank if it failed.
+        if (!Expect(Wait(() => ShowsBadge(editor.BoundingRectangle)), "the editor draws the captured indigo badge")) return;
+        Picture("editor", editor);
+        Expect(ShelfIsClearOf(editor), "the shelf leaves the editor unobstructed");
         var r = editor.BoundingRectangle;
         var middle = new Point(r.X + r.Width / 2, r.Y + r.Height / 2 - 40);
         Drag(new Point(middle.X - 160, middle.Y + 30), new Point(middle.X - 40, middle.Y + 90));
@@ -428,6 +443,17 @@ sealed partial class Check(string exe, string look)
         Pause(0.2);
         Mouse.Click();
         Expect(Wait(() => AppWindows().All(w => w.Properties.NativeWindowHandle.ValueOrDefault != handle), 3), "its close button closes it");
+    }
+
+    static bool ShowsBadge(Rectangle editor)
+    {
+        if (editor.Height < 4 || editor.Width < 1) return false;
+        using var strip = new Bitmap(1, editor.Height / 2);
+        using (var graphics = Graphics.FromImage(strip))
+            graphics.CopyFromScreen(editor.Left + editor.Width / 2, editor.Top + editor.Height / 4, 0, 0, strip.Size);
+        for (int y = 0; y < strip.Height; y++)
+            if (strip.GetPixel(0, y).ToArgb() == Color.Indigo.ToArgb()) return true;
+        return false;
     }
 
     void RecordingLands()
@@ -545,13 +571,17 @@ sealed partial class Check(string exe, string look)
         Click(customize);
         var ember = Wait(() => settings.FindFirstDescendant(Find.ByName("Ember").And(Find.ByControlType(ControlType.Button))), 3);
         if (!Expect(ember is not null, "the default editor offers Ember")) return;
-        Click(ember);
         var save = Button("setDefault");
-        if (!Expect(save is not null && Wait(() => save.IsEnabled), "the preview renders before saving")) return;
+        if (!Expect(save is not null && Wait(() => save.IsEnabled), "the initial preview is ready")) return;
+        Click(ember);
+        if (!Expect(Wait(() => ember!.Properties.ItemStatus.ValueOrDefault == "Selected" && save!.IsEnabled),
+            "Ember is selected and its preview is ready before saving")) return;
         Picture("settings-default", settings);
         Expect(Defaults()?["Selection"] is null, "previewing a look leaves the default alone");
         Click(save);
-        Expect(Wait(() => Defaults()?["Selection"]?["background"]?.ToString() == "ember"), "Set Default saves Ember for future selections");
+        string? Background() => Defaults()?["Selection"]?["background"]?.ToString();
+        if (!Expect(Wait(() => Background() == "ember"), "Set Default saves Ember for future selections"))
+            Say($"Saved background: {Background() ?? "(none)"}");
         Picture("settings-sharing", settings);
         Click(Button("backgroundSelection"));
         Click(Entry("automaticSelection"));
@@ -620,10 +650,13 @@ sealed partial class Check(string exe, string look)
     {
         var shelf = SettledShelf();
         if (shelf is null) return null;
-        var bounds = shelf.BoundingRectangle;
-        return shelf.FindAllDescendants(Find.ByAutomationId("item"))
-            .Where(p => bounds.Contains(Middle(p)))
-            .OrderByDescending(p => p.BoundingRectangle.Height).FirstOrDefault();
+        return Wait(() =>
+        {
+            var bounds = shelf.BoundingRectangle;
+            return shelf.FindAllDescendants(Find.ByAutomationId("item"))
+                .Where(p => p.BoundingRectangle.Height > 0 && bounds.Contains(Middle(p)))
+                .OrderByDescending(p => p.BoundingRectangle.Height).FirstOrDefault();
+        }, 3);
     }
 
     AutomationElement? SettledShelf()
@@ -672,7 +705,11 @@ sealed partial class Check(string exe, string look)
 
     void Click(AutomationElement? element)
     {
-        if (element is null) return;
+        if (element is null) throw new InvalidOperationException("The control never appeared.");
+        if (!Wait(() => element.IsEnabled && !element.IsOffscreen && !element.BoundingRectangle.IsEmpty &&
+            Native.OwnsPoint(element.Properties.ProcessId.Value, Middle(element)), 3))
+            throw new InvalidOperationException($"Cannot click {element.Name} at {element.BoundingRectangle}. " +
+                $"The window at its center is {Native.Title(Native.WindowFromPoint(Middle(element)))}.");
         Mouse.MoveTo(Middle(element));
         Pause(0.2);
         if (!element.BoundingRectangle.Contains(Mouse.Position)) Mouse.MoveTo(Middle(element));
@@ -700,7 +737,7 @@ sealed partial class Check(string exe, string look)
     {
         if (hold)
         {
-            if (!Wait(() => card.Run(() => Control.FromChildHandle(Native.WindowFromPoint(to))?.FindForm() == card), 2))
+            if (!Wait(() => card.Covers(to), 2))
                 throw new InvalidOperationException($"The drop point is covered by {Native.Title(Native.WindowFromPoint(to))}.");
             card.AcceptsDrop.Reset();
         }
@@ -712,7 +749,7 @@ sealed partial class Check(string exe, string look)
         Pause(hold ? 0.5 : 0.1);
         Glide(to);
         // Wait for the receiving app to show the copy cursor before releasing the file.
-        if (hold) card.AcceptsDrop.Wait(TimeSpan.FromSeconds(4));
+        if (hold) card.AcceptsDrop.Wait(Deadline(4));
         Pause(hold ? 0.4 : 0.2);
         during?.Invoke();
         Mouse.Up(MouseButton.Left);
@@ -778,26 +815,27 @@ sealed partial class Check(string exe, string look)
 
     static T? Wait<T>(Func<T?> until, double seconds = 5)
     {
-        var end = DateTime.UtcNow.AddSeconds(seconds);
+        var elapsed = Stopwatch.StartNew();
+        var timeout = Deadline(seconds);
         while (true)
         {
             T? value;
             try { value = until(); }
             // UI Automation can lose a provider while a shelf row or popup is replaced.
-            catch (System.Runtime.InteropServices.COMException) when (DateTime.UtcNow < end)
+            catch (System.Runtime.InteropServices.COMException) when (elapsed.Elapsed < timeout)
             {
                 Pause(0.1);
                 continue;
             }
             if (value is not null && !value.Equals(default(T))) return value;
-            if (DateTime.UtcNow > end) return value;
+            if (elapsed.Elapsed >= timeout) return value;
             Pause(0.1);
         }
     }
 
     static bool Wait(Func<bool> until, double seconds = 5) => Wait<object>(() => until() ? true : null, seconds) is not null;
 
-    static void Pause(double seconds) => Thread.Sleep(TimeSpan.FromSeconds(seconds));
+    static void Pause(double seconds) => Thread.Sleep(TimeSpan.FromSeconds(seconds * (Emulated ? 2 : 1)));
 
     static void Say(string line) => Console.WriteLine($"{DateTime.Now:HH:mm:ss.f} {line}");
 }

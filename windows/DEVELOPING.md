@@ -30,6 +30,16 @@ The release workflow runs the same checks against the installed x64 and ARM64 ap
 `SNAPARIO_REAL_CAPTURE=1` so Windows leaves Snapario's own windows out of screenshots as it does
 in normal use. For pictures of the interface, use the Windows build's `look` artifact.
 
+Before publishing, also run the installed build on a clean Windows 11 desktop without Visual
+Studio or the Visual C++ redistributable. Developer machines can supply libraries missing
+from the installer. Keep the terminal out of the way and leave the desktop alone throughout
+the run. Check the exit code and the saved images, including the editor and selected background.
+Investigate any failed or incomplete run before making the draft public.
+
+For x64 software emulation on an Arm host, set `SNAPARIO_EMULATED=1` for ClickCheck.
+It gives the driver eight times as long to wait and doubles pauses between actions.
+The checks and app timeouts stay the same. Keep this variable unset for native timing checks.
+
 Run `gh workflow run windows.yml -f visual=true` to also open public sites in fresh Edge and Chrome
 profiles. The check captures each tab, checks its host, cache file and visible site icon, then drags
 a capture to another app. The `look/web` folder includes screenshots and timestamped frames of a

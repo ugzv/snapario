@@ -84,6 +84,7 @@ sealed class Card : Form
 
     /// <summary>A place in the window's client area, on the desktop.</summary>
     public Point At(int x, int y) => Run(() => PointToScreen(new Point(x, y)));
+    public bool Covers(Point point) => Run(() => FromChildHandle(Native.WindowFromPoint(point))?.FindForm() == this);
     public Rectangle BadgeOnScreen => Run(() => RectangleToScreen(Badge.Bounds));
     /// <summary>The window as Windows draws it, without the invisible resize border.</summary>
     public Rectangle Outer => Run(() => Native.VisibleBounds(Handle));
@@ -126,11 +127,11 @@ sealed class Card : Form
         BeginInvoke(() =>
         {
             busy.Set();
-            release.Wait(TimeSpan.FromSeconds(10));
+            release.Wait(Check.Deadline(10));
         });
         try
         {
-            if (!busy.Wait(TimeSpan.FromSeconds(2))) throw new TimeoutException("The card never paused.");
+            if (!busy.Wait(Check.Deadline(2))) throw new TimeoutException("The card never paused.");
             test();
         }
         finally
@@ -167,7 +168,7 @@ sealed class Card : Form
             }
             finally { CloseClipboard(); }
         });
-        return asked.Wait(TimeSpan.FromSeconds(4));
+        return asked.Wait(Check.Deadline(4));
     }
 
     public void Resume() => resume.Set();
@@ -177,7 +178,7 @@ sealed class Card : Form
         if (m.Msg == 0x0305 /* WM_RENDERFORMAT */)
         {
             asked.Set();
-            resume.Wait(TimeSpan.FromSeconds(8));
+            resume.Wait(Check.Deadline(8));
             return;
         }
         base.WndProc(ref m);

@@ -301,6 +301,7 @@ sealed class LookTile : Button
         title.Text = name;
         this.selected = selected;
         AutomationProperties.SetName(this, name);
+        AutomationProperties.SetItemStatus(this, selected ? "Selected" : "");
         swatch.Update(frame, thumbnail);
         Click -= Picked;
         Click += Picked;
