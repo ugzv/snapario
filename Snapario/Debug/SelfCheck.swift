@@ -83,10 +83,12 @@ final class SelfCheck {
         let pictures = folder.appendingPathComponent("Captures", isDirectory: true)
         try? FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
         let now = Date()
+        // The shelf has two different pictures. Encode each once, then give every item its own file.
+        let wide = picture(wide: true), regular = picture(wide: false)
         // The newest two arrived just now; the rest, far enough apart to be a set each, are older.
         let items = (0..<(olderCount + 2)).map { index in
             let url = pictures.appendingPathComponent("\(index).png")
-            try? picture(wide: index % 3 == 0).write(to: url)
+            try? (index % 3 == 0 ? wide : regular).write(to: url)
             let age = index < 2 ? Double(index) * 60 : 3600 + Double(index) * 25 * 60
             var item = ShelfItem(url: url, kind: .image, source: .snapario, createdAt: now - age, ownsFile: true)
             item.title = "Made-up capture \(index)"
