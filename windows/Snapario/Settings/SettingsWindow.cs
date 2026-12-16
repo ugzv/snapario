@@ -10,7 +10,7 @@ namespace Snapario.Settings;
 
 /// <summary>
 /// The settings window, and the welcome a new PC gets. The settings window is a NavigationView with
-/// the Mac's pages in the Mac's order, on Mica. Each is built in <see cref="SettingsPages"/>.
+/// the Mac's pages in the Mac's order, over acrylic. Each is built in <see cref="SettingsPages"/>.
 /// </summary>
 static class SettingsWindow
 {
@@ -101,10 +101,10 @@ static class SettingsWindow
         Platform.Native.SetForegroundWindow(window.Handle());
     }
 
-    /// <summary>A window with Mica behind it, as big as asked in points, in the middle of the screen the pointer is on.</summary>
+    /// <summary>A window with acrylic behind it, as big as asked in points, in the middle of the screen the pointer is on.</summary>
     static Window Create(string title, double width, double height, UIElement content, bool resizable)
     {
-        var window = new Window { Title = title, Content = content, SystemBackdrop = new MicaBackdrop() };
+        var window = new Window { Title = title, Content = content, SystemBackdrop = Chrome.Backdrop() };
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Snapario.ico");
         if (File.Exists(icon)) window.AppWindow.SetIcon(icon);
         var screen = Platform.Screen.UnderPointer();
@@ -164,13 +164,17 @@ static class SettingsWindow
         };
         nav.DisplayModeChanged += (_, args) =>
             header.Visibility = args.DisplayMode == NavigationViewDisplayMode.Expanded ? Visibility.Visible : Visibility.Collapsed;
+        Chrome.Wash(nav);
+        nav.Resources["NavigationViewContentBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+        nav.Resources["NavigationViewContentGridBorderBrush"] = new SolidColorBrush(Windows.UI.Color.FromArgb(56, 255, 255, 255));
+        nav.Resources["NavigationViewContentGridCornerRadius"] = new CornerRadius(18, 0, 0, 0);
         Tint(nav);
         NavigationViewItem? first = null;
         foreach (var tab in Enum.GetValues<Tab>())
         {
             // Advanced is for what only some people need, so it stands apart.
             if (tab == Tab.Advanced) nav.MenuItems.Add(new NavigationViewItemSeparator());
-            var item = new NavigationViewItem { Content = tab.ToString(), Tag = tab, Icon = new FontIcon { Glyph = Glyph(tab) } };
+            var item = new NavigationViewItem { Content = tab.ToString(), Tag = tab, CornerRadius = new CornerRadius(10), Icon = new FontIcon { Glyph = Glyph(tab), FontSize = 17 } };
             AutomationProperties.SetAutomationId(item, "settings" + tab);
             nav.MenuItems.Add(item);
             first ??= item;

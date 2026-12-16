@@ -22,6 +22,7 @@ static class SetupView
     public static FrameworkElement Build(Action<bool> finish)
     {
         var root = new Grid();
+        Chrome.Wash(root);
         root.RowDefinitions.Add(new RowDefinition());
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
@@ -75,7 +76,7 @@ static class SetupView
         var title = new TextBlock
         {
             Text = "Welcome to Snapario",
-            FontSize = 26,
+            FontSize = 27,
             FontWeight = FontWeights.Bold,
             TextAlignment = TextAlignment.Center,
             TextWrapping = TextWrapping.Wrap,
@@ -93,9 +94,9 @@ static class SetupView
     static RadialGradientBrush Glow()
     {
         var center = new Windows.Foundation.Point(0.5, 0.1);
-        var brush = new RadialGradientBrush { Center = center, GradientOrigin = center, RadiusX = 0.75, RadiusY = 0.38 };
-        brush.GradientStops.Add(new GradientStop { Color = Brand.OrangeColor(0.20) });
-        brush.GradientStops.Add(new GradientStop { Color = Brand.OrangeColor(0.09), Offset = 0.48 });
+        var brush = new RadialGradientBrush { Center = center, GradientOrigin = center, RadiusX = 0.54, RadiusY = 0.29 };
+        brush.GradientStops.Add(new GradientStop { Color = Brand.OrangeColor(0.22) });
+        brush.GradientStops.Add(new GradientStop { Color = Brand.OrangeColor(0.065), Offset = 0.48 });
         brush.GradientStops.Add(new GradientStop { Color = Brand.OrangeColor(0), Offset = 1 });
         return brush;
     }

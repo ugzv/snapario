@@ -47,7 +47,7 @@ sealed class SetLooks : Window
         ids = items.Select(i => i.Id).ToArray();
         draft = items[0].Frame ?? new CaptureFrame();
         Title = $"Background for {items.Count} Pictures";
-        if (Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported()) SystemBackdrop = new MicaBackdrop();
+        SystemBackdrop = Chrome.Backdrop();
 
         // The pictures as they will look, as many to a row as fit.
         var grid = new AdaptiveGrid(ids.Length < 5 ? 360 : 240, 230, 18) { Margin = new Thickness(20) };
@@ -78,8 +78,7 @@ sealed class SetLooks : Window
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        if (!Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported())
-            root.Background = NoteViews.Page();
+        Chrome.Wash(root);
         Grid.SetRow(scroll, 0);
         Grid.SetRow(looks, 1);
         Grid.SetRow(buttons, 2);

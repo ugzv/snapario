@@ -117,7 +117,11 @@ sealed class EditorBar : UserControl
     readonly Microsoft.UI.Xaml.Controls.TextBlock numbersTitle, highlightTitle;
     readonly Dictionary<PrivacyLevel, (Button Button, Microsoft.UI.Xaml.Controls.TextBlock Title)> hides = [];
     readonly List<ToolButton> tools = [];
-    readonly Border glass = new() { CornerRadius = new CornerRadius(18), Padding = new Thickness(5), HorizontalAlignment = HorizontalAlignment.Center, BorderThickness = new Thickness(1) };
+    readonly Border glass = new()
+    {
+        CornerRadius = new CornerRadius(22), Padding = new Thickness(5), HorizontalAlignment = HorizontalAlignment.Center,
+        BorderThickness = new Thickness(1), Shadow = new ThemeShadow(), Translation = new(0, 0, 12),
+    };
     readonly Border divider = new() { Width = 1, Height = 26, Margin = new Thickness(5, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center };
 
     public EditorBar(MarkupModel model)
@@ -190,13 +194,13 @@ sealed class EditorBar : UserControl
         var dark = ActualTheme == ElementTheme.Dark;
         glass.Background = new AcrylicBrush
         {
-            TintColor = dark ? Color.FromArgb(255, 44, 44, 44) : Color.FromArgb(255, 255, 255, 255),
-            TintOpacity = 0.55,
-            FallbackColor = dark ? Color.FromArgb(255, 44, 44, 44) : Color.FromArgb(255, 243, 243, 243),
+            TintColor = dark ? Color.FromArgb(255, 43, 52, 73) : Colors.White,
+            TintOpacity = 0.32,
+            FallbackColor = dark ? Color.FromArgb(235, 49, 59, 81) : Color.FromArgb(210, 248, 252, 255),
         };
-        glass.BorderBrush = Chrome.Ink(this, 0.1);
+        glass.BorderBrush = Chrome.Rim(this);
         divider.Background = Chrome.Ink(this, 0.12);
-        message.Foreground = hint.Foreground = Chrome.Ink(this, 0.68);
+        message.Foreground = hint.Foreground = Chrome.Ink(this, 0.77);
     }
 
     int Hiding(PrivacyLevel level) => model.Hidden.At(level, onlyFound: true).Covered().Length;
@@ -291,7 +295,7 @@ sealed class ToolButton : Button
 {
     readonly MarkupModel model;
     readonly Tools tool;
-    readonly Border face = new() { Height = 46, CornerRadius = new CornerRadius(13) };
+    readonly Border face = new() { Height = 46, CornerRadius = new CornerRadius(16) };
     readonly Grid icon = new() { Height = 19 };
     readonly Border count = new()
     {
@@ -369,14 +373,14 @@ sealed class ToolButton : Button
         switch (tool)
         {
             case Tools.Arrow:
-                var arrow = NoteViews.Icon("");
+                var arrow = NoteViews.Icon("", 18);
                 arrow.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
                 arrow.RenderTransform = new RotateTransform { Angle = -45 };
                 return arrow;
             case Tools.Hide:
                 // An eye with a line through it.
                 var eye = new Grid { Width = 20, Height = 19 };
-                eye.Children.Add(NoteViews.Icon(""));
+                eye.Children.Add(NoteViews.Icon("", 18));
                 eye.Children.Add(new Microsoft.UI.Xaml.Shapes.Line
                 {
                     X1 = 2, Y1 = 17, X2 = 18, Y2 = 2,
@@ -385,9 +389,9 @@ sealed class ToolButton : Button
                     StrokeEndLineCap = PenLineCap.Round,
                 });
                 return eye;
-            case Tools.Crop: return NoteViews.Icon("");
-            case Tools.Background: return NoteViews.Icon("");
-            default: return NoteViews.Icon("");
+            case Tools.Crop: return NoteViews.Icon("", 18);
+            case Tools.Background: return NoteViews.Icon("", 18);
+            default: return NoteViews.Icon("", 18);
         }
     }
 
@@ -395,9 +399,10 @@ sealed class ToolButton : Button
     {
         var selected = model.Tool == tool;
         var covered = tool == Tools.Hide ? model.Hidden.Covered().Length : 0;
-        var foreground = selected ? new SolidColorBrush(Colors.White) : Chrome.Ink(this, 1);
+        var foreground = selected ? new SolidColorBrush(Colors.White) : Chrome.Ink(this, 0.9);
         title.Foreground = foreground;
-        face.Background = selected ? Brand.OrangeBrush() : Chrome.Ink(this, hovering ? 0.08 : 0);
+        title.FontWeight = selected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Medium;
+        face.Background = selected ? Chrome.Accent() : Chrome.Ink(this, hovering ? 0.08 : 0);
         glyph.SetForeground(foreground);
         if (glyph is Grid slashed)
         {

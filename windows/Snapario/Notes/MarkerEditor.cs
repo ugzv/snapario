@@ -59,7 +59,7 @@ sealed class EditorWindow : Window
     {
         this.store = store;
         Title = item.Title ?? "Edit Picture";
-        if (Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported()) SystemBackdrop = new MicaBackdrop();
+        SystemBackdrop = Chrome.Backdrop();
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Snapario.ico");
         if (File.Exists(icon)) AppWindow.SetIcon(icon);
         models.Add(new MarkupModel(store.Item(item.Id) ?? item, store) { Tool = tool });
@@ -160,9 +160,7 @@ sealed class EditorContent : Grid
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        // On a PC without Mica the window has no colour of its own.
-        if (!Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported())
-            Background = NoteViews.Page();
+        Chrome.Wash(this);
 
         actions = new EditorActions(model, zoom, close) { Margin = new Thickness(18, 8, 18, 0) };
         picture = new EditorPicture(model, zoom) { Margin = new Thickness(0, 10, 0, 0) };

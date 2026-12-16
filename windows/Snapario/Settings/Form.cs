@@ -30,9 +30,18 @@ static class Form
     }
 
     /// <summary>The rounded panel a section's rows sit in.</summary>
-    public static Border Card() => Load<Border>("Border",
-        "Background=\"{ThemeResource CardBackgroundFillColorDefaultBrush}\" BorderBrush=\"{ThemeResource CardStrokeColorDefaultBrush}\" " +
-        "BorderThickness=\"1\" CornerRadius=\"8\"");
+    public static Border Card()
+    {
+        var card = new Border { CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(1) };
+        void Paint()
+        {
+            card.Background = Chrome.Frost(card);
+            card.BorderBrush = Chrome.Rim(card);
+        }
+        Paint();
+        card.ActualThemeChanged += (_, _) => Paint();
+        return card;
+    }
 
     public static Border Divider() => Load<Border>("Border", "Height=\"1\" Margin=\"16,0,16,0\" Background=\"{ThemeResource DividerStrokeColorDefaultBrush}\"");
 
@@ -150,18 +159,26 @@ sealed class RowView
         left.ColumnDefinitions.Add(new ColumnDefinition());
         if (glyph is not null)
         {
-            left.ColumnSpacing = 14;
-            var icon = new FontIcon { Glyph = glyph, FontSize = 18, Width = 24 };
-            if (!plain) icon.Foreground = Brand.OrangeBrush();
+            left.ColumnSpacing = 8;
+            var icon = new FontIcon { Glyph = glyph, FontSize = 17 };
             AutomationProperties.SetAccessibilityView(icon, AccessibilityView.Raw);
-            left.Children.Add(icon);
+            var badge = new Border { Width = 30, Height = 30, Child = icon, CornerRadius = new CornerRadius(10) };
+            if (!plain)
+            {
+                badge.Background = Brand.OrangeBrush(0.11);
+                void Tint() => icon.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(
+                    icon.ActualTheme == ElementTheme.Dark ? Windows.UI.Color.FromArgb(255, 255, 151, 105) : Windows.UI.Color.FromArgb(255, 199, 61, 20));
+                Tint();
+                icon.ActualThemeChanged += (_, _) => Tint();
+            }
+            left.Children.Add(badge);
         }
         else
         {
             left.ColumnDefinitions[0].Width = new GridLength(0);
         }
         var stack = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        stack.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap });
+        stack.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.Medium, TextWrapping = TextWrapping.Wrap });
         help = Form.Secondary("");
         stack.Children.Add(help);
         Grid.SetColumn(stack, 1);

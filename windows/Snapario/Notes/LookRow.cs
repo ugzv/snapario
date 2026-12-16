@@ -69,11 +69,6 @@ static class NoteViews
 
     public static SolidColorBrush Brush(Color color) => new(color);
 
-    /// <summary>The colour of a window's page, for a window that has no Mica to show through.</summary>
-    public static Brush Page() =>
-        Application.Current.Resources.TryGetValue("ApplicationPageBackgroundThemeBrush", out var found) && found is Brush brush
-            ? brush : new SolidColorBrush(Color.FromArgb(255, 243, 243, 243));
-
     public static Microsoft.UI.Xaml.Controls.FontIcon Icon(string glyph, double size = 16) => new()
     {
         Glyph = glyph,
@@ -250,7 +245,7 @@ sealed class TileLabel : Button
     void Apply()
     {
         box.Background = Chrome.Ink(this, hovering ? 0.1 : 0.05);
-        Foreground = Chrome.Ink(this, 0.55);
+        Foreground = Chrome.Ink(this, 0.72);
     }
 
     /// <summary>The words under the tile.</summary>
@@ -317,14 +312,14 @@ sealed class LookTile : Button
 
     void Apply()
     {
-        edge.BorderBrush = Chrome.Ink(this, 0.1);
+        edge.BorderBrush = Chrome.Rim(this);
         ring.BorderBrush = new SolidColorBrush(Brand.Orange);
         ring.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
         var grow = hovering && !selected ? 1.05 : 1;
         var scale = (ScaleTransform)picture.RenderTransform;
         (scale.ScaleX, scale.ScaleY) = (grow, grow);
         title.FontWeight = selected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal;
-        title.Foreground = Chrome.Ink(this, selected ? 1 : 0.55);
+        title.Foreground = Chrome.Ink(this, selected ? 1 : 0.72);
     }
 }
 

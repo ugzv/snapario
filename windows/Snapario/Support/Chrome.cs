@@ -1,4 +1,5 @@
 using Microsoft.UI;
+using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
@@ -35,6 +36,56 @@ static class Brand
 /// </summary>
 static class Chrome
 {
+    // Let Windows blur the desktop. Keep the same cool light across the pane when
+    // transparency is disabled, including on a remote display.
+    public static SystemBackdrop? Backdrop() =>
+        DesktopAcrylicController.IsSupported() ? new DesktopAcrylicBackdrop() :
+        MicaController.IsSupported() ? new MicaBackdrop() : null;
+
+    public static void Wash(FrameworkElement root)
+    {
+        void Paint()
+        {
+            var dark = root.ActualTheme == ElementTheme.Dark;
+            var wash = dark
+                ? Gradient(Color.FromArgb(190, 43, 62, 83), Color.FromArgb(128, 24, 31, 47), Color.FromArgb(164, 47, 42, 69))
+                : Gradient(Color.FromArgb(172, 201, 230, 255), Color.FromArgb(108, 241, 249, 255), Color.FromArgb(164, 218, 216, 249));
+            if (!DesktopAcrylicController.IsSupported() && !MicaController.IsSupported())
+                foreach (var stop in wash.GradientStops)
+                    stop.Color = Color.FromArgb(255, stop.Color.R, stop.Color.G, stop.Color.B);
+            if (root is Panel panel) panel.Background = wash;
+            else if (root is Control control) control.Background = wash;
+        }
+        Paint();
+        root.ActualThemeChanged += (_, _) => Paint();
+    }
+
+    public static LinearGradientBrush Gradient(Color light, Color middle, Color shade) => new()
+    {
+        StartPoint = new(0.18, 0), EndPoint = new(0.82, 1),
+        GradientStops =
+        {
+            new GradientStop { Color = light },
+            new GradientStop { Color = middle, Offset = 0.53 },
+            new GradientStop { Color = shade, Offset = 1 },
+        },
+    };
+
+    public static Brush Rim(FrameworkElement on) => on.ActualTheme == ElementTheme.Dark
+        ? Gradient(Color.FromArgb(97, 238, 249, 255), Color.FromArgb(36, 211, 227, 255), Color.FromArgb(22, 185, 204, 241))
+        : Gradient(Colors.White, Color.FromArgb(162, 255, 255, 255), Color.FromArgb(50, 93, 120, 166));
+
+    public static Brush Frost(FrameworkElement on) => on.ActualTheme == ElementTheme.Dark
+        ? Gradient(Color.FromArgb(146, 70, 88, 112), Color.FromArgb(122, 57, 68, 87), Color.FromArgb(138, 41, 47, 67))
+        : Gradient(Color.FromArgb(217, 255, 255, 255), Color.FromArgb(131, 255, 255, 255), Color.FromArgb(157, 241, 247, 255));
+
+    public static Brush Accent(bool pressed = false, bool hovering = false)
+    {
+        var fill = Gradient(Color.FromArgb(255, 255, 111, 58), Brand.Orange, Color.FromArgb(255, 223, 57, 21));
+        fill.Opacity = pressed ? 0.78 : hovering ? 0.91 : 1;
+        return fill;
+    }
+
     // The shelf floats above all windows. Keep the controls along the edges reachable.
     public static void MakeRoom(Window window)
     {
@@ -62,17 +113,19 @@ static class Chrome
     public static Button Quiet(object content, Action click) => Make(content, click, (b, hovering, pressed) =>
     {
         b.Foreground = Ink(b, 0.9);
-        b.Background = Ink(b, pressed ? 0.15 : hovering ? 0.1 : 0.06);
+        b.Background = pressed || hovering ? Ink(b, pressed ? 0.16 : 0.09) : Frost(b);
+        b.BorderBrush = Rim(b);
+        b.BorderThickness = new Thickness(1);
         b.FontWeight = FontWeights.Medium;
-    }, padding: new Thickness(11, 0, 11, 0), minHeight: 28, minWidth: 30, radius: 8);
+    }, padding: new Thickness(10, 0, 10, 0), minHeight: 28, minWidth: 30, radius: 12);
 
     /// <summary>The single main action of a window: Done, Apply, Save.</summary>
     public static Button Primary(object content, Action click) => Make(content, click, (b, hovering, pressed) =>
     {
         b.Foreground = new SolidColorBrush(Colors.White);
-        b.Background = Brand.OrangeBrush(pressed ? 0.8 : hovering ? 0.92 : 1);
+        b.Background = Accent(pressed, hovering);
         b.FontWeight = FontWeights.SemiBold;
-    }, padding: new Thickness(14, 0, 14, 0), minHeight: 28, radius: 8);
+    }, padding: new Thickness(14, 0, 14, 0), minHeight: 28, radius: 12);
 
     public const double PillHeight = 22;
 
@@ -110,6 +163,7 @@ static class Chrome
         """
         <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="Button">
           <ContentPresenter Background="{TemplateBinding Background}" Foreground="{TemplateBinding Foreground}"
+            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
             CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}"
             Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"

@@ -64,13 +64,18 @@ sealed class DefaultStyleEditor : Grid
         card.Child = preview;
         SetRow(card, 1);
         Children.Add(card);
-        var settings = new ScrollViewer { Content = controls, Padding = new Thickness(4, 0, 14, 0) };
+        var settings = Form.Card();
+        settings.Margin = new Thickness(-6, 0, -6, 0);
+        settings.Child = new ScrollViewer { Content = controls, Padding = new Thickness(9, 10, 19, 10) };
         SetRow(settings, 1);
         SetColumn(settings, 1);
         Children.Add(settings);
-        var tiles = new ScrollViewer
+        var tiles = Form.Card();
+        tiles.HorizontalAlignment = HorizontalAlignment.Center;
+        tiles.CornerRadius = new CornerRadius(19);
+        tiles.Child = new ScrollViewer
         {
-            Content = looks, Padding = new Thickness(6), HorizontalAlignment = HorizontalAlignment.Center,
+            Content = looks, Padding = new Thickness(12, 8, 12, 8),
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollMode = ScrollMode.Disabled,
         };
@@ -118,9 +123,13 @@ sealed class DefaultStyleEditor : Grid
     // The Mac's sample, drawn here so a preview never needs someone's own screenshot.
     static PixelImage Weather() => PixelImage.Draw(840, 420, canvas =>
     {
-        using var sky = SKShader.CreateLinearGradient(new SKPoint(0, 0), new SKPoint(640, 420),
-            [new SKColor(44, 115, 191), new SKColor(83, 77, 185)], SKShaderTileMode.Clamp);
+        using var sky = SKShader.CreateLinearGradient(new SKPoint(0, 0), new SKPoint(800, 420),
+            [new SKColor(29, 89, 169), new SKColor(59, 116, 200), new SKColor(108, 92, 192)], SKShaderTileMode.Clamp);
         using var backdrop = new SKPaint { Shader = sky };
+        canvas.DrawPaint(backdrop);
+        using var light = SKShader.CreateRadialGradient(new SKPoint(682, 172), 310,
+            [new SKColor(255, 247, 215, 144), new SKColor(213, 230, 255, 0)], SKShaderTileMode.Clamp);
+        backdrop.Shader = light;
         canvas.DrawPaint(backdrop);
         using var label = Fonts.Semibold(40);
         using var temperature = Fonts.System(148, SKFontStyleWeight.Light);
@@ -129,10 +138,15 @@ sealed class DefaultStyleEditor : Grid
         canvas.DrawText("Ljubljana", 48, 85, label, paint);
         canvas.DrawText("21°", 40, 267, temperature, paint);
         canvas.DrawText("Partly cloudy     H 24°    L 14°", 48, 360, forecast, paint);
-        paint.Color = new SKColor(255, 207, 72);
+        using var sun = SKShader.CreateLinearGradient(new SKPoint(682, 107), new SKPoint(682, 237),
+            [new SKColor(255, 239, 125), new SKColor(255, 153, 44)], SKShaderTileMode.Clamp);
+        paint.Shader = sun;
         canvas.DrawCircle(682, 172, 65, paint);
-        paint.Color = SKColors.White;
+        using var cloud = SKShader.CreateLinearGradient(new SKPoint(600, 165), new SKPoint(625, 285),
+            [SKColors.White, new SKColor(222, 237, 255)], SKShaderTileMode.Clamp);
+        paint.Shader = cloud;
         canvas.DrawCircle(617, 220, 56, paint);
+        canvas.DrawCircle(668, 231, 39, paint);
         canvas.DrawRoundRect(new SKRect(530, 206, 715, 285), 40, 40, paint);
     });
 }

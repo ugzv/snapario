@@ -32,7 +32,7 @@ sealed class ShortcutRow
         {
             MinWidth = 136,
             Padding = new Thickness(10, 4, 10, 5),
-            CornerRadius = new CornerRadius(6),
+            CornerRadius = new CornerRadius(9),
             FontSize = 13,
             FontWeight = FontWeights.SemiBold,
         };
@@ -46,7 +46,7 @@ sealed class ShortcutRow
         AutomationProperties.SetHelpText(field, "Click, then type the new keys");
         ToolTipService.SetToolTip(field, "Click to change");
         // The orange ring marks the one that is waiting for keys.
-        outline = new Border { Child = field, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(8) };
+        outline = new Border { Child = field, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(11) };
         row = new RowView(title ?? action.Title(), null, outline, glyph);
         Refresh();
         Form.WhileShown(row.Root, () =>
