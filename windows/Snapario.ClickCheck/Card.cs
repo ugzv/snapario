@@ -104,6 +104,40 @@ sealed class Card : Form
 
     public bool ClipboardHasPicture() => Run(() => Clipboard.ContainsImage() || Clipboard.ContainsFileDropList());
 
+    public bool CanPastePng() => Run(() =>
+    {
+        try
+        {
+            var files = Clipboard.GetFileDropList();
+            if (files.Count != 1 || files[0] is not string path || !File.Exists(path)) return false;
+            using var picture = Image.FromFile(path);
+            return picture.Width > 0 && picture.Height > 0;
+        }
+        catch (ExternalException) { return false; }
+    });
+
+    // Keep the card visible but unable to answer PrintWindow or process focus changes.
+    public void WhileBusy(Action test)
+    {
+        using var busy = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        BeginInvoke(() =>
+        {
+            busy.Set();
+            release.Wait(TimeSpan.FromSeconds(10));
+        });
+        try
+        {
+            if (!busy.Wait(TimeSpan.FromSeconds(2))) throw new TimeoutException("The card never paused.");
+            test();
+        }
+        finally
+        {
+            release.Set();
+            Run(() => { }); // The card has left its wait before the events are disposed.
+        }
+    }
+
     [DllImport("user32.dll")] static extern bool OpenClipboard(IntPtr owner);
     [DllImport("user32.dll")] static extern bool EmptyClipboard();
     [DllImport("user32.dll")] static extern IntPtr SetClipboardData(uint format, IntPtr data);

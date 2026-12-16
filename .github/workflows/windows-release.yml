@@ -86,8 +86,12 @@ jobs:
           - { arch: x64, runner: windows-latest }
           - { arch: arm64, runner: windows-11-arm }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.publish && inputs.tag || github.sha }}
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: installers
@@ -112,8 +116,20 @@ jobs:
           }
           Write-Host "Opened $($app.MainWindowTitle)"
           Stop-Process $app
+          $app.WaitForExit()
           $answer = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | & "$bin\snapario-mcp.exe"
           if (($answer | ConvertFrom-Json).result.serverInfo.name -ne 'snapario') { throw "Agent server did not start" }
+      - name: Capture, edit, drag and record with the installed app
+        shell: pwsh
+        env:
+          SNAPARIO_REAL_CAPTURE: '1'
+        run: dotnet run --project windows/Snapario.ClickCheck -c Release -- "$env:LOCALAPPDATA\Snapario\current\Snapario.exe" look
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: look-${{ matrix.arch }}
+          path: look
+          retention-days: 7
 
   publish:
     needs: install

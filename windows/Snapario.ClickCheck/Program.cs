@@ -62,6 +62,7 @@ sealed class Check(string exe, string look)
         Scenario("drag out", PictureDragsOut);
         Scenario("editor", EditorMarksAndKeeps);
         Scenario("recording", RecordingLands);
+        Scenario("busy window", BusyWindowStillCaptures);
         Scenario("sources", OtherSourcesLand);
         Scenario("shortcuts", ShortcutCanBeChanged);
         Scenario("relaunch", SecondLaunchShowsExistingShelf);
@@ -151,6 +152,7 @@ sealed class Check(string exe, string look)
         Expect(Math.Abs((item.Width ?? 0) - badge.Width) <= slack && Math.Abs((item.Height ?? 0) - badge.Height) <= slack,
             $"the click took the badge: {item.Width}×{item.Height} for a {badge.Width}×{badge.Height} badge");
         Expect(Wait(card.ClipboardHasPicture, 3), "the capture is on the clipboard");
+        Expect(Wait(card.CanPastePng, 3), "another program can open the captured file from the clipboard");
         Pause(1.5);
         Expect(Items().Count == before.Count + 1, "only once: the clipboard watch knows Snapario's own copy");
     }
@@ -186,6 +188,31 @@ sealed class Check(string exe, string look)
         var outer = card.Outer;
         Expect(item!.Window is not null && Math.Abs((item.Width ?? 0) - outer.Width) <= 4 && Math.Abs((item.Height ?? 0) - outer.Height) <= 4,
             $"the whole window: {item.Width}×{item.Height} for a {outer.Width}×{outer.Height} window");
+    }
+
+    void BusyWindowStillCaptures()
+    {
+        var before = Ids();
+        var outer = card.Outer;
+        var target = card.At(400, 250);
+        card.Front();
+        Mouse.MoveTo(target);
+        Pause(0.3);
+        card.WhileBusy(() =>
+        {
+            Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_3);
+            if (!Expect(Wait(Overlay, 3) != IntPtr.Zero, "a busy window does not block the picker")) return;
+            Keyboard.Press(SPACE);
+            try
+            {
+                Pause(0.3);
+                Mouse.Click();
+            }
+            finally { Keyboard.Release(SPACE); }
+            var item = Wait(() => Items().FirstOrDefault(i => !before.Contains(i.Id)), 3);
+            Expect(item?.Window is not null && item.Width == outer.Width && item.Height == outer.Height,
+                "Space-click takes the visible window before its app answers");
+        });
     }
 
     void ShelfShowsThePictures()
@@ -333,7 +360,7 @@ sealed class Check(string exe, string look)
         before = Ids();
         var downloads = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
         Directory.CreateDirectory(downloads);
-        File.WriteAllText(Path.Combine(downloads, "Snapario check notes.txt"), "A download, as a browser leaves one.");
+        File.WriteAllText(Path.Combine(downloads, $"Snapario check {Guid.NewGuid():N}.txt"), "A download, as a browser leaves one.");
         Expect(Wait(() => Items().Any(i => !before.Contains(i.Id) && i.Source == "downloads"), 5), "a download lands");
     }
 
@@ -358,6 +385,7 @@ sealed class Check(string exe, string look)
         Expect(Wait(() => field!.Properties.ItemStatus.ValueOrDefault == "Ctrl+Shift+7", 3),
             $"typing Ctrl+Shift+7 changes it ({field!.Properties.ItemStatus.ValueOrDefault})");
         Picture("settings-shortcuts", settings);
+        ChangeDefaultBackground(settings);
         settings.AsWindow().Close();
         Wait(() => AppWindow("Settings") is null, 3);
 
@@ -370,6 +398,33 @@ sealed class Check(string exe, string look)
         Pause(1.5);
         Expect(Overlay() == IntPtr.Zero, "the old keys no longer do");
         if (Overlay() != IntPtr.Zero) Keyboard.Type(ESCAPE);
+    }
+
+    void ChangeDefaultBackground(AutomationElement settings)
+    {
+        AutomationElement? Button(string id) => Wait(() => settings.FindFirstDescendant(Find.ByAutomationId(id)), 3);
+        AutomationElement? Entry(string id) => Wait(() => automation.GetDesktop()
+            .FindFirstDescendant(Find.ByAutomationId(id).And(Find.ByProcessId(app.Id))), 3);
+        JsonObject? Defaults() => Settings("styles.json")?["defaults"] as JsonObject;
+
+        Click(Button("settingsSharing"));
+        Click(Button("backgroundSelection"));
+        var customize = Entry("customizeSelection");
+        if (!Expect(customize is not null, "Sharing can customize the default for cards and controls")) return;
+        Click(customize);
+        var ember = Wait(() => settings.FindFirstDescendant(Find.ByName("Ember").And(Find.ByControlType(ControlType.Button))), 3);
+        if (!Expect(ember is not null, "the default editor offers Ember")) return;
+        Click(ember);
+        var save = Button("setDefault");
+        if (!Expect(save is not null && Wait(() => save.IsEnabled), "the preview renders before saving")) return;
+        Picture("settings-default", settings);
+        Expect(Defaults()?["Selection"] is null, "previewing a look leaves the default alone");
+        Click(save);
+        Expect(Wait(() => Defaults()?["Selection"]?["background"]?.ToString() == "ember"), "Set Default saves Ember for future selections");
+        Picture("settings-sharing", settings);
+        Click(Button("backgroundSelection"));
+        Click(Entry("automaticSelection"));
+        Expect(Wait(() => Defaults() is { } saved && !saved.ContainsKey("Selection")), "Automatic clears the saved default");
     }
 
     // MARK: The app's state
@@ -399,9 +454,9 @@ sealed class Check(string exe, string look)
     HashSet<Guid> Ids() => Items().Select(i => i.Id).ToHashSet();
     Item? WaitForNew(HashSet<Guid> before) => Wait(() => Items().FirstOrDefault(i => !before.Contains(i.Id)), 6);
 
-    JsonObject? Settings()
+    JsonObject? Settings(string file = "settings.json")
     {
-        try { return JsonNode.Parse(File.ReadAllText(Path.Combine(data, "settings.json"))) as JsonObject; }
+        try { return JsonNode.Parse(File.ReadAllText(Path.Combine(data, file))) as JsonObject; }
         catch (Exception e) when (e is IOException or System.Text.Json.JsonException) { return null; }
     }
 
