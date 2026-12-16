@@ -14,8 +14,9 @@ dotnet test windows/Snapario.Core.Tests
 The app itself (`Snapario/`) builds only on Windows, in CI or with Visual Studio 2026.
 
 `Snapario.ClickCheck/` uses the built app the way a person would, with real keys and a real
-mouse: it captures and records a window of its own, drags a picture out of the shelf, marks one in
-the editor and changes a shortcut in Settings, on a made-up shelf. CI runs it after every build and
+mouse. It captures and records a window of its own, checks saved pixels, drags photos from a restored
+shelf, marks a picture in the editor and changes a shortcut in Settings. It also checks that a busy
+window or clipboard doesn't block capture. CI runs it after every build and
 keeps its pictures. It takes the screen for about a minute, so on your own PC run it only when you
 can leave the PC alone. It starts the app with `SNAPARIO_DATA` on a new folder and with
 `SNAPARIO_CHECK` set, which leaves Snapario's own windows in screen pictures and has the app note
@@ -24,6 +25,10 @@ what it does in `check.log` in that folder:
 ```bash
 dotnet run --project windows/Snapario.ClickCheck -- <path to Snapario.exe> [folder for pictures]
 ```
+
+The release workflow runs the same checks against the installed x64 and ARM64 apps. It sets
+`SNAPARIO_REAL_CAPTURE=1` so Windows leaves Snapario's own windows out of screenshots as it does
+in normal use. For pictures of the interface, use the Windows build's `look` artifact.
 
 ## Layout
 

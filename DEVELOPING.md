@@ -94,7 +94,7 @@ gh release create "$tag" .build/release/Snapario.dmg .build/release/feed/appcast
 gh workflow run windows-release.yml -f tag="$tag"
 ```
 
-Wait for **Windows release**. It installs and starts each build on its own architecture, then adds the Windows files to the draft. Check that both `Snapario-win-*-Setup.exe` installers, both `releases.win-*.json` feeds and the packages they list are there before running `gh release edit "$tag" --draft=false --latest`. The Windows installers are unsigned.
+Wait for **Windows release**. It installs each build on its own architecture and runs the [Windows interaction checks](windows/DEVELOPING.md) before adding the files to the draft. Check that both `Snapario-win-*-Setup.exe` installers, both `releases.win-*.json` feeds and the packages they list are there before running `gh release edit "$tag" --draft=false --latest`. The Windows installers are unsigned.
 
 `Tools/install.sh` gives the build a number that counts as newer than the released copy, so it isn't replaced by an update.
 
