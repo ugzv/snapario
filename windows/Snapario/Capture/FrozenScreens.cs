@@ -66,6 +66,7 @@ sealed class FrozenScreens
         if (windows.TryGetValue(id, out var shot)) return shot;
         if (!Sources.TryGetValue(id, out var source)) return Task.FromResult<Shot?>(null);
         if (pending.TryGetValue(id, out var task)) return task;
+        if (!WindowProbe.StillOpen(source.Handle, source.ProcessId)) return Task.FromResult<Shot?>(null);
         return pending[id] = ScreenShooter.Window(source.Handle, source.Bounds);
     }
 
@@ -78,15 +79,16 @@ sealed class FrozenScreens
         switch (pick)
         {
             case WindowPick window:
-                if (await Picture(window.Id) is { } whole) return Taken.From(whole, window.Bounds, window.Id);
+                if (!Sources.TryGetValue(window.Id, out var picked)) return null;
+                if (await Picture(window.Id) is { } whole)
+                    return Taken.From(whole, window.Bounds, WindowProbe.Describe(picked, Sources.Values), window.Id);
                 // A visible window can still be recovered from the frozen display. Never
                 // substitute another app's pixels for an obscured window.
-                if (!Sources.TryGetValue(window.Id, out var gone)) return null;
-                if (gone.IsOrdinary)
+                if (picked.IsOrdinary)
                 {
-                    if (Sources.Values.TakeWhile(w => w.Handle != gone.Handle).Any(w => w.Bounds.Intersects(window.Bounds))) return null;
+                    if (Sources.Values.TakeWhile(w => w.Handle != picked.Handle).Any(w => w.Bounds.Intersects(window.Bounds))) return null;
                     return Of(screen)?.Portion(window.Bounds, screen.Bounds) is Shot visible
-                        ? Taken.From(visible, window.Bounds, window.Id) : null;
+                        ? Taken.From(visible, window.Bounds, WindowProbe.Describe(picked, Sources.Values), window.Id) : null;
                 }
                 rect = screen.ToPoints(window.Bounds).Intersection(screen.Whole());
                 frame = new CaptureFrame(CaptureFrame.Backgrounds.Adaptive);
@@ -100,11 +102,11 @@ sealed class FrozenScreens
         }
         if (rect.IsEmpty) return null;
         var place = Pick.Pixels(screen.ToDesktop(rect));
-        Shot? cut = null;
-        if (source is uint id && Sources.TryGetValue(id, out var from))
-            cut = (await Picture(id))?.Portion(place, from.Bounds);
+        if (source is uint id && Sources.TryGetValue(id, out var from)
+            && (await Picture(id))?.Portion(place, from.Bounds) is Shot part)
+            return Taken.From(part.Isolated(frame), place, WindowProbe.Describe(from, Sources.Values), frame: frame);
         // Use the very same pixel edges as the preview and Capture Again, even at 125% DPI.
-        cut ??= Of(screen)?.Portion(place, screen.Bounds);
-        return cut is null ? null : Taken.From(cut.Isolated(frame), place, frame: frame);
+        var cut = Of(screen)?.Portion(place, screen.Bounds);
+        return cut is null ? null : Taken.From(cut.Isolated(frame), place, WindowProbe.Under(place, Sources.Values), frame: frame);
     }
 }

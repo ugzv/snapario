@@ -91,9 +91,9 @@ static class WindowProbe
     /// The window a captured area belongs to: the frontmost one covering at least half of it, or
     /// else the one covering the most. <paramref name="area"/> is in desktop pixels.
     /// </summary>
-    public static CapturedWindow? Under(Rect area)
+    public static CapturedWindow? Under(Rect area, IEnumerable<AppWindow>? snapshot = null)
     {
-        var windows = AppWindows();
+        var windows = snapshot?.Where(w => w.IsOrdinary) ?? AppWindows();
         double Overlap(AppWindow window)
         {
             var shared = window.Bounds.Intersection(area);
@@ -111,7 +111,7 @@ static class WindowProbe
         return windows.FirstOrDefault(w => w.Handle == hwnd) is AppWindow window ? Describe(window, windows) : null;
     }
 
-    static CapturedWindow Describe(AppWindow window, List<AppWindow> windows)
+    public static CapturedWindow Describe(AppWindow window, IEnumerable<AppWindow> windows)
     {
         var appName = AppName(window.Path);
         return new CapturedWindow(
@@ -119,6 +119,14 @@ static class WindowProbe
             windows.FirstOrDefault(w => w.ProcessId == window.ProcessId && w.IsOrdinary)?.Handle == window.Handle,
             window.Handle);
     }
+
+    /// <summary>A closed window's handle can be reused by an unrelated process.</summary>
+    public static bool StillOpen(IntPtr handle, uint process) =>
+        GetWindowThreadProcessId(handle, out var owner) != 0 && owner == process;
+
+    /// <summary>Do not attach an address from a tab opened after the screen froze.</summary>
+    public static bool SamePage(CapturedWindow window) =>
+        StillOpen(window.Handle, window.ProcessId) && Trimmed(WindowText(window.Handle), window.AppName) == window.Title;
 
     static readonly Dictionary<string, string?> names = new(StringComparer.OrdinalIgnoreCase);
 

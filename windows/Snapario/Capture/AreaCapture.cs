@@ -111,7 +111,7 @@ sealed class AreaCapture
         before = GetForegroundWindow();
         screens = Screen.All();
         var covered = screens;
-        // Windows cannot move under the overlay, so one reading serves every hover.
+        // Keep the windows in the same order as the frozen display, even if a different app opens.
         var windows = WindowProbe.AppWindows(popups: true);
 
         _ = Freeze();
@@ -417,11 +417,13 @@ sealed class AreaCapture
         switch (pick)
         {
             case AreaPick area:
+                var under = WindowProbe.Under(place);
                 var image = await ScreenShooter.Display(screen, place);
-                return image is null ? null : Taken.From(image.Isolated(area.Frame), place, frame: area.Frame);
+                return image is null ? null : Taken.From(image.Isolated(area.Frame), place, under, frame: area.Frame);
             case WindowPick window:
+                var source = WindowProbe.Window(Hwnd.Of(window.Id));
                 var shot = await ScreenShooter.Window(Hwnd.Of(window.Id));
-                return shot is null ? null : Taken.From(shot, place, window.Id);
+                return shot is null ? null : Taken.From(shot, place, source, window.Id);
         }
         return null;
     }

@@ -76,9 +76,14 @@ public partial class App : Application, IXamlMetadataProvider
         Panel.PointedAt += Timeout.Restart;
 
         // Clearing items whose file was deleted here keeps blank thumbnails off the shelf.
-        Store.OnNewItem = item =>
+        Store.OnNewItem = async item =>
         {
             Store.Purge();
+            if (!Panel.IsShown && !Panel.FirstLift.IsCompleted)
+            {
+                await Panel.FirstLift;
+                if (Store.Item(item.Id) is null || Panel.IsShown) return;
+            }
             if (item.CapturedArea is { } area) Panel.JustCaptured = area.Rect;
             if (Opening.Shows(item.Source)) Panel.Show();
             else
@@ -127,6 +132,7 @@ public partial class App : Application, IXamlMetadataProvider
             if (Store.StartupNotice is string notice) Store.Show(notice);
         });
         tray = new Tray(this);
+        Queue.TryEnqueue(DispatcherQueuePriority.Low, Board.Prepare);
         // A new PC is welcomed first, so the shelf's sources start after it says what they are.
         if (Settings.SettingsWindow.CheckSetUp()) UpdateSources();
         Setting.Changed += name =>

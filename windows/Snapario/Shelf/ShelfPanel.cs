@@ -63,6 +63,8 @@ sealed class ShelfPanel
     /// beside it, not on top of it. Used once.
     /// </summary>
     public Core.Rect? JustCaptured { get; set; }
+    /// <summary>Building the first row is expensive. Let the card lift before laying it out.</summary>
+    internal Task FirstLift { get; set; } = Task.CompletedTask;
     /// <summary>Called when the shelf goes away.</summary>
     public event Action? Hidden;
     /// <summary>The pointer is on it, or it scrolls: the wait before it leaves starts over.</summary>

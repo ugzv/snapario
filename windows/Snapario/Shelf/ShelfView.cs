@@ -166,10 +166,11 @@ sealed class ShelfView
         dirty = true;
         if (queued || !panel.IsShown) return;
         queued = true;
-        queue.TryEnqueue(() =>
+        queue.TryEnqueue(async () =>
         {
+            await panel.FirstLift;
             queued = false;
-            if (dirty) Refresh();
+            if (dirty && panel.IsShown) Refresh();
         });
     }
 

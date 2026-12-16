@@ -35,8 +35,9 @@ sealed record WindowPick(uint Id, Rect Bounds) : Pick;
 /// <summary>A picture just taken, with what the shelf wants to know about it. A video's is <see cref="Record.Recording"/>.</summary>
 /// <param name="Scale">Its pixels to a point.</param>
 /// <param name="Area">Where on the desktop it was taken, in pixels.</param>
+/// <param name="Source">The app that supplied these pixels, or null for a bare desktop.</param>
 /// <param name="WindowId">The window that was picked, if one was: with the area, what it takes to capture the same place again.</param>
-sealed record Taken(PixelImage Image, double Scale, Rect Area, uint? WindowId = null, CaptureFrame? Frame = null)
+sealed record Taken(PixelImage Image, double Scale, Rect Area, CapturedWindow? Source, uint? WindowId = null, CaptureFrame? Frame = null)
 {
     /// <summary>The boxes drawn while capturing.</summary>
     public Marker[] Marks { get; init; } = [];
@@ -47,8 +48,8 @@ sealed record Taken(PixelImage Image, double Scale, Rect Area, uint? WindowId = 
     /// <summary>That selection, which stays on screen until the picture has lifted off it.</summary>
     public SelectionPanel? Selection { get; init; }
 
-    public static Taken From(Shot shot, Rect area, uint? windowId = null, CaptureFrame? frame = null) =>
-        new(shot.Image, shot.Scale, area, windowId, frame);
+    public static Taken From(Shot shot, Rect area, CapturedWindow? source, uint? windowId = null, CaptureFrame? frame = null) =>
+        new(shot.Image, shot.Scale, area, source, windowId, frame);
 
     public ShelfCapture ToShelf() => new(Image, Scale, Area, WindowId, Marks, Frame, Batch);
 }

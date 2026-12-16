@@ -63,13 +63,26 @@ sealed class Board : IBoard
         return Put(package, history: true);
     }
 
-    public long SetPicture(string file, byte[] png)
+    static DataPackage Picture(IReadOnlyList<string> files, byte[] png)
     {
         var package = Package();
-        OfferFiles(package, [file]);
+        OfferFiles(package, files);
         package.SetBitmap(RandomAccessStreamReference.CreateFromStream(Stream(png)));
+        return package;
+    }
+
+    // Load the Windows file and bitmap providers while idle. The first call can
+    // take several frames. This package never goes on the clipboard.
+    public static void Prepare()
+    {
+        try { _ = Picture([], []); }
+        catch (COMException) { }
+    }
+
+    public long SetPicture(string file, byte[] png)
+    {
         // Quit flushes outstanding offers. Flushing here would block on all their providers.
-        return Put(package, history: true) ? ChangeCount : -1;
+        return Put(Picture([file], png), history: true) ? ChangeCount : -1;
     }
 
     public long SetHeldPicture(string file, Func<byte[]?> provide)

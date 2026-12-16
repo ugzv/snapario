@@ -15,12 +15,14 @@ sealed class CaptureIntake(ShelfStore store, ShelfPanel panel)
 {
     public async void Keep(Taken taken)
     {
-        var window = (taken.WindowId is uint id ? WindowProbe.Window(Hwnd.Of(id)) : null) ?? WindowProbe.Under(taken.Area);
+        var window = taken.Source;
         // A capture that might fall under a hiding rule waits to be copied until that is known.
         var held = store.HideRules.MightCover(window?.AppId, BrowserPage.IsOne(window?.AppId));
         // Off the page before it is saved, which for a whole screen takes long enough to feel.
         var release = taken.Release ?? new Release(new Point(taken.Area.Width, taken.Area.Height));
         var flight = CaptureFlight.Lift(taken.Image, taken.Scale, taken.Area, release);
+        if (flight is not null && store.Items.Count == 0)
+            panel.FirstLift = Task.Delay(TimeSpan.FromSeconds(FlightCard.LiftTime));
         taken.Selection?.Leave(fading: flight is not null);
         if (flight is null) CaptureFlash.Show(taken.Area);
         var saved = await store.AddCaptureAsync(taken.ToShelf(), window is null ? null : new ShelfWindow(window.AppName, window.AppId, window.Title), held);
@@ -65,14 +67,14 @@ sealed class CaptureIntake(ShelfStore store, ShelfPanel panel)
 
     /// <summary>Asked at once, and off the UI thread, where the picture is in flight.</summary>
     static Task<List<string?>> WorkingFoldersOf(CapturedWindow? window) =>
-        Task.Run(() => window is null ? [] : WorkingFolders.Of(window));
+        Task.Run(() => window is not null && WindowProbe.StillOpen(window.Handle, window.ProcessId) ? WorkingFolders.Of(window) : []);
 
     /// <summary>Fills in the page a browser's window showed. Only the front window's can be asked for.</summary>
     async Task ReadPage(CapturedWindow? window, Guid id)
     {
-        if (window is not { IsFrontWindow: true, AppId: string browser }) return;
+        if (window is not { IsFrontWindow: true, AppId: string browser } || !BrowserPage.IsOne(browser) || !WindowProbe.SamePage(window)) return;
         var page = await BrowserPage.Page(window.Handle, browser, includeTitle: true);
-        if (page is not { } read || read.Url.SiteName() is not string site) return;
+        if (page is not { } read || read.Url.SiteName() is not string site || !WindowProbe.SamePage(window)) return;
         var (url, title) = read;
         store.Update(id, (ref ShelfItem item) =>
         {
