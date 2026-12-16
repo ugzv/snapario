@@ -25,7 +25,7 @@ sealed partial class Check
         var chrome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Google\Chrome\Application\chrome.exe");
         BrowserCapture(edge, "https://snapario.com/", "Snapario", film: true);
         BrowserCapture(chrome, "https://github.com/ugzv/snapario", "snapario");
-        BrowserCapture(edge, "https://en.wikipedia.org/wiki/Lisbon", "Lisbon");
+        BrowserCapture(edge, "https://www.python.org/", "Python.org");
         var shelf = Shelf();
         if (shelf is not null) Picture("browser-shelf", shelf);
         app.Kill();
@@ -34,7 +34,7 @@ sealed partial class Check
         var saved = Wait(() => AppWindow("Snapario"), 15);
         if (Expect(saved is not null, "website captures survive a restart"))
         {
-            var sites = new[] { "snapario.com", "github.com", "en.wikipedia.org" };
+            var sites = new[] { "snapario.com", "github.com", "python.org" };
             Expect(Wait(() => sites.All(host => saved!.FindFirstDescendant(Find.ByAutomationId("sourceFavicon").And(Find.ByName(host))) is not null)),
                 "all three website icons return on the restored shelf");
             Pause(0.5);
@@ -47,6 +47,7 @@ sealed partial class Check
     void BrowserCapture(string browser, string url, string title, bool film = false)
     {
         var host = new Uri(url).Host;
+        if (host.StartsWith("www.", StringComparison.Ordinal)) host = host[4..];
         var start = new ProcessStartInfo(browser) { UseShellExecute = false };
         foreach (var argument in new[] { "--no-first-run", "--no-default-browser-check", "--disable-sync",
             "--start-maximized", "--user-data-dir=" + Path.Combine(data, host), url }) start.ArgumentList.Add(argument);
