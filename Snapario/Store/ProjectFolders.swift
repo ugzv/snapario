@@ -40,15 +40,19 @@ enum ProjectFolders {
             .flatMap { holders(in: $0, deeper: true) }
     }()
 
-    /// Read anew each time, so a folder made a minute ago is already a project.
-    static func all() -> [Project] {
-        roots.flatMap(folders).compactMap { folder in
+    /// The menu only needs names. Leave repositories and spelling to automatic placement.
+    nonisolated static func projects(in roots: [URL]) -> [URL] {
+        roots.flatMap(folders).filter { folder in
             let name = folder.lastPathComponent
-            // Where old and unfinished things go, which no capture is "from".
-            guard name != "archive", !name.hasPrefix("untitled") else { return nil }
+            return name != "archive" && !name.hasPrefix("untitled")
+        }
+    }
+
+    @concurrent static func scan(in roots: [URL]) async -> [Project] {
+        projects(in: roots).map { folder in
             // A project's repositories may sit one level down, as a frontend and a backend do.
             let repositories = ([folder] + folders(in: folder)).flatMap(remotes)
-            return Project(name: name, folder: folder.path, repositories: repositories, distinctive: isDistinctive(name))
+            return Project(name: folder.lastPathComponent, folder: real(folder.path), repositories: repositories)
         }
     }
 
@@ -56,11 +60,6 @@ enum ProjectFolders {
     /// it is part of, wherever that is kept.
     static func project(at folder: String, among projects: [Project]) -> String? {
         // The system gives real paths, and a projects folder may be a link to another disk.
-        let projects = projects.map { project in
-            var project = project
-            project.folder = project.folder.map(real)
-            return project
-        }
         if let found = projects.project(containing: real(folder)) { return found }
         guard let repository = repository(holding: folder).map(real) else { return nil }
         // A worktree can be anywhere, with its repository among the projects.
@@ -75,7 +74,7 @@ enum ProjectFolders {
     }
 
     /// A path with every link in it followed.
-    private static func real(_ path: String) -> String {
+    nonisolated private static func real(_ path: String) -> String {
         guard let found = realpath(path, nil) else { return path }
         defer { free(found) }
         return String(cString: found)
@@ -111,7 +110,7 @@ enum ProjectFolders {
     }
 
     /// Where the repository in this folder was cloned from.
-    private static func remotes(of folder: URL) -> [String] {
+    nonisolated private static func remotes(of folder: URL) -> [String] {
         guard let config = try? String(contentsOf: folder.appendingPathComponent(".git/config"), encoding: .utf8) else { return [] }
         return config.split(separator: "\n").compactMap { line in
             let line = line.trimmingCharacters(in: .whitespaces)

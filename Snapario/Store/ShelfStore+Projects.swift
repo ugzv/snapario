@@ -3,12 +3,22 @@ import SnaparioCore
 
 /// Which project each item is from (see `Projects`), found on this Mac.
 extension ShelfStore {
-    /// Every project there is: the folders, and the names that only the shelf or a site has.
-    var projects: [Project] {
-        let folders = ProjectFolders.all()
-        let taken = Set(folders.map { $0.name.lowercased() })
-        let names = Set(items.compactMap(\.project) + sites.values).filter { !taken.contains($0.lowercased()) }
-        return folders + names.sorted().map { Project(name: $0, distinctive: ProjectFolders.isDistinctive($0)) }
+    /// Names that only the shelf or a site has.
+    private func extraNames(besides folders: [String]) -> [String] {
+        let taken = Set(folders.map { $0.lowercased() })
+        return Set(items.compactMap(\.project) + sites.values).filter { !taken.contains($0.lowercased()) }.sorted()
+    }
+
+    var projectNames: [String] {
+        let names = ProjectFolders.projects(in: ProjectFolders.roots).map(\.lastPathComponent)
+        return names + extraNames(besides: names)
+    }
+
+    private func projects() async -> [Project] {
+        var found = await ProjectFolders.scan(in: ProjectFolders.roots)
+        found += extraNames(besides: found.map(\.name)).map { Project(name: $0) }
+        for index in found.indices { found[index].distinctive = ProjectFolders.isDistinctive(found[index].name) }
+        return found
     }
 
     /// Places a fresh capture or recording, once its page has been read. A local server is
@@ -21,7 +31,7 @@ extension ShelfStore {
             // With its page read, the capture's title is as good as it gets without the model.
             if let item = item(id) { name(item) }
         }
-        let projects = projects
+        let projects = await projects()
         guard let item = item(id), item.projectFrom == nil else { return }
         var server: String?
         if let port = item.localPort {
@@ -36,7 +46,7 @@ extension ShelfStore {
     func placeItems() {
         guard placing == nil else { return }
         placing = Task {
-            let projects = projects
+            let projects = await projects()
             while !projects.isEmpty, let item = items.last(where: { $0.projectFrom == nil && !unread.contains($0.id) }) {
                 await place(item.id, among: projects)
             }

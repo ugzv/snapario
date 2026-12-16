@@ -93,7 +93,7 @@ enum ItemMenu {
     /// Which project these are from, and the way to say otherwise.
     private static func projectChoice(for items: [ShelfItem], store: ShelfStore) -> NSMenuItem? {
         guard !items.isEmpty else { return nil }
-        let all = store.projects.map(\.name).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
+        let all = store.projectNames.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
         let ids = items.map(\.id)
         // The project every one of them is in, or nil when they differ or are in none.
         let common = Set(items.map(\.project)).count == 1 ? items[0].project : nil
@@ -151,7 +151,7 @@ enum ItemMenu {
         let answer = Windows.shared.ask(alert)
         let typed = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard answer == .alertFirstButtonReturn, !typed.isEmpty else { return }
-        let name = store.projects.map(\.name).first { $0.caseInsensitiveCompare(typed) == .orderedSame } ?? typed
+        let name = store.projectNames.first { $0.caseInsensitiveCompare(typed) == .orderedSame } ?? typed
         store.move(ids, to: name)
         if let site, alert.suppressionButton?.state == .on { store.alwaysPlace(site: site, in: name) }
     }
