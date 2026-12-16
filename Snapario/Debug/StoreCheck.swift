@@ -8,6 +8,7 @@ import UniformTypeIdentifiers
 extension SelfCheck {
     func checkStore() async {
         store.onNewItem = nil
+        checkMenuDot()
         checkBatch()
         checkNaming()
         await checkFreeze()
@@ -17,6 +18,24 @@ extension SelfCheck {
         await checkCovers()
         checkEditorTools()
         await checkProjects()
+    }
+
+    private func checkMenuDot() {
+        let now = Date()
+        guard store.items.count >= 3 else { return expect(false, "menu dot fixtures exist") }
+        var old = store.items[0]
+        old.createdAt = now - Grouper.currentWindow - 60
+        old.pinned = true
+        func deadline(_ items: [ShelfItem]) -> Date? {
+            MenuBarIcon.dotDeadline(for: Grouper.sets(from: items), now: now)
+        }
+        expect(deadline([old]) == .distantFuture, "An unused pin keeps the dot without scheduling a refresh in the past")
+        old.usedAt = now
+        expect(deadline([old]) == nil, "A used pin does not keep the dot")
+        var first = store.items[1], last = store.items[2]
+        first.createdAt = now - 240
+        last.createdAt = now
+        expect(deadline([first, last]) == now + Grouper.currentWindow, "The dot waits for the last unused set to expire")
     }
 
     /// A capture goes out under the best name known, while its file on disk keeps the name

@@ -54,22 +54,35 @@ final class MenuBarIcon: NSObject {
         }
     }
 
+    /// Only the last unused set to expire can turn the dot off. A pin keeps it on
+    /// until the shelf changes, even when the capture is days old.
+    static func dotDeadline(for sets: [ShelfSet], now: Date) -> Date? {
+        var deadline: Date?
+        for set in sets where !set.isUsed {
+            if set.isPinned { return .distantFuture }
+            if Grouper.isCurrent(set, now: now) {
+                deadline = max(deadline ?? .distantPast, set.newest + Grouper.currentWindow)
+            }
+        }
+        return deadline
+    }
+
     /// Shows a dot while a set waits unused, so a shelf that hid itself does not mean a
     /// forgotten capture.
     private func refreshDot() {
         dotExpiry?.cancel()
         let now = Date()
         // Read even while recording: reading the items is what keeps the icon watching them.
-        let waiting = store.sets.filter { !$0.isUsed && Grouper.isCurrent($0, now: now) }
+        let deadline = Self.dotDeadline(for: store.sets, now: now)
         // While recording the icon is the clock's.
         guard !capture.isRecording else { return }
         item.button?.toolTip = "Click to show or hide the shelf. Right-click for captures and settings."
-        item.button?.image = waiting.isEmpty ? NSImage(named: "Glyph") : Self.dottedGlyph
+        item.button?.image = deadline == nil ? NSImage(named: "Glyph") : Self.dottedGlyph
         // Nothing changes on the shelf when a set grows old, so look again at that moment.
-        guard let soonest = waiting.map({ $0.newest.addingTimeInterval(Grouper.currentWindow) }).min() else { return }
+        guard let deadline, deadline != .distantFuture else { return }
         let work = DispatchWorkItem { [weak self] in self?.refreshDot() }
         dotExpiry = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + soonest.timeIntervalSince(now) + 1, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + deadline.timeIntervalSince(now) + 1, execute: work)
     }
 
     /// The glyph with a dot beside its top right corner. The picture is wider by the dot's room,
