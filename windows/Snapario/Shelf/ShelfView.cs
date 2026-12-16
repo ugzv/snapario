@@ -35,6 +35,7 @@ sealed class ShelfView
 
     readonly Grid root = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
     readonly StackPanel column = new();
+    readonly Border reflection;
     readonly Dictionary<Guid, SetRow> rows = [];
     readonly StackPanel rowList = new() { Spacing = 6, Margin = new Thickness(ShelfLayout.Inset, 0, ShelfLayout.Inset, 0) };
     readonly ScrollViewer scroller = new();
@@ -58,6 +59,7 @@ sealed class ShelfView
         this.panel = panel;
         this.onClose = onClose;
         Ui.Dark = IsDark();
+        reflection = Glass.Reflection(root);
         HotKeys.Shared.Changed += Invalidate;
         projectBar.Chose = name =>
         {
@@ -145,19 +147,16 @@ sealed class ShelfView
         root.Children.Clear();
         column.Children.Clear();
         root.Width = layout.Width;
-        // A little light across the glass, including when Windows turns off transparency.
-        column.Background = new LinearGradientBrush
-        {
-            StartPoint = new(0, 0), EndPoint = new(0.35, 1),
-            GradientStops =
-            {
-                new GradientStop { Offset = 0, Color = Ui.White(Ui.Dark ? 0.035 : 0.12).Color },
-                new GradientStop { Offset = 1, Color = Ui.Black(Ui.Dark ? 0.06 : 0.035).Color },
-            },
-        };
+        column.Background = Glass.Surface();
         column.Children.Add(Header());
         foreach (var slot in new[] { taskSlot, projectSlot, bodySlot, selectionSlot, toastSlot, footerSlot }) column.Children.Add(slot);
         root.Children.Add(column);
+        root.Children.Add(new Border
+        {
+            CornerRadius = new CornerRadius(Glass.Corner),
+            BorderThickness = new Thickness(1), BorderBrush = Glass.Rim(), IsHitTestVisible = false,
+        });
+        root.Children.Add(reflection);
     }
 
     /// <summary>Asks for a draw soon: several changes in one go cost one.</summary>
@@ -273,16 +272,17 @@ sealed class ShelfView
         var icon = Ui.Art(glyph, 16);
         var face = new Border
         {
-            Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Child = icon,
+            Width = 26, Height = 26, CornerRadius = new CornerRadius(13), Child = icon,
+            BorderBrush = Glass.Rim(), BorderThickness = new Thickness(1),
         };
         void Paint(bool hovering)
         {
-            face.Background = Ui.Ink(hovering ? 0.13 : Ui.Dark ? 0.065 : 0.035);
-            icon.Opacity = hovering ? 0.95 : Ui.Dark ? 0.73 : 0.55;
+            face.Background = Glass.Button(hovering);
+            icon.Opacity = hovering ? 1 : Ui.Dark ? 0.88 : 0.74;
         }
         Paint(false);
         var button = Ui.Plain(face, click, Paint);
-        // The extra two points around the circle still accept a click.
+        // The edge of the circle still accepts a click.
         button.Width = button.Height = 28;
         ToolTipService.SetToolTip(button, title);
         AutomationProperties.SetName(button, title);
@@ -292,7 +292,7 @@ sealed class ShelfView
     /// <summary>The strip along the top: close on the left, the grabber that moves the shelf, and on the right what makes something new.</summary>
     Grid Header()
     {
-        var bar = new Grid { Height = 40, Padding = new Thickness(ShelfLayout.Inset - 2, 0, ShelfLayout.Inset - 2, 0), Background = Ui.Black(0.001), ColumnSpacing = 2 };
+        var bar = new Grid { Height = 44, Padding = new Thickness(ShelfLayout.Inset, 0, ShelfLayout.Inset, 0), Background = Ui.Black(0.001), ColumnSpacing = 4 };
         for (var i = 0; i < 5; i++) bar.ColumnDefinitions.Add(new ColumnDefinition { Width = i == 1 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
         var close = RoundButton("Hide Shelf", ShelfGlyphs.Close, onClose);
         AutomationProperties.SetAutomationId(close, "hide");
@@ -303,7 +303,7 @@ sealed class ShelfView
         var more = RoundButton("More", ShelfGlyphs.More, actions.More);
         var grabber = new Border
         {
-            Width = 32, Height = 4, CornerRadius = new CornerRadius(2), Background = Ui.Ink(Ui.Dark ? 0.2 : 0.14), IsHitTestVisible = false,
+            Width = 32, Height = 4, CornerRadius = new CornerRadius(2), Background = Ui.Ink(Ui.Dark ? 0.24 : 0.17), IsHitTestVisible = false,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         };
         Grid.SetColumn(capture, 2);

@@ -196,7 +196,7 @@ static class SettingsPages
         {
             var menu = new MenuFlyout();
             var swatch = new LookSwatch(34, 22, 5);
-            var label = new TextBlock { Width = 136, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            var label = new TextBlock { Width = 156, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             var button = new DropDownButton
             {
                 Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { swatch, label } },

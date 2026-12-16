@@ -245,7 +245,7 @@ sealed class ShelfPanel
         {
             if (!change.DidSizeChange) return;
             var size = made.AppWindow.Size;
-            var diameter = (int)Math.Round(36 * made.Scale());
+            var diameter = (int)Math.Round(2 * Glass.Corner * made.Scale());
             var region = CreateRoundRectRgn(0, 0, size.Width + 1, size.Height + 1, diameter, diameter);
             // Windows takes ownership only on success.
             if (region != IntPtr.Zero && SetWindowRgn(made.Handle(), region, true) == 0) DeleteObject(region);

@@ -112,6 +112,7 @@ sealed class SetRow : Grid
     List<ShelfItem> pressed = [];
     Windows.Foundation.Point pressPoint;
     bool consumed;
+    readonly Microsoft.UI.Xaml.Media.Brush rim = Glass.Rim();
     string controlsKey = "";
 
     public Guid Id => group.Id;
@@ -126,6 +127,7 @@ sealed class SetRow : Grid
         this.now = now;
         CornerRadius = new CornerRadius(14);
         BorderThickness = new Thickness(1);
+        Background = Glass.Pane();
         HorizontalAlignment = HorizontalAlignment.Stretch;
 
         clear = Chrome.Pill("Clear", () => store.Remove(Group.Items.Select(i => i.Id).ToList()));
@@ -226,8 +228,7 @@ sealed class SetRow : Grid
     {
         selection = store.Selected;
         dragging = store.Dragging.Count > 0;
-        Background = Ui.Ink(Ui.Dark ? 0.08 : 0.05);
-        BorderBrush = WholeSetTargeted ? Brand.OrangeBrush(0.65) : Ui.Ink(Ui.Dark ? 0.03 : 0);
+        BorderBrush = WholeSetTargeted ? Brand.OrangeBrush(0.65) : rim;
         var items = Visible;
         UpdateHeader();
         UpdateContent(items);
@@ -378,8 +379,8 @@ sealed class SetRow : Grid
     Grid Heading(string? origin)
     {
         var line = new Grid { ColumnSpacing = 5, VerticalAlignment = VerticalAlignment.Center };
-        var quiet = Ui.Ink(Ui.Dark ? 0.64 : 0.57);
-        var title = Ui.Text(Title, 13, FontWeights.SemiBold, group.IsUsed ? quiet : Ui.Ink(Ui.Dark ? 0.76 : 0.64));
+        var quiet = Ui.Ink(Ui.Dark ? 0.72 : 0.61);
+        var title = Ui.Text(Title, 13, FontWeights.SemiBold, group.IsUsed ? quiet : Ui.Ink(Ui.Dark ? 0.94 : 0.83));
         title.TextTrimming = TextTrimming.CharacterEllipsis;
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var column = 1;
