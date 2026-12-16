@@ -75,9 +75,7 @@ sealed class CaptureFlight
         try
         {
             await Task.Delay(Settle);
-            // No place to land when the shelf was closed or scrolled away, or is on another display.
-            if (Calm.On) return;
-            if (item is ShelfItem landing && panel.PlaceOf(landing.Id) is Rect cell && screen.Bounds.Intersects(cell))
+            if (item is ShelfItem landing && await WaitForCell(landing.Id, store, panel) is Rect cell)
             {
                 // Above the shelf, which came up after this window did.
                 SetWindowPos(layer.Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -85,7 +83,7 @@ sealed class CaptureFlight
                 var edge = Ui.Dark ? new SKColor(255, 255, 255, 38) : new SKColor(0, 0, 0, 38);
                 var flying = card.Fly(cell, Cells.Frame(shape, cell.Size), edge);
                 await Task.Delay(TimeSpan.FromSeconds(flying));
-                if (panel.PlaceOf(landing.Id) is not Rect target || !screen.Bounds.Intersects(target)) return;
+                if (!CanLand(landing.Id, store, panel) || Cell(landing.Id, panel) is not Rect target || !target.Intersects(cell)) return;
                 card.SetDown(target, Cells.Frame(shape, target.Size), new SKColor(Brand.Orange.R, Brand.Orange.G, Brand.Orange.B));
                 await Task.Delay(TimeSpan.FromSeconds(FlightCard.SetDownTime));
                 // The cell comes back under the card before the card goes, so it never blinks.
@@ -95,6 +93,7 @@ sealed class CaptureFlight
             }
             else
             {
+                if (Calm.On || !Setting.On(Setting.Flight)) return;
                 card.Vanish();
             }
             await Task.Delay(TimeSpan.FromSeconds(FlightCard.LeaveTime));
@@ -105,6 +104,30 @@ sealed class CaptureFlight
             card.Dispose();
         }
     }
+
+    // On the first capture the timer can finish before WinUI has laid out the row.
+    // Allow another 200 ms for two matching positions, even if the shelf is still growing.
+    async Task<Rect?> WaitForCell(Guid id, ShelfStore store, ShelfPanel panel)
+    {
+        Rect? previous = null;
+        for (var pass = 0; pass <= 12; pass++)
+        {
+            if (pass > 0) await Task.Delay(16);
+            if (!CanLand(id, store, panel)) return null;
+            var next = Cell(id, panel);
+            if (previous is Rect before && next is Rect cell && before.IsClose(cell, 1)) return cell;
+            previous = next;
+        }
+        return null;
+    }
+
+    bool CanLand(Guid id, ShelfStore store, ShelfPanel panel) =>
+        !Calm.On && Setting.On(Setting.Flight) && panel.IsShown && panel.Store == store &&
+        store.Arriving.Contains(id) && store.Item(id) is not null && panel.Screen?.Handle == screen.Handle;
+
+    Rect? Cell(Guid id, ShelfPanel panel) =>
+        panel.PlaceOf(id) is Rect cell && !cell.IsEmpty && screen.Bounds.Contains(cell.Center) && panel.Frame.Contains(cell.Center)
+            ? cell : null;
 
     static void Arrived(ShelfStore store, Guid id) => store.Arriving = store.Arriving.Where(a => a != id).ToList();
 
