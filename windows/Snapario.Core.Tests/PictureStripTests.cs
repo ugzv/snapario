@@ -82,6 +82,47 @@ public class PictureStripTests : IDisposable
     }
 
     [Fact]
+    public void AnUnsupportedIconDoesNotHideTheNextOneOrSendRequestsOffSite()
+    {
+        var root = new Uri("https://snapario.com/");
+        var page = """
+            <link rel="icon" href="/assets/favicon.svg?v=123" type="image/svg+xml">
+            <link rel="icon" href="//other.com/favicon.png">
+            <link rel="icon" href="http://snapario.com/insecure.png">
+            <link rel="icon" href="https://127.0.0.1/icon">
+            <link href = '/assets/icon-180.png?v=2' rel = 'apple-touch-icon'>
+            <link href="/fallback.ico" rel="shortcut icon">
+            """;
+        Assert.Equal(["/assets/icon-180.png?v=2", "/fallback.ico"], SiteIcon.Links(root, page).Select(u => u.PathAndQuery));
+    }
+
+    [Theory]
+    [InlineData("localhost")]
+    [InlineData("project.localhost")]
+    [InlineData("printer.local")]
+    [InlineData("files.private")]
+    [InlineData("hr.intranet")]
+    [InlineData("private.test")]
+    [InlineData("intranet")]
+    [InlineData("192.168.3.2")]
+    [InlineData("::1")]
+    [InlineData("alice@github.com")]
+    [InlineData("github.com/other")]
+    public void LocalAndInvalidHostsNeverRequestIcons(string host) =>
+        Assert.False(SiteIcon.CanFetch(host));
+
+    [Theory]
+    [InlineData("::1")]
+    [InlineData("::ffff:127.0.0.1")]
+    [InlineData("fd00::1")]
+    [InlineData("192.168.1.1")]
+    [InlineData("172.16.0.1")]
+    [InlineData("10.0.0.1")]
+    [InlineData("169.254.0.1")]
+    public void InternalAddressesAreSkippedEvenForPublicNames(string address) =>
+        Assert.False(SiteIcon.Public(System.Net.IPAddress.Parse(address)));
+
+    [Fact]
     public void ACachedFaviconReplacesTheAppInExportedPixelsAndABrokenOneFallsBack()
     {
         var item = Item();

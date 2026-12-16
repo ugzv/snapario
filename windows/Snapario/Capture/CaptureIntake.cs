@@ -80,7 +80,7 @@ sealed class CaptureIntake(ShelfStore store, ShelfPanel panel)
             item.PageURL = url.AbsoluteUri;
             if (ShelfItem.CaptureTitle(window.Title, title, window.AppName) is string named) item.Title = named;
         });
-        Favicons.Shared.Load(site);
+        Favicons.Shared.Load(site, browser);
     }
 
     /// <summary>The first picture of a video, or null when it cannot be read.</summary>

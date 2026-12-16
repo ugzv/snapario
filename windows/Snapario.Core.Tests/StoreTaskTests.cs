@@ -127,6 +127,25 @@ public class StoreTaskTests
         Assert.False(Browser.IsOne(null));
     }
 
+    [Theory]
+    [InlineData("snapario.com/help", "https://snapario.com/help")]
+    [InlineData("http://localhost:3000/home", "http://localhost:3000/home")]
+    [InlineData("localhost:5000", "http://localhost:5000/")]
+    [InlineData("https://user:pass@github.com/org/project?code=a#section", "https://github.com/org/project")]
+    [InlineData("about:blank", null)]
+    [InlineData("search", null)]
+    [InlineData("street address", null)]
+    [InlineData("edge://settings/privacy", null)]
+    public void TheBrowserAddressOmitsSearchesAndPrivateParameters(string shown, string? expected) =>
+        Assert.Equal(expected, Browser.Address(shown)?.AbsoluteUri);
+
+    [Theory]
+    [InlineData("Lisbon - Wikipedia - Personal", "Lisbon - Wikipedia", "Lisbon - Wikipedia")]
+    [InlineData("Lisbon - Wikipedia - Personal", "Paris", "Lisbon - Wikipedia - Personal")]
+    [InlineData("Lisbon - Wiki…", "Lisbon - Wikipedia", "Lisbon - Wikipedia")]
+    public void TheTabTitleRemovesAnEdgeProfileButCannotReplaceAnUnrelatedWindow(string window, string tab, string expected) =>
+        Assert.Equal(expected, ShelfItem.CaptureTitle(window, tab, "Microsoft Edge"));
+
     [Fact]
     public Task ASiteIconThatArrivesLateRedrawsThePicturesAlreadyDressedWithTheBrowsersIcon() => StoreFixture.Run(async f =>
     {

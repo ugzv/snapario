@@ -24,30 +24,19 @@ static class BrowserPage
     {
         if (window == IntPtr.Zero || !IsOne(appId)) return null;
         // Off the UI thread: a browser that is busy can keep UI Automation waiting.
-        var work = Task.Run(() => Address(window));
-        if (await Task.WhenAny(work, Task.Delay(Wait)) != work) return null;
-        if (await work is not Uri url) return null;
-        // The window's title is the tab's, which the caller already has.
-        _ = includeTitle;
-        return (url, null);
+        var work = Task.Run(() => Address(window, includeTitle));
+        if (await Task.WhenAny(work, Task.Delay(Wait)) == work) return await work;
+        Trail.Note("[browser] Timed out waiting for the browser");
+        return null;
     }
 
-    /// <summary>What the address bar says, made into an address. Null when it holds no web page.</summary>
-    internal static Uri? Parse(string? text)
+    static string? Text(IUIAutomationElement element, int property)
     {
-        text = text?.Trim();
-        // Words typed into the bar are a search that has not been made yet.
-        if (string.IsNullOrEmpty(text) || text.Any(char.IsWhiteSpace)) return null;
-        // Browsers hide the "https://", and show a page of a dev server the same way. A server on this PC,
-        // on a numbered address or on a port of its own is one that has no certificate.
-        var shown = text.Contains("://") ? text : "https://" + text;
-        if (!Uri.TryCreate(shown, UriKind.Absolute, out var url)) return null;
-        if (!text.Contains("://") && (Project.IsLocal(url.HostName()) || System.Net.IPAddress.TryParse(url.HostName(), out _) || !url.IsDefaultPort)
-            && Uri.TryCreate("http://" + text, UriKind.Absolute, out var plain)) url = plain;
-        return url.Scheme is "http" or "https" && url.SiteName() is not null ? url : null;
+        try { return element.GetCurrentPropertyValue(property) as string; }
+        catch (COMException) { return null; }
     }
 
-    static Uri? Address(IntPtr window)
+    static (Uri Url, string? Title)? Address(IntPtr window, bool includeTitle)
     {
         object? automation = null, root = null;
         try
@@ -57,35 +46,47 @@ static class BrowserPage
             var top = ui.ElementFromHandle(window);
             root = top;
             if (top is null) return null;
-            // Chromium browsers name their address bar's class, and Firefox its id.
-            var named = ui.CreateOrCondition(
+            // A document can report the actual URL even when the address bar is hidden or
+            // showing a search. Never read an arbitrary page field named "address".
+            var visiblePage = ui.CreateAndCondition(
+                ui.CreatePropertyCondition(ControlTypeProperty, DocumentControl),
+                ui.CreatePropertyCondition(OffscreenProperty, false));
+            var document = top.FindFirst(Descendants, visiblePage);
+            var title = includeTitle && document is not null ? Text(document, NameProperty) : null;
+            if (document is not null)
+            {
+                foreach (var property in new[] { ValueProperty, LegacyValueProperty })
+                {
+                    var value = Text(document, property);
+                    if (value?.Contains("://") == true && Browser.Address(value) is Uri page)
+                        return (page, title);
+                }
+            }
+
+            var address = ui.CreateOrCondition(
                 ui.CreatePropertyCondition(ClassNameProperty, "OmniboxViewViews"),
                 ui.CreatePropertyCondition(AutomationIdProperty, "urlbar-input"));
-            // Any other browser: a text field called "Address…".
-            var called = ui.CreateAndCondition(
-                ui.CreatePropertyCondition(ControlTypeProperty, EditControl),
-                ui.CreatePropertyConditionEx(NameProperty, "address", IgnoreCase | MatchSubstring));
-            foreach (var condition in new[] { named, called })
-            {
-                if (top.FindFirst(Descendants, condition) is not { } field) continue;
-                if (field.GetCurrentPattern(ValuePattern) is not IUIAutomationValuePattern value) continue;
-                if (Parse(value.get_CurrentValue()) is { } url) return url;
-            }
-            return null;
+            if (top.FindFirst(Descendants, address) is not { } field) return null;
+            var shown = Text(field, ValueProperty) ?? Text(field, LegacyValueProperty);
+            if (string.IsNullOrEmpty(shown) && field.GetCurrentPattern(ValuePattern) is IUIAutomationValuePattern pattern)
+                shown = pattern.get_CurrentValue();
+            return Browser.Address(shown) is Uri url ? (url, title) : null;
         }
-        catch (Exception e) when (e is COMException or InvalidCastException or UnauthorizedAccessException)
+        catch (Exception e) when (e is COMException or InvalidCastException or UnauthorizedAccessException or ArgumentException)
         {
+            Trail.Note($"[browser] Could not read the page ({e.HResult:X8})");
             return null;
         }
         finally
         {
-            if (root is not null) Marshal.FinalReleaseComObject(root);
-            if (automation is not null) Marshal.FinalReleaseComObject(automation);
+            if (root is not null) Marshal.ReleaseComObject(root);
+            if (automation is not null) Marshal.ReleaseComObject(automation);
         }
     }
 
     const int ClassNameProperty = 30012, AutomationIdProperty = 30011, ControlTypeProperty = 30003, NameProperty = 30005;
-    const int EditControl = 50004, ValuePattern = 10002, Descendants = 4, IgnoreCase = 1, MatchSubstring = 2;
+    const int ValueProperty = 30045, LegacyValueProperty = 30093, OffscreenProperty = 30022;
+    const int DocumentControl = 50030, ValuePattern = 10002, Descendants = 4;
 
     // The few parts of UI Automation that are used. Each method stands at its place in the real
     // interface, which is what a call goes by, so the ones in between are named and never called.
@@ -121,8 +122,7 @@ static class BrowserPage
         void CreateFalseCondition();
         [return: MarshalAs(UnmanagedType.Interface)]
         IUIAutomationCondition CreatePropertyCondition(int property, [MarshalAs(UnmanagedType.Struct)] object value);
-        [return: MarshalAs(UnmanagedType.Interface)]
-        IUIAutomationCondition CreatePropertyConditionEx(int property, [MarshalAs(UnmanagedType.Struct)] object value, int flags);
+        void CreatePropertyConditionEx();
         [return: MarshalAs(UnmanagedType.Interface)]
         IUIAutomationCondition CreateAndCondition(IUIAutomationCondition one, IUIAutomationCondition other);
         void CreateAndConditionFromArray();
@@ -141,7 +141,7 @@ static class BrowserPage
         void FindFirstBuildCache();
         void FindAllBuildCache();
         void BuildUpdatedCache();
-        void GetCurrentPropertyValue();
+        [return: MarshalAs(UnmanagedType.Struct)] object GetCurrentPropertyValue(int property);
         void GetCurrentPropertyValueEx();
         void GetCachedPropertyValue();
         void GetCachedPropertyValueEx();

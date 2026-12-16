@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Win32;
@@ -75,6 +76,7 @@ sealed class SourceIcon : Grid
     public SourceIcon(ShelfItem item)
     {
         Width = Height = 16;
+        Ui.RoundClip(this, 3.5);
         Children.Add(picture);
         Loaded += (_, _) => Attach(true);
         Unloaded += (_, _) => Attach(false);
@@ -85,8 +87,22 @@ sealed class SourceIcon : Grid
     {
         if (on == attached) return;
         attached = on;
-        if (on) Favicons.Shared.Loaded += SiteLoaded; else Favicons.Shared.Loaded -= SiteLoaded;
-        if (on) Update(item);
+        if (on)
+        {
+            Favicons.Shared.Loaded += SiteLoaded;
+            Setting.Changed += SettingChanged;
+            Update(item);
+        }
+        else
+        {
+            Favicons.Shared.Loaded -= SiteLoaded;
+            Setting.Changed -= SettingChanged;
+        }
+    }
+
+    void SettingChanged(string name)
+    {
+        if (name == Setting.SiteIcons) Update(item);
     }
 
     void SiteLoaded(string host)
@@ -97,34 +113,37 @@ sealed class SourceIcon : Grid
     public void Update(ShelfItem next)
     {
         item = next;
-        var capture = item.Source.IsCapture();
-        if (capture && item.SourceHost is string site && Favicons.Shared.Image(site) is ImageSource icon)
+        if (item.Source.IsCapture() && item.SourceHost is string site)
         {
-            Show(icon);
-            return;
-        }
-        if (capture && item.SourceHost is string wanted) Favicons.Shared.Load(wanted);
-        if (item.SourceBundleID is string app)
-        {
-            if (appImages.TryGetValue(app, out var known))
+            if (Favicons.Shared.Image(site) is ImageSource icon)
             {
-                Show(known);
+                Show(icon, site);
                 return;
             }
-            _ = ShowApp(app, next.Id);
+            Favicons.Shared.Load(site, item.SourceBundleID);
+        }
+        if (item.SourceBundleID is string app && appImages.TryGetValue(app, out var known))
+        {
+            Show(known);
+            return;
         }
         Plain();
+        if (item.SourceBundleID is string id) _ = ShowApp(id, next.Id);
     }
 
     async Task ShowApp(string app, Guid id)
     {
         if (await ProgramIcons.Shared.Find(app) is not PixelImage found) return;
         if (!appImages.TryGetValue(app, out var image)) appImages[app] = image = Bitmaps.From(found);
-        if (item.Id == id && item.SourceBundleID == app) Show(image);
+        // A site icon may have arrived while Windows was looking up the app.
+        if (item.Id == id && item.SourceBundleID == app) Update(item);
     }
 
-    void Show(ImageSource image)
+    void Show(ImageSource image, string? site = null)
     {
+        Background = null;
+        AutomationProperties.SetAutomationId(picture, site is null ? "sourceAppIcon" : "sourceFavicon");
+        AutomationProperties.SetName(picture, site ?? item.SourceApp ?? item.SourceBundleID ?? "");
         picture.Source = image;
         picture.Visibility = Visibility.Visible;
         while (Children.Count > 1) Children.RemoveAt(1);
@@ -135,6 +154,27 @@ sealed class SourceIcon : Grid
         picture.Source = null;
         picture.Visibility = Visibility.Collapsed;
         while (Children.Count > 1) Children.RemoveAt(1);
-        Children.Add(Ui.Glyph(item.Source.IsCapture() ? ShelfGlyphs.Camera : ShelfGlyphs.Download, 13, Ui.Ink(0.55)));
+        var label = (item.SourceHost ?? item.SourceApp ?? Path.GetFileNameWithoutExtension(item.SourceBundleID))?.Trim();
+        if (string.IsNullOrEmpty(label))
+        {
+            Background = null;
+            Children.Add(Ui.Art(item.Source.IsCapture() ? ShelfGlyphs.Camera : ShelfGlyphs.Download, 16, Ui.Ink(0.65)));
+            return;
+        }
+
+        // Keep the same colour for a site or app across launches, even when it is offline.
+        uint hash = 0;
+        foreach (var c in label) hash = unchecked(31 * hash + c);
+        Background = (hash % 4) switch
+        {
+            0 => Ui.Rgb(47, 98, 177),
+            1 => Ui.Rgb(121, 76, 173),
+            2 => Ui.Rgb(24, 120, 110),
+            _ => Ui.Rgb(177, 69, 92),
+        };
+        var initial = System.Globalization.StringInfo.GetNextTextElement(label).ToUpperInvariant();
+        var text = Ui.Text(initial, 10, Microsoft.UI.Text.FontWeights.SemiBold, Ui.White());
+        text.HorizontalAlignment = HorizontalAlignment.Center;
+        Children.Add(text);
     }
 }

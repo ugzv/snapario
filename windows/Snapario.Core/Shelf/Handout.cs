@@ -38,8 +38,13 @@ public partial record struct ShelfItem
     }
 
     /// <summary>The title a capture of this app's window gets, without what only says the app's state.</summary>
-    public static string? CaptureTitle(string? window, string? tab, string? app) =>
-        Naming.Cleaned(CaptureTitle(window, tab), app);
+    public static string? CaptureTitle(string? window, string? tab, string? app)
+    {
+        // Edge can append a profile name to the title. Drop it only when the page confirms the prefix.
+        if (app == "Microsoft Edge" && !string.IsNullOrWhiteSpace(tab) && window?.StartsWith(tab + " - ", StringComparison.Ordinal) == true)
+            window = tab;
+        return Naming.Cleaned(CaptureTitle(window, tab), app);
+    }
 
     /// <summary>The first <paramref name="count"/> characters, as Swift's <c>prefix</c> counts them.</summary>
     static string FirstCharacters(string text, int count)
