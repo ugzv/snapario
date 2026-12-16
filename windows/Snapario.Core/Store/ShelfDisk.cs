@@ -48,10 +48,16 @@ public sealed class ShelfDisk
         try { Directory.Move(source, folder); }
         catch (IOException) when (!Directory.Exists(source) && Directory.Exists(folder)) { return folder; }
 
+        RepairPaths(previous, folder);
+        return folder;
+    }
+
+    // Keep the JSON reader off the install path until the directory is safe.
+    static void RepairPaths(string previous, string folder)
+    {
         var disk = new ShelfDisk(folder);
         var saved = disk.Read<ShelfItem>(disk.ItemsFile);
         if (saved.Complete && Rebase(saved.Kept, previous, folder)) disk.Save(saved.Kept);
-        return folder;
     }
 
     static bool Rebase(List<ShelfItem> items, string previous, string folder)

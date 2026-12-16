@@ -41,8 +41,14 @@ $item = @{
 ConvertTo-Json -InputObject @($item) | Set-Content "$data\items.json"
 
 foreach ($pass in 1, 2) {
-    $setup = Start-Process $SetupPath -ArgumentList '--silent' -Wait -PassThru
+    $log = Join-Path $env:RUNNER_TEMP "snapario-reinstall-$pass.log"
+    $setup = Start-Process $SetupPath -ArgumentList '--silent', '--log', ('"{0}"' -f $log) -Wait -PassThru
     if ($setup.ExitCode) { throw "Reinstall $pass exited with $($setup.ExitCode)" }
+    # Setup can report success after killing the install hook and deleting the old data.
+    if (!(Select-String -Path $log -SimpleMatch 'Hook executed successfully' -Quiet)) {
+        Get-Content $log -Tail 15
+        throw "Reinstall $pass did not finish its install hook"
+    }
     if (Test-Path "$newData\items.json") { $data = $newData }
     $settings = Get-Content -Raw "$data\settings.json" | ConvertFrom-Json
     $items = Get-Content -Raw "$data\items.json" | ConvertFrom-Json -NoEnumerate

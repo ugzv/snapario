@@ -7,18 +7,26 @@ using Velopack;
 namespace Snapario;
 
 /// <summary>
-/// Starts the app. Velopack runs first, since it starts the program with arguments of its own
-/// while installing and updating. One copy runs at a time: a second start shows the shelf of the
-/// first and ends.
+/// One copy runs at a time. A second start shows the shelf of the first and ends.
 /// </summary>
 public static class Program
 {
     [STAThread]
     static int Main(string[] args)
     {
-        VelopackApp.Build()
-            .OnAfterInstallFastCallback(_ => ShelfDisk.PreservePreviousInstall())
-            .Run();
+        // Setup kills this process after 30 seconds and deletes the old install even on timeout.
+        // Move the library before loading Velopack, WinRT or the UI on a cold machine.
+        if (args is ["--veloapp-install", _])
+        {
+            ShelfDisk.PreservePreviousInstall();
+            return 0;
+        }
+        return Start();
+    }
+
+    static int Start()
+    {
+        VelopackApp.Build().Run();
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
         var main = AppInstance.FindOrRegisterForKey("Snapario");

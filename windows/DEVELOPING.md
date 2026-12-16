@@ -32,9 +32,11 @@ in normal use. For pictures of the interface, use the Windows build's `look` art
 
 The shelf lives in `%LOCALAPPDATA%\SnaparioData`, outside the installation. Older versions
 kept it in `Snapario\Data`. The app and agent move that folder on a normal update. During
-a reinstall, the Velopack install hook moves it before Setup removes the old installation.
-When changing Velopack, check the rollback directory name in `ShelfDisk`. The release test
-reinstalls twice and checks the settings, shelf entry, path and original PNG bytes.
+a reinstall, handle `--veloapp-install` before loading the UI or update manager. Setup stops
+the hook after 30 seconds, deletes the old installation and still returns success. Keep the
+directory move first. When changing Velopack, check that argument and the rollback directory
+name in `ShelfDisk`. The release test checks the hook log and verifies the settings, shelf
+entry, path and original PNG bytes after two reinstalls.
 
 Before publishing, also run the installed build on a clean Windows 11 desktop without Visual
 Studio or the Visual C++ redistributable. Developer machines can supply libraries missing
