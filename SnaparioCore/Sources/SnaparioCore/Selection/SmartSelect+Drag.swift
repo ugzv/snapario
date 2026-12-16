@@ -16,15 +16,30 @@ extension SmartSelect {
     /// How far an edge may go to leave the same room on every side.
     private static let fitReach: CGFloat = 20
 
+    /// One set of detected boxes at one size. Separating lines from paragraphs
+    /// takes a pass over their neighbours. Do it once, on the first drag.
+    public final class Targets {
+        public let boxes: [ScreenBox]
+        fileprivate lazy var lines = pieces(of: boxes)
+
+        public init(_ boxes: [ScreenBox]) { self.boxes = boxes }
+    }
+
+    public static func crop(
+        from anchor: CGPoint, to point: CGPoint, in boxes: [ScreenBox], window: CGRect?, bounds: CGRect? = nil
+    ) -> Crop {
+        crop(from: anchor, to: point, in: Targets(boxes), window: window, bounds: bounds)
+    }
+
     /// What the two corners of a drag were meant to span. Where it holds whole things, they get
     /// the same room on every side, by how far from them the button went down. Otherwise each
     /// side catches on the edge of the window or of a thing near it, and never runs through a
     /// word or a line of text when a clean place is close by.
     public static func crop(
-        from anchor: CGPoint, to point: CGPoint, in boxes: [ScreenBox], window: CGRect?, bounds: CGRect? = nil
+        from anchor: CGPoint, to point: CGPoint, in targets: Targets, window: CGRect?, bounds: CGRect? = nil
     ) -> Crop {
         let raw = CGRect(from: anchor, to: point)
-        let boxes = pieces(of: boxes)
+        let boxes = targets.lines
         func side(_ edge: Side) -> CGFloat {
             let wanted = edge.of(raw)
             let cuts = { (at: CGFloat) in cutCount(at, edge, across: raw, boxes) }
@@ -33,15 +48,15 @@ extension SmartSelect {
                 return edge.of(window)
             }
             // A side that has run into writing takes it in, unless it barely grazed it.
-            let inside = cuts(wanted) > 0
+            let crossed = cuts(wanted)
             var near: CGFloat?
             for box in boxes where edge.crossOverlaps(box.rect, raw, within: 24) {
                 // A surface is caught on its edge; writing with room to breathe.
                 let room = box.isDetail ? air : 0
                 for found in [edge.near(box.rect) - room, edge.far(box.rect) + room] {
                     let moved = found - wanted
-                    guard abs(moved) <= near.map({ abs($0 - wanted) }) ?? tolerance,
-                          !inside || moved * edge.outward > 0 || abs(moved) <= 3,
+                    guard found != near, abs(moved) <= near.map({ abs($0 - wanted) }) ?? tolerance,
+                          crossed == 0 || moved * edge.outward > 0 || abs(moved) <= 3,
                           cuts(found) == 0,
                           // An edge in line with writing would touch its letters.
                           !boxes.contains(where: { $0.isDetail && abs(edge.of($0.rect) - found) < 3 && edge.crossOverlaps($0.rect, raw, within: -3) })
@@ -50,7 +65,8 @@ extension SmartSelect {
                 }
             }
             if let near { return near }
-            return clear(wanted, edge, across: raw, boxes)
+            guard crossed > 0 else { return wanted }
+            return clear(wanted, crossing: crossed, edge, across: raw, boxes)
         }
         var ends = Side.allCases.map(side)
         let limit = bounds.map { window?.intersection($0) ?? $0 } ?? window
@@ -259,15 +275,17 @@ extension SmartSelect {
 
     /// The nearest place outward that runs through the least writing. Where lines leave no
     /// such place near, a side most of the way along them goes to their end.
-    private static func clear(_ wanted: CGFloat, _ edge: Side, across area: CGRect, _ boxes: [ScreenBox]) -> CGFloat {
-        var best = (at: wanted, cuts: cutCount(wanted, edge, across: area, boxes))
-        guard best.cuts > 0 else { return wanted }
+    private static func clear(_ wanted: CGFloat, crossing count: Int, _ edge: Side, across area: CGRect, _ boxes: [ScreenBox]) -> CGFloat {
+        var best = (at: wanted, cuts: count)
         let ends = boxes.lazy
             .filter { isSmall($0, for: edge) && edge.crossOverlaps($0.rect, area, within: -3) }
             .map { (edge.outward > 0 ? edge.far($0.rect) : edge.near($0.rect)) + air * edge.outward }
             .filter { ($0 - wanted) * edge.outward > 0 && abs($0 - wanted) <= 60 }
             .sorted { abs($0 - wanted) < abs($1 - wanted) }
-        for end in ends where best.cuts > 0 {
+        // Aligned lines have the same end. Count cuts there only once.
+        var previous: CGFloat?
+        for end in ends where best.cuts > 0 && end != previous {
+            previous = end
             let cuts = cutCount(end, edge, across: area, boxes)
             if cuts < best.cuts { best = (end, cuts) }
         }

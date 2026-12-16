@@ -5,7 +5,7 @@ import SnaparioCore
 /// is none, a drag draws one, and each takes a note typed beside its number.
 final class SelectionMarking: NSObject, NSTextFieldDelegate {
     /// What was seen on the picture, in the overlay's points.
-    var boxes: [ScreenBox]
+    var targets: SmartSelect.Targets
     private let state: SelectionState
     private unowned let view: NSView
     private let onCopy: () -> Void
@@ -20,7 +20,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     init(state: SelectionState, view: NSView, boxes: [ScreenBox], onCopy: @escaping () -> Void) {
         self.state = state
         self.view = view
-        self.boxes = boxes
+        targets = SmartSelect.Targets(boxes)
         self.onCopy = onCopy
     }
 
@@ -35,7 +35,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         pointer = point
         guard let rect = state.marking?.rect else { return }
         let levels = rect.contains(point) && number(at: point) == nil
-            ? SmartSelect.levels(at: point, in: boxes, window: nil).filter { !$0.rect.contains(rect) } : []
+            ? SmartSelect.levels(at: point, in: targets.boxes, window: nil).filter { !$0.rect.contains(rect) } : []
         var thing: SelectionState.Mark?
         if let index = cursor.index(in: levels, step: step) {
             let cut = SmartSelect.cut(index, of: levels).intersection(rect)
@@ -83,7 +83,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     private func box(from press: CGPoint, to point: CGPoint, snapping: Bool) -> CGRect? {
         guard let rect = state.marking?.rect, hypot(point.x - press.x, point.y - press.y) >= SelectionView.minSide
         else { return nil }
-        let meant = snapping ? SmartSelect.crop(from: press, to: point, in: boxes, window: rect).rect : CGRect(from: press, to: point)
+        let meant = snapping ? SmartSelect.crop(from: press, to: point, in: targets, window: rect).rect : CGRect(from: press, to: point)
         return meant.intersection(rect)
     }
 

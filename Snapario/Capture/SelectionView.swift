@@ -11,8 +11,11 @@ final class SelectionView: NSView {
     var windows: [WindowProbe.AppWindow] = []
     /// What was seen on this screen's frozen picture, in the overlay's points. It arrives a
     /// moment after the overlay opens.
-    var boxes: [ScreenBox] = [] {
-        didSet {
+    private var targets = SmartSelect.Targets([])
+    var boxes: [ScreenBox] {
+        get { targets.boxes }
+        set {
+            targets = SmartSelect.Targets(newValue)
             if state.area != nil { updateDrag() } else { updateHover() }
         }
     }
@@ -20,7 +23,9 @@ final class SelectionView: NSView {
     /// How far above the bottom of the screen the bar goes, clear of the Dock.
     var barBottom: CGFloat = 16
     var still: NSView?
-    var frozenImage: CGImage?
+    var frozenImage: CGImage? {
+        didSet { card = nil }
+    }
     /// This screen's frame in AppKit's global space.
     var screenFrame: NSRect = .zero
 
@@ -53,7 +58,7 @@ final class SelectionView: NSView {
     /// The frame shows what a release would take, not just where the hand is.
     private var shownSettled = false
     /// The card last looked for, as looking again at every move is slow.
-    private var card: (near: CGRect, found: (rect: CGRect, radius: CGFloat)?)?
+    private var card: (near: CGRect, size: CGSize, found: (rect: CGRect, radius: CGFloat)?)?
     /// While Space moves a drag, where the pointer last was.
     private var movingFrom: CGPoint?
     /// The window a click would take part of, or all of.
@@ -133,7 +138,8 @@ final class SelectionView: NSView {
         guard state.marking == nil else { return }
         // Tracking can exit while the shelf disappears under the live picker.
         let here = state.pointer != nil || (state.recording && NSMouseInRect(NSEvent.mouseLocation, screenFrame, false))
-        bar?.isHidden = !here || state.area != nil
+        let hidden = !here || state.area != nil
+        if bar?.isHidden != hidden { bar?.isHidden = hidden }
         state.bar = bar.flatMap { $0.isHidden ? nil : flipped($0.frame) }
     }
 
@@ -246,10 +252,13 @@ final class SelectionView: NSView {
     }
 
     private func cardBounds(near rect: CGRect, within window: CGRect?) -> (rect: CGRect, radius: CGFloat)? {
-        guard !state.recording, let frozenImage,
-              let card = SmartSelect.card(near: rect, in: frozenImage, screen: bounds.size),
-              (window ?? bounds).contains(card.rect) else { return nil }
-        return card
+        guard !state.recording, let frozenImage else { return nil }
+        // The pixels stay still. Remember misses too, and check the current window separately.
+        if card?.near != rect || card?.size != bounds.size {
+            card = (rect, bounds.size, SmartSelect.card(near: rect, in: frozenImage, screen: bounds.size))
+        }
+        guard let found = card?.found, (window ?? bounds).contains(found.rect) else { return nil }
+        return found
     }
 
     /// One level larger, or smaller.
@@ -313,7 +322,7 @@ final class SelectionView: NSView {
                 let size = rect.size
                 let found = await Task.detached(priority: .userInitiated) { ScreenBoxes.find(in: picture, size: size) }.value
                 let read = await ScreenBoxes.read(found, in: picture, size: size)
-                marking?.boxes = read.map { $0.offsetBy(dx: rect.minX, dy: rect.minY) }
+                marking?.targets = SmartSelect.Targets(read.map { $0.offsetBy(dx: rect.minX, dy: rect.minY) })
             }
         }
         if let thing { marking?.add(thing) }
@@ -503,13 +512,14 @@ final class SelectionView: NSView {
     }
 
     private func crop(_ drag: Drag) -> SmartSelect.Crop {
-        SmartSelect.crop(from: drag.anchor, to: drag.corner, in: boxes, window: window(of: drag), bounds: bounds)
+        SmartSelect.crop(from: drag.anchor, to: drag.corner, in: targets, window: window(of: drag), bounds: bounds)
     }
 
     /// What a release would take, with the outline of the card that is, if it is one.
     private func settled(_ crop: SmartSelect.Crop, _ drag: Drag) -> (rect: CGRect, fit: SelectionState.Fit?) {
-        if card?.near != crop.rect { card = (crop.rect, cardBounds(near: crop.rect, within: window(of: drag))) }
-        if let found = card?.found { return (found.rect, .init(held: found.rect, cornerRadius: found.radius)) }
+        if let found = cardBounds(near: crop.rect, within: window(of: drag)) {
+            return (found.rect, .init(held: found.rect, cornerRadius: found.radius))
+        }
         return (crop.rect.intersection(bounds).integral, crop.held.map { .init(held: $0) })
     }
 
