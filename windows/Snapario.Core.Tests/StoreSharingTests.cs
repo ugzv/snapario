@@ -283,9 +283,13 @@ public class StoreSharingTests
         var item = f.Add(store, "agent", tweak: (ref ShelfItem i) => i.Frame = new CaptureFrame(CaptureFrame.Backgrounds.Studio) { Footer = false });
         await store.Idle();
         store.CopyForAgent(item.Id);
-        await Eventually(() => f.Board.PictureFile is not null && f.Board.Picture is not null);
+        // Once the clipboard starts watching for a paste, it supplies the PNG on demand.
+        await Eventually(() => f.Board.Held is not null);
+        Assert.NotNull(f.Board.PictureFile);
         Assert.True(store.Clipboard.ForAgent);
-        var copied = PixelImage.Decode(f.Board.Picture!)!;
+        var png = Assert.IsType<byte[]>(f.Board.Ask());
+        Assert.Equal(File.ReadAllBytes(f.Board.PictureFile), png);
+        var copied = PixelImage.Decode(png)!;
         // Without the background, as an agent reads it.
         Assert.Equal((64, 40), (copied.Width, copied.Height));
         Assert.Equal("PNG copied for your agent.", store.Toast);
