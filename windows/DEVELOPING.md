@@ -50,6 +50,7 @@ The checks and app timeouts stay the same. Keep this variable unset for native t
 
 The Windows workflow also runs ClickCheck with `SNAPARIO_TILE_CHECK=1`. It restores photos and
 documents together, checks the rendered previews and icons, and hovers over both photos.
+It also checks that a long filename wraps clear of the remove button on hover.
 The images in `look/tiles` show the filenames, hover controls and Explorer icon.
 
 Run `gh workflow run windows.yml -f visual=true` to also open five public sites in fresh Edge and Chrome
@@ -107,7 +108,7 @@ What is there to build on:
 | The shelf's items and what to do with them | `App.Current.Store` (`ShelfStore` in the core) |
 | A floating window: no frame, no taskbar button, on top, out of captures | `window.MakeFloating()`, `Place(rect)`, `ShowQuietly()` in `Support/Floating.cs` |
 | A see-through layer over everything, clicks pass through | `Platform/LayeredWindow.cs`, drawn with SkiaSharp into a `PixelImage` |
-| Drawing that a WinUI control can't do | `SkiaSharp.Views.Windows.SKXamlCanvas` |
+| Drawing in the editor | Draw into an `SKBitmap` and copy its pixels to a WinUI `WriteableBitmap` as in `Notes/EditorPicture.cs`. The old `SKXamlCanvas` needs native libraries missing on clean PCs. |
 | Displays and their scales | `Platform/Screen.cs` |
 | Pictures of the screen and of windows; the window list | `Capture/ScreenShooter.cs`, `Capture/WindowProbe.cs` |
 | Buttons and the brand colour | `Support/Chrome.cs` (`Quiet`, `Primary`, `Pill`, `Subtle`), `Brand.Orange` |
