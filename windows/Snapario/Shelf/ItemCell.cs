@@ -25,11 +25,15 @@ sealed class FirstThatFits : Panel
         var sizes = new List<Windows.Foundation.Size>();
         foreach (var child in Children)
         {
-            child.Measure(new Windows.Foundation.Size(double.PositiveInfinity, available.Height));
+            // A wrapped name can use the whole row, provided it fits beside the icon.
+            if (child is TextBlock { TextWrapping: TextWrapping.Wrap })
+                child.Measure(new Windows.Foundation.Size(available.Width, double.PositiveInfinity));
+            else
+                child.Measure(new Windows.Foundation.Size(double.PositiveInfinity, available.Height));
             sizes.Add(child.DesiredSize);
         }
         for (var i = 0; i < sizes.Count; i++)
-            if (sizes[i].Width <= available.Width + 0.5) { chosen = i; break; }
+            if (sizes[i].Width <= available.Width + 0.5 && sizes[i].Height <= MaxHeight) { chosen = i; break; }
         if (chosen < 0) return new Windows.Foundation.Size(0, 0);
         // Nothing fits whole: the last is measured again at the width there is, so its text can be cut.
         if (sizes[chosen].Width > available.Width + 0.5 && !double.IsInfinity(available.Width))

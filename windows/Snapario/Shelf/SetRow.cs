@@ -73,6 +73,8 @@ sealed class FileLine : Grid
 
     readonly ItemCell cell;
     readonly FileLabel name;
+    readonly TextBlock fullName = Ui.Text("", 12, FontWeights.SemiBold);
+    readonly FirstThatFits label = new();
     readonly TextBlock detail = Ui.Text("", 12, null, Ui.Ink(0.62));
     readonly Border ring = new() { CornerRadius = new CornerRadius(Corner + RingGap), IsHitTestVisible = false };
 
@@ -82,15 +84,19 @@ sealed class FileLine : Grid
     {
         cell = new ItemCell(item, store, Corner) { Width = 36, Height = 46 };
         IsHitTestVisible = false;
-        // Room for the remove button.
-        Padding = new Thickness(RingGap, RingGap, RingGap + 24, RingGap);
+        // Keep both the focus ring and the extension clear of the remove button.
+        Padding = new Thickness(RingGap, RingGap, RingGap + 36, RingGap);
         ColumnSpacing = 8;
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         name = new FileLabel(item.DisplayName);
+        fullName.TextWrapping = TextWrapping.Wrap;
+        AutomationProperties.SetAutomationId(fullName, "fileName");
+        label.Children.Add(fullName);
+        label.Children.Add(name);
         detail.TextTrimming = TextTrimming.CharacterEllipsis;
         var text = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(name);
+        text.Children.Add(label);
         text.Children.Add(detail);
         SetColumn(text, 1);
         Children.Add(cell);
@@ -105,7 +111,11 @@ sealed class FileLine : Grid
     {
         cell.Update(item, ringed: false, lifted: false, showsSource: false);
         name.SetName(item.DisplayName);
-        name.Opacity = item.UsedAt is null ? 1 : 0.62;
+        fullName.Text = item.DisplayName;
+        // A single download also needs a line for its source. Fall back to the
+        // middle-trimmed label when the full name would make the row taller.
+        label.MaxHeight = where is null ? cell.Height : cell.Height / 2;
+        label.Opacity = item.UsedAt is null ? 1 : 0.62;
         detail.Text = where ?? "";
         detail.Visibility = where is null ? Visibility.Collapsed : Visibility.Visible;
         ring.BorderBrush = Brand.OrangeBrush();

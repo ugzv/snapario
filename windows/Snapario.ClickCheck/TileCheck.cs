@@ -69,6 +69,17 @@ sealed partial class Check
             "File Explorer's own app icon is visible");
         Pause(0.5);
         Picture("shelf-files", shelf!);
+        if (Tile(itinerary) is { } document)
+        {
+            Glide(Middle(document));
+            Pause(0.5);
+            var icon = document.BoundingRectangle;
+            Expect(Wait(() => shelf!.FindAllDescendants(Find.ByAutomationId("fileName").And(Find.ByName(itinerary)))
+                .Any(label => Visible(label) && label.BoundingRectangle.Height > icon.Height / 2 &&
+                    shelf.BoundingRectangle.Right - label.BoundingRectangle.Right >= icon.Height)),
+                "the long document name uses two lines and stays clear of the remove button on hover");
+            Picture("shelf-hover-document", shelf!);
+        }
         foreach (var name in new[] { tram, view })
         {
             if (Tile(name) is not { } photo) continue;
