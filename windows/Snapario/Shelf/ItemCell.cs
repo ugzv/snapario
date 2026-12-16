@@ -97,7 +97,7 @@ sealed class ItemCell : Grid
         Children.Add(marks);
         Children.Add(dots);
         Children.Add(ring);
-        SizeChanged += (_, _) => { PlaceImage(); PlaceDots(); CenterLift(); };
+        SizeChanged += (_, _) => { Attach(true); PlaceImage(); PlaceDots(); CenterLift(); };
         Loaded += (_, _) => Attach(true);
         Unloaded += (_, _) => Attach(false);
         made = Cached();
@@ -173,6 +173,7 @@ sealed class ItemCell : Grid
     {
         var cache = ThumbnailCache.Shared;
         var request = ThumbnailCache.Request(item, Pixels());
+        Trail.Note($"[shelf] Loading {request.Kind} preview at {request.Pixels}px");
         var latest = await cache.Preview(request);
         if (run != generation) return;
         Set(latest);
@@ -209,11 +210,13 @@ sealed class ItemCell : Grid
         if (made is null || ActualWidth <= 0 || ActualHeight <= 0)
         {
             image.Source = null;
+            AutomationProperties.SetItemStatus(image, "");
             return;
         }
         var cell = new Size(ActualWidth, ActualHeight);
         var frame = made.IsIcon ? Cells.IconFrame(cell) : Cells.Frame(Shape, cell);
         image.Source = made.Image;
+        AutomationProperties.SetItemStatus(image, made.IsIcon ? "Icon" : "Preview");
         image.Width = frame.Width;
         image.Height = frame.Height;
         image.Margin = new Thickness(frame.X, frame.Y, 0, 0);

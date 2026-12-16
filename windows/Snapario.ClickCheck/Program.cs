@@ -43,6 +43,14 @@ sealed class Check(string exe, string look)
         Directory.CreateDirectory(look);
         Mouse.MovePixelsPerMillisecond = 2;
         card = Card.Open();
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+        {
+            // Windows 11 can open Start over a newly installed app on first logon.
+            Keyboard.Type(ESCAPE);
+            card.Front();
+            Mouse.Click(card.At(40, 100));
+            Pause(0.5);
+        }
         var start = new ProcessStartInfo(exe) { UseShellExecute = false };
         start.Environment["SNAPARIO_DATA"] = data;
         // Leaves Snapario's windows in screen captures, so the pictures here show them.
@@ -174,10 +182,14 @@ sealed class Check(string exe, string look)
         if (!Expect(shelf is not null && AppWindow("Set Up Snapario") is null, "saved sets reopen without setup")) return;
         var restored = Wait(() => shelf!.FindAllDescendants(Find.ByAutomationId("item")) is { Length: 7 } items ? items : null, 10);
         if (!Expect(restored is not null, "all seven saved pictures are back")) return;
-        Pause(1);
+        Expect(Wait(() => restored!.All(p => p.Properties.ItemStatus.ValueOrDefault == "Preview" && p.BoundingRectangle.Height > 0), 8),
+            "each saved photo has a decoded preview");
+        Pause(0.5);
         Picture("shelf-photos", shelf!);
         var first = restored!.Where(p => p.Name == "Places to stay").OrderBy(p => p.BoundingRectangle.Left).Take(2).ToList();
         if (!Expect(first.Count == 2, "the most recent set has selectable photos")) return;
+        Say($"Dragging from {first[0].BoundingRectangle} and {first[1].BoundingRectangle}");
+        card.Front();
         Keyboard.Press(CONTROL);
         try { foreach (var photo in first) Click(photo); }
         finally { Keyboard.Release(CONTROL); }

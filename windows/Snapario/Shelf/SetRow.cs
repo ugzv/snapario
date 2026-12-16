@@ -300,7 +300,8 @@ sealed class SetRow : Grid
         for (var i = 0; i < wanted.Count; i++)
         {
             if (i < children.Count && ReferenceEquals(children[i], wanted[i])) continue;
-            if (children.IndexOf(wanted[i]) is int old && old >= 0) children.RemoveAt(old);
+            var old = children.IndexOf(wanted[i]);
+            if (old >= 0) children.RemoveAt(old);
             children.Insert(i, wanted[i]);
         }
         while (children.Count > wanted.Count) children.RemoveAt(children.Count - 1);
