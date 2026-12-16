@@ -140,6 +140,8 @@ sealed class ShelfPanel
     internal bool ContainsCursor() => IsShown && Frame.Contains(Pointer);
 
     [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr hwnd, ref POINT point);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int left, int top, int right, int bottom, int width, int height);
+    [DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr hwnd, IntPtr region, bool redraw);
 
     // WinUI draws inside the window frame. Even without a title bar, Windows can leave a border.
     static PointInt32 ContentOrigin(Window window)
@@ -231,9 +233,17 @@ sealed class ShelfPanel
         made.Content = host;
         made.SystemBackdrop = new ShelfBackdrop();
         made.MakeFloating(onTop: true, resizable: false, takesFocus: false);
-        // The shelf's window is its glass, and Windows rounds a window's corners.
-        var round = 2; // DWMWCP_ROUND
-        DwmSetWindowAttribute(made.Handle(), DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int));
+        // A frameless tool window can stay square even with the Windows 11 corner preference.
+        // Clip the window itself so the backdrop and the clickable area follow the same curve.
+        made.AppWindow.Changed += (_, change) =>
+        {
+            if (!change.DidSizeChange) return;
+            var size = made.AppWindow.Size;
+            var diameter = (int)Math.Round(36 * made.Scale());
+            var region = CreateRoundRectRgn(0, 0, size.Width + 1, size.Height + 1, diameter, diameter);
+            // Windows takes ownership only on success.
+            if (region != IntPtr.Zero && SetWindowRgn(made.Handle(), region, true) == 0) DeleteObject(region);
+        };
         view = new ShelfView(store, layout, actions, this, Hide);
         host.Children.Add(view.Root);
         // Measured with no limit by the canvas, so the size is what the content asks for.

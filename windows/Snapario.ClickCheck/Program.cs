@@ -66,6 +66,7 @@ sealed class Check(string exe, string look)
         Scenario("sources", OtherSourcesLand);
         Scenario("shortcuts", ShortcutCanBeChanged);
         Scenario("relaunch", SecondLaunchShowsExistingShelf);
+        Scenario("saved shelf", RestoreAndDragSeveral);
 
         var trail = Path.Combine(data, "check.log");
         if (File.Exists(trail)) Say("What Snapario noted:\n" + File.ReadAllText(trail));
@@ -135,6 +136,52 @@ sealed class Check(string exe, string look)
         Expect(Wait(() => AppWindow("Snapario") is not null), "the original process brings the shelf back");
     }
 
+    // A cold start with real photos exercises multiple rows, thumbnail decoding and Ctrl-click.
+    void RestoreAndDragSeveral()
+    {
+        app.Kill();
+        app.WaitForExit();
+        var saved = new JsonArray();
+        void Set(string name, int minutes, params string[] photos)
+        {
+            var group = Guid.NewGuid();
+            var at = DateTimeOffset.Now.AddMinutes(-minutes);
+            foreach (var photo in photos)
+            {
+                var path = Path.Combine(AppContext.BaseDirectory, "photos", photo + ".jpg");
+                using var image = Image.FromFile(path);
+                saved.Add(new JsonObject
+                {
+                    ["id"] = Guid.NewGuid(), ["setID"] = group, ["url"] = path, ["ownsFile"] = false,
+                    ["kind"] = "image", ["source"] = "snapario", ["createdAt"] = at,
+                    ["title"] = name, ["sourceApp"] = name, ["pixelWidth"] = image.Width, ["pixelHeight"] = image.Height,
+                });
+                at = at.AddSeconds(1);
+            }
+        }
+        Set("Lisbon at sunset", 14, "viewpoint");
+        Set("City guide", 7, "tram", "sardines", "tarts");
+        Set("Places to stay", 1, "loft", "flat", "room");
+        File.WriteAllText(Path.Combine(data, "items.json"), saved.ToJsonString());
+        Mouse.MoveTo(card.At(40, 100));
+        app = Process.Start(app.StartInfo)!;
+        var shelf = Wait(() => AppWindow("Snapario"), 15);
+        if (!Expect(shelf is not null && AppWindow("Set Up Snapario") is null, "saved sets reopen without setup")) return;
+        var restored = Wait(() => shelf!.FindAllDescendants(Find.ByAutomationId("item")) is { Length: 7 } items ? items : null);
+        if (!Expect(restored is not null, "all seven saved pictures are back")) return;
+        Pause(1);
+        Picture("shelf-photos", shelf!);
+        var first = restored!.OrderBy(p => p.BoundingRectangle.Top).ThenBy(p => p.BoundingRectangle.Left).Take(2).ToList();
+        Keyboard.Press(CONTROL);
+        try { foreach (var photo in first) Click(photo); }
+        finally { Keyboard.Release(CONTROL); }
+        Picture("shelf-selected", shelf!);
+        lock (card.Dropped) card.Dropped.Clear();
+        Drag(Middle(first[0]), card.At(430, 225), hold: true);
+        Expect(Wait(() => { lock (card.Dropped) return card.Dropped.Count == 2 && card.Dropped.All(File.Exists); }),
+            "Ctrl-click and drag delivers just the two selected photos");
+    }
+
     void ClickTakesWhatIsUnderIt()
     {
         var before = Ids();
@@ -151,6 +198,11 @@ sealed class Check(string exe, string look)
         var slack = 3 * card.PixelsPerPoint;
         Expect(Math.Abs((item.Width ?? 0) - badge.Width) <= slack && Math.Abs((item.Height ?? 0) - badge.Height) <= slack,
             $"the click took the badge: {item.Width}×{item.Height} for a {badge.Width}×{badge.Height} badge");
+        using (var picture = new Bitmap(item.Url))
+        {
+            var center = picture.GetPixel(picture.Width / 2, picture.Height / 2);
+            Expect(center.ToArgb() == Color.Indigo.ToArgb(), $"the saved pixels show the indigo badge ({center})");
+        }
         Expect(Wait(card.ClipboardHasPicture, 3), "the capture is on the clipboard");
         Expect(Wait(card.CanPastePng, 3), "another program can open the captured file from the clipboard");
         Pause(1.5);
@@ -366,7 +418,7 @@ sealed class Check(string exe, string look)
 
     void ShortcutCanBeChanged()
     {
-        var shelf = Shelf();
+        var shelf = SettledShelf();
         if (!Expect(shelf is not null, "the shelf is up for its menu")) return;
         Click(shelf!.FindFirstDescendant(Find.ByName("More")));
         var entry = Wait(() => automation.GetDesktop().FindAllDescendants(Find.ByControlType(ControlType.MenuItem))
@@ -485,7 +537,10 @@ sealed class Check(string exe, string look)
     /// The tallest picture on the shelf, which leaves the most room beside its buttons, once the
     /// shelf holds still: it settles a moment after a new item, and a person aims at what has.
     /// </summary>
-    AutomationElement? TallestPicture()
+    AutomationElement? TallestPicture() =>
+        SettledShelf()?.FindAllDescendants(Find.ByAutomationId("item")).OrderByDescending(p => p.BoundingRectangle.Height).FirstOrDefault();
+
+    AutomationElement? SettledShelf()
     {
         var shelf = Shelf();
         if (shelf is null) return null;
@@ -497,7 +552,7 @@ sealed class Check(string exe, string look)
             Thread.Sleep(100);
             if (shelf.BoundingRectangle is var now && now != last) { last = now; still.Restart(); }
         }
-        return shelf.FindAllDescendants(Find.ByAutomationId("item")).OrderByDescending(p => p.BoundingRectangle.Height).FirstOrDefault();
+        return shelf;
     }
 
     bool OpenSelection()
@@ -631,7 +686,14 @@ sealed class Check(string exe, string look)
         var end = DateTime.UtcNow.AddSeconds(seconds);
         while (true)
         {
-            var value = until();
+            T? value;
+            try { value = until(); }
+            // UI Automation can lose a provider while a shelf row or popup is replaced.
+            catch (System.Runtime.InteropServices.COMException) when (DateTime.UtcNow < end)
+            {
+                Pause(0.1);
+                continue;
+            }
             if (value is not null && !value.Equals(default(T))) return value;
             if (DateTime.UtcNow > end) return value;
             Pause(0.1);

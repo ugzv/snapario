@@ -226,8 +226,8 @@ sealed class SetRow : Grid
     {
         selection = store.Selected;
         dragging = store.Dragging.Count > 0;
-        Background = Ui.White(Ui.Dark ? 0.065 : 0.68);
-        BorderBrush = WholeSetTargeted ? Brand.OrangeBrush(0.65) : Ui.Ink(Ui.Dark ? 0.10 : 0.075);
+        Background = Ui.Ink(Ui.Dark ? 0.085 : 0.055);
+        BorderBrush = WholeSetTargeted ? Brand.OrangeBrush(0.65) : Ui.Ink(Ui.Dark ? 0.06 : 0.025);
         var items = Visible;
         UpdateHeader();
         UpdateContent(items);

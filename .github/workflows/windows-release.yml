@@ -119,6 +119,14 @@ jobs:
           $app.WaitForExit()
           $answer = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | & "$bin\snapario-mcp.exe"
           if (($answer | ConvertFrom-Json).result.serverInfo.name -ne 'snapario') { throw "Agent server did not start" }
+      # Some fresh ARM runners have a full-screen Windows setup page in front of every app.
+      # Close that page for this disposable session without submitting any privacy choices.
+      - name: Clear first-logon windows on the test desktop
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: |
+          Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle
+          Get-Process UserOOBEBroker, CloudExperienceHostBroker, CloudExperienceHost, WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force
       - name: Capture, edit, drag and record with the installed app
         shell: pwsh
         env:
