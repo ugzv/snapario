@@ -95,8 +95,8 @@ static class Native
         return above;
     }
 
-    /// <summary>The visible windows of one process with this window class.</summary>
-    public static List<IntPtr> Windows(int process, string className)
+    /// <summary>The visible windows of one process, optionally filtered by class.</summary>
+    public static List<IntPtr> Windows(int process, string? className = null)
     {
         var found = new List<IntPtr>();
         var name = new StringBuilder(256);
@@ -105,6 +105,7 @@ static class Native
             GetWindowThreadProcessId(hwnd, out var owner);
             if (owner == process && IsWindowVisible(hwnd))
             {
+                if (className is null) { found.Add(hwnd); return true; }
                 name.Clear();
                 GetClassName(hwnd, name, name.Capacity);
                 if (name.ToString() == className) found.Add(hwnd);

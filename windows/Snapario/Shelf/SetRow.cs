@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Snapario.Core;
@@ -25,6 +26,44 @@ readonly record struct RowHover(HoverKind Kind, Guid Id = default)
     public static RowHover On(Guid id) => new(HoverKind.Item, id);
 }
 
+/// <summary>Keep the extension in view when Windows shortens a long filename.</summary>
+sealed class FileLabel : Grid
+{
+    readonly TextBlock stem;
+    readonly TextBlock suffix;
+
+    public FileLabel(string name, double size = 13, Microsoft.UI.Xaml.Media.Brush? ink = null)
+    {
+        HorizontalAlignment = HorizontalAlignment.Left;
+        VerticalAlignment = VerticalAlignment.Center;
+        ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        stem = Ui.Text("", size, FontWeights.SemiBold, ink);
+        suffix = Ui.Text("", size, FontWeights.SemiBold, ink);
+        stem.TextTrimming = TextTrimming.CharacterEllipsis;
+        AutomationProperties.SetAutomationId(stem, "fileName");
+        SetColumn(suffix, 1);
+        Children.Add(stem);
+        Children.Add(suffix);
+        SetName(name);
+    }
+
+    public void SetName(string name)
+    {
+        var extension = Path.GetExtension(name);
+        if (extension.Length > 10 || extension.Length == name.Length) extension = "";
+        var split = name.Length - extension.Length;
+        if (split > 12 && extension.Length > 0)
+        {
+            var letters = System.Globalization.StringInfo.ParseCombiningCharacters(name[..split]);
+            if (letters.Length > 8) split = letters[extension.Length > 6 ? ^3 : ^4];
+        }
+        stem.Text = name[..split];
+        suffix.Text = name[split..];
+        AutomationProperties.SetName(stem, name);
+    }
+}
+
 /// <summary>One download or document: a small picture of it beside its name.</summary>
 sealed class FileLine : Grid
 {
@@ -33,7 +72,7 @@ sealed class FileLine : Grid
     const double Corner = 5;
 
     readonly ItemCell cell;
-    readonly TextBlock name = Ui.Text("", 13, FontWeights.SemiBold);
+    readonly FileLabel name;
     readonly TextBlock detail = Ui.Text("", 12, null, Ui.Ink(0.62));
     readonly Border ring = new() { CornerRadius = new CornerRadius(Corner + RingGap), IsHitTestVisible = false };
 
@@ -48,7 +87,7 @@ sealed class FileLine : Grid
         ColumnSpacing = 8;
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        name.TextTrimming = TextTrimming.CharacterEllipsis;
+        name = new FileLabel(item.DisplayName);
         detail.TextTrimming = TextTrimming.CharacterEllipsis;
         var text = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
         text.Children.Add(name);
@@ -65,8 +104,8 @@ sealed class FileLine : Grid
     public void Update(ShelfItem item, string? where, bool ringed)
     {
         cell.Update(item, ringed: false, lifted: false, showsSource: false);
-        name.Text = item.DisplayName;
-        name.Foreground = Ui.Ink(item.UsedAt is null ? 0.9 : 0.55);
+        name.SetName(item.DisplayName);
+        name.Opacity = item.UsedAt is null ? 1 : 0.62;
         detail.Text = where ?? "";
         detail.Visibility = where is null ? Visibility.Collapsed : Visibility.Visible;
         ring.BorderBrush = Brand.OrangeBrush();
@@ -137,6 +176,8 @@ sealed class SetRow : Grid
         clear.Visibility = Visibility.Collapsed;
 
         content.Children.Add(header);
+        content.Children.Add(pictures);
+        content.Children.Add(fileLines);
         body.Children.Add(content);
         body.Children.Add(surface);
         body.Children.Add(controls);
@@ -182,7 +223,7 @@ sealed class SetRow : Grid
     /// Fewer pictures get bigger previews: up to three share one row, so each is large enough to
     /// read, and a long burst spreads over more, smaller rows.
     /// </summary>
-    int ThumbnailRows => Visible.Count switch { <= 3 => 1, <= 6 => 2, <= 9 => 3, var n => (n + 3) / 4 };
+    static int ThumbnailRows(int count) => count switch { <= 3 => 1, <= 6 => 2, <= 9 => 3, var n => (n + 3) / 4 };
 
     bool Ringed(ShelfItem item) => store.Selected.Contains(item.Id) || WholeSetTargeted || HoveredItem == item.Id;
 
@@ -243,6 +284,8 @@ sealed class SetRow : Grid
         var dragTip = group.Items.Length > 1
             ? $"Drag an item on its own or drag the heading for all {group.Items.Length}."
             : "Drag to another app. Ctrl-click to select multiple items.";
+        if (!group.IsCapture && HoveredItem is Guid id && group.Items.FirstOrDefault(i => i.Id == id) is { Url: not null } file)
+            dragTip = file.DisplayName;
         if (surface.Tag as string != dragTip)
         {
             surface.Tag = dragTip;
@@ -255,35 +298,36 @@ sealed class SetRow : Grid
 
     void UpdateContent(List<ShelfItem> items)
     {
-        var wanted = new List<UIElement>();
-        if (ListsByName)
+        var previews = new List<UIElement>();
+        var documents = new List<UIElement>();
+        var detail = group.Items.Length == 1 && ListsByName
+            ? string.Join(" · ", new[] { Origin, Age }.Where(t => t is not null))
+            : null;
+        // A document keeps its filename even when it arrives with photos.
+        foreach (var item in Enumerable.Reverse(items))
         {
-            var detail = group.Items.Length == 1
-                ? string.Join(" · ", new[] { Origin, Age }.Where(t => t is not null))
-                : null;
-            foreach (var item in Enumerable.Reverse(group.Items))
+            if (item.Kind == ShelfItem.Kinds.File)
             {
                 if (!lines.TryGetValue(item.Id, out var line)) lines[item.Id] = line = new FileLine(item, store);
                 line.Update(item, detail, Ringed(item));
-                wanted.Add(line);
+                documents.Add(line);
             }
-            Sync(fileLines, wanted);
-            Forget(lines, group.Items);
-            SwapList(fileLines);
-            return;
+            else
+            {
+                if (!cells.TryGetValue(item.Id, out var cell)) cells[item.Id] = cell = new ItemCell(item, store);
+                cell.Update(item, Ringed(item), HoveredItem == item.Id, MixedApps,
+                    showName: !group.IsCapture && group.Items.Length > 1);
+                previews.Add(cell);
+            }
         }
-        pictures.Rows = ThumbnailRows;
+        pictures.Rows = ThumbnailRows(previews.Count);
         pictures.TallestRow = layout.ThumbnailHeight;
-        // Newest first, like the sets themselves: the picture just taken is top left.
-        foreach (var item in Enumerable.Reverse(items))
-        {
-            if (!cells.TryGetValue(item.Id, out var cell)) cells[item.Id] = cell = new ItemCell(item, store);
-            cell.Update(item, Ringed(item), HoveredItem == item.Id, MixedApps);
-            wanted.Add(cell);
-        }
-        Sync(pictures, wanted);
-        Forget(cells, items);
-        SwapList(pictures);
+        Sync(pictures, previews);
+        Sync(fileLines, documents);
+        pictures.Visibility = previews.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        fileLines.Visibility = documents.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Forget(cells, group.Items.Where(i => i.Kind != ShelfItem.Kinds.File));
+        Forget(lines, group.Items.Where(i => i.Kind == ShelfItem.Kinds.File));
     }
 
     public void RefreshCells()
@@ -313,17 +357,6 @@ sealed class SetRow : Grid
         foreach (var gone in kept.Keys.Where(id => !present.Contains(id)).ToList()) kept.Remove(gone);
     }
 
-    UIElement? list;
-
-    void SwapList(UIElement next)
-    {
-        if (ReferenceEquals(list, next)) return;
-        if (list is not null) content.Children.Remove(list);
-        list = next;
-        content.Children.Add(next);
-    }
-
-    /// <summary>What can be done with pictures that are nearly the same.</summary>
     void UpdateExtras()
     {
         var pair = group.Items.Length == 2 && Grouper.SameFrame(group.Items[0], group.Items[1]) && PictureBoard.Available(group.Items);
@@ -380,11 +413,17 @@ sealed class SetRow : Grid
     {
         var line = new Grid { ColumnSpacing = 5, VerticalAlignment = VerticalAlignment.Center };
         var quiet = Ui.Ink(Ui.Dark ? 0.72 : 0.61);
-        var title = Ui.Text(Title, 13, FontWeights.SemiBold, group.IsUsed ? quiet : Ui.Ink(Ui.Dark ? 0.94 : 0.83));
-        title.TextTrimming = TextTrimming.CharacterEllipsis;
+        var ink = group.IsUsed ? quiet : Ui.Ink(Ui.Dark ? 0.94 : 0.83);
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var column = 1;
-        line.Children.Add(title);
+        if (!group.IsCapture && !ListsByName && (HoveredItem is Guid id && !lines.ContainsKey(id) || group.Items.Length == 1))
+            line.Children.Add(new FileLabel(Title, ink: ink));
+        else
+        {
+            var title = Ui.Text(Title, 13, FontWeights.SemiBold, ink);
+            title.TextTrimming = TextTrimming.CharacterEllipsis;
+            line.Children.Add(title);
+        }
         void Part(UIElement part)
         {
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -415,7 +454,7 @@ sealed class SetRow : Grid
         {
             var items = group.Items;
             // A file's line shows its own name, so the header above the lines stays put.
-            ShelfItem? pointed = ListsByName ? null : items.Cast<ShelfItem?>().FirstOrDefault(i => i!.Value.Id == HoveredItem);
+            ShelfItem? pointed = items.Cast<ShelfItem?>().FirstOrDefault(i => i!.Value.Kind != ShelfItem.Kinds.File && i.Value.Id == HoveredItem);
             ShelfItem? only = items.Length == 1 ? items[0] : null;
             if ((pointed ?? only) is ShelfItem one)
             {
@@ -461,7 +500,7 @@ sealed class SetRow : Grid
         var placed = new List<(ShelfItem, FrameworkElement)>();
         foreach (var item in group.Items)
         {
-            if (lines.TryGetValue(item.Id, out var line) && ListsByName && line.Parent is not null) placed.Add((item, line));
+            if (lines.TryGetValue(item.Id, out var line) && line.Parent is not null) placed.Add((item, line));
             else if (cells.TryGetValue(item.Id, out var cell) && cell.Parent is not null) placed.Add((item, cell));
         }
         return placed;
@@ -540,14 +579,14 @@ sealed class SetRow : Grid
     void UpdateControls()
     {
         if (store.Dragging.Count != 0 || HoveredItem is not Guid id || group.Items.All(i => i.Id != id)
-            || FrameOf(id, body, ListsByName && lines.ContainsKey(id)) is not Rect found)
+            || FrameOf(id, body, lines.ContainsKey(id)) is not Rect found)
         {
             controls.Children.Clear();
             controlsKey = "";
             return;
         }
         var item = group.Items.First(i => i.Id == id);
-        var isLine = ListsByName && lines.ContainsKey(id);
+        var isLine = lines.ContainsKey(id);
         // The same controls stay as they are, so a press on one is not lost to a redraw.
         var key = $"{id}|{Math.Round(found.Width)}x{Math.Round(found.Height)}|{item.Kind}|{item.PrivacyStep()}|{item.IsReadyPicture}|{item.CapturedArea is not null}|{item.OwnsFile}";
         if (key != controlsKey || controls.Children.Count == 0)

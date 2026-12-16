@@ -17,15 +17,18 @@ sealed class ProgramIcons : IAppIcons
 {
     public static ProgramIcons Shared { get; } = new();
 
-    readonly ConcurrentDictionary<string, Task<PixelImage?>> icons = [];
+    readonly ConcurrentDictionary<string, Task<PixelImage?>> icons = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The icon of the app with this file name, found without blocking the caller.</summary>
-    public Task<PixelImage?> Find(string appId) => icons.GetOrAdd(appId, id => Task.Run(async () =>
+    public async Task<PixelImage?> Find(string appId)
     {
-        var path = PathOf(id);
-        if (path is null) return null;
-        return await Bitmaps.OfFile(path, 64) is { } found ? found.Image : null;
-    }));
+        var loading = icons.GetOrAdd(appId, id => Task.Run(async () =>
+            PathOf(id) is string path && await Bitmaps.OfFile(path, 64) is { } found ? found.Image : null));
+        var image = await loading.ConfigureAwait(false);
+        // On restore the app may not be running yet. Let the next capture look it up again.
+        if (image is null) icons.TryRemove(new KeyValuePair<string, Task<PixelImage?>>(appId, loading));
+        return image;
+    }
 
     /// <summary>For the core, which asks from a thread of its own.</summary>
     public PixelImage? Icon(string appId) => Find(appId).GetAwaiter().GetResult();

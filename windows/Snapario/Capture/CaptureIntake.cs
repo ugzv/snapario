@@ -41,8 +41,9 @@ sealed class CaptureIntake(ShelfStore store, ShelfPanel panel)
     async Task KeepRecording(Recording recording)
     {
         var folders = WorkingFoldersOf(recording.Window);
-        // Read before the item appears, so its cell never shows empty and then flies.
-        var first = await FirstFrame(recording.File.File);
+        // A slow video decoder must not hold up the saved file or block the next capture.
+        var preview = Task.Run(() => FirstFrame(recording.File.File));
+        var first = await Task.WhenAny(preview, Task.Delay(500)) == preview ? await preview : null;
         panel.JustCaptured = recording.Area;
         var flight = first is null ? null : CaptureFlight.Lift(first, first.Width / recording.Area.Width, recording.Area);
         var id = store.AddRecording(recording.File);

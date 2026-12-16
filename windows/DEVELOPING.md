@@ -40,7 +40,11 @@ For x64 software emulation on an Arm host, set `SNAPARIO_EMULATED=1` for ClickCh
 It gives the driver eight times as long to wait and doubles pauses between actions.
 The checks and app timeouts stay the same. Keep this variable unset for native timing checks.
 
-Run `gh workflow run windows.yml -f visual=true` to also open public sites in fresh Edge and Chrome
+The Windows workflow also runs ClickCheck with `SNAPARIO_TILE_CHECK=1`. It restores photos and
+documents together, checks the rendered previews and icons, and hovers over both photos.
+The images in `look/tiles` show the filenames, hover controls and Explorer icon.
+
+Run `gh workflow run windows.yml -f visual=true` to also open five public sites in fresh Edge and Chrome
 profiles. The check captures each tab, checks its host, cache file and visible site icon, then drags
 a capture to another app. The `look/web` folder includes screenshots and timestamped frames of a
 capture landing on the shelf. Run this on a disposable desktop because it records the whole screen.

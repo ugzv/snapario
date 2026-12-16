@@ -75,6 +75,11 @@ sealed partial class Check(string exe, string look)
         Say($"Started Snapario {app.Id} on {data}");
 
         Scenario("welcome", Welcome);
+        if (Environment.GetEnvironmentVariable("SNAPARIO_TILE_CHECK") == "1")
+        {
+            Scenario("tiles", RestoreFileTiles);
+            return Finish();
+        }
         if (Environment.GetEnvironmentVariable("SNAPARIO_VISUAL_CHECK") == "1")
         {
             Scenario("browser", CaptureBrowserPages);
@@ -363,11 +368,13 @@ sealed partial class Check(string exe, string look)
         Expect(Items().All(i => !i.Used), "no capture counts as used before it is pasted or dragged");
         var shelf = Shelf();
         if (!Expect(shelf is not null, "the shelf is up")) return;
-        var pictures = Wait(() => shelf!.FindAllDescendants(Find.ByAutomationId("item")) is { Length: >= 3 } found ? found : null, 3);
+        int count = 0;
+        var pictures = Wait(() => (count = shelf!.FindAllDescendants(Find.ByAutomationId("item")).Length) >= 3, 3);
         Picture("shelf", shelf!);
-        Expect(pictures is not null, $"it shows each picture ({shelf!.FindAllDescendants(Find.ByAutomationId("item")).Length} of 3)");
+        Expect(pictures, $"it shows each picture ({count} of 3)");
         var work = Screen.PrimaryScreen!.WorkingArea;
-        Expect(work.Contains(shelf.BoundingRectangle), $"it is wholly on screen, clear of the taskbar ({shelf.BoundingRectangle} in {work})");
+        var frame = shelf!.BoundingRectangle;
+        Expect(work.Contains(frame), $"it is wholly on screen, clear of the taskbar ({frame} in {work})");
     }
 
     void MenuClosesOnAClickElsewhere()
@@ -424,7 +431,11 @@ sealed partial class Check(string exe, string look)
         Expect(ShelfIsClearOf(editor), "the shelf leaves the editor unobstructed");
         var r = editor.BoundingRectangle;
         var middle = new Point(r.X + r.Width / 2, r.Y + r.Height / 2 - 40);
-        Drag(new Point(middle.X - 160, middle.Y + 30), new Point(middle.X - 40, middle.Y + 90));
+        var from = new Point(middle.X - 160, middle.Y + 30);
+        Mouse.MoveTo(from);
+        if (!Expect(Wait(() => Native.GetForegroundWindow() == handle && Native.OwnsPoint(app.Id, from)),
+            "the editor has focus at the start of the drag")) return;
+        Drag(from, new Point(middle.X - 40, middle.Y + 90), during: () => Shot("editor-drawing"));
         Expect(Wait(() => Items().Any(i => i.Marks > 0), 3), "a drag on the picture boxes what it went round, and the box is kept");
         Shot("editor-dragged");
         var marks = Items().Sum(i => i.Marks);
@@ -473,12 +484,6 @@ sealed partial class Check(string exe, string look)
         Say($"Start is at {start?.BoundingRectangle}; in front: {Native.Title(Native.GetForegroundWindow())}");
         Click(start);
         Expect(Wait(() => app.Id is var id && Native.Windows(id, "SnaparioLayer").Count > 0, 3), "the recorded area is outlined");
-        for (var step = 1; step <= 6; step++)
-        {
-            card.Turn(step);
-            Pause(0.4);
-            if (step == 3) Shot("recording");
-        }
         // Starting can take a few seconds while the encoder gets ready.
         var stop = Wait(() => InApp("recordStop"), 10);
         if (!Expect(stop is not null, "a Stop button shows while recording"))
@@ -488,6 +493,13 @@ sealed partial class Check(string exe, string look)
             return;
         }
         Expect(Native.GetForegroundWindow() == card.Run(() => card.Handle), "the recorded app keeps the keyboard");
+        // Change the card during the actual recording, even when the encoder starts slowly.
+        for (var step = 1; step <= 6; step++)
+        {
+            card.Turn(step);
+            Pause(0.4);
+            if (step == 3) Shot("recording");
+        }
         Click(stop);
         var video = Wait(() => Items().FirstOrDefault(i => !before.Contains(i.Id) && i.Kind == "video"), 15);
         if (!Expect(video is not null, "a stopped recording lands on the shelf")) return;
@@ -548,9 +560,11 @@ sealed partial class Check(string exe, string look)
 
         card.Front();
         Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_7);
-        Expect(Wait(Overlay, 5) != IntPtr.Zero, "the new keys open the selection");
+        var picker = Wait(Overlay, 5);
+        if (!Expect(picker != IntPtr.Zero && Wait(() => Native.GetForegroundWindow() == picker),
+            "the new keys open the selection and give it the keyboard")) return;
         Keyboard.Type(ESCAPE);
-        Wait(() => Overlay() == IntPtr.Zero, 3);
+        if (!Expect(Wait(() => Overlay() == IntPtr.Zero, 3), "Escape closes the new shortcut's selection")) return;
         Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_3);
         Pause(1.5);
         Expect(Overlay() == IntPtr.Zero, "the old keys no longer do");
@@ -637,8 +651,10 @@ sealed partial class Check(string exe, string look)
     /// <summary>The shelf, brought up with its shortcut when it has gone.</summary>
     AutomationElement? Shelf()
     {
-        if (Wait(() => AppWindow("Snapario"), 0.3) is { } shown) return shown;
-        Keyboard.TypeSimultaneously(CONTROL, ALT, SHIFT, KEY_S);
+        // A shelf can be visible while WinUI replaces its accessibility tree during a landing.
+        // Check the window itself before deciding to send the toggle shortcut.
+        if (!Wait(() => Native.Windows(app.Id).Any(w => Native.Title(w) == "Snapario"), 0.3))
+            Keyboard.TypeSimultaneously(CONTROL, ALT, SHIFT, KEY_S);
         return Wait(() => AppWindow("Snapario"), 3);
     }
 
@@ -729,7 +745,7 @@ sealed partial class Check(string exe, string look)
         for (var i = 1; i <= steps; i++)
         {
             Native.MovePointer(from.X + (to.X - from.X) * i / steps, from.Y + (to.Y - from.Y) * i / steps);
-            Thread.Sleep(6);
+            Thread.Sleep(Emulated ? 32 : 6);
         }
     }
 

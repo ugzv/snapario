@@ -231,9 +231,10 @@ sealed class Recorder
             if (await Task.WhenAny(running, Task.Delay(FinishWait)) == running) whole = running.IsCompletedSuccessfully;
             else
             {
-                Debug.WriteLine("[record] The encoder did not finish.");
+                Trail.Note("[record] The encoder did not finish.");
                 try { encoding?.Cancel(); } catch (Exception) { }
             }
+            if (!whole && running.Exception is { } error) Trail.Note($"[record] {error.GetBaseException().Message}");
         }
         await Release();
         if (whole) return path;
@@ -358,9 +359,12 @@ sealed class Recorder
     /// <summary>The latest picture at the next tick of the clock, or null once recording has stopped.</summary>
     async Task<MediaStreamSample?> NextSample()
     {
-        if (stopping.IsCancellationRequested) return null;
         TimeSpan due;
-        lock (gate) due = lastStamp == TimeSpan.MinValue ? TimeSpan.Zero : lastStamp + Interval;
+        lock (gate)
+        {
+            if (stopping.IsCancellationRequested && lastStamp != TimeSpan.MinValue) return null;
+            due = lastStamp == TimeSpan.MinValue ? TimeSpan.Zero : lastStamp + Interval;
+        }
         var wait = due - clock.Elapsed;
         if (wait > TimeSpan.Zero)
         {
@@ -371,8 +375,10 @@ sealed class Recorder
         TimeSpan stamp;
         lock (gate)
         {
-            if (closed || d3d is null || stopping.IsCancellationRequested) return null;
-            stamp = clock.Elapsed;
+            // Stop can arrive before a cold encoder asks for its first frame. We already
+            // have a picture. Deliver it at time zero before signalling end of stream.
+            if (closed || d3d is null || (stopping.IsCancellationRequested && lastStamp != TimeSpan.MinValue)) return null;
+            stamp = lastStamp == TimeSpan.MinValue ? TimeSpan.Zero : clock.Elapsed;
             if (lastStamp != TimeSpan.MinValue && stamp <= lastStamp) stamp = lastStamp + TimeSpan.FromMilliseconds(1);
             lastStamp = stamp;
             // A copy of its own: the encoder may hold it while the next frame is cut into the latest.

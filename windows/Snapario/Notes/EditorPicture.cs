@@ -725,9 +725,7 @@ sealed class EditorPicture : UserControl
                 model.Aim(target, spot, size);
                 break;
             case Gestures.Draw:
-                if (!onPicture || !moved && far < 6) break;
-                moved = true;
-                Drawing(new Point(start.X - marks.X, start.Y - marks.Y), spot, size);
+                DrawTo(at, spot, marks);
                 break;
             default:
                 Hover(at, spot, marks);
@@ -736,8 +734,12 @@ sealed class EditorPicture : UserControl
     }
 
     /// <summary>The box or arrow a drag has made so far.</summary>
-    void Drawing(Point from, Point to, Size size)
+    void DrawTo(Point at, Point to, Rect marks)
     {
+        if (!onPicture || !moved && double.Hypot(at.X - start.X, at.Y - start.Y) < 6) return;
+        moved = true;
+        var from = new Point(start.X - marks.X, start.Y - marks.Y);
+        var size = marks.Size;
         switch (model.Tool)
         {
             case MarkupModel.Tools.Arrow:
@@ -813,6 +815,9 @@ sealed class EditorPicture : UserControl
                 if (moved) model.Save();
                 break;
             case Gestures.Draw:
+                // Windows can coalesce pointer moves while the editor is opening. Use
+                // the release location even if the last move hasn't reached us.
+                DrawTo(at, spot, marks);
                 Trail.Note($"[editor] A {(moved ? "drag" : "click")} with {model.Tool}{(onPicture ? "" : " beside the picture")}: {(moved ? draft?.ToString() ?? "no box" : "")}");
                 if (moved) Finish(spot, size);
                 else Tap(spot, size, onPicture);

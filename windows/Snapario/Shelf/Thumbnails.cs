@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using SkiaSharp;
 using Snapario.Core;
 using Windows.Graphics.Imaging;
 using Windows.Media.Editing;
@@ -229,6 +230,9 @@ sealed class ThumbnailCache
             if (image is null && request.Hiding.Length == 0 &&
                 await Bitmaps.OfFile(request.Url, request.Pixels, request.Kind == ShelfItem.Kinds.Video) is { } shown)
                 (image, icon) = (shown.Image, shown.IsIcon);
+            if (request.Kind == ShelfItem.Kinds.File && request.Hiding.Length == 0 &&
+                (image is null || icon && PlainPage(image)))
+                (image, icon) = (DocumentIcon(request.Url), true);
             // Nothing is drawn for a picture that cannot be covered: a clear stand-in keeps its place.
             if (image is null) (image, icon) = (new PixelImage(1, 1, new byte[4]), true);
             return new Made(image, icon, request.Pixels, modified);
@@ -237,6 +241,51 @@ sealed class ThumbnailCache
         {
             busy.Release();
         }
+    }
+
+    // Keep Windows' page previews and app-specific artwork. The shell's unassociated
+    // document is a nearly white page with a thin grey outline.
+    static bool PlainPage(PixelImage image)
+    {
+        var pixels = image.RgbaBytes(24, 24);
+        int solid = 0, white = 0;
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            if (pixels[i + 3] < 220) continue;
+            solid++;
+            if (pixels[i] >= 213 && pixels[i + 1] >= 213 && pixels[i + 2] >= 213) white++;
+        }
+        return solid == 0 || white >= solid * 0.8;
+    }
+
+    static PixelImage DocumentIcon(string path)
+    {
+        var ext = Path.GetExtension(path).TrimStart('.').ToUpperInvariant();
+        var label = ext switch { "MARKDOWN" => "MD", _ when ext.Length is > 0 and <= 4 && ext.All(char.IsAsciiLetterOrDigit) => ext, _ => "FILE" };
+        var tint = SKColor.Parse(ext switch
+        {
+            "CSV" or "XLS" or "XLSX" or "TSV" => "#0C8767",
+            "PDF" => "#D4423B",
+            "ZIP" or "7Z" or "RAR" => "#AB6313",
+            "MD" or "MARKDOWN" or "JSON" => "#7553CB",
+            _ => "#316AC5",
+        });
+        return PixelImage.Draw(128, 128, canvas =>
+        {
+            using var paint = new SKPaint { IsAntialias = true, Color = SKColors.White };
+            using var page = SKPath.ParseSvgPathData("M29 4 H78 L110 36 V112 Q110 123 99 123 H29 Q18 123 18 112 V15 Q18 4 29 4Z");
+            canvas.DrawPath(page, paint);
+            paint.Color = tint.WithAlpha(65);
+            using var fold = SKPath.ParseSvgPathData("M78 4 L110 36 H87 Q78 36 78 27Z");
+            canvas.DrawPath(fold, paint);
+            canvas.DrawRoundRect(32, 29, 34, 6, 3, 3, paint);
+            canvas.DrawRoundRect(32, 45, 59, 6, 3, 3, paint);
+            paint.Color = tint;
+            canvas.DrawRoundRect(6, 63, 107, 48, 10, 10, paint);
+            using var font = Fonts.System(label.Length == 4 ? 29 : 35, SKFontStyleWeight.Bold);
+            paint.Color = SKColors.White;
+            canvas.DrawText(label, 59, (float)Capture.Drawing.Middle(font, 63, 48), SKTextAlign.Center, font, paint);
+        });
     }
 
     /// <summary>Compare a small, low-pass version in memory. Never read a protected original.</summary>

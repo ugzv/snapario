@@ -70,6 +70,10 @@ jobs:
       # Real keys and a real mouse on a made-up shelf: capture, the shelf, the editor, recording and Settings.
       - name: Click through the app
         run: dotnet run --project windows/Snapario.ClickCheck -c Release -- out/x64/Snapario.exe look
+      - name: Check filenames, previews and application icons
+        env:
+          SNAPARIO_TILE_CHECK: '1'
+        run: dotnet run --project windows/Snapario.ClickCheck -c Release -- out/x64/Snapario.exe look/tiles
       - name: Capture browser tabs and check their site icons
         if: inputs.visual
         env:

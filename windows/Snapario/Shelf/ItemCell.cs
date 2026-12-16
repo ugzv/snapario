@@ -63,7 +63,7 @@ sealed class ItemCell : Grid
     static readonly ThemeShadow ShadowStyle = new();
     readonly ShelfStore store;
     ShelfItem item;
-    bool ringed, lifted, showsSource, used;
+    bool ringed, lifted, showsSource, showsName, used;
     /// <summary>The preview last made for this cell.</summary>
     Made? made;
     int generation;
@@ -87,7 +87,7 @@ sealed class ItemCell : Grid
         this.store = store;
         IsHitTestVisible = false;
         CornerRadius = new CornerRadius(corner);
-        Shadow = ShadowStyle;
+        picture.Shadow = ShadowStyle;
         // Shows while the preview is made, and around a picture smaller than its cell.
         picture.Background = Ui.Ink(0.07);
         picture.Children.Add(image);
@@ -105,13 +105,14 @@ sealed class ItemCell : Grid
     }
 
     /// <summary>Takes in how the item is now, and how it is to be drawn.</summary>
-    public void Update(ShelfItem next, bool ringed, bool lifted, bool showsSource)
+    public void Update(ShelfItem next, bool ringed, bool lifted, bool showsSource, bool showName = false)
     {
         var changed = !item.Equals(next);
         var file = item.Url != next.Url || item.AwaitingCheck != next.AwaitingCheck || !item.Covered.SequenceEqual(next.Covered);
         item = next;
         var liftChanged = this.lifted != lifted;
-        var states = this.ringed != ringed || liftChanged || this.showsSource != showsSource;
+        var states = this.ringed != ringed || liftChanged || this.showsSource != showsSource || showsName != showName;
+        showsName = showName;
         (this.ringed, this.lifted, this.showsSource) = (ringed, lifted, showsSource);
         if (file)
         {
@@ -283,6 +284,15 @@ sealed class ItemCell : Grid
     void BuildMarks()
     {
         marks.Children.Clear();
+        if (showsName && !lifted && item.Kind != ShelfItem.Kinds.Video && item.Covered.Length == 0 && item.AwaitingCheck != true)
+        {
+            marks.Children.Add(new Border
+            {
+                Background = Ui.Black(0.66), VerticalAlignment = VerticalAlignment.Bottom,
+                Padding = new Thickness(5, 2, 5, 3), CornerRadius = new CornerRadius(0, 0, 7, 7),
+                Child = new FileLabel(item.DisplayName, 11, Ui.White()),
+            });
+        }
         // Only a changed picture is marked: one that hides nothing needs no sign.
         if (item.Covered.Length != 0 && !lifted)
         {
@@ -343,7 +353,7 @@ sealed class ItemCell : Grid
 
     void Apply(bool force)
     {
-        var key = $"{lifted}|{showsSource}|{item.Covered.Length}|{item.AwaitingCheck}|{item.Kind}|{item.Duration}|{item.UsedAt is not null}|{item.SourceHost}|{item.SourceBundleID}";
+        var key = $"{lifted}|{showsSource}|{showsName}|{item.Covered.Length}|{item.AwaitingCheck}|{item.Kind}|{item.Duration}|{item.UsedAt is not null}|{item.SourceHost}|{item.SourceBundleID}";
         if (force || key != marksKey)
         {
             marksKey = key;
@@ -360,7 +370,7 @@ sealed class ItemCell : Grid
         AutomationProperties.SetName(image, item.Title ?? System.IO.Path.GetFileName(item.Url));
         Refresh();
         Canvas.SetZIndex(this, lifted ? 1 : 0);
-        Translation = new Vector3(0, 0, lifted ? 12 : 4);
+        picture.Translation = new Vector3(0, 0, lifted ? 12 : 4);
     }
 
     // The pointer is on this thumbnail, so it rises a little.

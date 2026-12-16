@@ -35,12 +35,8 @@ sealed class Tray : IDisposable
         }
     }
 
-    static MenuFlyoutItem Item(string text, Action action)
-    {
-        var item = new MenuFlyoutItem { Text = text };
-        item.Click += (_, _) => action();
-        return item;
-    }
+    // The native popup invokes the command without raising the WinUI Click event.
+    static MenuFlyoutItem Item(string text, Action action) => new() { Text = text, Command = new Command(action) };
 
     public void Dispose() => icon.Dispose();
 
