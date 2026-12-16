@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 
 namespace Snapario.ClickCheck;
 
@@ -102,6 +103,42 @@ sealed class Card : Form
     });
 
     public bool ClipboardHasPicture() => Run(() => Clipboard.ContainsImage() || Clipboard.ContainsFileDropList());
+
+    [DllImport("user32.dll")] static extern bool OpenClipboard(IntPtr owner);
+    [DllImport("user32.dll")] static extern bool EmptyClipboard();
+    [DllImport("user32.dll")] static extern IntPtr SetClipboardData(uint format, IntPtr data);
+    [DllImport("user32.dll")] static extern bool CloseClipboard();
+
+    readonly ManualResetEventSlim asked = new(), resume = new();
+
+    // Promise a bitmap, then keep Windows waiting for it until the check has tried the shortcut.
+    public bool DelayPicture()
+    {
+        Run(() =>
+        {
+            if (!OpenClipboard(Handle)) return;
+            try
+            {
+                EmptyClipboard();
+                SetClipboardData(8 /* CF_DIB */, IntPtr.Zero);
+            }
+            finally { CloseClipboard(); }
+        });
+        return asked.Wait(TimeSpan.FromSeconds(4));
+    }
+
+    public void Resume() => resume.Set();
+
+    protected override void WndProc(ref Message m)
+    {
+        if (m.Msg == 0x0305 /* WM_RENDERFORMAT */)
+        {
+            asked.Set();
+            resume.Wait(TimeSpan.FromSeconds(8));
+            return;
+        }
+        base.WndProc(ref m);
+    }
 
     /// <summary>Copies a plain picture, as another app's copy would.</summary>
     public void CopyPicture() => Run(() =>

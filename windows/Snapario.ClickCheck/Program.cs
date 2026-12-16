@@ -46,12 +46,14 @@ sealed class Check(string exe, string look)
         var start = new ProcessStartInfo(exe) { UseShellExecute = false };
         start.Environment["SNAPARIO_DATA"] = data;
         // Leaves Snapario's windows in screen captures, so the pictures here show them.
-        start.Environment["SNAPARIO_CHECK"] = "clicks";
+        if (Environment.GetEnvironmentVariable("SNAPARIO_REAL_CAPTURE") != "1")
+            start.Environment["SNAPARIO_CHECK"] = "clicks";
         app = Process.Start(start) ?? throw new InvalidOperationException("Snapario did not start.");
         Say($"Started Snapario {app.Id} on {data}");
 
         Scenario("welcome", Welcome);
         Scenario("selection", SelectionOpensAndEscapeCloses);
+        Scenario("slow clipboard", SlowClipboardDoesNotBlockCapture);
         Scenario("click", ClickTakesWhatIsUnderIt);
         Scenario("drag", CtrlDragTakesTheArea);
         Scenario("window", SpaceTakesTheWindow);
@@ -62,6 +64,7 @@ sealed class Check(string exe, string look)
         Scenario("recording", RecordingLands);
         Scenario("sources", OtherSourcesLand);
         Scenario("shortcuts", ShortcutCanBeChanged);
+        Scenario("relaunch", SecondLaunchShowsExistingShelf);
 
         var trail = Path.Combine(data, "check.log");
         if (File.Exists(trail)) Say("What Snapario noted:\n" + File.ReadAllText(trail));
@@ -105,6 +108,32 @@ sealed class Check(string exe, string look)
         Expect(Items().Count == before, "and nothing lands");
     }
 
+    void SlowClipboardDoesNotBlockCapture()
+    {
+        card.Front();
+        try
+        {
+            if (!Expect(card.DelayPicture(), "Windows requests the delayed clipboard picture")) return;
+            Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_3);
+            Expect(Wait(Overlay, 3) != IntPtr.Zero, "the picker opens while the other app is still busy");
+        }
+        finally { card.Resume(); }
+        if (Wait(Overlay, 3) != IntPtr.Zero) Keyboard.Type(ESCAPE);
+        Expect(Wait(() => Overlay() == IntPtr.Zero), "the picker closes after the slow copy");
+    }
+
+    void SecondLaunchShowsExistingShelf()
+    {
+        if (AppWindow("Snapario") is not null)
+        {
+            Keyboard.TypeSimultaneously(CONTROL, ALT, SHIFT, KEY_S);
+            if (!Expect(Wait(() => AppWindow("Snapario") is null), "the shelf hides before relaunch")) return;
+        }
+        using var again = Process.Start(app.StartInfo)!;
+        Expect(again.WaitForExit(15000) && again.ExitCode == 0, "the second launch hands over to the first");
+        Expect(Wait(() => AppWindow("Snapario") is not null), "the original process brings the shelf back");
+    }
+
     void ClickTakesWhatIsUnderIt()
     {
         var before = Ids();
@@ -130,15 +159,16 @@ sealed class Check(string exe, string look)
     {
         var before = Ids();
         if (!OpenSelection()) return;
-        var from = card.At(20, 130);
-        var to = new Point(from.X + 240, from.Y + 110);
+        var origin = card.At(20, 130);
+        var from = new Point(origin.X | 1, origin.Y | 1);
+        var to = new Point(from.X + 241, from.Y + 111);
         Keyboard.Press(CONTROL);
         Drag(from, to);
         Keyboard.Release(CONTROL);
         var item = WaitForNew(before);
         if (!Expect(item is not null, "a Ctrl-drag takes an area")) return;
-        Expect(Math.Abs((item!.Width ?? 0) - 240) <= 2 && Math.Abs((item.Height ?? 0) - 110) <= 2,
-            $"exactly the area dragged: {item.Width}×{item.Height} for 240×110");
+        Expect(item!.Width == 241 && item.Height == 111,
+            $"exactly the area dragged: {item.Width}×{item.Height} for 241×111");
     }
 
     void SpaceTakesTheWindow()
@@ -163,8 +193,8 @@ sealed class Check(string exe, string look)
         Expect(Items().All(i => !i.Used), "no capture counts as used before it is pasted or dragged");
         var shelf = Shelf();
         if (!Expect(shelf is not null, "the shelf is up")) return;
-        Picture("shelf", shelf!);
         var pictures = Wait(() => shelf!.FindAllDescendants(Find.ByAutomationId("item")) is { Length: >= 3 } found ? found : null, 3);
+        Picture("shelf", shelf!);
         Expect(pictures is not null, $"it shows each picture ({shelf!.FindAllDescendants(Find.ByAutomationId("item")).Length} of 3)");
         var work = Screen.PrimaryScreen!.WorkingArea;
         Expect(work.Contains(shelf.BoundingRectangle), $"it is wholly on screen, clear of the taskbar ({shelf.BoundingRectangle} in {work})");
@@ -198,7 +228,7 @@ sealed class Check(string exe, string look)
         var picture = TallestPicture();
         if (!Expect(picture is not null, "the shelf has a picture to drag")) return;
         lock (card.Dropped) card.Dropped.Clear();
-        Drag(OnPicture(picture!), card.At(440, 240), hold: true, during: () => Shot("drag-out-over"));
+        Drag(Middle(picture!), card.At(440, 240), hold: true, during: () => Shot("drag-out-over"));
         var dropped = Wait(() => { lock (card.Dropped) return card.Dropped.FirstOrDefault(); }, 5);
         if (!Expect(dropped is not null, "a picture drags out of the shelf into another window")) return;
         Expect(File.Exists(dropped) && Path.GetExtension(dropped).Equals(".png", StringComparison.OrdinalIgnoreCase),
@@ -211,11 +241,15 @@ sealed class Check(string exe, string look)
         var picture = TallestPicture();
         if (!Expect(picture is not null, "the shelf has a picture to open")) return;
         var known = AppWindows().Select(w => w.Properties.NativeWindowHandle.ValueOrDefault).ToHashSet();
-        Mouse.DoubleClick(OnPicture(picture!));
+        Mouse.MoveTo(Middle(picture!));
+        Pause(0.3);
+        Shot("shelf-hover");
+        Mouse.DoubleClick();
         var editor = Wait(() => AppWindows().FirstOrDefault(w => !known.Contains(w.Properties.NativeWindowHandle.ValueOrDefault)), 5);
         if (!Expect(editor is not null, "a double-click opens the editor")) return;
         Pause(1);
         Picture("editor", editor!);
+        Expect(ShelfIsClearOf(editor!), "the shelf leaves the editor unobstructed");
         var handle = editor!.Properties.NativeWindowHandle.ValueOrDefault;
         var r = editor.BoundingRectangle;
         var middle = new Point(r.X + r.Width / 2, r.Y + r.Height / 2 - 40);
@@ -271,6 +305,7 @@ sealed class Check(string exe, string look)
                 .Select(t => t.Name).Where(n => !string.IsNullOrWhiteSpace(n))));
             return;
         }
+        Expect(Native.GetForegroundWindow() == card.Run(() => card.Handle), "the recorded app keeps the keyboard");
         Click(stop);
         var video = Wait(() => Items().FirstOrDefault(i => !before.Contains(i.Id) && i.Kind == "video"), 15);
         if (!Expect(video is not null, "a stopped recording lands on the shelf")) return;
@@ -313,6 +348,7 @@ sealed class Check(string exe, string look)
         Click(entry);
         var settings = Wait(() => AppWindow("Settings"), 5);
         if (!Expect(settings is not null, "Settings opens")) return;
+        Expect(Wait(() => ShelfIsClearOf(settings!)), "the shelf leaves Settings unobstructed");
         Click(settings!.FindFirstDescendant(Find.ByAutomationId("settingsShortcuts")));
         var field = Wait(() => settings.FindFirstDescendant(Find.ByName("Capture an area or window").And(Find.ByControlType(ControlType.Button))), 3);
         if (!Expect(field is not null, "the Shortcuts page lists Capture an area or window")) return;
@@ -376,6 +412,8 @@ sealed class Check(string exe, string look)
 
     AutomationElement[] AppWindows() => automation.GetDesktop().FindAllChildren(Find.ByProcessId(app.Id));
     AutomationElement? AppWindow(string title) => AppWindows().FirstOrDefault(w => w.Name == title);
+    bool ShelfIsClearOf(AutomationElement window) =>
+        AppWindow("Snapario") is not { } shelf || !window.BoundingRectangle.IntersectsWith(shelf.BoundingRectangle);
     AutomationElement? InApp(string id) => AppWindows().Select(w => w.FindFirstDescendant(Find.ByAutomationId(id))).FirstOrDefault(e => e is not null);
 
     AutomationElement? Menu() => automation.GetDesktop().FindFirstDescendant(Find.ByControlType(ControlType.Menu).And(Find.ByProcessId(app.Id)));
