@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Release notes for Snapario</title>
+<meta name="description" content="What’s new in Snapario for Windows and Mac, from taking a screenshot to sharing it. Find changes and fixes by version.">
+<link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/assets/icon-180.png">
+<link rel="preload" href="/assets/tiktoksans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/site.css">
+<link rel="canonical" href="https://snapario.com/release-notes">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://snapario.com/release-notes">
+<meta property="og:title" content="Release notes for Snapario">
+<meta property="og:description" content="What’s new in Snapario for Windows and Mac, from taking a screenshot to sharing it. Find changes and fixes by version.">
+<meta property="og:image" content="https://snapario.com/assets/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Snapario logo">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/release-notes.css">
+<script src="/release-notes.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<svg xmlns="http://www.w3.org/2000/svg" class="sprite" aria-hidden="true">
+  <symbol id="i-github" viewBox="0 0 24 24"><path class="solid" d="M12 2C6.5 2 2 6.6 2 12.2c0 4.5 2.9 8.3 6.8 9.7.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.4-3.4-1.4-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1.1 1.5 1.1.9 1.5 2.3 1.1 2.9.8.1-.7.4-1.1.6-1.4-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.4 9.4 0 0 1 5 0c1.9-1.3 2.7-1 2.7-1 .6 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.3 4.7-4.6 5 .4.3.7.9.7 1.9v2.8c0 .3.2.6.7.5 4-1.4 6.8-5.2 6.8-9.7C22 6.6 17.5 2 12 2Z"/></symbol>
+  <symbol id="i-apple" viewBox="0 0 24 24"><path class="solid" d="M17.1 1c.1 1.3-.5 2.7-1.3 3.6-.9 1-2.2 1.7-3.5 1.6-.2-1.2.5-2.6 1.3-3.5A5.4 5.4 0 0 1 17.1 1Zm3.8 16.3c-.5 1.3-.8 1.9-1.5 3-1 1.4-2 2.8-3.6 2.8-1.4 0-1.9-.9-3.7-.9s-2.3.9-3.7.9-2.5-1.4-3.5-2.9C2.1 16.1 1.8 11.4 3.6 9a5.6 5.6 0 0 1 4.6-2.6c1.5 0 2.9 1 3.9 1 1 0 2.8-1.2 4.6-1a5.4 5.4 0 0 1 4.1 2.2 5 5 0 0 0 .1 8.7Z"/></symbol>
+  <symbol id="i-windows" viewBox="0 0 24 24"><path class="solid" d="M2 2h9.3v9.3H2zM12.7 2H22v9.3h-9.3zM2 12.7h9.3V22H2zM12.7 12.7H22V22h-9.3z"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="top-row">
+    <a class="brand" href="/" aria-label="Snapario home">
+      <picture>
+        <source srcset="/assets/logo-on-dark.svg" media="(prefers-color-scheme: dark)">
+        <img src="/assets/logo-on-light.svg" alt="" width="98" height="25">
+      </picture>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="/#how">How it works</a>
+      <a href="/#shelf">The shelf</a>
+      <a href="/#edit">Editing</a>
+      <a href="/privacy">Privacy</a>
+      <a href="/#developers">Developers</a>
+      <a href="/#faq">FAQ</a>
+      <a href="/release-notes" aria-current="page">Release notes</a>
+    </nav>
+    <a class="icon-link" href="https://github.com/ugzv/snapario" aria-label="Snapario on GitHub"><svg class="ico"><use href="#i-github"/></svg></a>
+    <a class="btn btn-accent btn-small" href="/#download">Download</a>
+  </div>
+</header>
+
+<main id="main" class="notes wrap">
+  <header class="notes-head">
+    <h1>Release notes<span class="stop" aria-hidden="true"></span></h1>
+    <div class="photos" aria-hidden="true">
+      <img src="/assets/photos/sea.webp" alt="">
+      <img src="/assets/photos/viewpoint.jpg" alt="">
+      <img src="/assets/photos/tram.jpg" alt="">
+    </div>
+    <div class="platforms" role="group" aria-label="Filter by platform" hidden>
+      <button value="all" aria-pressed="true">All</button>
+      <button value="windows" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-windows"/></svg>Windows</button>
+      <button value="mac" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-apple"/></svg>Mac</button>
+    </div>
+  </header>
+
+  <article id="v0.1.233" data-platform="windows">
+    <header>
+      <a href="#v0.1.233">0.1.233</a>
+      <time datetime="2026-12-16">16 Dec 2026</time>
+      <span>Windows</span>
+    </header>
+    <div>
+      <h2>Large photos open faster</h2>
+      <p>In our Windows tests, a shelf of 12 large photos took <strong>31% less time to load</strong> and used about two-thirds less memory at its peak. Your photos still export at full resolution.</p>
+      <ul>
+        <li>The editor uses less CPU while you draw on a photo or type a note.</li>
+        <li>Recordings now save reliably even when a connected assistant checks the shelf at the same time.</li>
+        <li>Windows now shows <strong>Futuristica d.o.o.</strong> as the verified publisher for both installers.</li>
+      </ul>
+    </div>
+  </article>
+
+  <article id="v0.1.232" data-platform="windows">
+    <header>
+      <a href="#v0.1.232">0.1.232</a>
+      <time datetime="2026-12-16">16 Dec 2026</time>
+      <span>Windows</span>
+    </header>
+    <div>
+      <h2>Find the right file at a glance</h2>
+      <div class="file-example">
+        <div>
+          <p>Photos have captions. Long filenames wrap onto a second line, and documents with a plain icon now show their file type.</p>
+          <ul>
+            <li>Screen readers report the right position for each item on the shelf.</li>
+            <li>Reinstalling Snapario keeps your shelf, captures and settings.</li>
+            <li>You can mark up a screenshot on a new PC without installing extra Visual C++ libraries.</li>
+            <li>Short recordings keep their first frame and appear on the shelf while the preview loads.</li>
+          </ul>
+        </div>
+        <img src="/assets/windows-shelf.png" width="288" height="375" alt="Photo captions and a two-line document name on the Windows shelf. File icons show MD, CSV and TXT.">
+      </div>
+    </div>
+  </article>
+
+  <article id="v0.1.227" data-platform="windows">
+    <header>
+      <a href="#v0.1.227">0.1.227</a>
+      <time datetime="2026-12-16">16 Dec 2026</time>
+      <span>Windows</span>
+    </header>
+    <div>
+      <h2>A glass shelf that stays out of the way</h2>
+      <p>Watch your capture land on the shelf. Larger previews and website icons make it easier to find again, even after you restart Snapario. The shelf moves aside when you open the editor or Settings.</p>
+      <ul>
+        <li>Hold <kbd>Ctrl</kbd> and click several pictures to drag them together.</li>
+        <li>Keep typing in the app you’re recording.</li>
+        <li>Capture a window even when its app is slow to respond. If the clipboard is busy, your screenshot stays on the shelf.</li>
+        <li>Choose how your screenshots look by default in <strong>Settings → Sharing</strong>.</li>
+      </ul>
+    </div>
+  </article>
+
+  <article id="v0.1.204" data-platform="mac windows">
+    <header>
+      <a href="#v0.1.204">0.1.204</a>
+      <time datetime="2026-12-16">16 Dec 2026</time>
+      <span>Mac and Windows</span>
+    </header>
+    <div>
+      <h2>See what you’re sharing</h2>
+      <p data-platform="mac"><strong>Mac.</strong> Drag a screenshot out of the shelf to see it with its background, just as the recipient will see it. The Used label tells you which app received it. Adaptive and Studio backgrounds pick up more of the picture’s own colors.</p>
+      <p data-platform="windows"><strong>Windows.</strong> A new screenshot stays unused until you share it. Boxes you draw in the editor stay in place, and Snapario picks up screenshots from the Windows Screenshots folder on a new PC.</p>
+    </div>
+  </article>
+
+  <article id="v0.1.173" data-platform="mac windows">
+    <header>
+      <a href="#v0.1.173">0.1.173</a>
+      <time datetime="2026-12-15">15 Dec 2026</time>
+      <span>Mac and Windows</span>
+    </header>
+    <div>
+      <h2>Share screenshots on Mac and Windows</h2>
+      <p data-platform="windows"><strong>Windows.</strong> Snapario is available for Intel, AMD and Arm PCs. Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>3</kbd> to take a screenshot or <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>4</kbd> to record.</p>
+      <p data-platform="mac"><strong>Mac.</strong> Shared files get more descriptive names. Copy for Agent keeps your edits and leaves out the decorative frame.</p>
+    </div>
+  </article>
+
+  <article id="v0.1.153" data-platform="mac">
+    <header>
+      <a href="#v0.1.153">0.1.153</a>
+      <time datetime="2026-12-15">15 Dec 2026</time>
+      <span>Mac</span>
+    </header>
+    <div>
+      <h2>Choose your own shortcuts</h2>
+      <p>A single welcome window walks you through setup. If you already use a shortcut in another app, open <strong>Settings → Shortcuts</strong>, click the action and press the keys you prefer.</p>
+    </div>
+  </article>
+
+  <article id="v0.1.147" data-platform="mac">
+    <header>
+      <a href="#v0.1.147">0.1.147</a>
+      <time datetime="2026-12-15">15 Dec 2026</time>
+      <span>Mac</span>
+    </header>
+    <div>
+      <h2>Know what a click will capture</h2>
+      <p>Point at a photo or paragraph to see an icon and a short label for the selection. Scroll to take more or less. On supported trackpads you can feel the selection change.</p>
+    </div>
+  </article>
+
+  <article id="v0.1.140" data-platform="mac">
+    <header>
+      <a href="#v0.1.140">0.1.140</a>
+      <time datetime="2026-12-14">14 Dec 2026</time>
+      <span>Mac</span>
+    </header>
+    <div>
+      <h2>Keep private details covered</h2>
+      <p>Covers you draw by hand stay put when you scan the picture again for private details. Notes and covers also work on grayscale and print images.</p>
+    </div>
+  </article>
+
+  <article id="v0.1.123" data-platform="mac">
+    <header>
+      <a href="#v0.1.123">0.1.123</a>
+      <time datetime="2026-12-14">14 Dec 2026</time>
+      <span>Mac</span>
+    </header>
+    <div>
+      <h2>Point to capture, then edit in one place</h2>
+      <p>Press <kbd>⌘</kbd> + <kbd>3</kbd> and click a button, photo or paragraph. Add a note, cover a name or change the background in the same editor. Select two pictures on the shelf to compare them side by side or combine them.</p>
+      <p>Group captures by project, even for a trip or a client without a folder on your Mac.</p>
+      <p>Snapario now runs on macOS 26 and checks for updates automatically. If you’re still on 0.1.4 or earlier, <a href="/#download">download the latest version</a> once to get automatic updates.</p>
+    </div>
+  </article>
+
+  <article id="v0.1.4" data-platform="mac">
+    <header>
+      <a href="#v0.1.4">0.1.4</a>
+      <time datetime="2026-12-11">11 Dec 2026</time>
+      <span>Mac</span>
+    </header>
+    <div>
+      <h2>A new icon for Snapario</h2>
+      <p>Look for the white capture lifting out of an orange corner. We also launched <a href="/">snapario.com</a>.</p>
+    </div>
+  </article>
+
+  <article id="v0.1.2" data-platform="mac">
+    <header>
+      <a href="#v0.1.2">0.1.2</a>
+      <time datetime="2026-12-11">11 Dec 2026</time>
+      <span>Mac</span>
+    </header>
+    <div>
+      <h2>The first Snapario shelf</h2>
+      <p>Screenshots, recordings and downloads land together on your Mac. Drag a single item or a whole set straight into a chat, email or document.</p>
+    </div>
+  </article>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="foot-grid">
+      <p>For everything<br> you want to show.</p>
+      <nav aria-label="Product"><h2>Product</h2><a href="/#how">How it works</a><a href="/#shelf">The shelf</a><a href="/#edit">Editing</a><a href="/#keys">Shortcuts</a><a href="/#developers">For developers</a><a href="/#faq">Questions</a><a href="/release-notes" aria-current="page">Release notes</a></nav>
+      <nav aria-label="Source"><h2>Source</h2><a href="https://github.com/ugzv/snapario">GitHub</a><a href="https://github.com/ugzv/snapario/issues">Report a problem</a></nav>
+      <nav aria-label="Legal"><h2>Legal</h2><a href="/privacy">Privacy</a><a href="https://www.gnu.org/licenses/gpl-3.0.html">GPL-3.0</a></nav>
+    </div>
+    <picture class="wordmark">
+      <source srcset="/assets/logo-on-dark.svg" media="(prefers-color-scheme: dark)">
+      <img src="/assets/logo-on-light.svg" alt="Snapario" width="392" height="100" loading="lazy">
+    </picture>
+  </div>
+</footer>
+</body>
+</html>

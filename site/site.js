@@ -20,7 +20,7 @@ function once(node, enter, threshold = 0.4, margin = "0px") {
 const header = $(".top");
 const nav = $(".nav", header);
 const navLinks = $$("a", nav);
-const sections = navLinks.map((link) => $(link.hash));
+const sections = navLinks.map((link) => link.hash ? $(link.hash) : null);
 const pill = el("i", "nav-pill");
 nav.append(pill);
 nav.classList.add("piloted");
@@ -44,6 +44,7 @@ function follow() {
   header.classList.toggle("at-top", scrollY < 12);
   const line = innerHeight * 0.4;
   const found = navLinks.find((link, i) => {
+    if (!sections[i]) return false;
     const box = sections[i].getBoundingClientRect();
     return box.top <= line && box.bottom > line;
   });
@@ -107,8 +108,8 @@ suggestedBuild(navigator).then((build) => {
 // The links always work, even if GitHub is slow to report the version.
 fetch("/release").then(async (response) => {
   if (!response.ok) return;
-  const tag = await response.text();
-  if (tag) $("[data-release]").textContent = `Latest release (${tag})`;
+  const tag = (await response.text()).trim();
+  if (tag) $("[data-release]").textContent = `Release notes (${tag})`;
 }).catch(() => {});
 
 for (const link of $$("[data-send]")) {

@@ -2,7 +2,7 @@
 
 **Screenshots, ready to go.** Snapario adds a small shelf to your Mac or Windows PC. Every screenshot lands there, ready to drop into a chat, an email or a document.
 
-[**Mac**](https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg) · [**Windows x64**](https://github.com/ugzv/snapario/releases/latest/download/Snapario-win-x64-Setup.exe) · [**Windows ARM64**](https://github.com/ugzv/snapario/releases/latest/download/Snapario-win-arm64-Setup.exe) · [snapario.com](https://snapario.com) · Free and open source
+[**Mac**](https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg) · [**Windows x64**](https://github.com/ugzv/snapario/releases/latest/download/Snapario-win-x64-Setup.exe) · [**Windows ARM64**](https://github.com/ugzv/snapario/releases/latest/download/Snapario-win-arm64-Setup.exe) · [Release notes](https://snapario.com/release-notes) · [snapario.com](https://snapario.com)
 
 Mac requires Apple silicon and macOS 26 or later. On Windows, choose x64 for Intel or AMD and ARM64 for Arm PCs. Both Windows installers are signed by **Futuristica d.o.o.**
 

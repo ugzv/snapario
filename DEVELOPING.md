@@ -90,11 +90,15 @@ The website links to files on the latest GitHub release. Keep it on the previous
 Tools/release.sh
 tag="v0.1.$(git rev-list --count HEAD)"
 git push origin "HEAD:refs/tags/$tag"
-gh release create "$tag" .build/release/Snapario.dmg .build/release/feed/appcast.xml --verify-tag --draft --title "Snapario ${tag#v}" --generate-notes
+gh release create "$tag" .build/release/Snapario.dmg .build/release/feed/appcast.xml --verify-tag --draft --title "Snapario ${tag#v}" --notes "[Release notes](https://snapario.com/release-notes#$tag)"
 gh workflow run windows-release.yml -f tag="$tag"
 ```
 
-Wait for **Windows release**. It installs each build on its own architecture and runs the [Windows interaction checks](windows/DEVELOPING.md) before adding the files to the draft. The workflow produces unsigned builds. Keep the release in draft until both Windows packages are [signed and verified](windows/DEVELOPING.md#signing-a-release). Check the two `Snapario-win-*-Setup.exe` installers, both portable ZIPs, both `releases.win-*.json` feeds and the hashes of all packages they list. Then publish with `gh release edit "$tag" --draft=false --latest`.
+Wait for **Windows release**. It installs each build on its own architecture and runs the [Windows interaction checks](windows/DEVELOPING.md) before adding the files to the draft. The workflow produces unsigned builds. Keep the release in draft until both Windows packages are [signed and verified](windows/DEVELOPING.md#signing-a-release). Check the two `Snapario-win-*-Setup.exe` installers, both portable ZIPs, both `releases.win-*.json` feeds and the hashes of all packages they list.
+
+Write the [release notes](site/release-notes.html) once, on the website. Add the newest entry first, using the draft tag as the article ID (for example, `v0.1.233`). Give the date and the platforms that changed. For a shared release, mark platform-specific paragraphs with `data-platform`. Lead with what someone can do or what problem went away. Include a shortcut or an upgrade step when it helps.
+
+Deploy the notes with the website once the builds pass. Check that the link in the draft opens that exact version, then publish with `gh release edit "$tag" --draft=false --latest`. Keep GitHub release descriptions to that one link, including Windows-only releases. Sparkle uses the same link for new Mac builds.
 
 `Tools/install.sh` gives the build a number that counts as newer than the released copy, so it isn't replaced by an update.
 

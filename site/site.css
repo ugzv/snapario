@@ -86,7 +86,7 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 }
 .top.at-top .top-row { background: transparent; box-shadow: none; padding-inline: 8px 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .brand { display: block; flex: none; }
-.nav { position: relative; isolation: isolate; display: flex; gap: 4px; margin: 0 auto; font-size: 15px; font-weight: 520; }
+.nav { position: relative; isolation: isolate; display: flex; gap: 4px; margin: 0 auto; font-size: 15px; font-weight: 520; white-space: nowrap; }
 /* One marker that slides to the link pointed at, and rests on the section being read. */
 .nav-pill { position: absolute; z-index: -1; left: 0; top: 0; bottom: 0; border-radius: 999px; background: color-mix(in srgb, var(--ink) 6%, transparent); opacity: 0; transition: translate 0.4s var(--ease), width 0.4s var(--ease), opacity 0.2s; }
 .nav-pill.on { opacity: 1; }
@@ -885,7 +885,11 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 }
 @media (861px <= width <= 1080px) {
   .home .top.at-top { width: min(872px, 100% - 40px); }
-  .nav a { padding-inline: 8px; }
+}
+@media (861px <= width <= 1240px) {
+  .top-row { gap: 6px; }
+  .nav { gap: 0; font-size: 14px; }
+  .nav a { padding-inline: 6px; }
 }
 @media (max-width: 960px) {
   .start-row, .keep, .dad, .agents-grid, .hide-demo, .keys-grid, .faq { grid-template-columns: minmax(0, 1fr); }
