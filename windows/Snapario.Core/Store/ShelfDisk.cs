@@ -175,17 +175,23 @@ public sealed class ShelfDisk
     }
 
     /// <summary>Writes beside the file, then renames over it, so a reader sees the old list or the new one.</summary>
-    bool Write(string file, string text)
+    void Write(string file, string text)
     {
+        var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
             Directory.CreateDirectory(Folder);
-            var temp = file + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
             File.WriteAllText(temp, text);
-            File.Move(temp, file, overwrite: true);
-            return true;
+            // Windows can deny a rename over an open file even when the reader shares
+            // deletion. Replace leaves that reader on the old snapshot.
+            if (OperatingSystem.IsWindows() && File.Exists(file)) File.Replace(temp, file, null);
+            else File.Move(temp, file, overwrite: true);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            try { File.Delete(temp); }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     /// <summary>Returns true when a copy of an unreadable list was needed.</summary>
