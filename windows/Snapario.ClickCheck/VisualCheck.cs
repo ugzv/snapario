@@ -61,13 +61,20 @@ sealed partial class Check
         {
             var window = Wait(() => Native.Windows(session.Id, "Chrome_WidgetWin_1")
                 .FirstOrDefault(w => Native.Title(w).Contains(title, StringComparison.OrdinalIgnoreCase)), 20);
-            Shot(host + "-browser");
-            if (!Expect(window != IntPtr.Zero, $"{Path.GetFileName(browser)} opens {host}")) return;
-            Pause(film ? 3 : 1);
+            if (!Expect(window != IntPtr.Zero, $"{Path.GetFileName(browser)} opens {host}"))
+            {
+                Shot(host + "-browser");
+                return;
+            }
             var area = Native.VisibleBounds(window);
             var from = new Point(area.Left + 70, area.Top + 175);
             if (film) from = new Point(area.Left + 492, area.Top + 152);
             var end = new Point(Math.Min(area.Right - 40, from.X + (film ? 420 : 562)), Math.Min(area.Bottom - 30, from.Y + 315));
+            // A tab can already have its title while its page is still blank.
+            var painted = Wait(() => HasContent(from, end), 15);
+            if (painted) Pause(film ? 3 : 1);
+            Shot(host + "-browser");
+            if (!Expect(painted, $"the selected area of {host} has painted")) return;
             Mouse.Click(new Point(area.Left + area.Width / 2, area.Top + 16));
             Mouse.MoveTo(from);
             var before = Ids();
@@ -119,6 +126,20 @@ sealed partial class Check
             if (!session.HasExited) session.Kill(entireProcessTree: true);
             session.WaitForExit(5000);
         }
+    }
+
+    static bool HasContent(Point from, Point end)
+    {
+        using var sample = new Bitmap(end.X - from.X, end.Y - from.Y);
+        using (var graphics = Graphics.FromImage(sample))
+            graphics.CopyFromScreen(from, Point.Empty, sample.Size);
+        var background = sample.GetPixel(0, 0).GetBrightness();
+        int different = 0;
+        for (int y = 0; y < sample.Height; y += 6)
+            for (int x = 0; x < sample.Width; x += 6)
+                if (Math.Abs(sample.GetPixel(x, y).GetBrightness() - background) > 0.15 && ++different >= 30)
+                    return true;
+        return false;
     }
 
     // Sample the real desktop during the pick, flight and landing. Save timestamps
