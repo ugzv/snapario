@@ -5,7 +5,8 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using SkiaSharp;
-using SkiaSharp.Views.Windows;
+using Microsoft.UI.Xaml.Media.Imaging;
+using System.Runtime.InteropServices.WindowsRuntime;
 using Snapario.Core;
 using Windows.System;
 using Field = Microsoft.UI.Xaml.Controls.TextBox;
@@ -53,9 +54,12 @@ sealed class EditorPicture : UserControl
 
     readonly MarkupModel model;
     readonly PictureZoom zoom;
-    readonly SKXamlCanvas canvas = new();
+    readonly ImageBrush canvas = new() { Stretch = Stretch.Fill };
+    SKBitmap? pixels;
+    bool paintPending;
+    XamlRoot? display;
     readonly Layer overlay = new();
-    readonly Grid surface = new() { Background = new SolidColorBrush(Colors.Transparent) };
+    readonly Grid surface = new();
     Stage? stage;
 
     // The box or arrow being drawn, in the picture's own points.
@@ -104,13 +108,20 @@ sealed class EditorPicture : UserControl
         this.zoom = zoom;
         IsTabStop = true;
         UseSystemFocusVisuals = false;
-        canvas.PaintSurface += Paint;
-        surface.Children.Add(canvas);
+        surface.Background = canvas;
+        Loaded += (_, _) =>
+        {
+            display = XamlRoot;
+            display.Changed += DisplayChanged;
+            Invalidate();
+        };
+        Unloaded += (_, _) => StopDrawing();
         surface.Children.Add(overlay);
         Content = surface;
         surface.SizeChanged += (_, e) =>
         {
             zoom.Fit(new Size(Math.Max(e.NewSize.Width - SideRoom * 2, 0), Math.Max(e.NewSize.Height - TopRoom, 0)));
+            Invalidate();
         };
         surface.PointerPressed += Pressed;
         surface.PointerMoved += Moved;
@@ -150,7 +161,7 @@ sealed class EditorPicture : UserControl
         SyncField();
         PlaceField();
         UpdateCursor();
-        canvas.Invalidate();
+        Invalidate();
     }
 
     /// <summary>The marker's colour: what the picture sent will use.</summary>
@@ -236,14 +247,59 @@ sealed class EditorPicture : UserControl
 
     // Drawing
 
-    void Paint(object? sender, SKPaintSurfaceEventArgs e)
+    void DisplayChanged(XamlRoot sender, XamlRootChangedEventArgs args) => Invalidate();
+
+    // Pointer moves and model updates can both arrive during one frame.
+    void Invalidate()
     {
-        var sk = e.Surface.Canvas;
+        if (paintPending || display is null) return;
+        paintPending = true;
+        CompositionTarget.Rendering += Paint;
+    }
+
+    void StopDrawing()
+    {
+        if (display is not null) display.Changed -= DisplayChanged;
+        display = null;
+        if (paintPending) CompositionTarget.Rendering -= Paint;
+        paintPending = false;
+        pixels?.Dispose();
+        pixels = null;
+        canvas.ImageSource = null;
+    }
+
+    // Copy premultiplied BGRA pixels into WinUI’s own bitmap. The SkiaSharp WinUI control needs
+    // an extra native library that fails to load on a clean Windows install.
+    void Paint(object? sender, object args)
+    {
+        CompositionTarget.Rendering -= Paint;
+        paintPending = false;
+        if (display is null || ActualWidth <= 0 || ActualHeight <= 0 || stage is null)
+        {
+            canvas.ImageSource = null;
+            return;
+        }
+        var scale = display.RasterizationScale;
+        var width = Math.Max(1, (int)Math.Round(ActualWidth * scale));
+        var height = Math.Max(1, (int)Math.Round(ActualHeight * scale));
+        if (pixels is null || pixels.Width != width || pixels.Height != height || canvas.ImageSource is not WriteableBitmap bitmap)
+        {
+            pixels?.Dispose();
+            pixels = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+            canvas.ImageSource = bitmap = new WriteableBitmap(width, height);
+        }
+        using var sk = new SKCanvas(pixels);
         sk.Clear(SKColors.Transparent);
-        if (stage is null || ActualWidth <= 0) return;
-        // The canvas is already counted in points, or else in pixels: scale only in the second case.
-        var ratio = e.Info.Width / ActualWidth;
-        if (Math.Abs(ratio - 1) > 0.01) sk.Scale((float)ratio);
+        sk.Scale((float)scale);
+        Draw(sk);
+        sk.Flush();
+        using var stream = bitmap.PixelBuffer.AsStream();
+        stream.Write(pixels.GetPixelSpan());
+        bitmap.Invalidate();
+    }
+
+    void Draw(SKCanvas sk)
+    {
         var (room, picture, marks) = Frames();
         // A zoomed picture stays inside its room. At full view nothing is cut, so a note near the
         // picture's edge can still stick out.
@@ -536,7 +592,7 @@ sealed class EditorPicture : UserControl
     {
         var had = draft is not null || drawn is not null || click is not MarkupModel.Click.Nothing;
         (draft, drawn, click) = (null, null, new MarkupModel.Click.Nothing());
-        if (had) canvas.Invalidate();
+        if (had) Invalidate();
         UpdateCursor();
     }
 
@@ -697,7 +753,7 @@ sealed class EditorPicture : UserControl
                 draft = Rect.FromCorners(from, to);
                 break;
         }
-        canvas.Invalidate();
+        Invalidate();
         UpdateCursor();
     }
 
@@ -720,7 +776,7 @@ sealed class EditorPicture : UserControl
             if (!next.Equals(click))
             {
                 click = next;
-                canvas.Invalidate();
+                Invalidate();
             }
         }
         if (words != tip) Microsoft.UI.Xaml.Controls.ToolTipService.SetToolTip(surface, tip = words);
@@ -765,7 +821,7 @@ sealed class EditorPicture : UserControl
         // Only now: losing the capture forgets the box being drawn, which the drag has just made into a mark.
         surface.ReleasePointerCapture(e.Pointer);
         Forget();
-        canvas.Invalidate();
+        Invalidate();
         // The click may have taken the keyboard from the note that is open.
         FocusNote();
     }
@@ -859,7 +915,7 @@ sealed class EditorPicture : UserControl
     public void Detach()
     {
         layoutVersion++;
-        canvas.PaintSurface -= Paint;
+        StopDrawing();
         RemoveField();
         stage?.Dispose();
         stage = null;
