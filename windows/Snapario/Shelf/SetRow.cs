@@ -33,8 +33,8 @@ sealed class FileLine : Grid
     const double Corner = 5;
 
     readonly ItemCell cell;
-    readonly TextBlock name = Ui.Text("", 13, FontWeights.Medium);
-    readonly TextBlock detail = Ui.Text("", 13, null, Ui.Ink(0.55));
+    readonly TextBlock name = Ui.Text("", 13, FontWeights.SemiBold);
+    readonly TextBlock detail = Ui.Text("", 12, null, Ui.Ink(0.62));
     readonly Border ring = new() { CornerRadius = new CornerRadius(Corner + RingGap), IsHitTestVisible = false };
 
     public ItemCell Cell => cell;
@@ -94,12 +94,14 @@ sealed class SetRow : Grid
     HashSet<Guid> folded = [];
     bool expanded;
     CancellationTokenSource? folding;
+    IReadOnlyList<Guid> selection = [];
+    bool dragging;
 
     readonly Dictionary<Guid, ItemCell> cells = [];
     readonly Dictionary<Guid, FileLine> lines = [];
     readonly JustifiedPanel pictures = new() { Spacing = 5 };
     readonly StackPanel fileLines = new() { Spacing = 2, Margin = new Thickness(-FileLine.RingGap) };
-    readonly StackPanel content = new() { Spacing = Cells.HeadingGap, Margin = new Thickness(8) };
+    readonly StackPanel content = new() { Spacing = Cells.HeadingGap, Margin = new Thickness(7) };
     readonly Grid header = new() { Height = HeaderHeight, ColumnSpacing = 6 };
     readonly Grid body = new() { Background = Ui.Black(0.001) };
     readonly Grid surface = new() { Background = Ui.Black(0.001), CanDrag = true };
@@ -122,7 +124,8 @@ sealed class SetRow : Grid
         this.panel = panel;
         this.layout = layout;
         this.now = now;
-        CornerRadius = new CornerRadius(8);
+        CornerRadius = new CornerRadius(12);
+        BorderThickness = new Thickness(1);
         HorizontalAlignment = HorizontalAlignment.Stretch;
 
         clear = Chrome.Pill("Clear", () => store.Remove(Group.Items.Select(i => i.Id).ToList()));
@@ -184,10 +187,12 @@ sealed class SetRow : Grid
     /// <summary>Takes in how the set is now. Cells and lines are kept for items that stay.</summary>
     public void Update(ShelfSet next, DateTimeOffset clock)
     {
-        var itemsChanged = !group.Items.SequenceEqual(next.Items);
+        var itemsChanged = group != next;
+        var age = Age;
         group = next;
         now = clock;
         if (itemsChanged || folding is null) Fold();
+        else if (age == Age && ReferenceEquals(selection, store.Selected) && dragging == (store.Dragging.Count > 0)) return;
         Render();
     }
 
@@ -217,9 +222,12 @@ sealed class SetRow : Grid
     }
 
     /// <summary>Draws everything from what is known now. Cheap when nothing changed.</summary>
-    public void Render()
+    void Render()
     {
-        Background = Ui.Ink(WholeSetTargeted ? 0.09 : 0.045);
+        selection = store.Selected;
+        dragging = store.Dragging.Count > 0;
+        Background = Ui.White(Ui.Dark ? 0.065 : 0.68);
+        BorderBrush = WholeSetTargeted ? Brand.OrangeBrush(0.65) : Ui.Ink(Ui.Dark ? 0.10 : 0.075);
         var items = Visible;
         UpdateHeader();
         UpdateContent(items);
@@ -240,7 +248,8 @@ sealed class SetRow : Grid
             ToolTipService.SetToolTip(surface, dragTip);
         }
         // The controls follow the layout, which happens after this.
-        App.Current!.Queue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, UpdateControls);
+        if (HoveredItem is not null || controls.Children.Count > 0)
+            App.Current!.Queue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, UpdateControls);
     }
 
     void UpdateContent(List<ShelfItem> items)
@@ -351,27 +360,23 @@ sealed class SetRow : Grid
         else icon = new SourceIcon(group.Items[0]) { Opacity = group.IsUsed ? 0.6 : 1 };
         ((FrameworkElement)icon).VerticalAlignment = VerticalAlignment.Center;
         header.Children.Add(icon);
-        // A narrow header names the site only when that leaves the title whole.
-        var fits = new FirstThatFits { HorizontalAlignment = HorizontalAlignment.Stretch };
-        var origin = Origin;
-        fits.Children.Add(Heading(origin));
-        fits.Children.Add(Heading(layout.Small ? null : origin));
+        // Keep the age beside the name. Drop the site first when the row runs out of space.
+        var fits = new FirstThatFits { HorizontalAlignment = HorizontalAlignment.Left };
+        if (Origin is string origin && origin != Title) fits.Children.Add(Heading(origin));
+        fits.Children.Add(Heading(null));
         Grid.SetColumn(fits, 1);
         header.Children.Add(fits);
     }
 
     Grid Heading(string? origin)
     {
-        var line = new Grid { ColumnSpacing = 4, VerticalAlignment = VerticalAlignment.Center };
-        var quiet = Ui.Ink(0.55);
-        var title = Ui.Text(Title, 12, FontWeights.Medium, quiet);
+        var line = new Grid { ColumnSpacing = 5, VerticalAlignment = VerticalAlignment.Center };
+        var quiet = Ui.Ink(0.62);
+        var title = Ui.Text(Title, 13, FontWeights.SemiBold, Ui.Ink(group.IsUsed ? 0.65 : 0.85));
         title.TextTrimming = TextTrimming.CharacterEllipsis;
-        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Auto) });
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var column = 1;
         line.Children.Add(title);
-        // The title takes what the rest leaves; it is only ever cut once nothing else is.
-        line.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
-        line.ColumnDefinitions[0].MaxWidth = double.PositiveInfinity;
         void Part(UIElement part)
         {
             line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -469,8 +474,6 @@ sealed class SetRow : Grid
         if (view is null || view.Parent is null || view.ActualWidth <= 0 || view.XamlRoot is null) return null;
         return Ui.Bounds(view, from);
     }
-
-    public ItemCell? CellOf(Guid id) => cells.TryGetValue(id, out var cell) && cell.Parent is not null ? cell : null;
 
     // MARK: Hover
 
@@ -617,19 +620,22 @@ sealed class SetRow : Grid
             e.Cancel = true;
             return;
         }
-        // A picture whose hidden parts could not be covered stays behind.
+        // Let the background renderer finish. Never block the window making a second copy.
+        var requested = pressed;
+        await store.WaitForExports(requested);
         var handed = new List<(ShelfItem Item, string File)>();
-        foreach (var entry in pressed)
+        foreach (var entry in requested)
             if (store.Item(entry.Id) is ShelfItem item && store.FileFor(item) is string file) handed.Add((item, file));
-        if (handed.Count != pressed.Count)
+        var files = new List<IStorageItem>();
+        foreach (var (_, file) in handed) files.Add(await StorageFile.GetFileFromPathAsync(file));
+        // An edit, new privacy cover or removal while Windows opened the files invalidates the drag.
+        if (pressed != requested || handed.Count != requested.Count || handed.Any(h => store.FileFor(h.Item) != h.File))
         {
             store.Show("Some items aren’t ready. Try dragging again.");
             e.Cancel = true;
             return;
         }
         pressed = handed.Select(h => h.Item).ToList();
-        var files = new List<IStorageItem>();
-        foreach (var (_, file) in handed) files.Add(await StorageFile.GetFileFromPathAsync(file));
         e.Data.SetStorageItems(files, readOnly: true);
         e.Data.RequestedOperation = DataPackageOperation.Copy;
         e.AllowedOperations = DataPackageOperation.Copy;

@@ -15,14 +15,14 @@ sealed class ShelfLayout
     public double ScreenHeight { get; set; } = 900;
 
     /// <summary>The shelf's glass.</summary>
-    public double Width => Small ? 236 : 328;
+    public double Width => Small ? 288 : 328;
     /// <summary>The space between the shelf's edge and everything in it.</summary>
     public const double Inset = 8;
     /// <summary>
     /// The tallest a row of pictures may be: tall enough on either size that an ordinary
     /// screenshot fills the row's width.
     /// </summary>
-    public double ThumbnailHeight => Small ? 128 : LargestCell.Height;
+    public double ThumbnailHeight => Small ? 152 : LargestCell.Height;
     /// <summary>The list shows more sets on a taller screen, up to a point.</summary>
     public double ListHeight => Math.Min(Small ? 440 : 640, (ScreenHeight * 0.55).Rounded());
     /// <summary>
@@ -33,10 +33,10 @@ sealed class ShelfLayout
     public static readonly Size LargestCell = new(296, 176);
 
     /// <summary>
-    /// Screens narrower than this, in points, count as small. A laptop at 150% scale is about
-    /// 1280 wide; external monitors start around 1920.
+    /// Leave room for the full shelf on a 1920-wide screen at 125% scale. At 150% use the
+    /// compact layout, with room for three pictures and a second line for selection tools.
     /// </summary>
-    public const double SmallBelowWidth = 1800;
+    public const double SmallBelowWidth = 1440;
 
     public static bool IsSmall(Screen screen) => screen.WorkArea.Width / screen.Scale < SmallBelowWidth;
 }

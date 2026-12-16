@@ -3,8 +3,10 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using Snapario.Core;
 using Windows.Graphics.Imaging;
+using Windows.Media.Editing;
 using Windows.Storage;
 using Windows.Storage.FileProperties;
+using Windows.Storage.Streams;
 
 namespace Snapario.Shelf;
 
@@ -48,32 +50,45 @@ static class Bitmaps
     /// What Windows draws for a file: a thumbnail of its contents, such as a video's first frame
     /// or a document's first page, or else its icon. Null when it can say neither.
     /// </summary>
-    public static async Task<(PixelImage Image, bool IsIcon)?> OfFile(string path, int side)
+    public static async Task<(PixelImage Image, bool IsIcon)?> OfFile(string path, int side, bool video = false)
     {
         try
         {
             var file = await StorageFile.GetFileFromPathAsync(path);
             using var thumbnail = await file.GetThumbnailAsync(ThumbnailMode.SingleItem, (uint)Math.Max(side, 16), ThumbnailOptions.ResizeThumbnail);
-            if (thumbnail is null || thumbnail.Size == 0) return null;
-            var decoder = await BitmapDecoder.CreateAsync(thumbnail);
-            var data = await decoder.GetPixelDataAsync(
-                BitmapPixelFormat.Bgra8, BitmapAlphaMode.Premultiplied, new BitmapTransform(),
-                ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
-            var bgra = data.DetachPixelData();
-            var rgba = new byte[bgra.Length];
-            for (var i = 0; i + 3 < bgra.Length; i += 4)
+            // Some PCs return an MP4 file icon even for a recording we just made.
+            if (video && (thumbnail is null || thumbnail.Size == 0 || thumbnail.Type == ThumbnailType.Icon))
             {
-                rgba[i] = bgra[i + 2];
-                rgba[i + 1] = bgra[i + 1];
-                rgba[i + 2] = bgra[i];
-                rgba[i + 3] = bgra[i + 3];
+                try
+                {
+                    var clip = await MediaClip.CreateFromFileAsync(file);
+                    var encoding = clip.GetVideoEncodingProperties();
+                    var scale = Math.Min(1, (double)side / Math.Max(1, Math.Max(encoding.Width, encoding.Height)));
+                    var composition = new MediaComposition();
+                    composition.Clips.Add(clip);
+                    using var frame = await composition.GetThumbnailAsync(TimeSpan.Zero,
+                        Math.Max(1, (int)(encoding.Width * scale)), Math.Max(1, (int)(encoding.Height * scale)),
+                        VideoFramePrecision.NearestFrame);
+                    return (await Decode(frame), false);
+                }
+                catch (Exception) { /* Keep the shell icon if there is no decoder for the video. */ }
             }
-            return (new PixelImage((int)decoder.PixelWidth, (int)decoder.PixelHeight, rgba), thumbnail.Type == ThumbnailType.Icon);
+            if (thumbnail is null || thumbnail.Size == 0) return null;
+            return (await Decode(thumbnail), thumbnail.Type == ThumbnailType.Icon);
         }
         catch (Exception)
         {
             return null;
         }
+    }
+
+    static async Task<PixelImage> Decode(IRandomAccessStream stream)
+    {
+        var decoder = await BitmapDecoder.CreateAsync(stream);
+        var data = await decoder.GetPixelDataAsync(
+            BitmapPixelFormat.Rgba8, BitmapAlphaMode.Premultiplied, new BitmapTransform(),
+            ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
+        return new PixelImage((int)decoder.PixelWidth, (int)decoder.PixelHeight, data.DetachPixelData());
     }
 }
 
@@ -183,12 +198,13 @@ sealed class ThumbnailCache
     public async Task<Made> Preview(PreviewRequest request)
     {
         var key = request.Key;
-        var modified = ModifiedAt(request.Url);
+        // A dropped file can live on a network drive. Even checking its date can block.
+        var modified = await Task.Run(() => ModifiedAt(request.Url));
         if (cache.TryGetValue(key, out var hit) && hit.Side >= request.Pixels && hit.Modified == modified
             && !(hit.IsIcon && request.Kind != ShelfItem.Kinds.File))
             return hit;
-        if (making.TryGetValue(key, out var running) && (await running).Side >= request.Pixels) return await running;
-        var task = Make(request, modified);
+        if (making.TryGetValue(key, out var running) && await running is { } current && current.Side >= request.Pixels) return current;
+        var task = Task.Run(() => Make(request, modified));
         making[key] = task;
         Made made;
         try { made = await task; }
@@ -212,10 +228,11 @@ sealed class ThumbnailCache
             PixelImage? image = null;
             var icon = false;
             if (request.Kind == ShelfItem.Kinds.Image)
-                image = await Task.Run(() => Redactor.Picture(request.Url, request.Hiding, request.Pixels));
+                image = Redactor.Picture(request.Url, request.Hiding, request.Pixels);
             // Windows draws what the picture decoder cannot read: videos, documents, odd formats.
             // Never for a picture with hidden parts: its preview would show them.
-            if (image is null && request.Hiding.Length == 0 && await Bitmaps.OfFile(request.Url, request.Pixels) is { } shown)
+            if (image is null && request.Hiding.Length == 0 &&
+                await Bitmaps.OfFile(request.Url, request.Pixels, request.Kind == ShelfItem.Kinds.Video) is { } shown)
                 (image, icon) = (shown.Image, shown.IsIcon);
             // Nothing is drawn for a picture that cannot be covered: a clear stand-in keeps its place.
             if (image is null) (image, icon) = (new PixelImage(1, 1, new byte[4]), true);

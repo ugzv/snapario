@@ -26,8 +26,6 @@ sealed class ShelfPanel
     Animator.Job? motion;
     SetRow? hoveredRow;
 
-    /// <summary>The shelf's top sits this share of the screen's height below the top: clear of toasts, and of the toolbars along a window's top.</summary>
-    const double SmallScreenDrop = 0.16;
     /// <summary>How far from the pointer the window's corner lands.</summary>
     const double PointerGap = 6;
     /// <summary>The shelf rises this far as it fades in.</summary>
@@ -141,12 +139,21 @@ sealed class ShelfPanel
 
     internal bool ContainsCursor() => IsShown && Frame.Contains(Pointer);
 
+    [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr hwnd, ref POINT point);
+
+    // WinUI draws inside the window frame. Even without a title bar, Windows can leave a border.
+    static PointInt32 ContentOrigin(Window window)
+    {
+        POINT at = default;
+        return ClientToScreen(window.Handle(), ref at) ? new PointInt32(at.X, at.Y) : window.AppWindow.Position;
+    }
+
     /// <summary>The pointer's place in <paramref name="element"/>, in points.</summary>
     internal Windows.Foundation.Point? CursorIn(FrameworkElement element)
     {
         if (window is null || view is null || element.XamlRoot is null) return null;
         var scale = Math.Max(window.Scale(), 0.5);
-        var at = window.AppWindow.Position;
+        var at = ContentOrigin(window);
         var pointer = Pointer;
         var inRoot = new Windows.Foundation.Point((pointer.X - at.X) / scale, (pointer.Y - at.Y) / scale);
         try { return element.TransformToVisual(view.Root).Inverse.TransformPoint(inRoot); }
@@ -158,7 +165,7 @@ sealed class ShelfPanel
     {
         if (!IsShown || window is null || view is null || view.CellFrame(id) is not Core.Rect cell) return null;
         var scale = window.Scale();
-        var at = window.AppWindow.Position;
+        var at = ContentOrigin(window);
         return new Core.Rect(at.X + cell.X * scale, at.Y + cell.Y * scale, cell.Width * scale, cell.Height * scale);
     }
 
@@ -197,6 +204,8 @@ sealed class ShelfPanel
         SendMessage(window.Handle(), 0x00A1 /* WM_NCLBUTTONDOWN */, new IntPtr(2) /* HTCAPTION */, IntPtr.Zero);
         RememberSpotIfMovedByHand();
         anchoredBottom = false;
+        if (Screen is { } screen && (Ui.Scale != screen.Scale || layout.Small != ShelfLayout.IsSmall(screen)
+            || layout.ScreenHeight != screen.WorkArea.Height / screen.Scale)) FitScreen();
     }
 
     /// <summary>Remembers the place once the shelf has really been dragged somewhere. Growing or shrinking keeps one edge where it is, so that never counts as a move.</summary>
@@ -243,19 +252,29 @@ sealed class ShelfPanel
     void Adopt(Screen screen)
     {
         var wasSmall = layout.Small;
+        var scaleChanged = Ui.Scale != screen.Scale;
         layout.Small = ShelfLayout.IsSmall(screen);
         layout.ScreenHeight = screen.WorkArea.Height / screen.Scale;
         Ui.Scale = screen.Scale;
-        // The narrow shelf has other buttons in other places.
-        if (wasSmall != layout.Small) view!.Rebuild();
+        // A sharper display needs new previews, even when both screens have the same layout.
+        if (wasSmall != layout.Small || scaleChanged) view!.Rebuild();
         else view!.Refresh();
         view.Root.Measure(new Windows.Foundation.Size(layout.Width, double.PositiveInfinity));
         contentSize = view.Root.DesiredSize;
     }
 
-    /// <summary>The window's size in pixels for the content on <paramref name="screen"/>.</summary>
-    Core.Size PixelSize(Screen screen) =>
-        new(Math.Ceiling(contentSize.Width * screen.Scale), Math.Ceiling(contentSize.Height * screen.Scale));
+    /// <summary>Size the client area to the shelf, keeping the right and bottom margins inside the window.</summary>
+    Core.Size PixelSize(Screen screen)
+    {
+        var app = window!.AppWindow;
+        var outer = app.Size;
+        var client = app.ClientSize;
+        var ratio = screen.Scale / window.Scale();
+        var borderX = client.Width > 0 ? Math.Max(0, outer.Width - client.Width) : 0;
+        var borderY = client.Height > 0 ? Math.Max(0, outer.Height - client.Height) : 0;
+        return new(Math.Ceiling(contentSize.Width * screen.Scale + borderX * ratio),
+                   Math.Ceiling(contentSize.Height * screen.Scale + borderY * ratio));
+    }
 
     void FitScreen()
     {

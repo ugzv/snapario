@@ -1,7 +1,9 @@
 using Microsoft.UI.Composition;
 using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Windows.UI;
 
 namespace Snapario.Shelf;
 
@@ -20,14 +22,15 @@ sealed class ShelfBackdrop : SystemBackdrop
         base.OnTargetConnected(target, xamlRoot);
         configuration = new SystemBackdropConfiguration { IsInputActive = true };
         root = xamlRoot.Content as FrameworkElement;
-        if (root is not null)
+        if (DesktopAcrylicController.IsSupported())
         {
-            Theme();
-            root.ActualThemeChanged += Changed;
+            controller = new DesktopAcrylicController();
+            controller.AddSystemBackdropTarget(target);
+            controller.SetSystemBackdropConfiguration(configuration);
         }
-        controller = new DesktopAcrylicController();
-        controller.AddSystemBackdropTarget(target);
-        controller.SetSystemBackdropConfiguration(configuration);
+        if (root is null) return;
+        Theme();
+        root.ActualThemeChanged += Changed;
     }
 
     void Changed(FrameworkElement sender, object args) => Theme();
@@ -35,12 +38,15 @@ sealed class ShelfBackdrop : SystemBackdrop
     void Theme()
     {
         if (configuration is null || root is null) return;
-        configuration.Theme = root.ActualTheme switch
+        var dark = root.ActualTheme == ElementTheme.Dark;
+        configuration.Theme = dark ? SystemBackdropTheme.Dark : SystemBackdropTheme.Light;
+        var tint = dark ? Color.FromArgb(255, 31, 31, 35) : Color.FromArgb(255, 242, 242, 246);
+        if (controller is not null)
         {
-            ElementTheme.Dark => SystemBackdropTheme.Dark,
-            ElementTheme.Light => SystemBackdropTheme.Light,
-            _ => SystemBackdropTheme.Default,
-        };
+            controller.TintColor = controller.FallbackColor = tint;
+            controller.TintOpacity = 0.7f;
+        }
+        else if (root is Panel host) host.Background = new SolidColorBrush(tint);
     }
 
     protected override void OnTargetDisconnected(ICompositionSupportsSystemBackdrop disconnectedTarget)

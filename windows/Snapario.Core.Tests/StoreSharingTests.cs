@@ -89,6 +89,53 @@ public class StoreSharingTests
     // MARK: The dressed-up pictures
 
     [Fact]
+    public Task AskingForAPictureMidEditDoesNotRenderItAgainOnTheUiThread() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var item = f.Add(store, "editing");
+        await store.Idle();
+        store.SetMarkup([new Marker(0.5, 0.5, "one")], [], item.Id);
+        Assert.True(store.Exports.IsRemaking(item.Id));
+        Assert.Null(store.FileFor(item));
+        store.Copy([item]);
+        Assert.Empty(f.Board.Files);
+
+        // A cover added before the first render finishes must be in the file we hand out.
+        store.SetMarkup([], [new HiddenArea(new Rect(0, 0, 0.5, 0.5))], item.Id);
+        await store.Idle();
+        var covered = Assert.Single(f.Board.Files);
+        Assert.NotEqual(item.Url, covered);
+        Assert.Equal(store.FileFor(item), covered);
+        Assert.NotEqual(File.ReadAllBytes(item.Url), File.ReadAllBytes(covered));
+    });
+
+    [Fact]
+    public Task CopyingASetWhileTheLastCaptureFinishesStillCopiesTheWholeSet() => StoreFixture.Run(async f =>
+    {
+        f.Settings.SetOn(SettingKeys.ContextStrip, true);
+        var store = f.Open();
+        var first = f.Add(store, "first");
+        var id = store.AddCapture(StoreFixture.Shot(), new ShelfWindow("Mail", "mail.exe", "Inbox"), hold: false)!.Value;
+        store.Copy([first, store.Item(id)!.Value]);
+        await store.Idle();
+        Assert.Equal(2, f.Board.Files.Count);
+        Assert.Equal(store.FileFor(store.Item(id)!.Value), f.Board.Files[1]);
+    });
+
+    [Fact]
+    public Task ACopyWaitingForAnExportLeavesANewerClipboardAlone() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var item = f.Add(store, "waiting");
+        store.SetMarkup([new Marker(0.2, 0.3, "note")], [], item.Id);
+        store.Copy([item]);
+        f.Board.SetText("newer");
+        await store.Idle();
+        Assert.Equal("newer", f.Board.Text);
+        Assert.Null(store.Item(item.Id)!.Value.UsedAt);
+    });
+
+    [Fact]
     public Task NotesAreDrawnIntoThePictureHandedOutAndTheOriginalIsLeftAlone() => StoreFixture.Run(async f =>
     {
         var store = f.Open();

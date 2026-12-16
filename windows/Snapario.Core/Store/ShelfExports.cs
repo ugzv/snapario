@@ -41,7 +41,6 @@ public sealed class ShelfExports
     {
         public readonly DateTimeOffset Time = DateTimeOffset.Now;
         public readonly Task<PixelImage?> Shot;
-        public PixelImage? Image;
         Task<Guid?>? saved;
 
         public Desktop(Task<PixelImage?> shot) => Shot = shot;
@@ -76,7 +75,6 @@ public sealed class ShelfExports
         }
         if (await current.Shot.ConfigureAwait(false) is PixelImage image)
         {
-            current.Image = image;
             result.Wallpaper = image;
             if (remember) result.DesktopID = await current.Save(image, styles.Folder).ConfigureAwait(false);
         }
@@ -95,7 +93,12 @@ public sealed class ShelfExports
     /// The newest remake under way for each item. While one runs, the picture on file is out of
     /// date; a remake that is no longer the newest throws its picture away.
     /// </summary>
-    readonly Dictionary<Guid, Guid> remaking = [];
+    sealed class Render
+    {
+        public Task Work { get; set; } = Task.CompletedTask;
+    }
+
+    readonly Dictionary<Guid, Render> remaking = [];
 
     /// <summary>True when the item is due a finished picture and none is made or on the way.</summary>
     public bool Lacks(ShelfItem item) =>
@@ -105,20 +108,15 @@ public sealed class ShelfExports
 
     public bool IsRemaking(Guid id) => remaking.ContainsKey(id);
 
-    /// <summary>
-    /// The file to hand out for this item, which is made now when it is missing or out of date:
-    /// a short wait beats handing out a picture without the notes just written on it.
-    /// </summary>
+    internal Task? Pending(ShelfItem item) =>
+        item.AwaitingCheck != true && remaking.TryGetValue(item.Id, out var run) && Annotator.HasAdditions(item, Options) ? run.Work : null;
+
+    /// <summary>Never render a second copy on the UI thread or return a picture from before an edit.</summary>
     public string? FileFor(ShelfItem item)
     {
         if (item.AwaitingCheck == true) return null;
-        if (ready.TryGetValue(item.Id, out var done) && !remaking.ContainsKey(item.Id)) return done;
-        var options = Options;
-        if (Display(item) is string screen) options.Wallpaper = desktops.GetValueOrDefault(screen)?.Image;
-        if (!Annotator.HasAdditions(item, options)) return Plain(item);
-        var made = Annotator.Export(item, options, disk.NewExportFolder(item.Id));
-        if (made is not null) ready[item.Id] = made;
-        return made;
+        if (!Annotator.HasAdditions(item, Options)) return Plain(item);
+        return IsRemaking(item.Id) ? null : ready.GetValueOrDefault(item.Id);
     }
 
     /// <summary>
@@ -156,13 +154,13 @@ public sealed class ShelfExports
     {
         var id = item.Id;
         var folder = disk.NewExportFolder(id);
-        var run = Guid.NewGuid();
+        var run = new Render();
         remaking[id] = run;
         var previous = lastExport;
-        lastExport = ui.Track(RemakeAsync(item, done, folder, run, previous));
+        run.Work = lastExport = ui.Track(RemakeAsync(item, done, folder, run, previous));
     }
 
-    async Task RemakeAsync(ShelfItem item, Action<string?, Guid?> done, string folder, Guid run, Task previous)
+    async Task RemakeAsync(ShelfItem item, Action<string?, Guid?> done, string folder, Render run, Task previous)
     {
         var id = item.Id;
         // Behind the one before, and after the caller has gone on.
@@ -187,7 +185,7 @@ public sealed class ShelfExports
         done(made, options.DesktopID);
     }
 
-    bool Current(Guid id, Guid run) => remaking.TryGetValue(id, out var current) && current == run;
+    bool Current(Guid id, Render run) => remaking.GetValueOrDefault(id) == run;
 
     /// <summary>Call when the item leaves the shelf.</summary>
     public void Forget(Guid id)

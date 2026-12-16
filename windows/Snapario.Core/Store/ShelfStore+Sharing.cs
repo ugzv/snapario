@@ -9,11 +9,37 @@ public sealed partial class ShelfStore
     /// The file to give another app for this item: the dressed-up picture when there is one.
     /// Null when something on it is hidden and the covered picture could not be made.
     /// </summary>
-    public string? FileFor(ShelfItem item) => Exports.FileFor(Item(item.Id) ?? item);
+    public string? FileFor(ShelfItem item) => Item(item.Id) is ShelfItem current ? Exports.FileFor(current) : null;
+
+    /// <summary>Wait only for the pictures being shared. Another edit can replace a render while we wait.</summary>
+    public async Task WaitForExports(IReadOnlyList<ShelfItem> picked)
+    {
+        foreach (var requested in picked)
+            if (Item(requested.Id) is ShelfItem item && item.AwaitingCheck != true && Exports.Lacks(item))
+                RefreshExport(item.Id);
+        while (true)
+        {
+            var pending = picked.Select(i => Item(i.Id) is ShelfItem item ? Exports.Pending(item) : null)
+                .FirstOrDefault(t => t is not null);
+            if (pending is null) return;
+            try { await pending; }
+            catch { return; } // FileFor refuses unfinished pictures.
+        }
+    }
+
+    int lastCopy;
 
     /// <summary>Puts the files on the clipboard, the non-drag way to use a set.</summary>
-    public void Copy(IReadOnlyList<ShelfItem> picked)
+    public void Copy(IReadOnlyList<ShelfItem> picked) => ui.Track(CopyAsync(picked, ++lastCopy));
+
+    async Task CopyAsync(IReadOnlyList<ShelfItem> picked, int request)
     {
+        var revision = Clipboard.Revision;
+        var held = Clipboard.Holds && !Clipboard.ForAgent ? Clipboard.Item : null;
+        await WaitForExports(picked);
+        // A new copy takes priority. Finishing the capture already on the clipboard is the same copy.
+        var refreshed = held is not null && held == Clipboard.Item && Clipboard.Holds && !Clipboard.ForAgent;
+        if (request != lastCopy || (Clipboard.Revision != revision && !refreshed)) return;
         var files = picked.Select(i => (i.Id, File: FileFor(i))).Where(f => f.File is not null).ToList();
         if (files.Count == 0)
         {

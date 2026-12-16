@@ -1,14 +1,11 @@
 using Microsoft.UI.Dispatching;
-using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Snapario.Core;
 using Windows.ApplicationModel.DataTransfer;
-using Windows.Storage;
 using Windows.UI.ViewManagement;
 using FontWeights = Microsoft.UI.Text.FontWeights;
 
@@ -39,15 +36,13 @@ sealed class ShelfView
     readonly Grid root = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
     readonly StackPanel column = new();
     readonly Dictionary<Guid, SetRow> rows = [];
-    readonly StackPanel rowList = new() { Spacing = 6, Margin = new Thickness(ShelfLayout.Inset, 0, ShelfLayout.Inset, 0) };
+    readonly StackPanel rowList = new() { Spacing = 8, Margin = new Thickness(ShelfLayout.Inset, 0, ShelfLayout.Inset, 0) };
     readonly ScrollViewer scroller = new();
     readonly ProjectBar projectBar = new();
     readonly Grid taskSlot = new(), projectSlot = new(), bodySlot = new(), selectionSlot = new(), toastSlot = new(), footerSlot = new();
     readonly Dictionary<Grid, string> keys = [];
     readonly DispatcherQueueTimer clock;
-    Grid header = new();
     Button? capture, record;
-    int arrivals;
     int lastCount = -1;
     string? project;
     bool dirty, queued;
@@ -63,6 +58,7 @@ sealed class ShelfView
         this.panel = panel;
         this.onClose = onClose;
         Ui.Dark = IsDark();
+        HotKeys.Shared.Changed += Invalidate;
         projectBar.Chose = name =>
         {
             project = name;
@@ -149,8 +145,7 @@ sealed class ShelfView
         root.Children.Clear();
         column.Children.Clear();
         root.Width = layout.Width;
-        header = Header();
-        column.Children.Add(header);
+        column.Children.Add(Header());
         foreach (var slot in new[] { taskSlot, projectSlot, bodySlot, selectionSlot, toastSlot, footerSlot }) column.Children.Add(slot);
         root.Children.Add(column);
     }
@@ -197,29 +192,26 @@ sealed class ShelfView
         var sets = store.Sets;
         sets.Reverse();
         var projects = store.Items.ProjectCounts();
-        // A project with nothing left on the shelf is no longer a choice.
-        var chosen = projects.Any(p => p.Name == project) ? project : null;
-        var shown = chosen is not null
-            ? sets.Keeping(i => i.Project == chosen)
-            : [.. sets.Where(s => s.IsPinned), .. sets.Where(s => !s.IsPinned)];
-        var clearable = chosen is null && sets.Any(s => s.IsUsed && !Grouper.IsCurrent(s, now));
-
         // What just arrived is at the top, and may be of any project, so show all of that.
         if (store.Items.Count > lastCount && lastCount >= 0)
         {
-            arrivals++;
-            project = chosen = null;
-            shown = [.. sets.Where(s => s.IsPinned), .. sets.Where(s => !s.IsPinned)];
+            project = null;
             scroller.ChangeView(null, 0, null, disableAnimation: true);
         }
         lastCount = store.Items.Count;
+        if (!projects.Any(p => p.Name == project)) project = null;
+        var shown = project is not null
+            ? sets.Keeping(i => i.Project == project)
+            : [.. sets.Where(s => s.IsPinned), .. sets.Where(s => !s.IsPinned)];
+        var clearable = project is null && sets.Any(s => s.IsUsed && !Grouper.IsCurrent(s, now));
         UpdateHeader();
 
-        var related = chosen is null && store.Selected.Count == 0 ? store.TaskSuggestion(now) : null;
+        var related = project is null && store.Selected.Count == 0 ? store.TaskSuggestion(now) : null;
         Slot(taskSlot, related is null ? "" : "task " + string.Join(",", related.Select(r => r.Id)), () => TaskBar(related!));
         Slot(projectSlot, projects.Count == 0 ? "" : "projects", () => projectBar);
-        if (projects.Count != 0) projectBar.Update(projects, chosen, layout.Small);
+        if (projects.Count != 0) projectBar.Update(projects, project, layout.Small);
 
+        SyncRows(shown, now);
         if (shown.Count == 0) Slot(bodySlot, "empty " + Shortcut(ShortcutAction.Capture)?.Label, Empty);
         else
         {
@@ -227,7 +219,6 @@ sealed class ShelfView
             var long_ = shown.Count > LazyAfter;
             scroller.Height = long_ ? layout.ListHeight : double.NaN;
             scroller.MaxHeight = layout.ListHeight;
-            SyncRows(shown, now);
         }
         if (store.Selected.Count == 0) Slot(selectionSlot, "", () => new Grid());
         else Selection(store.Selection);
@@ -262,24 +253,27 @@ sealed class ShelfView
         foreach (var row in ordered) rowList.Children.Add(row);
     }
 
-    static Shortcut? Shortcut(ShortcutAction action) => HotKeys.Shared.ShortcutFor(action);
+    static Shortcut? Shortcut(ShortcutAction action) =>
+        HotKeys.Shared.Unavailable.Contains(action) ? null : HotKeys.Shared.ShortcutFor(action);
 
     // MARK: The pieces
 
     /// <summary>A round button on the shelf itself.</summary>
-    static Button RoundButton(string title, string glyph, Action click)
+    static Button RoundButton(string title, string glyph, Action click, bool primary = false)
     {
-        var icon = Ui.Glyph(glyph, 11, Ui.Ink(0.55));
+        var icon = Ui.Glyph(glyph, 13);
         icon.FontWeight = FontWeights.SemiBold;
         var face = new Border
         {
-            Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Background = Ui.Ink(0.07), Child = icon,
+            Width = 28, Height = 28, CornerRadius = new CornerRadius(14), Child = icon,
         };
-        var button = Ui.Plain(face, click, hovering =>
+        void Paint(bool hovering)
         {
-            face.Background = Ui.Ink(hovering ? 0.16 : 0.07);
-            icon.Foreground = Ui.Ink(hovering ? 0.9 : 0.55);
-        });
+            face.Background = primary ? Brand.OrangeBrush(hovering ? 0.85 : 1) : Ui.Ink(hovering ? 0.14 : 0.06);
+            icon.Foreground = primary ? Ui.White() : Ui.Ink(hovering ? 0.95 : 0.73);
+        }
+        Paint(false);
+        var button = Ui.Plain(face, click, Paint);
         ToolTipService.SetToolTip(button, title);
         AutomationProperties.SetName(button, title);
         return button;
@@ -288,11 +282,12 @@ sealed class ShelfView
     /// <summary>The strip along the top: close on the left, the grabber that moves the shelf, and on the right what makes something new.</summary>
     Grid Header()
     {
-        var bar = new Grid { Height = 40, Padding = new Thickness(ShelfLayout.Inset, 0, ShelfLayout.Inset, 0), Background = Ui.Black(0.001), ColumnSpacing = 6 };
+        var bar = new Grid { Height = 44, Padding = new Thickness(ShelfLayout.Inset, 0, ShelfLayout.Inset, 0), Background = Ui.Black(0.001), ColumnSpacing = 6 };
         for (var i = 0; i < 5; i++) bar.ColumnDefinitions.Add(new ColumnDefinition { Width = i == 1 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
         var close = RoundButton("Hide Shelf", ShelfGlyphs.Close, onClose);
         AutomationProperties.SetAutomationId(close, "hide");
-        capture = RoundButton("Screenshot", ShelfGlyphs.Camera, actions.Capture);
+        capture = RoundButton("Screenshot", ShelfGlyphs.Camera, actions.Capture, primary: true);
+        AutomationProperties.SetAutomationId(capture, "shelfCapture");
         record = RoundButton("Record Video", ShelfGlyphs.Video, actions.Record);
         AutomationProperties.SetAutomationId(record, "shelfVideo");
         var more = RoundButton("More", ShelfGlyphs.More, actions.More);
@@ -305,9 +300,7 @@ sealed class ShelfView
         Grid.SetColumn(record, 3);
         Grid.SetColumn(more, 4);
         bar.Children.Add(close);
-        // The narrow shelf has no room for it in the middle.
-        Grid.SetColumn(grabber, layout.Small ? 1 : 0);
-        Grid.SetColumnSpan(grabber, layout.Small ? 1 : 5);
+        Grid.SetColumnSpan(grabber, 5);
         bar.Children.Add(grabber);
         bar.Children.Add(capture);
         bar.Children.Add(record);
@@ -333,13 +326,16 @@ sealed class ShelfView
     StackPanel Empty()
     {
         var hint = Shortcut(ShortcutAction.Capture) is Shortcut s
-            ? $"Press {s.Label} for a screenshot\nor drop a file here."
-            : "Click the camera for a screenshot\nor drop a file here.";
-        var view = new StackPanel { Spacing = 6, Padding = new Thickness(16, 0, 16, 14) };
-        var glyph = Ui.Glyph(ShelfGlyphs.Camera, 28, Ui.Ink(0.55));
-        glyph.Margin = new Thickness(0, 4, 0, 0);
-        view.Children.Add(glyph);
-        view.Children.Add(new TextBlock { Text = hint, FontSize = 13, Foreground = Ui.Ink(0.55), TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center });
+            ? $"Press {s.Label} to take a screenshot"
+            : "Click the camera to take a screenshot";
+        var view = new StackPanel { Spacing = 4, Padding = new Thickness(12, 4, 12, 20) };
+        view.Children.Add(Brand.AppIcon(44));
+        view.Children.Add(new TextBlock
+        {
+            Text = hint, FontSize = 13, FontWeight = FontWeights.SemiBold,
+            Foreground = Ui.Ink(0.85), TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap,
+        });
+        view.Children.Add(new TextBlock { Text = "or drop a file here.", FontSize = 13, Foreground = Ui.Ink(0.65), TextAlignment = TextAlignment.Center });
         return view;
     }
 
@@ -391,7 +387,8 @@ sealed class ShelfView
     /// <summary>The exact items a drag from any selected thumbnail will take, in drag order.</summary>
     void Selection(IReadOnlyList<ShelfItem> picked)
     {
-        var key = "selection " + string.Join(",", picked.Select(p => p.Id)) + layout.Small + string.Join("", picked.Select(p => p.AwaitingCheck == true ? "w" : "r"));
+        var key = $"selection {layout.Small} " + string.Join(",", picked.Select(p =>
+            $"{p.Id}:{(p.AwaitingCheck == true ? "pending" : ThumbnailCache.Request(p, 96).Key)}"));
         Slot(selectionSlot, key, () => SelectionBar(picked));
     }
 

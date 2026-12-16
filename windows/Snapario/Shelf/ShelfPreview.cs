@@ -26,6 +26,7 @@ sealed class ShelfPreview
     CancellationTokenSource? timeout;
     Guid? pointed;
     bool keyOn;
+    int preview;
 
     public ShelfPreview(ShelfPanel shelf)
     {
@@ -76,10 +77,15 @@ sealed class ShelfPreview
         if (shelf.Store.Item(wanted) is ShelfItem item && row.PointedItemId == wanted) Show(item, shelf.Store);
     }
 
-    public void Show(ShelfItem item, ShelfStore store)
+    public async void Show(ShelfItem item, ShelfStore store)
     {
         StopPointing();
         if (item.Kind == ShelfItem.Kinds.File || item.AwaitingCheck == true) return;
+        Close();
+        var request = preview;
+        if (item.Kind == ShelfItem.Kinds.Image) await store.WaitForExports([item]);
+        if (request != preview || store.Item(item.Id) is not ShelfItem current) return;
+        item = current;
         // What the shelf would send: a picture with parts to hide is never shown whole.
         string? file = item.Kind == ShelfItem.Kinds.Video ? item.Url : store.FileFor(item);
         if (file is null)
@@ -87,7 +93,6 @@ sealed class ShelfPreview
             store.Show("The picture isn’t ready. Try again in a moment.");
             return;
         }
-        Close();
         var screen = shelf.Screen ?? Screen.UnderPointer() ?? Screen.All()[0];
         var scale = screen.Scale;
         var visible = screen.WorkArea;
@@ -135,6 +140,7 @@ sealed class ShelfPreview
 
     public void Close()
     {
+        preview++;
         var closing = window;
         window = null;
         closing?.Close();

@@ -14,39 +14,50 @@ static class ItemControls
 {
     sealed record Action(string Title, string Glyph, System.Action Run, bool Dimmed = false, double Width = ButtonWidth);
 
-    const double ButtonWidth = 26, ButtonHeight = 20;
-    /// <summary>Shorter than this, the corner button would sit on the bottom ones.</summary>
-    const double CornerHeight = 56;
+    const double ButtonWidth = 28, ButtonHeight = 22;
+    // Keep the middle of the picture free for a drag or a double-click.
+    const double RoomForTools = 68;
 
     /// <param name="size">The size of the item on the shelf.</param>
     /// <param name="isLine">True for a file's line, where there is only removal, at the line's end.</param>
     public static Grid Make(ShelfItem item, ShelfStore store, Windows.Foundation.Size size, bool isLine, bool offersActions)
     {
-        var cornered = !offersActions || size.Height >= CornerHeight;
         var view = new Grid
         {
             Width = size.Width,
             Height = size.Height,
             Padding = new Thickness(isLine ? 6 : 3),
         };
-        var remove = new Action(item.OwnsFile ? "Move to Recycle Bin" : "Remove from Shelf", ShelfGlyphs.Close, () => store.Remove([item.Id]), Width: ButtonHeight);
-        if (cornered)
+        if (offersActions && size.Height < RoomForTools)
         {
-            var corner = Bar([remove]);
-            corner.HorizontalAlignment = HorizontalAlignment.Right;
-            corner.VerticalAlignment = isLine ? VerticalAlignment.Center : VerticalAlignment.Top;
-            view.Children.Add(corner);
+            // A whole toolbar would cover a short picture. Very small pictures keep their
+            // right-click menu and the entire surface stays available for dragging.
+            if (size.Width >= 62)
+            {
+                var menu = Bar([More(item, store)]);
+                menu.HorizontalAlignment = HorizontalAlignment.Right;
+                menu.VerticalAlignment = VerticalAlignment.Top;
+                view.Children.Add(menu);
+            }
+            return view;
         }
+        var remove = new Action(item.OwnsFile ? "Move to Recycle Bin" : "Remove from Shelf", ShelfGlyphs.Close, () => store.Remove([item.Id]), Width: ButtonHeight);
+        var corner = Bar([remove]);
+        corner.HorizontalAlignment = HorizontalAlignment.Right;
+        corner.VerticalAlignment = isLine ? VerticalAlignment.Center : VerticalAlignment.Top;
+        view.Children.Add(corner);
         if (offersActions)
         {
-            var wanted = Actions(item, store);
-            var bottom = Bar(Fitting(item, store, cornered ? wanted : [.. wanted, remove], size));
+            var bottom = Bar(Fitting(item, store, size));
             bottom.HorizontalAlignment = HorizontalAlignment.Center;
             bottom.VerticalAlignment = VerticalAlignment.Bottom;
             view.Children.Add(bottom);
         }
         return view;
     }
+
+    static Action More(ShelfItem item, ShelfStore store) =>
+        new("More", ShelfGlyphs.More, () => ItemMenu.Show([item], store, null), Width: ButtonHeight);
 
     static List<Action> Actions(ShelfItem item, ShelfStore store)
     {
@@ -67,9 +78,6 @@ static class ItemControls
         };
         if (item.IsReadyPicture)
             list.Insert(0, new Action("Next Background", ShelfGlyphs.Sparkle, () => store.NextBackground([item.Id])));
-        // Only captures that remember where they were taken can be taken again.
-        if (item.CapturedArea is not null)
-            list.Add(new Action("Capture Again", ShelfGlyphs.Refresh, () => store.OnCaptureAgain?.Invoke(item)));
         return list;
     }
 
@@ -77,15 +85,14 @@ static class ItemControls
     /// As many of the buttons as fit across the picture. Failing all, the last one that is least
     /// needed goes first, and then they all give way to the menu.
     /// </summary>
-    static List<Action> Fitting(ShelfItem item, ShelfStore store, List<Action> wanted, Windows.Foundation.Size size)
+    static List<Action> Fitting(ShelfItem item, ShelfStore store, Windows.Foundation.Size size)
     {
-        var room = (int)((size.Width - 10) / ButtonWidth);
-        if (wanted.Count <= room) return wanted;
-        var main = wanted.Where(a => a.Title != "Capture Again").ToList();
-        if (main.Count <= room) return main;
-        var shown = main.Take(Math.Max(0, room - 1)).ToList();
-        shown.Add(new Action("More", ShelfGlyphs.More, () => ItemMenu.Show([item], store, null)));
-        return shown;
+        var room = (int)((size.Width - 12) / ButtonWidth);
+        var wanted = Actions(item, store);
+        if (wanted.Count > room) return [.. wanted.Take(Math.Max(0, room - 1)), More(item, store)];
+        if (item.CapturedArea is not null && wanted.Count < room)
+            wanted.Add(new Action("Capture Again", ShelfGlyphs.Refresh, () => store.OnCaptureAgain?.Invoke(item)));
+        return wanted;
     }
 
     /// <summary>The dark bar that buttons on a picture sit in, so they read on any picture.</summary>
@@ -98,7 +105,7 @@ static class ItemControls
         }
         return new Border
         {
-            Background = Ui.Black(0.66),
+            Background = Ui.Black(0.76),
             BorderBrush = Ui.White(0.16),
             BorderThickness = new Thickness(0.5),
             CornerRadius = new CornerRadius(100),
@@ -115,7 +122,7 @@ static class ItemControls
             Height = ButtonHeight,
             CornerRadius = new CornerRadius(100),
             Background = Ui.White(0),
-            Child = Ui.Glyph(action.Glyph, 11, Ui.White(action.Dimmed ? 0.45 : 1)),
+            Child = Ui.Glyph(action.Glyph, 13, Ui.White(action.Dimmed ? 0.55 : 1)),
         };
         var button = Ui.Plain(face, action.Run, hovering => face.Background = Ui.White(hovering ? 0.24 : 0));
         ToolTipService.SetToolTip(button, action.Title);

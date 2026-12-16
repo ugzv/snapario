@@ -60,8 +60,9 @@ sealed class FirstThatFits : Panel
 /// <summary>One picture on the shelf: its preview in a rounded cell, and what is so about it.</summary>
 sealed class ItemCell : Grid
 {
+    static readonly ThemeShadow ShadowStyle = new();
+    static readonly Windows.UI.ViewManagement.UISettings Preferences = new();
     readonly ShelfStore store;
-    readonly double corner;
     ShelfItem item;
     bool ringed, lifted, showsSource;
     /// <summary>The preview last made for this cell.</summary>
@@ -84,8 +85,9 @@ sealed class ItemCell : Grid
     {
         this.item = item;
         this.store = store;
-        this.corner = corner;
         IsHitTestVisible = false;
+        CornerRadius = new CornerRadius(corner);
+        Shadow = ShadowStyle;
         // Shows while the preview is made, and around a picture smaller than its cell.
         picture.Background = Ui.Ink(0.07);
         picture.Children.Add(image);
@@ -95,11 +97,10 @@ sealed class ItemCell : Grid
         Children.Add(marks);
         Children.Add(dots);
         Children.Add(ring);
-        Shape = ShapeNow();
         SizeChanged += (_, _) => { PlaceImage(); PlaceDots(); CenterLift(); };
         Loaded += (_, _) => Attach(true);
         Unloaded += (_, _) => Attach(false);
-        if (ThumbnailCache.Shared.Cached(item.Url, item.Covered) is { } known) made = known;
+        made = Cached();
         Shape = ShapeNow();
         Apply(force: true);
     }
@@ -124,12 +125,19 @@ sealed class ItemCell : Grid
     public void Update(ShelfItem next, bool ringed, bool lifted, bool showsSource)
     {
         var changed = !item.Equals(next);
-        var file = item.Url != next.Url || !item.Covered.SequenceEqual(next.Covered);
+        var file = item.Url != next.Url || item.AwaitingCheck != next.AwaitingCheck || !item.Covered.SequenceEqual(next.Covered);
         item = next;
         var states = this.ringed != ringed || this.lifted != lifted || this.showsSource != showsSource;
         (this.ringed, this.lifted, this.showsSource) = (ringed, lifted, showsSource);
-        if (file) made = ThumbnailCache.Shared.Cached(item.Url, item.Covered);
-        if (file && attached) Reload();
+        if (file)
+        {
+            // Never leave an uncovered image on screen while the covered one is being made.
+            made = Cached();
+            Shape = ShapeNow();
+            PlaceImage();
+            (Parent as UIElement)?.InvalidateMeasure();
+            if (attached) Reload();
+        }
         if (changed || states || file) Apply(force: changed || file);
         else Dim();
     }
@@ -153,10 +161,12 @@ sealed class ItemCell : Grid
         return Cells.PixelSide(size is Size s ? s.Width / s.Height : null, ShelfLayout.LargestCell, Ui.Scale);
     }
 
+    Made? Cached() => item.AwaitingCheck == true ? null : ThumbnailCache.Shared.Cached(item.Url, item.Covered);
+
     void Reload()
     {
         var run = ++generation;
-        _ = Load(run);
+        if (item.AwaitingCheck != true) _ = Load(run);
     }
 
     async Task Load(int run)
@@ -244,9 +254,13 @@ sealed class ItemCell : Grid
     }
 
     /// <summary>A dark chip in a picture's corner, so it reads on any picture.</summary>
-    public static Border Chip(UIElement content, bool round, double size = 9)
+    static Border Chip(UIElement content, bool round)
     {
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
+        var row = new StackPanel
+        {
+            Orientation = Orientation.Horizontal, Spacing = 3,
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        };
         row.Children.Add(content);
         var chip = new Border
         {
@@ -255,8 +269,8 @@ sealed class ItemCell : Grid
             BorderThickness = new Thickness(0.5),
             CornerRadius = new CornerRadius(100),
             Padding = round ? new Thickness(0) : new Thickness(5.5, 0, 5.5, 0),
-            MinWidth = 16,
-            MinHeight = 16,
+            MinWidth = 18,
+            MinHeight = 18,
             Margin = new Thickness(3),
             Child = row,
         };
@@ -266,13 +280,13 @@ sealed class ItemCell : Grid
 
     static Border Mark(string glyph, string? word, bool round)
     {
-        var icon = Ui.Glyph(glyph, round ? 8 : 9, Ui.White());
+        var icon = Ui.Glyph(glyph, 10, Ui.White());
         icon.FontWeight = FontWeights.Bold;
         var chip = Chip(icon, round);
         if (word is not null)
         {
             var row = (StackPanel)chip.Tag;
-            row.Children.Add(Ui.Text(word, 9, FontWeights.SemiBold, Ui.White()));
+            row.Children.Add(Ui.Text(word, 10, FontWeights.SemiBold, Ui.White()));
         }
         return chip;
     }
@@ -340,13 +354,14 @@ sealed class ItemCell : Grid
             BuildMarks();
             PlaceDots();
         }
-        ring.BorderBrush = ringed ? Brand.OrangeBrush() : Ui.Ink(0.14);
+        ring.BorderBrush = ringed ? Brand.OrangeBrush() : Ui.Ink(0.10);
         ring.BorderThickness = new Thickness(ringed ? 2 : 0.5);
         // What a screen reader says for it, and what the click-through check finds it by.
         AutomationProperties.SetAutomationId(image, "item");
         AutomationProperties.SetName(image, item.Title ?? System.IO.Path.GetFileName(item.Url));
         Dim();
         Canvas.SetZIndex(this, lifted ? 1 : 0);
+        Translation = new Vector3(0, 0, lifted ? 12 : 4);
         Lift();
     }
 
@@ -362,6 +377,11 @@ sealed class ItemCell : Grid
         var visual = ElementCompositionPreview.GetElementVisual(this);
         CenterLift();
         var scale = lifted ? (float)Cells.Lift : 1f;
+        if (!Preferences.AnimationsEnabled)
+        {
+            visual.Scale = new Vector3(scale, scale, 1);
+            return;
+        }
         var spring = visual.Compositor.CreateSpringVector3Animation();
         spring.FinalValue = new Vector3(scale, scale, 1);
         spring.DampingRatio = 0.7f;
