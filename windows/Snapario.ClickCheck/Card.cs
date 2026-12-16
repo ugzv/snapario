@@ -143,6 +143,13 @@ sealed class Card : Form
     [DllImport("user32.dll")] static extern IntPtr SetClipboardData(uint format, IntPtr data);
     [DllImport("user32.dll")] static extern bool CloseClipboard();
 
+    public void WithClipboardOpen(Action test)
+    {
+        if (!Run(() => OpenClipboard(Handle))) throw new InvalidOperationException("The card couldn't lock the clipboard.");
+        try { test(); }
+        finally { Run(() => CloseClipboard()); }
+    }
+
     readonly ManualResetEventSlim asked = new(), resume = new();
 
     // Promise a bitmap, then keep Windows waiting for it until the check has tried the shortcut.

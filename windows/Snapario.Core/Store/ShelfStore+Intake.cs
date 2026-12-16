@@ -17,13 +17,13 @@ public sealed partial class ShelfStore
     {
         var marks = capture.Marks ?? [];
         // The last shot may still be encoding. Keep click order, and let a later copy win.
-        if (capture.Batch is null) platform.Board.Clear();
-        var saving = SaveCapture(capture, window, hold, marks, lastSave, Clipboard.Revision);
+        var busy = capture.Batch is null && !platform.Board.Clear();
+        var saving = SaveCapture(capture, window, hold, marks, lastSave, busy ? null : Clipboard.Revision);
         lastSave = ui.Track(saving);
         return saving;
     }
 
-    async Task<Guid?> SaveCapture(ShelfCapture capture, ShelfWindow? window, bool hold, Marker[] marks, Task previous, long revision)
+    async Task<Guid?> SaveCapture(ShelfCapture capture, ShelfWindow? window, bool hold, Marker[] marks, Task previous, long? revision)
     {
         await ui.Yield();
         await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
@@ -47,19 +47,20 @@ public sealed partial class ShelfStore
         if (hold)
         {
             item.AwaitingCheck = true;
-            if (capture.Batch is null && Clipboard.Revision == revision)
-                awaitingClipboard = (item.Id, revision, null);
+            if (capture.Batch is null && revision is long pending && Clipboard.Revision == pending)
+                awaitingClipboard = (item.Id, pending, null);
         }
-        else if (capture.Batch is null && Clipboard.Revision == revision)
+        else if (capture.Batch is null && revision is long ready && Clipboard.Revision == ready)
         {
             // A marked picture must wait for its marks. Otherwise paste can use the plain
             // picture until the dressed-up one replaces it (see ExportMade).
             if (marks.Length == 0) PutOnClipboard(item, item.Url);
-            else awaitingClipboard = (item.Id, revision, marks.Length == 1 ? "Copied with 1 mark." : $"Copied with {marks.Length} marks.");
+            else awaitingClipboard = (item.Id, ready, marks.Length == 1 ? "Copied with 1 mark." : $"Copied with {marks.Length} marks.");
         }
 
         unread.Add(item.Id);
         Add(item);
+        if (revision is null) Show("Saved to the shelf. The clipboard is busy.");
         return item.Id;
     }
 
@@ -78,9 +79,8 @@ public sealed partial class ShelfStore
         // A recording cannot be covered, so one a rule applies to is not copied by itself.
         if (!rules.MightCover(item.SourceBundleID, Browser.IsOne(item.SourceBundleID)))
         {
-            platform.Board.Clear();
-            platform.Board.SetFiles([recording.File]);
-            Show("Recording saved and copied.");
+            Show(platform.Board.SetFiles([recording.File]) ? "Recording saved and copied."
+                : "Recording saved. The clipboard is busy.");
         }
         else
         {

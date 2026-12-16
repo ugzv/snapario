@@ -11,19 +11,20 @@ public interface IBoard
 {
     /// <summary>Rises with every change anyone makes to the clipboard.</summary>
     long ChangeCount { get; }
-    void Clear();
-    void SetText(string text);
+    /// <summary>False when another app has the clipboard open.</summary>
+    bool Clear();
+    bool SetText(string text);
     /// <summary>Puts files on the clipboard, the way the Explorer copies them.</summary>
-    void SetFiles(IReadOnlyList<string> files);
+    bool SetFiles(IReadOnlyList<string> files);
     /// <summary>
     /// Copies the picture as both a named file and an image, so a paste gives the file where files
-    /// are taken and the image elsewhere. Returns the change count after the write.
+    /// are taken and the image elsewhere. Returns the change count after the write, or -1 if the clipboard is busy.
     /// </summary>
     long SetPicture(string file, byte[] png);
     /// <summary>
     /// The same file, marked so that clipboard history leaves it alone, with the picture held back:
     /// <paramref name="provide"/> is called, on any thread, when an app asks for it. Returns the
-    /// change count after the write.
+    /// change count after the write, or -1 if the clipboard is busy.
     /// </summary>
     long SetHeldPicture(string file, Func<byte[]?> provide);
     /// <summary>True while Ctrl is held, which is what a paste looks like from here.</summary>
@@ -157,9 +158,9 @@ public sealed class StorePlatform
     sealed class NoBoard : IBoard
     {
         public long ChangeCount => 0;
-        public void Clear() { }
-        public void SetText(string text) { }
-        public void SetFiles(IReadOnlyList<string> files) { }
+        public bool Clear() => true;
+        public bool SetText(string text) => true;
+        public bool SetFiles(IReadOnlyList<string> files) => true;
         public long SetPicture(string file, byte[] png) => 0;
         public long SetHeldPicture(string file, Func<byte[]?> provide) => 0;
         public bool PasteKeyHeld => false;

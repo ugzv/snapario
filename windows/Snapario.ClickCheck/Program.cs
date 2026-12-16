@@ -63,6 +63,7 @@ sealed class Check(string exe, string look)
         Scenario("editor", EditorMarksAndKeeps);
         Scenario("recording", RecordingLands);
         Scenario("busy window", BusyWindowStillCaptures);
+        Scenario("locked clipboard", CaptureWithoutClipboard);
         Scenario("sources", OtherSourcesLand);
         Scenario("shortcuts", ShortcutCanBeChanged);
         Scenario("relaunch", SecondLaunchShowsExistingShelf);
@@ -264,6 +265,22 @@ sealed class Check(string exe, string look)
             var item = Wait(() => Items().FirstOrDefault(i => !before.Contains(i.Id)), 3);
             Expect(item?.Window is not null && item.Width == outer.Width && item.Height == outer.Height,
                 "Space-click takes the visible window before its app answers");
+        });
+    }
+
+    void CaptureWithoutClipboard()
+    {
+        var before = Ids();
+        if (!OpenSelection()) return;
+        var from = card.At(45, 70);
+        card.WithClipboardOpen(() =>
+        {
+            Keyboard.Press(CONTROL);
+            try { Drag(from, new Point(from.X + 195, from.Y + 103)); }
+            finally { Keyboard.Release(CONTROL); }
+            var item = WaitForNew(before);
+            Expect(item is { Width: 195, Height: 103 } && File.Exists(item.Url),
+                "the screenshot is saved while another program holds the clipboard open");
         });
     }
 
@@ -528,7 +545,7 @@ sealed class Check(string exe, string look)
     /// <summary>The shelf, brought up with its shortcut when it has gone.</summary>
     AutomationElement? Shelf()
     {
-        if (AppWindow("Snapario") is { } shown) return shown;
+        if (Wait(() => AppWindow("Snapario"), 0.3) is { } shown) return shown;
         Keyboard.TypeSimultaneously(CONTROL, ALT, SHIFT, KEY_S);
         return Wait(() => AppWindow("Snapario"), 3);
     }

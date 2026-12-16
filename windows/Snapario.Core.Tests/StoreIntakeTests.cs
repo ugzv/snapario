@@ -43,6 +43,23 @@ public class StoreIntakeTests
     });
 
     [Fact]
+    public Task ALockedClipboardDoesNotLoseTheScreenshotOrStopTheNextCopy() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        f.Board.SetText("other app");
+        f.Board.Locked = true;
+        var id = (await store.AddCaptureAsync(StoreFixture.Shot(), null, hold: false))!.Value;
+        await store.Idle();
+        Assert.True(File.Exists(store.Item(id)!.Value.Url));
+        Assert.False(store.Clipboard.Holds);
+        Assert.Equal("other app", f.Board.Text);
+        f.Board.Locked = false;
+        var next = (await store.AddCaptureAsync(StoreFixture.Shot(), null, hold: false))!.Value;
+        Assert.Equal(next, store.Clipboard.Item);
+        Assert.True(store.Clipboard.Holds);
+    });
+
+    [Fact]
     public Task ACaptureIsSavedUnderItsWindowsNameAndCopiedAtOnce() => StoreFixture.Run(async f =>
     {
         f.Settings.SetOn(SettingKeys.ContextStrip, false);

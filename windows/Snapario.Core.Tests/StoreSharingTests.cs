@@ -14,6 +14,22 @@ public class StoreSharingTests
     // MARK: The clipboard
 
     [Fact]
+    public Task AFailedCopyLeavesTheSetUnusedAndAvailableToTryAgain() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var item = f.Add(store, "try-again");
+        await store.Idle();
+        f.Board.Locked = true;
+        store.Copy([item]);
+        await store.Idle();
+        Assert.Null(store.Item(item.Id)!.Value.UsedAt);
+        f.Board.Locked = false;
+        store.Copy([item]);
+        await store.Idle();
+        Assert.NotNull(store.Item(item.Id)!.Value.UsedAt);
+    });
+
+    [Fact]
     public Task APasteOfACaptureCountsAsAUseButAMenuOrABackgroundReadDoesNot() => StoreFixture.Run(async f =>
     {
         var store = f.Open();

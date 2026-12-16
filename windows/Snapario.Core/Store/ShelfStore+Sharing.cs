@@ -47,8 +47,11 @@ public sealed partial class ShelfStore
             return;
         }
         if (files.Count < picked.Count) Show($"Copied {files.Count} of {picked.Count}. The rest aren’t ready.");
-        platform.Board.Clear();
-        platform.Board.SetFiles(files.Select(f => f.File!).ToList());
+        if (!platform.Board.SetFiles(files.Select(f => f.File!).ToList()))
+        {
+            Show("The clipboard is busy. Try copying again.");
+            return;
+        }
         MarkUsed(files.Select(f => f.Id).ToList());
     }
 
@@ -61,18 +64,15 @@ public sealed partial class ShelfStore
         var current = picked.Select(i => Item(i.Id)).Where(i => i is not null).Select(i => i!.Value).ToList();
         if (current.Any(i => (i.Markers ?? []).Any(m => m.Note.Length != 0)))
         {
-            platform.Board.Clear();
-            platform.Board.SetText(Details(current));
-            Show("Notes copied. Press Ctrl+V to paste them.");
+            Show(platform.Board.SetText(Details(current))
+                ? "Notes copied. Press Ctrl+V to paste them." : "The clipboard is busy. Notes weren’t copied.");
         }
         MarkUsed(picked.Select(i => i.Id).ToList());
     }
 
     public void CopyDetails(IReadOnlyList<ShelfItem> picked)
     {
-        platform.Board.Clear();
-        platform.Board.SetText(Details(picked));
-        Show("Details copied.");
+        Show(platform.Board.SetText(Details(picked)) ? "Details copied." : "The clipboard is busy. Try copying again.");
     }
 
     /// <summary>
@@ -126,8 +126,11 @@ public sealed partial class ShelfStore
             Show("Couldn’t extract key frames.");
             return;
         }
-        platform.Board.Clear();
-        platform.Board.SetFiles(frames.Select(f => f.File).ToList());
+        if (!platform.Board.SetFiles(frames.Select(f => f.File).ToList()))
+        {
+            Show("The clipboard is busy. Try copying again.");
+            return;
+        }
         MarkUsed([id]);
         Show(frames.Count == 1 ? "1 key frame copied." : $"{frames.Count} key frames copied.");
     }
@@ -187,8 +190,7 @@ public sealed partial class ShelfStore
         var file = Annotator.HasAdditions(current, Exports.Options) ? made : Exports.Plain(current);
         if (file is not null && (asked || stillOurs))
         {
-            PutOnClipboard(current, file);
-            if (message is not null) Show(message);
+            if (PutOnClipboard(current, file) && message is not null) Show(message);
         }
         else if (made is null && asked)
         {
@@ -197,8 +199,8 @@ public sealed partial class ShelfStore
         else if (made is null && stillOurs && Item(id)?.KeepsWordsIn == true)
         {
             // What is on the clipboard still shows what was just hidden.
-            platform.Board.Clear();
-            Show("Couldn’t hide private details. Clipboard cleared.");
+            Show(platform.Board.Clear() ? "Couldn’t hide private details. Clipboard cleared."
+                : "Clipboard busy. Your previous copy still shows private details.");
         }
     }
 
@@ -250,15 +252,16 @@ public sealed partial class ShelfStore
             if (!refreshing) Show("Couldn’t copy the picture. Try again.");
             return;
         }
-        PutOnClipboard(item, file, forAgent: true);
-        if (!refreshing) Show("PNG copied for your agent.");
+        if (PutOnClipboard(item, file, forAgent: true) && !refreshing) Show("PNG copied for your agent.");
     }
 
     /// <summary>Puts an item on the clipboard. A paste of it counts as a use, like a drag.</summary>
-    public void PutOnClipboard(ShelfItem item, string file, bool forAgent = false)
+    public bool PutOnClipboard(ShelfItem item, string file, bool forAgent = false)
     {
         var id = item.Id;
-        Clipboard.Put(file, id, forAgent, () => MarkUsed([id]));
+        if (Clipboard.Put(file, id, forAgent, () => MarkUsed([id]))) return true;
+        Show("Couldn’t copy the picture. Try again from the shelf.");
+        return false;
     }
 
     /// <summary>Call before quitting: the system then asks for what is on the clipboard, which is no paste.</summary>

@@ -43,20 +43,24 @@ sealed class Board : IBoard
 
     public long ChangeCount => GetClipboardSequenceNumber();
 
-    public void Clear() => Clipboard.Clear();
+    public bool Clear()
+    {
+        try { Clipboard.Clear(); return true; }
+        catch (COMException) { return false; }
+    }
 
-    public void SetText(string text)
+    public bool SetText(string text)
     {
         var package = Package();
         package.SetText(text);
-        Put(package, history: true);
+        return Put(package, history: true);
     }
 
-    public void SetFiles(IReadOnlyList<string> files)
+    public bool SetFiles(IReadOnlyList<string> files)
     {
         var package = Package();
         OfferFiles(package, files);
-        Put(package, history: true);
+        return Put(package, history: true);
     }
 
     public long SetPicture(string file, byte[] png)
@@ -64,9 +68,8 @@ sealed class Board : IBoard
         var package = Package();
         OfferFiles(package, [file]);
         package.SetBitmap(RandomAccessStreamReference.CreateFromStream(Stream(png)));
-        Put(package, history: true);
         // Quit flushes outstanding offers. Flushing here would block on all their providers.
-        return ChangeCount;
+        return Put(package, history: true) ? ChangeCount : -1;
     }
 
     public long SetHeldPicture(string file, Func<byte[]?> provide)
@@ -85,8 +88,7 @@ sealed class Board : IBoard
         });
         // Not flushed: a flush asks for every format at once, which would look like a paste. The
         // app flushes it as it quits, so the picture outlives it.
-        Put(package, history: false);
-        return ChangeCount;
+        return Put(package, history: false) ? ChangeCount : -1;
     }
 
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
@@ -100,8 +102,14 @@ sealed class Board : IBoard
         return package;
     }
 
-    static void Put(DataPackage package, bool history) =>
-        Clipboard.SetContentWithOptions(package, new ClipboardContentOptions { IsAllowedInHistory = history, IsRoamable = false });
+    static bool Put(DataPackage package, bool history)
+    {
+        try
+        {
+            return Clipboard.SetContentWithOptions(package, new ClipboardContentOptions { IsAllowedInHistory = history, IsRoamable = false });
+        }
+        catch (COMException) { return false; }
+    }
 
     // Resolving a path can wait on a cloud drive. Publish the formats at once, then resolve
     // the files only if an app actually asks to paste them.

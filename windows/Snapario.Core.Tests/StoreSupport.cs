@@ -14,18 +14,32 @@ internal sealed class FakeBoard : IBoard
     public byte[]? Picture { get; private set; }
     public Func<byte[]?>? Held { get; private set; }
     public bool PasteKeyHeld { get; set; }
+    public bool Locked { get; set; }
 
     void Reset()
     {
         (Text, Files, PictureFile, Picture, Held) = (null, [], null, null, null);
     }
 
-    public void Clear() { lock (gate) { count++; Reset(); } }
-    public void SetText(string text) { lock (gate) { count++; Reset(); Text = text; } }
-    public void SetFiles(IReadOnlyList<string> files) { lock (gate) { count++; Reset(); Files = [.. files]; } }
+    public bool Clear()
+    {
+        if (Locked) return false;
+        lock (gate) { count++; Reset(); return true; }
+    }
+    public bool SetText(string text)
+    {
+        if (Locked) return false;
+        lock (gate) { count++; Reset(); Text = text; return true; }
+    }
+    public bool SetFiles(IReadOnlyList<string> files)
+    {
+        if (Locked) return false;
+        lock (gate) { count++; Reset(); Files = [.. files]; return true; }
+    }
 
     public long SetPicture(string file, byte[] png)
     {
+        if (Locked) return -1;
         lock (gate) { count++; Reset(); PictureFile = file; Picture = png; return count; }
     }
 
