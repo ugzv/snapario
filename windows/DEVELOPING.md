@@ -129,3 +129,22 @@ Rules:
   the same name, which the click-through check finds it by.
 - Mac things with no Windows counterpart, such as trackpad taps, are left out with a one-line
   comment that says so.
+
+## Signing a release
+
+Use the Futuristica d.o.o. profile in Azure Artifact Signing. Keep credentials outside the repository and pass them to the signing process at runtime.
+
+Use the same Velopack version, build output, version and channels as `windows-release.yml`. Sign during packaging so the installer, portable ZIP and updater contain the same signed files. Velopack supports [cross-platform signing](https://docs.velopack.io/packaging/cross-compiling) with `vpk [win] pack --signTemplate` and [Jsign](https://ebourg.github.io/jsign/). Sign the Snapario and MCP executables and assemblies, the execution stub, the updater and Setup. Use SHA-256 and a Microsoft RFC 3161 timestamp. Keep third-party signatures intact. Build deltas from the previous public full package.
+
+Replace all five Windows assets per channel in the draft. Download both installers again and check their SHA-256 hashes against the signed builds. On a fresh Windows desktop of each architecture, verify Setup before running it. After installation, check the installed app and updater too.
+
+```powershell
+$channel = 'win-x64'  # Use win-arm64 on Arm.
+$setup = (Resolve-Path ".\Snapario-$channel-Setup.exe").Path
+.\windows\Test-WindowsSignature.ps1 -SetupPath $setup
+# Install Setup, then unpack the matching portable ZIP into a fresh folder.
+Expand-Archive ".\Snapario-$channel-Portable.zip" -DestinationPath .\portable
+.\windows\Test-WindowsSignature.ps1 -SetupPath $setup -InstalledFolder "$env:LOCALAPPDATA\Snapario" -PortableFolder .\portable
+```
+
+Repeat the install, upgrade and interaction checks on these signed packages before publishing.

@@ -4,7 +4,7 @@
 
 [**Mac**](https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg) · [**Windows x64**](https://github.com/ugzv/snapario/releases/latest/download/Snapario-win-x64-Setup.exe) · [**Windows ARM64**](https://github.com/ugzv/snapario/releases/latest/download/Snapario-win-arm64-Setup.exe) · [snapario.com](https://snapario.com) · Free and open source
 
-Mac requires Apple silicon and macOS 26 or later. On Windows, choose x64 for Intel or AMD and ARM64 for Arm PCs. Windows may show an unknown publisher warning because the installers are unsigned.
+Mac requires Apple silicon and macOS 26 or later. On Windows, choose x64 for Intel or AMD and ARM64 for Arm PCs. Both Windows installers are signed by **Futuristica d.o.o.**
 
 <img src="site/assets/shelf.png" width="330" alt="The Snapario shelf while planning a trip to Lisbon: a loft on airbnb.com, stills from a YouTube video and a walk in Maps">
 
