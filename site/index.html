@@ -273,7 +273,7 @@
   </div>
 
     <ul class="ways wrap">
-      <li data-reveal><h3>Click what you want.</h3><p>Point at a button, a photo or a paragraph and Snapario finds its edges. Scroll to take more or less.</p></li>
+      <li data-reveal><h3>Click what you want.</h3><p>Point at a button, photo or paragraph. Scroll to take more or less. Hold <kbd>Space</kbd> and click to capture a window.</p></li>
       <li data-reveal><h3>Or drag roughly.</h3><p>The frame glides to a clean fit, with the same margin on every side where there is room. Hold <kbd>⌘</kbd> on Mac or <kbd>Ctrl</kbd> on Windows to drag freely.</p></li>
       <li data-reveal><h3>Or take several.</h3><p>Shift-click one thing after another, even on a second display. They arrive together, in the order you picked.</p></li>
       <li data-reveal><h3>Catch what won’t hold still.</h3><p>The whole screen freezes, so an open menu, a tooltip or one frame of a video stays put while you pick.</p></li>
@@ -307,7 +307,7 @@
         <li>Hold <kbd>⌘</kbd> on Mac or <kbd>Ctrl</kbd> on Windows and click pictures from any set to send them together</li>
         <li>Point at a picture and press <kbd>Space</kbd> for a closer look</li>
         <li>Recordings, downloads and any file you drop on it wait here too</li>
-        <li><span class="combo"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd></span> copies the newest set you haven’t used</li>
+        <li>Copy the newest set you haven’t used with a <a href="#keys">keyboard shortcut</a></li>
       </ul>
     </div>
     <div class="keep-scene" data-reveal>
@@ -442,28 +442,65 @@
       </li>
       <li class="tile tile-full" id="keys" data-keys data-reveal>
         <div class="tile-head">
-          <h3>Mac shortcuts</h3>
-          <p>Choose a shortcut to see the keys. On Windows, use Ctrl+Shift+3 for pictures and Ctrl+Shift+4 for video. Change any shortcut in Settings.</p>
+          <h3>Keyboard shortcuts</h3>
+          <p>Pick an action to see the keys. To change a shortcut, open <strong>Settings → Shortcuts</strong> in Snapario.</p>
+          <div class="key-platform" role="group" aria-label="Keyboard layout">
+            <label><input class="sr-only" type="radio" name="platform" value="mac" checked><span>Mac</span></label>
+            <label><input class="sr-only" type="radio" name="platform" value="windows"><span>Windows</span></label>
+          </div>
         </div>
-      <div class="keys-grid">
-        <div class="board" aria-hidden="true">
-          <div><i data-k="esc">esc</i><i>1</i><i>2</i><i data-k="3">3</i><i data-k="4">4</i><i>5</i><i>6</i></div>
-          <div><i class="w15">tab</i><i>Q</i><i>W</i><i>E</i><i>R</i><i>T</i></div>
-          <div><i class="w18">caps</i><i data-k="a">A</i><i data-k="s">S</i><i>D</i><i>F</i><i>G</i></div>
-          <div><i class="w23" data-k="shift">⇧</i><i>Z</i><i>X</i><i data-k="c">C</i><i>V</i><i>B</i></div>
-          <div><i>fn</i><i data-k="ctrl">⌃</i><i data-k="opt">⌥</i><i class="w13" data-k="cmd">⌘</i><i class="grow"></i></div>
+        <div class="keys-grid">
+          <div class="board" aria-hidden="true">
+            <div><i>esc</i><i>1</i><i>2</i><i>3</i><i>4</i><i>5</i><i>6</i></div>
+            <div><i class="w15">tab</i><i>Q</i><i>W</i><i>E</i><i>R</i><i>T</i></div>
+            <div><i class="w18">caps</i><i>A</i><i>S</i><i>D</i><i>F</i><i>G</i></div>
+            <div><i class="w23 mac-keys">⇧</i><i class="w23 win-keys">Shift</i><i>Z</i><i>X</i><i>C</i><i>V</i><i>B</i></div>
+            <div class="mac-keys"><i>fn</i><i>⌃</i><i>⌥</i><i class="w13">⌘</i><i class="grow"></i></div>
+            <div class="win-keys"><i class="w13">Ctrl</i><i>Win</i><i class="w13">Alt</i><i class="grow"></i></div>
+          </div>
+          <ul class="shortcuts">
+            <li><button type="button">
+              <span>Capture an area or window</span>
+              <span class="combo mac-keys"><kbd>⌘</kbd><kbd>3</kbd></span>
+              <span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>3</kbd></span>
+            </button></li>
+            <li><button type="button">
+              <span>Capture the whole screen</span>
+              <span class="combo mac-keys"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>3</kbd></span>
+              <span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>3</kbd></span>
+            </button></li>
+            <li><button type="button">
+              <span>Capture the same area again</span>
+              <span class="combo mac-keys"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>3</kbd></span>
+              <span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>2</kbd></span>
+            </button></li>
+            <li><button type="button">
+              <span>Start or stop recording</span>
+              <span class="combo mac-keys"><kbd>⌘</kbd><kbd>4</kbd></span>
+              <span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>4</kbd></span>
+            </button></li>
+            <li><button type="button">
+              <span>Record the whole screen</span>
+              <span class="combo mac-keys"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>4</kbd></span>
+              <span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>4</kbd></span>
+            </button></li>
+            <li><button type="button">
+              <span>Add notes to the latest picture</span>
+              <span class="combo mac-keys"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>A</kbd></span>
+              <span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>A</kbd></span>
+            </button></li>
+            <li><button type="button">
+              <span>Show or hide the shelf</span>
+              <span class="combo mac-keys"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>S</kbd></span>
+              <span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd></span>
+            </button></li>
+            <li><button type="button">
+              <span>Copy the newest unused set</span>
+              <span class="combo mac-keys"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd></span>
+              <span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>C</kbd></span>
+            </button></li>
+          </ul>
         </div>
-        <ul class="shortcuts">
-          <li><button type="button" data-lights="cmd 3"><span>Capture an area or window</span><span class="combo"><kbd>⌘</kbd><kbd>3</kbd></span></button></li>
-          <li><button type="button" data-lights="cmd shift 3"><span>Capture the whole screen</span><span class="combo"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>3</kbd></span></button></li>
-          <li><button type="button" data-lights="opt cmd 3"><span>Capture the last area or window again</span><span class="combo"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>3</kbd></span></button></li>
-          <li><button type="button" data-lights="cmd 4"><span>Select, start or stop recording</span><span class="combo"><kbd>⌘</kbd><kbd>4</kbd></span></button></li>
-          <li><button type="button" data-lights="cmd shift 4"><span>Record the whole screen</span><span class="combo"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>4</kbd></span></button></li>
-          <li><button type="button" data-lights="ctrl opt a"><span>Add notes to the latest picture</span><span class="combo"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>A</kbd></span></button></li>
-          <li><button type="button" data-lights="ctrl opt s"><span>Show or hide the shelf</span><span class="combo"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>S</kbd></span></button></li>
-          <li><button type="button" data-lights="ctrl opt c"><span>Copy the newest unused set</span><span class="combo"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd></span></button></li>
-        </ul>
-      </div>
       </li>
     </ul>
   </section>
@@ -472,7 +509,7 @@
   <section class="edit" id="edit" aria-labelledby="edit-title">
     <header class="head wrap" data-reveal>
       <h2 id="edit-title">Say it right on the picture.</h2>
-      <p>Click something and type. No window full of tools, and no guessing: what you see is what they’ll get.</p>
+      <p>Double-click a picture on the shelf to edit it. Click a detail to add a note, point to it with an arrow or cover a name before sharing.</p>
     </header>
     <div class="editor" data-editor role="group" aria-label="Try the picture editor">
       <div class="editor-top" aria-hidden="true"><span><svg class="ico"><use href="#i-undo"/></svg></span><span><svg class="ico"><use href="#i-more"/></svg></span><span><svg class="ico"><use href="#i-save"/></svg></span><b>Copy &amp; Close</b></div>
@@ -616,7 +653,7 @@
       <div>
         <p class="kicker">For developers</p>
         <h2>Ask about a screenshot.</h2>
-        <p>Connect your coding agent through MCP. Ask about a build error and it can read the screenshot, its source and your notes directly from the shelf.</p>
+        <p>Connect Claude Code, Codex or another coding agent through MCP. Ask about a build error and it can read the screenshot, its source and your notes directly from the shelf.</p>
         <p>Snapario matches terminal tabs to their folders, local pages to their servers and GitHub pages to cloned repositories. So your agent can find captures by project, and one click on the shelf shows you only that project.</p>
         <p>Rather paste it? Copy for Agent puts one screenshot on the clipboard with your notes on it and the background left off.</p>
         <div class="command">
@@ -625,7 +662,7 @@
           <button type="button" data-copy="mcp" hidden>Copy</button>
           <span class="sr-only" role="status" data-copy-status></span>
         </div>
-        <p>On Windows, open Settings → Advanced → Coding agents and choose Copy Command.</p>
+        <p>On Mac or Windows, open <strong>Settings → Advanced → Coding agents</strong> and choose <strong>Copy Command</strong>. Run it once in a terminal to connect Claude Code.</p>
       </div>
       <div>
         <div class="asks" role="group" aria-label="Things to say to your agent">
@@ -656,7 +693,7 @@
       <details name="faq"><summary>Does anything leave my computer?</summary><p>Snapario processes captures on your computer. Other apps can read the clipboard, and agents you connect can request shelf items. Snapario may contact websites to download their icons, and asks GitHub once a day for a new version. <a href="/privacy">How privacy works</a>.</p></details>
       <details name="faq"><summary>Does editing change my original?</summary><p>No. Notes, covers and backgrounds go on the copy you share, and a crop becomes a new picture. The original stays as it was, a full-size PNG.</p></details>
       <details name="faq"><summary>Can I leave out the details under a picture?</summary><p>Yes. Turn off the info strip under Background → Adjust for one picture, or in Settings → Sharing for all new ones. You can also keep the strip and hide only the Snapario logo.</p></details>
-      <details name="faq"><summary>Which AI assistants can read the shelf?</summary><p>An assistant that supports local MCP servers can run <code>Snapario mcp</code> on Mac or <code>snapario-mcp.exe</code> on Windows. You can also use Copy for Agent and paste a screenshot into a chat that accepts images.</p></details>
+      <details name="faq"><summary>Which AI assistants can read the shelf?</summary><p>Claude Code, Codex and other assistants that support local MCP servers can run <code>Snapario mcp</code> on Mac or <code>snapario-mcp.exe</code> on Windows. You can also use Copy for Agent and paste a screenshot into a chat that accepts images.</p></details>
       <details name="faq"><summary>Do ⌘3 and ⌘4 still work in my browser?</summary><p>Not while Snapario has them: they open its capture controls instead of switching tabs. To keep them for your browser, pick other keys in Settings → Shortcuts.</p></details>
       <details name="faq"><summary>What happens to captures I remove?</summary><p>Removing a Snapario capture or clipboard image moves it to the Trash. Automatic cleanup deletes these files a day after use and moves unused ones to the Trash after a week. Pin a set to skip cleanup. Files in other folders stay put.</p></details>
     </div>
