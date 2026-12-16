@@ -111,7 +111,7 @@
 }
 @media (max-width: 720px) {
   .notes-head { padding: 48px 0 28px; }
-  .notes-head h1 { font-size: clamp(39px, 9.6vw, 61px); }
+  .notes-head h1 { font-size: 8.5vw; }
   .photos { width: 31%; top: 35%; }
   .photos img { border-width: 2px; }
   .platforms { margin-top: 24px; }
