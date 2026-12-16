@@ -169,7 +169,7 @@ public static class Reading
         {
             (Width, Height) = (image.Width, image.Height);
             scale = (double)image.Width / size.Width;
-            rgba = image.RgbaBytes(Width, Height);
+            rgba = image.Pixels;
         }
 
         public static Page? Make(PixelImage image, Size size) => new(image, size);

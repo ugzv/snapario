@@ -123,7 +123,7 @@ static class ScreenShooter
         return new Shot(radius > 0 ? ClearCorners(image, radius * scale) : image, scale, radius > 0 ? radius : null);
     }
 
-    static PixelImage? Draw(IntPtr reference, int w, int h, Func<IntPtr, bool> paint)
+    static unsafe PixelImage? Draw(IntPtr reference, int w, int h, Func<IntPtr, bool> paint)
     {
         var header = new BITMAPINFOHEADER
         {
@@ -139,16 +139,8 @@ static class ScreenShooter
         var old = SelectObject(dc, bitmap);
         try
         {
-            if (!paint(dc)) return null;
-            var pixels = new byte[w * h * 4];
-            Marshal.Copy(bits, pixels, 0, pixels.Length);
-            // GDI gives blue, green, red and a meaningless alpha. The screen is opaque.
-            for (var i = 0; i < pixels.Length; i += 4)
-            {
-                (pixels[i], pixels[i + 2]) = (pixels[i + 2], pixels[i]);
-                pixels[i + 3] = 255;
-            }
-            return new PixelImage(w, h, pixels);
+            if (bits == IntPtr.Zero || !paint(dc)) return null;
+            return PixelImage.FromBgrx(w, h, new ReadOnlySpan<byte>((void*)bits, checked(w * h * 4)));
         }
         finally
         {

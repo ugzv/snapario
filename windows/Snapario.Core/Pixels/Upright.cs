@@ -35,20 +35,39 @@ public static class Upright
         catch (UnauthorizedAccessException) { return null; }
     }
 
+    internal static SKBitmap? Decode(SKCodec codec, int? limit)
+    {
+        var info = codec.Info;
+        var longest = Math.Max(info.Width, info.Height);
+        if (limit is > 0 && limit < longest && codec.EncodedFormat == SKEncodedImageFormat.Jpeg)
+        {
+            // JPEG decodes in eighths. Round up so the final resize never has to enlarge a preview.
+            var scale = (float)Math.Ceiling(8d * limit.Value / longest) / 8;
+            var size = codec.GetScaledDimensions(scale);
+            if (size.Width < info.Width && Math.Max(size.Width, size.Height) >= limit
+                && SKBitmap.Decode(codec, info.WithSize(size)) is { } preview) return preview;
+        }
+        return SKBitmap.Decode(codec);
+    }
+
     internal static PixelImage? Read(SKCodec codec, int? limit)
     {
-        using var stored = SKBitmap.Decode(codec);
+        using var stored = Decode(codec, limit);
         if (stored is null) return null;
+        // Let Skia share the decoded pixels when wrapping them in an image.
+        stored.SetImmutable();
         var origin = codec.EncodedOrigin;
         var side = OnItsSide(origin);
-        int w = side ? stored.Height : stored.Width, h = side ? stored.Width : stored.Height;
+        var info = codec.Info;
+        int w = side ? info.Height : info.Width, h = side ? info.Width : info.Height;
         double scale = limit is int l && Math.Max(w, h) > l ? (double)l / Math.Max(w, h) : 1;
         int ow = Math.Max(1, (int)Math.Round(w * scale)), oh = Math.Max(1, (int)Math.Round(h * scale));
         if (origin == SKEncodedOrigin.TopLeft && scale == 1) return PixelImage.From(stored);
         using var source = SKImage.FromBitmap(stored);
         return PixelImage.Draw(ow, oh, canvas =>
         {
-            canvas.Scale((float)scale);
+            // Odd source dimensions may have rounded differently in the decoder.
+            canvas.Scale((float)ow / (side ? stored.Height : stored.Width), (float)oh / (side ? stored.Width : stored.Height));
             canvas.SetMatrix(canvas.TotalMatrix.PreConcat(Turn(origin, stored.Width, stored.Height)));
             canvas.DrawImage(source, 0, 0, PixelImage.Sampling(Quality.High));
         });

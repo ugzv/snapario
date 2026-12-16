@@ -8,7 +8,6 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
 using SkiaSharp;
 using Snapario.Core;
-using System.Runtime.InteropServices.WindowsRuntime;
 using Windows.UI;
 using static Snapario.Platform.Native;
 
@@ -18,17 +17,7 @@ namespace Snapario.Notes;
 static class NoteViews
 {
     /// <summary>A picture XAML can show, or null for none.</summary>
-    public static WriteableBitmap? ToBitmap(PixelImage? image)
-    {
-        if (image is null) return null;
-        var bitmap = new WriteableBitmap(image.Width, image.Height);
-        // PixelImage is premultiplied red, green, blue, alpha; the bitmap wants blue first.
-        var bgra = (byte[])image.Pixels.Clone();
-        for (var i = 0; i < bgra.Length; i += 4) (bgra[i], bgra[i + 2]) = (bgra[i + 2], bgra[i]);
-        using (var stream = bitmap.PixelBuffer.AsStream()) stream.Write(bgra, 0, bgra.Length);
-        bitmap.Invalidate();
-        return bitmap;
-    }
+    public static WriteableBitmap? ToBitmap(PixelImage? image) => image is null ? null : Shelf.Bitmaps.From(image);
 
     /// <summary>Asks for a picture file. Null when none was chosen. The window in front is its owner.</summary>
     public static async Task<string?> PickPicture()

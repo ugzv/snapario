@@ -262,7 +262,7 @@ sealed class SetRow : Grid
         }
         var cancel = folding = new CancellationTokenSource();
         var queue = App.Current!.Queue;
-        _ = Task.Run(() => ThumbnailCache.Similar(items)).ContinueWith(task =>
+        _ = Task.Run(() => ThumbnailCache.Similar(items, cancel.Token), cancel.Token).ContinueWith(task =>
         {
             if (!task.IsCompletedSuccessfully) return;
             queue.TryEnqueue(() =>

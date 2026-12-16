@@ -192,6 +192,25 @@ public class GrouperTests
     }
 
     [Fact]
+    public void StackingOnlyReadsPicturesThatCanMatchAndReadsEachOnce()
+    {
+        var first = Item(0, size: 400);
+        var second = Item(1, size: 400);
+        var third = Item(2, size: 400);
+        var other = Item(3, size: 800);
+        var privateShot = Item(4, size: 800);
+        privateShot.AwaitingCheck = true;
+        var reads = new HashSet<Guid>();
+        var stacked = Grouper.Stacked([first, second, third, other, privateShot], item =>
+        {
+            Assert.True(reads.Add(item.Id));
+            return [42];
+        });
+        Assert.True(stacked.SetEquals([first.Id, second.Id]));
+        Assert.True(reads.SetEquals([first.Id, second.Id, third.Id]));
+    }
+
+    [Fact]
     public void VisualStackKeepsDistinctOrAnnotatedShotsAndTheNewestCopy()
     {
         var first = Item(0, size: 400);

@@ -150,6 +150,7 @@ sealed class EditorContent : Grid
     readonly EditorActions actions;
     readonly EditorBar bar;
     bool started, detached, drawing, siteIcon;
+    Request? rendered;
 
     ShelfStore Store => model.Store;
 
@@ -231,6 +232,8 @@ sealed class EditorContent : Grid
             close();
             return;
         }
+        // The store can change export settings and assets independently of the editor.
+        rendered = null;
         model.FollowHidden(saved.Hidden);
         model.Follow(saved.Frame);
         RefreshIcon();
@@ -275,21 +278,21 @@ sealed class EditorContent : Grid
         drawing = true;
         try
         {
-            Request? done = null;
             while (!detached)
             {
                 var now = Wanted();
-                if (done is not null && now.Same(done)) break;
+                if (rendered is not null && now.Same(rendered)) break;
+                rendered = now;
                 var options = await Store.Exports.Presentation(now.Item);
                 var made = await Task.Run(() => Build(now, options));
-                done = now;
-                if (made is null) continue;
-                if (detached)
+                if (detached || rendered is null || !now.Same(Wanted()))
                 {
-                    made.Dispose();
-                    break;
+                    made?.Dispose();
+                    rendered = null;
+                    continue;
                 }
                 picture.Stage = made;
+                if (made is null) { rendered = null; break; }
             }
         }
         finally { drawing = false; }
@@ -298,6 +301,7 @@ sealed class EditorContent : Grid
     static Stage? Build(Request now, Annotator.Options options)
     {
         var item = now.Item;
+        if (item.AwaitingCheck == true) return null;
         if (!now.Bare && Annotator.Stage(item, options, now.Pixels) is { } made)
             return new Stage(made.Image, item.Covered, made.Place);
         return Redactor.Picture(item.Url, item.Covered) is { } plain ? new Stage(plain, item.Covered) : null;

@@ -139,6 +139,11 @@ public static class Annotator
     {
         var bare = item;
         bare.Markers = null;
+        // A plain editor preview needs only the screen resolution. Zoom requests the original.
+        // Covers, cutouts, and decorated frames still use their original pixel coordinates.
+        if (longSide is > 0 and < int.MaxValue && example is null && bare.Kind == ShelfItem.Kinds.Image
+            && !HasAdditions(bare, options))
+            return Upright.Image(bare.Url, longSide) is { } preview ? (preview, new Rect(0, 0, 1, 1)) : null;
         return Finish(bare, options, example, longSide) is { } done ? (done.Image, done.Place) : null;
     }
 
@@ -147,12 +152,12 @@ public static class Annotator
         if (item.AwaitingCheck == true || (example ?? Upright.Image(item.Url)) is not { } image) return null;
         var markers = item.Markers ?? [];
         double width = image.Width, height = image.Height;
-        var layout = new NoteLayout(markers, image, width, height, FinishedScale(item, options), item.ShowsNumbers);
         if (Redactor.Hiding(item.Covered, image) is not { } covered) return null;
         var result = covered;
         var place = new Rect(0, 0, 1, 1);
         if (markers.Length != 0)
         {
+            var layout = new NoteLayout(markers, image, width, height, FinishedScale(item, options), item.ShowsNumbers);
             using var bitmap = covered.ToBitmap();
             using (var canvas = new SKCanvas(bitmap)) Draw(layout, markers, canvas, new Size(width, height));
             if (PixelImage.From(bitmap) is not { } marked) return null;

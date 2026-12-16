@@ -4,6 +4,30 @@ namespace Snapario.Core.Tests;
 
 public class PixelsTests
 {
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    [InlineData(7)]
+    public void CaptureKeepsEveryPixelAndIgnoresTheUnusedWindowsAlphaByte(int width)
+    {
+        var source = new byte[width * 3 * 4];
+        new Random(11).NextBytes(source);
+        var rgba = PixelImage.FromBgrx(width, 3, source).Pixels;
+        for (int i = 0; i < rgba.Length; i += 4)
+            Assert.Equal(new byte[] { source[i + 2], source[i + 1], source[i], 255 }, rgba[i..(i + 4)]);
+    }
+
+    [Fact]
+    public void WindowsPreviewSwapsRedAndBlueWithoutChangingTheOriginalOrAlpha()
+    {
+        var image = new PixelImage(2, 1, [80, 16, 4, 100, 1, 2, 250, 255]);
+        var output = new byte[8];
+        image.CopyBgra(output);
+        Assert.Equal(new byte[] { 4, 16, 80, 100, 250, 2, 1, 255 }, output);
+        Assert.Equal(new byte[] { 80, 16, 4, 100, 1, 2, 250, 255 }, image.Pixels);
+        Assert.Throws<ArgumentException>(() => image.CopyBgra(new byte[4]));
+    }
+
     /// <summary>A PNG of 8 by 8 black pixels, stored the way the named kind of picture stores them.</summary>
     static byte[] Stored(string kind)
     {

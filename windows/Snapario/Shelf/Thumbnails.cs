@@ -17,33 +17,33 @@ static class Bitmaps
     /// <summary>A picture XAML can draw. Use it from the UI thread.</summary>
     public static WriteableBitmap From(PixelImage image)
     {
-        var bitmap = new WriteableBitmap(Math.Max(image.Width, 1), Math.Max(image.Height, 1));
-        var rgba = image.Pixels;
-        var bgra = new byte[rgba.Length];
-        for (var i = 0; i + 3 < rgba.Length; i += 4)
-        {
-            bgra[i] = rgba[i + 2];
-            bgra[i + 1] = rgba[i + 1];
-            bgra[i + 2] = rgba[i];
-            bgra[i + 3] = rgba[i + 3];
-        }
-        bgra.CopyTo(bitmap.PixelBuffer);
-        bitmap.Invalidate();
+        var bitmap = new WriteableBitmap(image.Width, image.Height);
+        Update(bitmap, image.CopyBgra);
         return bitmap;
+    }
+
+    /// <summary>Fill the WinUI buffer while its stream keeps the pixels alive.</summary>
+    public static unsafe void Update(WriteableBitmap bitmap, Action<Span<byte>> fill)
+    {
+        var length = checked(bitmap.PixelWidth * bitmap.PixelHeight * 4);
+        using var stream = bitmap.PixelBuffer.AsStream();
+        if (stream is UnmanagedMemoryStream memory && memory.Length - memory.Position >= length)
+            fill(new Span<byte>(memory.PositionPointer, length));
+        else
+        {
+            // A projected stream can hide its backing memory.
+            var bytes = new byte[length];
+            fill(bytes);
+            stream.Write(bytes);
+        }
+        bitmap.Invalidate();
     }
 
     /// <summary>A picture for the drag preview, which Windows takes as a software bitmap.</summary>
     public static SoftwareBitmap Software(PixelImage image)
     {
-        var rgba = image.Pixels;
-        var bgra = new byte[rgba.Length];
-        for (var i = 0; i + 3 < rgba.Length; i += 4)
-        {
-            bgra[i] = rgba[i + 2];
-            bgra[i + 1] = rgba[i + 1];
-            bgra[i + 2] = rgba[i];
-            bgra[i + 3] = rgba[i + 3];
-        }
+        var bgra = GC.AllocateUninitializedArray<byte>(image.Pixels.Length);
+        image.CopyBgra(bgra);
         return SoftwareBitmap.CreateCopyFromBuffer(bgra.AsBuffer(), BitmapPixelFormat.Bgra8, image.Width, image.Height, BitmapAlphaMode.Premultiplied);
     }
 
@@ -289,11 +289,12 @@ sealed class ThumbnailCache
     }
 
     /// <summary>Compare a small, low-pass version in memory. Never read a protected original.</summary>
-    public static HashSet<Guid> Similar(IReadOnlyList<ShelfItem> items)
+    public static HashSet<Guid> Similar(IReadOnlyList<ShelfItem> items, CancellationToken cancel)
     {
-        var samples = new Dictionary<Guid, byte[]>();
-        foreach (var item in items.Where(i => i.CanStack))
-            if (Upright.Image(item.Url, 96)?.RgbaBytes(32, 32, Quality.High) is byte[] sample) samples[item.Id] = sample;
-        return Grouper.Stacked(items, samples);
+        return Grouper.Stacked(items, item =>
+        {
+            cancel.ThrowIfCancellationRequested();
+            return Upright.Image(item.Url, 96)?.RgbaBytes(32, 32, Quality.High);
+        });
     }
 }

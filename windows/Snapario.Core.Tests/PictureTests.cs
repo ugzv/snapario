@@ -57,6 +57,20 @@ public class PictureTests : IDisposable
     }
 
     [Fact]
+    public void PlainEditorUsesScreenPixelsButKeepsTheOriginalForZoomAndExport()
+    {
+        var item = Marked();
+        item.Frame = new CaptureFrame { Footer = false };
+        var preview = Annotator.Stage(item, Sharing, longSide: 240)!.Value;
+        Assert.Equal(new Size(240, 120), preview.Image.Size);
+        Assert.Equal(new Rect(0, 0, 1, 1), preview.Place);
+        Assert.Equal(Page().Size, Annotator.Stage(item, Sharing)!.Value.Image.Size);
+        Assert.Equal(Page().Size, Annotator.Render(item, Sharing)!.Value.Image.Size);
+        item.AwaitingCheck = true;
+        Assert.Null(Annotator.Stage(item, Sharing, longSide: 240));
+    }
+
+    [Fact]
     public void DefaultStylePreviewUsesAnInMemorySampleAndLimitsTheCanvas()
     {
         var sample = Page();

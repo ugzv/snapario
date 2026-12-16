@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Runtime.Intrinsics;
 using SkiaSharp;
 
 namespace Snapario.Core;
@@ -20,7 +22,7 @@ public sealed class PixelImage
     public PixelImage(int width, int height, byte[] pixels)
     {
         if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width));
-        if (pixels.Length != width * height * 4) throw new ArgumentException("Wrong pixel count", nameof(pixels));
+        if (pixels.Length != (long)width * height * 4) throw new ArgumentException("Wrong pixel count", nameof(pixels));
         (Width, Height, Pixels) = (width, height, pixels);
     }
 
@@ -38,6 +40,35 @@ public sealed class PixelImage
     }
 
     public SKImage ToSkImage() => SKImage.FromPixelCopy(Info(Width, Height), Pixels);
+
+    /// <summary>Copy a top-down Windows screen bitmap, replacing its unused fourth byte with opaque alpha.</summary>
+    public static PixelImage FromBgrx(int width, int height, ReadOnlySpan<byte> source)
+    {
+        if (source.Length != checked(width * height * 4)) throw new ArgumentException("Wrong bitmap size", nameof(source));
+        var pixels = GC.AllocateUninitializedArray<byte>(source.Length);
+        // Convert four pixels at a time as they leave GDI, without a second full-screen pass.
+        var input = MemoryMarshal.Cast<byte, Vector128<byte>>(source);
+        var output = MemoryMarshal.Cast<byte, Vector128<byte>>(pixels.AsSpan());
+        var order = Vector128.Create((byte)2, 1, 0, 3, 6, 5, 4, 7, 10, 9, 8, 11, 14, 13, 12, 15);
+        var alpha = Vector128.Create(0xff000000u).AsByte();
+        for (var i = 0; i < input.Length; i++)
+            output[i] = Vector128.Shuffle(input[i], order) | alpha;
+        for (var i = input.Length * 16; i < pixels.Length; i += 4)
+        {
+            pixels[i] = source[i + 2];
+            pixels[i + 1] = source[i + 1];
+            pixels[i + 2] = source[i];
+            pixels[i + 3] = 255;
+        }
+        return new PixelImage(width, height, pixels);
+    }
+
+    /// <summary>Copy straight to Windows' premultiplied BGRA layout.</summary>
+    public void CopyBgra(Span<byte> destination)
+    {
+        if (destination.Length != Pixels.Length) throw new ArgumentException("Wrong bitmap size", nameof(destination));
+        SKSwizzle.SwapRedBlue(destination, Pixels, Pixels.Length / 4);
+    }
 
     /// <summary>The pixels of any Skia bitmap, turned into this layout.</summary>
     public static PixelImage? From(SKBitmap bitmap)
@@ -66,15 +97,18 @@ public sealed class PixelImage
     /// A new picture drawn by <paramref name="draw"/> on a clear canvas, counted from the top
     /// left. CoreGraphics counts from the bottom left: flip y when porting drawing code.
     /// </summary>
-    public static PixelImage Draw(int width, int height, Action<SKCanvas> draw)
+    public static unsafe PixelImage Draw(int width, int height, Action<SKCanvas> draw)
     {
-        using var bitmap = new SKBitmap(Info(width, height));
-        using (var canvas = new SKCanvas(bitmap))
+        if (width <= 0 || height <= 0) throw new ArgumentOutOfRangeException(nameof(width));
+        // Draw into the final zero-filled array. Keep it pinned only while the surface is alive.
+        var pixels = new byte[checked(width * height * 4)];
+        fixed (byte* address = pixels)
         {
-            canvas.Clear(SKColors.Transparent);
-            draw(canvas);
+            using var surface = SKSurface.Create(Info(width, height), (IntPtr)address, width * 4);
+            draw(surface.Canvas);
+            surface.Canvas.Flush();
         }
-        return From(bitmap)!;
+        return new PixelImage(width, height, pixels);
     }
 
     /// <summary>The picture drawn at this size and read as numbers, like CGImage.rgbaBytes.</summary>

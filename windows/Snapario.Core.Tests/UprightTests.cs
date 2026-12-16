@@ -8,9 +8,11 @@ public class UprightTests
     static byte[] Jpeg(int width, int height, int orientation)
     {
         using var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Opaque));
-        bitmap.Erase(SKColors.Gray);
+        bitmap.Erase(SKColors.Red);
+        bitmap.Erase(SKColors.Blue, new SKRectI(0, height / 2, width, height));
         using var image = SKImage.FromBitmap(bitmap);
-        var plain = image.Encode(SKEncodedImageFormat.Jpeg, 90).ToArray();
+        using var encoded = image.Encode(SKEncodedImageFormat.Jpeg, 90);
+        var plain = encoded.ToArray();
         // An Exif block holding one entry, the orientation, as little-endian TIFF.
         byte[] exif =
         [
@@ -20,6 +22,26 @@ public class UprightTests
             0x00, 0x00, 0x00, 0x00,
         ];
         return [.. plain[..2], .. exif, .. plain[2..]];
+    }
+
+    [Theory]
+    [InlineData(96)]
+    [InlineData(311)]
+    public void RotatedPhotoPreviewSkipsFullDecodeWithoutShrinkingOrClipping(int side)
+    {
+        var data = Jpeg(1441, 1921, 6);
+        using var stream = new SKMemoryStream(data);
+        using var codec = SKCodec.Create(stream);
+        using var decoded = Upright.Decode(codec, side)!;
+        Assert.InRange(decoded.Height, side, 960);
+        using var next = new SKMemoryStream(data);
+        using var source = SKCodec.Create(next);
+        var preview = Upright.Read(source, side)!;
+        Assert.Equal((side, (int)Math.Round(side * 1441d / 1921)), (preview.Width, preview.Height));
+        Assert.True(preview.ColorAt(0, 0).B > 0.9);
+        Assert.True(preview.ColorAt(preview.Width - 1, preview.Height - 1).R > 0.9);
+        var full = PixelImage.Decode(data)!;
+        Assert.Equal((1921, 1441), (full.Width, full.Height));
     }
 
     /// Prevents hidden boxes landing beside the text on a photo stored on its side, which left

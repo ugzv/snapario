@@ -99,7 +99,7 @@ public static class ScreenBoxes
         var scale = image.Width >= (int)size.Width * 2 ? 2 : 1;
         int width = (int)size.Width * scale, height = (int)size.Height * scale;
         if (!(width > 2 * scale && height > 2 * scale)) return [];
-        var rgba = image.RgbaBytes(width, height, Quality.High);
+        var rgba = width == image.Width && height == image.Height ? image.Pixels : image.RgbaBytes(width, height, Quality.High);
         return FindIn(rgba, width, height, scale);
     }
 

@@ -208,24 +208,37 @@ public static class Grouper
     /// Hide only redundant thumbnails, never files. Compare each neighbour with
     /// the visible one so gradual changes cannot disappear into the stack.
     /// </summary>
-    public static HashSet<Guid> Stacked(IReadOnlyList<ShelfItem> items, IReadOnlyDictionary<Guid, byte[]> samples)
+    public static HashSet<Guid> Stacked(IReadOnlyList<ShelfItem> items, IReadOnlyDictionary<Guid, byte[]> samples) =>
+        Stacked(items, item => samples.GetValueOrDefault(item.Id));
+
+    public static HashSet<Guid> Stacked(IReadOnlyList<ShelfItem> items, Func<ShelfItem, byte[]?> sample)
     {
         ShelfItem? kept = null;
+        byte[]? previous = null;
         var folded = new HashSet<Guid>();
-        foreach (var item in items.Reverse())
+        for (var index = items.Count - 1; index >= 0; index--)
         {
-            if (!(item.CanStack && kept is ShelfItem other && other.CanStack && !DifferentSources(item, other)
-                  && item.PixelWidth == other.PixelWidth && item.PixelHeight == other.PixelHeight
-                  && samples.TryGetValue(item.Id, out var a) && samples.TryGetValue(other.Id, out var b)
-                  && a.Length != 0 && a.Length == b.Length))
+            var item = items[index];
+            byte[]? current = null;
+            if (item.CanStack && kept is ShelfItem other && other.CanStack && !DifferentSources(item, other)
+                && item.PixelWidth == other.PixelWidth && item.PixelHeight == other.PixelHeight)
             {
-                kept = item;
-                continue;
+                // A sample may require decoding a large file. Keep only the last visible one.
+                current = sample(item) ?? [];
+                previous ??= sample(other) ?? [];
+                if (current.Length > 0 && current.Length == previous.Length)
+                {
+                    var difference = 0;
+                    for (var i = 0; i < current.Length; i++) difference += Math.Abs(current[i] - previous[i]);
+                    if (difference <= current.Length * 2)
+                    {
+                        folded.Add(item.Id);
+                        continue;
+                    }
+                }
             }
-            var difference = 0;
-            for (var i = 0; i < a.Length; i++) difference += Math.Abs(a[i] - b[i]);
-            if (difference <= a.Length * 2) folded.Add(item.Id);
-            else kept = item;
+            kept = item;
+            previous = current;
         }
         return folded;
     }

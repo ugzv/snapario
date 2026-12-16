@@ -6,7 +6,6 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using SkiaSharp;
 using Microsoft.UI.Xaml.Media.Imaging;
-using System.Runtime.InteropServices.WindowsRuntime;
 using Snapario.Core;
 using Windows.System;
 using Field = Microsoft.UI.Xaml.Controls.TextBox;
@@ -55,7 +54,8 @@ sealed class EditorPicture : UserControl
     readonly MarkupModel model;
     readonly PictureZoom zoom;
     readonly ImageBrush canvas = new() { Stretch = Stretch.Fill };
-    SKBitmap? pixels;
+    SKBitmap? backdrop;
+    (Guid Stage, double Scale, Rect Room, Rect Picture, bool Clipped)? drawnBackdrop;
     bool paintPending;
     XamlRoot? display;
     readonly Layer overlay = new();
@@ -263,13 +263,13 @@ sealed class EditorPicture : UserControl
         display = null;
         if (paintPending) CompositionTarget.Rendering -= Paint;
         paintPending = false;
-        pixels?.Dispose();
-        pixels = null;
+        backdrop?.Dispose();
+        backdrop = null;
+        drawnBackdrop = null;
         canvas.ImageSource = null;
     }
 
-    // Copy premultiplied BGRA pixels into WinUI’s own bitmap. The SkiaSharp WinUI control needs
-    // an extra native library that fails to load on a clean Windows install.
+    // Marks change with the pointer. The image and its blurred shadow usually stay still.
     void Paint(object? sender, object args)
     {
         CompositionTarget.Rendering -= Paint;
@@ -282,33 +282,48 @@ sealed class EditorPicture : UserControl
         var scale = display.RasterizationScale;
         var width = Math.Max(1, (int)Math.Round(ActualWidth * scale));
         var height = Math.Max(1, (int)Math.Round(ActualHeight * scale));
-        if (pixels is null || pixels.Width != width || pixels.Height != height || canvas.ImageSource is not WriteableBitmap bitmap)
+        if (backdrop is null || backdrop.Width != width || backdrop.Height != height || canvas.ImageSource is not WriteableBitmap bitmap)
         {
-            pixels?.Dispose();
-            pixels = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+            backdrop?.Dispose();
+            backdrop = new SKBitmap(width, height, SKColorType.Bgra8888, SKAlphaType.Premul);
+            drawnBackdrop = null;
             canvas.ImageSource = bitmap = new WriteableBitmap(width, height);
         }
-        using var sk = new SKCanvas(pixels);
-        sk.Clear(SKColors.Transparent);
-        sk.Scale((float)scale);
-        Draw(sk);
-        sk.Flush();
-        using var stream = bitmap.PixelBuffer.AsStream();
-        stream.Write(pixels.GetPixelSpan());
-        bitmap.Invalidate();
-    }
-
-    void Draw(SKCanvas sk)
-    {
         var (room, picture, marks) = Frames();
-        // A zoomed picture stays inside its room. At full view nothing is cut, so a note near the
-        // picture's edge can still stick out.
-        if (zoom.ShownScale > 1) sk.ClipRect(new SKRect((float)room.MinX, (float)room.MinY, (float)room.MaxX, (float)room.MaxY));
-        DrawPicture(sk, picture);
-        sk.Save();
-        sk.Translate((float)marks.X, (float)marks.Y);
-        DrawMarks(sk, marks.Size);
-        sk.Restore();
+        var clipped = zoom.ShownScale > 1;
+        var key = (stage.Id, scale, room, picture, clipped);
+        if (drawnBackdrop != key)
+        {
+            using var background = new SKCanvas(backdrop);
+            background.Clear(SKColors.Transparent);
+            Prepare(background);
+            DrawPicture(background, picture);
+            background.Flush();
+            drawnBackdrop = key;
+        }
+
+        Shelf.Bitmaps.Update(bitmap, PaintMarks);
+
+        void Prepare(SKCanvas sk)
+        {
+            sk.Scale((float)scale);
+            // Only clip when zoomed in. Notes can extend beyond a picture at full view.
+            if (clipped) sk.ClipRect(new SKRect((float)room.MinX, (float)room.MinY, (float)room.MaxX, (float)room.MaxY));
+        }
+
+        unsafe void PaintMarks(Span<byte> destination)
+        {
+            backdrop.GetPixelSpan().CopyTo(destination);
+            fixed (byte* address = destination)
+            {
+                using var layer = SKSurface.Create(backdrop.Info, (IntPtr)address, width * 4);
+                var sk = layer.Canvas;
+                Prepare(sk);
+                sk.Translate((float)marks.X, (float)marks.Y);
+                DrawMarks(sk, marks.Size);
+                sk.Flush();
+            }
+        }
     }
 
     void DrawPicture(SKCanvas sk, Rect picture)
