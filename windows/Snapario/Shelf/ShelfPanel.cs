@@ -6,7 +6,6 @@ using Microsoft.Win32;
 using Snapario.Core;
 using Snapario.Platform;
 using Windows.Graphics;
-using Windows.UI.ViewManagement;
 using static Snapario.Platform.Native;
 
 namespace Snapario.Shelf;
@@ -23,7 +22,7 @@ sealed class ShelfPanel
     readonly ShelfLayout layout = new();
     Window? window;
     ShelfView? view;
-    Animator.Job? motion;
+    Animator.Job? motion, pendingFit;
     SetRow? hoveredRow;
 
     /// <summary>How far from the pointer the window's corner lands.</summary>
@@ -199,6 +198,8 @@ sealed class ShelfPanel
     internal void BeginHandMove()
     {
         if (window is null) return;
+        motion?.Cancel();
+        if (view is not null) view.Root.Opacity = 1;
         var at = window.AppWindow.Position;
         handMoveFrom = new Core.Point(at.X, at.Y);
         ReleaseCapture();
@@ -311,8 +312,9 @@ sealed class ShelfPanel
     {
         contentSize = size;
         if (window is null) return;
+        pendingFit?.Cancel();
         if (!IsShown || size.Width * Ui.Scale > Frame.Width || size.Height * Ui.Scale > Frame.Height) ApplyContentSize();
-        else Animator.After(Settle, ApplyContentSize);
+        else pendingFit = Animator.After(Settle, ApplyContentSize);
     }
 
     /// <summary>Resizes to the content while keeping the top edge in place, or the bottom one for a shelf that sits on it.</summary>
@@ -402,11 +404,11 @@ sealed class ShelfPanel
             target = beside;
         else
             target = Corner(area, size, screen.Scale);
-        var start = target.Offset(0, rise);
+        var start = anchoredBottom ? target.Offset(rise, 0) : target.Offset(0, rise);
 
         var root = view.Root;
         root.Opacity = 0;
-        var animated = new UISettings().AnimationsEnabled;
+        var animated = !Capture.Calm.On;
         var moving = window!;
         moving.Place(animated ? start : target);
         moving.ShowQuietly();
@@ -416,11 +418,19 @@ sealed class ShelfPanel
             root.Opacity = 1;
             return;
         }
+        var last = moving.AppWindow.Position;
+        var rising = true;
         motion = Animator.Run(0.2, t =>
         {
             var eased = Ease.Out(t);
             root.Opacity = eased;
-            moving.AppWindow.Move(new PointInt32((int)Math.Round(start.X + (target.X - start.X) * eased), (int)Math.Round(start.Y + (target.Y - start.Y) * eased)));
+            // A new row or a change of display can move the shelf during the fade. Don't undo it.
+            if (!rising) return;
+            var next = new PointInt32((int)Math.Round(start.X + (target.X - start.X) * eased), (int)Math.Round(start.Y + (target.Y - start.Y) * eased));
+            if (next.X == last.X && next.Y == last.Y) return;
+            var current = moving.AppWindow.Position;
+            rising = current.X == last.X && current.Y == last.Y;
+            if (rising) moving.AppWindow.Move(last = next);
         });
     }
 
@@ -473,7 +483,7 @@ sealed class ShelfPanel
         var from = root.Opacity;
         var to = fading ? 0.55 : 1;
         motion?.Cancel();
-        motion = Animator.Run(fading ? 0.6 : 0.12, t => root.Opacity = from + (to - from) * t);
+        motion = Animator.Run(fading ? 0.6 : 0.12, t => root.Opacity = from + (to - from) * Ease.InOut(t));
     }
 
     public void Hide()

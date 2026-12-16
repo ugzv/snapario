@@ -50,7 +50,8 @@ sealed class FlightCard : IDisposable
         {
             static double L(double x, double y, double u) => x + (y - x) * u;
             static Rect R(Rect x, Rect y, double u) => new(L(x.X, y.X, u), L(x.Y, y.Y, u), Math.Max(L(x.Width, y.Width, u), 0), Math.Max(L(x.Height, y.Height, u), 0));
-            static SKColor C(SKColor x, SKColor y, double u) => new((byte)L(x.Red, y.Red, u), (byte)L(x.Green, y.Green, u), (byte)L(x.Blue, y.Blue, u), (byte)L(x.Alpha, y.Alpha, u));
+            static byte Channel(byte a, byte b, double u) => (byte)Math.Clamp(L(a, b, u), 0, 255);
+            static SKColor C(SKColor x, SKColor y, double u) => new(Channel(x.Red, y.Red, u), Channel(x.Green, y.Green, u), Channel(x.Blue, y.Blue, u), Channel(x.Alpha, y.Alpha, u));
             return new Look
             {
                 Frame = R(a.Frame, b.Frame, t),
@@ -82,12 +83,13 @@ sealed class FlightCard : IDisposable
     readonly Rect area, whole;
     readonly Stopwatch clock = Stopwatch.StartNew();
     readonly List<Segment> segments = [];
-    readonly Animator.Job master;
-    Look look;
+    Animator.Job? master;
+    Look look, landing;
     double rotation, pressed = 1, shrunk = 1, opacity = 1;
     Rect? rippleOver;
-    double rippleStart = -1;
+    double rippleStart = -1, takeoff = -1;
     SKColor rippleColor;
+    readonly List<(Point At, double Birth, double Radius, SKColor Tint)> motes = [];
     Shining? shine;
     bool disposed;
     double heldScale, heldCorner;
@@ -114,15 +116,17 @@ sealed class FlightCard : IDisposable
             EdgeColor = SKColors.White,
             ShadeColor = SKColors.Black,
         };
-        // One clock for every motion, so the card is drawn once for each frame.
-        master = Animator.Run(120, _ => Tick(), null);
         Render();
     }
 
     double Now => clock.Elapsed.TotalSeconds;
 
-    void Play(double seconds, Func<double, double> ease, Action<double> apply, Action? done = null) =>
+    void Play(double seconds, Func<double, double> ease, Action<double> apply, Action? done = null)
+    {
         segments.Add(new Segment { Start = Now, Length = Math.Max(seconds, 0.001), Ease = ease, Apply = apply, Done = done });
+        // Wake once per flight stage. A slow save leaves the lifted card still, without redrawing it.
+        if (master is null || master.Over) master = Animator.Run(2, t => { if (t > 0) Tick(); });
+    }
 
     /// <summary>Changes the card to <paramref name="to"/> over <paramref name="seconds"/>.</summary>
     void Morph(Look to, double seconds, Func<double, double> ease)
@@ -145,6 +149,12 @@ sealed class FlightCard : IDisposable
         }
         segments.RemoveAll(s => s.Over);
         Render();
+        if (segments.Count == 0 && (shine is null || now - shine.Start >= ShineTime)
+            && (rippleStart < 0 || now - rippleStart >= SetDownTime + LeaveTime))
+        {
+            master?.Cancel();
+            master = null;
+        }
     }
 
     // MARK: Motion
@@ -178,15 +188,17 @@ sealed class FlightCard : IDisposable
     /// </summary>
     public double Fly(Rect cell, Rect shown, SKColor edgeColor)
     {
+        segments.Clear();
+        takeoff = Now;
         var from = look;
         var start = from.Frame.Center;
         var end = cell.Center;
         var distance = start.DistanceTo(end);
         // Longer the farther it goes, or a flight across a wide screen reads as a jump.
-        var seconds = Math.Min(0.42 + distance / 10_000 / scale * 1, 0.65);
+        var seconds = Math.Min(0.42 + distance / 10_000 / scale, 0.65);
         // Slow off the mark, quick across, soft into the box.
         var glide = Ease.Curve(0.45, 0, 0.2, 1);
-        var to = new Look
+        landing = new Look
         {
             Frame = cell, Picture = shown, Corner = CellCorner * scale, Edge = Math.Max(0.5 * scale, 1), EdgeColor = edgeColor,
             ShadeColor = SKColors.Black, Shade = 0.14, Blur = 1.5 * scale, Drop = 0.5 * scale,
@@ -194,11 +206,26 @@ sealed class FlightCard : IDisposable
         // Replaces the straight line with one that comes down on the cell from above.
         var rise = Math.Min(150 * scale, distance * 0.3);
         var control = new Point(start.X + (end.X - start.X) * 0.75, Math.Min(start.Y, end.Y) - rise);
+        if (shine is not null)
+        {
+            // Spread the motes over the middle of the arc, even when frames are skipped.
+            var count = Math.Min(75, (int)(distance / (10 * scale)));
+            for (var i = 0; i < count; i++)
+            {
+                var age = 0.18 + 0.62 * i / count;
+                var progress = glide(age);
+                var x = Quadratic(start.X, control.X, end.X, progress);
+                var y = Quadratic(start.Y, control.Y, end.Y, progress);
+                var at = new Point(x + 13 * scale * Math.Sin(i * 5), y + 13 * scale * Math.Cos(i * 7));
+                var tint = i % 7 == 0 ? SKColors.White : i % 2 == 0 ? shine.First : shine.Second;
+                motes.Add((at, takeoff + age * seconds, (1.5 + i % 4 * 0.5) * scale, tint));
+            }
+        }
         var lean = Math.Max(-0.09, Math.Min((start.X - end.X) / (6000 * scale), 0.09));
         var swing = Ease.InOut;
         Play(seconds, glide, u =>
         {
-            var now = Look.Lerp(from, to, u);
+            var now = Look.Lerp(from, landing, u);
             var x = Quadratic(start.X, control.X, end.X, u);
             var y = Quadratic(start.Y, control.Y, end.Y, u);
             now.Frame = new Rect(x - now.Frame.Width / 2, y - now.Frame.Height / 2, now.Frame.Width, now.Frame.Height);
@@ -217,8 +244,15 @@ sealed class FlightCard : IDisposable
     static double Quadratic(double a, double control, double b, double u) => (1 - u) * (1 - u) * a + 2 * (1 - u) * u * control + u * u * b;
 
     /// <summary>Pressed into its place as it arrives, with a ripple round the cell that shows where it went.</summary>
-    public void SetDown(SKColor ripple)
+    public void SetDown(Rect cell, Rect shown, SKColor ripple)
     {
+        // The shelf can reflow during a flight. Start the ripple at the live thumbnail,
+        // even if the desktop skipped the final frame on the way there.
+        segments.Clear();
+        look = landing;
+        look.Frame = cell;
+        look.Picture = shown;
+        rotation = 0;
         Play(SetDownTime, t => t, t =>
         {
             // Four keys, evenly spaced: 1, 0.94, 1.02, 1.
@@ -251,10 +285,10 @@ sealed class FlightCard : IDisposable
     sealed class Shining
     {
         public double Start;
-        public SKColor First, Second;
+        public SKColor First, Accent, Second;
         public Point From, To, Way;
         public double Length, Width;
-        public List<(Rect Box, SKColor Color)> Found = [];
+        public List<(Rect Box, SKColor Color, double Delay)> Found = [];
         public SKPath[] Ways = [];
     }
 
@@ -262,7 +296,7 @@ sealed class FlightCard : IDisposable
     /// Light runs from the hand to the far corner, and what was found in the picture shows as it
     /// passes. A bright trail runs round the picture's edge both ways.
     /// </summary>
-    public void Shine(Release release, SKColor first, SKColor second)
+    public void Shine(Release release, SKColor[] colors)
     {
         // Where the capture sits in the picture, counting from the picture's top left.
         var place = new Rect(area.X - whole.X, area.Y - whole.Y, area.Width, area.Height);
@@ -274,15 +308,16 @@ sealed class FlightCard : IDisposable
         var way = new Point((to.X - from.X) / length, (to.Y - from.Y) / length);
         var shining = new Shining
         {
-            Start = Now, First = first, Second = second, From = from, To = to, Way = way, Length = length,
+            Start = Now, First = colors[0], Accent = colors[1], Second = colors[2], From = from, To = to, Way = way, Length = length,
             // As wide as it needs to be to read as light and not as a line.
-            Width = Math.Max(140 * scale, length * 0.5),
+            Width = Math.Max(120 * scale, length * 0.4),
         };
-        foreach (var thing in release.Things ?? [])
+        foreach (var thing in (release.Things ?? []).OrderByDescending(r => r.Area).Take(24))
         {
             var box = new Rect(place.X + thing.X, place.Y + thing.Y, thing.Width, thing.Height).Inset(-2 * scale, -2 * scale);
             var along = (box.MidX - from.X) * way.X + (box.MidY - from.Y) * way.Y;
-            shining.Found.Add((box, along < length / 2 ? first : second));
+            var delay = 0.8 * Math.Pow(Math.Clamp(along / length, 0, 1), 1.3);
+            shining.Found.Add((box, delay < 0.3 ? shining.First : shining.Second, delay));
         }
         shining.Ways = Ways(place.Inset(-1 * scale, -1 * scale), from, heldCorner / heldScale + 1 * scale);
         shine = shining;
@@ -343,17 +378,44 @@ sealed class FlightCard : IDisposable
         var reach = new Rect(frame.MidX - reachX, frame.MidY - reachY, reachX * 2, reachY * 2);
         var margin = look.Blur * 1.6 + Math.Abs(look.Drop) + 4 * scale;
         if (rippleOver is Rect ripple) reach = reach.Union(ripple.Inset(-(Spread + 4) * scale, -(Spread + 4) * scale));
-        if (shine is not null) margin = Math.Max(margin, 6 * scale);
+        if (shine is not null && Now - shine.Start < ShineTime) margin = Math.Max(margin, 16 * scale);
+        // Keep the bitmap local to the moving card, even across a wide display.
+        var now = Now;
+        var tail = 210 * scale;
+        foreach (var mote in motes)
+        {
+            if (now < mote.Birth || now - mote.Birth >= 0.4 || mote.At.DistanceTo(frame.Center) >= tail) continue;
+            reach = reach.Union(new Rect(mote.At.X - 4 * scale, mote.At.Y - 4 * scale, 8 * scale, 8 * scale));
+        }
         var window = reach.Inset(-margin, -margin);
         int x = (int)Math.Floor(window.X), y = (int)Math.Floor(window.Y);
         int w = Math.Max(1, (int)Math.Ceiling(window.MaxX) - x), h = Math.Max(1, (int)Math.Ceiling(window.MaxY) - y);
-        var image = PixelImage.Draw(w, h, canvas =>
+        layer.Draw(w, h, x, y, rippleOver is null ? opacity : 1, canvas =>
         {
             canvas.Translate(-x, -y);
+            if (motes.Count > 0)
+            {
+                using var paint = new SKPaint { IsAntialias = true };
+                foreach (var mote in motes)
+                {
+                    if (now < mote.Birth) continue;
+                    var strength = Math.Min(1 - (now - mote.Birth) / 0.4, 2 * (1 - mote.At.DistanceTo(frame.Center) / tail));
+                    if (strength <= 0) continue;
+                    paint.Color = mote.Tint.WithAlpha((byte)(210 * strength));
+                    canvas.DrawCircle((float)mote.At.X, (float)mote.At.Y, (float)(mote.Radius * strength), paint);
+                }
+            }
             Ripple(canvas);
-            Card(canvas, scaleNow);
+            if (rippleOver is not null && opacity < 1)
+            {
+                if (opacity <= 0) return;
+                using var fade = new SKPaint { Color = SKColors.White.WithAlpha((byte)(255 * opacity)) };
+                canvas.SaveLayer(fade);
+                Card(canvas, scaleNow);
+                canvas.Restore();
+            }
+            else Card(canvas, scaleNow);
         });
-        layer.Show(image, x, y, Math.Clamp(opacity, 0, 1));
     }
 
     static SKRect Box(Rect r) => new((float)r.X, (float)r.Y, (float)r.MaxX, (float)r.MaxY);
@@ -374,6 +436,9 @@ sealed class FlightCard : IDisposable
             Color = rippleColor.WithAlpha((byte)(255 * 0.9 * (1 - grow))),
         };
         canvas.DrawRoundRect(Box(box.Inset(scale, scale)), corner, corner, paint);
+        var age = Now - rippleStart;
+        Glint(canvas, over.MaxX + 2 * scale, over.MinY - 2 * scale, 14 * scale, shine?.First ?? rippleColor, (age - 0.02) / 0.4);
+        Glint(canvas, over.MinX - 2 * scale, over.MaxY + scale, 9 * scale, shine?.Second ?? rippleColor, (age - 0.1) / 0.34);
     }
 
     void Card(SKCanvas canvas, double scaleNow)
@@ -386,7 +451,7 @@ sealed class FlightCard : IDisposable
         canvas.Scale((float)scaleNow);
         canvas.Translate((float)-frame.MidX, (float)-frame.MidY);
         var corner = (float)Math.Min(Math.Max(look.Corner, 0.1), Math.Min(frame.Width, frame.Height) / 2);
-        var shape = new SKRoundRect(Box(frame), corner, corner);
+        using var shape = new SKRoundRect(Box(frame), corner, corner);
 
         // The shadow, which the clip on the picture would cut off.
         if (look.Shade > 0 && look.Blur + look.Drop > 0)
@@ -394,11 +459,14 @@ sealed class FlightCard : IDisposable
             using var shadow = new SKPaint
             {
                 IsAntialias = true,
-                Color = SKColors.Black,
-                ImageFilter = SKImageFilter.CreateDropShadowOnly(
-                    0, (float)look.Drop, (float)(look.Blur / 2), (float)(look.Blur / 2), look.ShadeColor.WithAlpha((byte)(255 * look.Shade))),
+                Color = look.ShadeColor.WithAlpha((byte)(255 * look.Shade)),
             };
+            using var blur = SKMaskFilter.CreateBlur(SKBlurStyle.Normal, (float)(look.Blur / 2));
+            shadow.MaskFilter = blur;
+            canvas.Save();
+            canvas.Translate(0, (float)look.Drop);
             canvas.DrawRoundRect(shape, shadow);
+            canvas.Restore();
         }
 
         canvas.Save();
@@ -425,6 +493,21 @@ sealed class FlightCard : IDisposable
             if (!inner.IsNull) canvas.DrawRoundRect(Box(inner), Math.Max(corner - (float)look.Edge / 2, 0), Math.Max(corner - (float)look.Edge / 2, 0), edge);
         }
 
+        if (shine is not null)
+        {
+            var alpha = Math.Clamp((Now - shine.Start) / 0.16, 0, 1) * (takeoff < 0 ? 1 : Math.Max(0, 1 - (Now - takeoff) / 0.24));
+            if (alpha > 0)
+            {
+                using var sweep = SKShader.CreateSweepGradient(new SKPoint((float)frame.MidX, (float)frame.MidY),
+                    [shine.First, SKColors.White, shine.Accent, shine.Second, SKColors.White, shine.First]);
+                using var aura = new SKPaint
+                {
+                    IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = (float)(2 * scale),
+                    Shader = sweep, Color = SKColors.White.WithAlpha((byte)(alpha * 255)),
+                };
+                canvas.DrawRoundRect(shape, aura);
+            }
+        }
         if (shine is not null && Now - shine.Start < ShineTime)
         {
             canvas.Save();
@@ -455,29 +538,51 @@ sealed class FlightCard : IDisposable
         canvas.Translate((float)at.X, (float)at.Y);
         canvas.RotateDegrees(angle);
         using (var shader = Gradient(
-            [shining.First.WithAlpha(0), shining.First.WithAlpha((byte)(255 * 0.28)), new SKColor(255, 255, 255, (byte)(255 * 0.4)),
-                shining.Second.WithAlpha((byte)(255 * 0.28)), shining.Second.WithAlpha(0)], null, SKShaderTileMode.Clamp))
+            [shining.First.WithAlpha(0), shining.First.WithAlpha(41), SKColors.White.WithAlpha(87),
+                shining.Second.WithAlpha(41), shining.Second.WithAlpha(0)], null, SKShaderTileMode.Clamp))
         using (var paint = new SKPaint { Shader = shader })
             canvas.DrawRect(band, paint);
         canvas.Restore();
 
-        // Seen only where the light is, so it reads along the lines.
-        if (shining.Found.Count == 0) return;
-        canvas.SaveLayer(null);
-        foreach (var (box, color) in shining.Found)
+        // A brief outline as the light reaches each object. This also avoids a full-size mask.
+        using var spot = new SKPaint { IsAntialias = true };
+        using var line = new SKPaint { IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = (float)(1.2 * scale * whole.Width / look.Picture.Width) };
+        foreach (var (box, color, delay) in shining.Found)
         {
-            using var spot = new SKPaint { IsAntialias = true, Color = color };
-            var round = (float)Math.Min(5 * scale, box.Height / 3);
+            var strength = Flash((t - delay) * ShineTime / 0.3);
+            if (strength <= 0) continue;
+            var round = (float)Math.Min(6 * scale, box.Height / 3);
+            spot.Color = color.WithAlpha((byte)(33 * strength));
+            line.Color = SKColors.White.WithAlpha((byte)(230 * strength));
             canvas.DrawRoundRect(Box(box), round, round, spot);
+            canvas.DrawRoundRect(Box(box), round, round, line);
         }
+    }
+
+    static double Flash(double t) => Math.Clamp(Math.Min(t / 0.25, (1 - t) / 0.45), 0, 1);
+
+    static void Glint(SKCanvas canvas, double x, double y, double size, SKColor color, double t)
+    {
+        if (t <= 0 || t >= 1) return;
+        var u = Ease.Out(t);
+        var alpha = (byte)(255 * Flash(u));
+        float r = (float)(size * (0.5 - 0.4 * Math.Abs(2 * u - 1)));
         canvas.Save();
-        canvas.Translate((float)at.X, (float)at.Y);
-        canvas.RotateDegrees(angle);
-        // Nothing is seen outside the band, so the mask covers everything and is clear beyond its own edges.
-        using (var mask = Gradient([SKColors.Black.WithAlpha(0), SKColors.Black.WithAlpha((byte)(255 * 0.55)), SKColors.Black.WithAlpha(0)], [0, 0.6f, 0.85f], SKShaderTileMode.Decal))
-        using (var keep = new SKPaint { Shader = mask, BlendMode = SKBlendMode.DstIn })
-            canvas.DrawRect(SKRect.Create(-20000, -20000, 40000, 40000), keep);
-        canvas.Restore();
+        canvas.Translate((float)x, (float)y);
+        canvas.RotateRadians((float)(0.7 * (u - 0.5)));
+        using var star = new SKPath();
+        star.MoveTo(0, r);
+        star.QuadTo(0, 0, r, 0);
+        star.QuadTo(0, 0, 0, -r);
+        star.QuadTo(0, 0, -r, 0);
+        star.QuadTo(0, 0, 0, r);
+        star.Close();
+        using var paint = new SKPaint { Color = SKColors.White.WithAlpha(alpha), IsAntialias = true };
+        canvas.DrawPath(star, paint);
+        paint.Style = SKPaintStyle.Stroke;
+        paint.StrokeWidth = (float)(size / 13);
+        paint.Color = color.WithAlpha(alpha);
+        canvas.DrawPath(star, paint);
         canvas.Restore();
     }
 
@@ -490,6 +595,13 @@ sealed class FlightCard : IDisposable
     /// </summary>
     void Rim(SKCanvas canvas, Shining shining, double t)
     {
+        var unit = scale * whole.Width / look.Picture.Width;
+        var dx = shining.From.X < shining.To.X ? -4 * unit : 4 * unit;
+        var dy = shining.From.Y < shining.To.Y ? -4 * unit : 4 * unit;
+        Glint(canvas, shining.From.X + dx, shining.From.Y + dy, 18 * unit, shining.First, t);
+        Glint(canvas, shining.To.X - dx, shining.From.Y + dy, 13 * unit, shining.Accent, (t - 0.2) / 0.8);
+        Glint(canvas, shining.From.X + dx, shining.To.Y - dy, 11 * unit, shining.First, (t - 0.35) / 0.65);
+        Glint(canvas, shining.To.X - dx, shining.To.Y - dy, 21 * unit, shining.Second, (t - 0.55) / 0.45);
         var colors = new[] { shining.First, shining.Second };
         for (var i = 0; i < shining.Ways.Length; i++)
         {
@@ -531,7 +643,7 @@ sealed class FlightCard : IDisposable
     {
         if (disposed) return;
         disposed = true;
-        master.Cancel();
+        master?.Cancel();
         picture.Dispose();
         foreach (var way in shine?.Ways ?? []) way.Dispose();
         layer.Dispose();

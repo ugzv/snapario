@@ -124,14 +124,14 @@ sealed class SetRow : Grid
         this.panel = panel;
         this.layout = layout;
         this.now = now;
-        CornerRadius = new CornerRadius(12);
+        CornerRadius = new CornerRadius(14);
         BorderThickness = new Thickness(1);
         HorizontalAlignment = HorizontalAlignment.Stretch;
 
         clear = Chrome.Pill("Clear", () => store.Remove(Group.Items.Select(i => i.Id).ToList()));
         clear.HorizontalAlignment = HorizontalAlignment.Right;
         clear.VerticalAlignment = VerticalAlignment.Top;
-        clear.Margin = new Thickness(0, 8, 8, 0);
+        clear.Margin = new Thickness(0, 7, 7, 0);
         clear.Visibility = Visibility.Collapsed;
 
         content.Children.Add(header);
@@ -226,8 +226,8 @@ sealed class SetRow : Grid
     {
         selection = store.Selected;
         dragging = store.Dragging.Count > 0;
-        Background = Ui.Ink(Ui.Dark ? 0.085 : 0.055);
-        BorderBrush = WholeSetTargeted ? Brand.OrangeBrush(0.65) : Ui.Ink(Ui.Dark ? 0.06 : 0.025);
+        Background = Ui.Ink(Ui.Dark ? 0.08 : 0.05);
+        BorderBrush = WholeSetTargeted ? Brand.OrangeBrush(0.65) : Ui.Ink(Ui.Dark ? 0.03 : 0);
         var items = Visible;
         UpdateHeader();
         UpdateContent(items);
@@ -362,8 +362,8 @@ sealed class SetRow : Grid
         // Room for "Clear", so it never covers the text.
         header.Padding = new Thickness(0, 0, ShowsClear ? 52 : 0, 0);
         UIElement icon;
-        if (group.IsPinned) icon = Ui.Glyph(ShelfGlyphs.Pin, 14, Brand.OrangeBrush());
-        else if (MixedApps) icon = new Grid { Width = 16, Height = 16, Children = { Ui.Glyph(ShelfGlyphs.Stack, 14, Ui.Ink(0.55)) } };
+        if (group.IsPinned) icon = Ui.Art(ShelfGlyphs.Pin, 16, Brand.OrangeBrush());
+        else if (MixedApps) icon = Ui.Art(ShelfGlyphs.Stack, 16, Ui.Ink(0.55));
         else icon = new SourceIcon(group.Items[0]) { Opacity = group.IsUsed ? 0.6 : 1 };
         ((FrameworkElement)icon).VerticalAlignment = VerticalAlignment.Center;
         header.Children.Add(icon);
@@ -378,8 +378,8 @@ sealed class SetRow : Grid
     Grid Heading(string? origin)
     {
         var line = new Grid { ColumnSpacing = 5, VerticalAlignment = VerticalAlignment.Center };
-        var quiet = Ui.Ink(0.62);
-        var title = Ui.Text(Title, 13, FontWeights.SemiBold, Ui.Ink(group.IsUsed ? 0.65 : 0.85));
+        var quiet = Ui.Ink(Ui.Dark ? 0.64 : 0.57);
+        var title = Ui.Text(Title, 13, FontWeights.SemiBold, group.IsUsed ? quiet : Ui.Ink(Ui.Dark ? 0.76 : 0.64));
         title.TextTrimming = TextTrimming.CharacterEllipsis;
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var column = 1;
@@ -390,16 +390,20 @@ sealed class SetRow : Grid
             Grid.SetColumn((FrameworkElement)part, column++);
             line.Children.Add(part);
         }
+        void Dot() => Part(new Microsoft.UI.Xaml.Shapes.Ellipse
+        {
+            Width = 2, Height = 2, Fill = quiet, VerticalAlignment = VerticalAlignment.Center,
+        });
         if (origin is not null)
         {
-            Part(Ui.Text("·", 12, null, quiet));
-            var site = Ui.Text(origin, 12, null, quiet);
+            Dot();
+            var site = Ui.Text(origin, 12, FontWeights.Medium, quiet);
             site.TextTrimming = TextTrimming.CharacterEllipsis;
             site.MaxWidth = 130;
             Part(site);
         }
-        Part(Ui.Text("·", 12, null, quiet));
-        Part(Ui.Text(Age, 12, null, quiet));
+        Dot();
+        Part(Ui.Text(Age, 12, FontWeights.Medium, quiet));
         return line;
     }
 

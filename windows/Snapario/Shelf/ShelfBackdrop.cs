@@ -40,11 +40,11 @@ sealed class ShelfBackdrop : SystemBackdrop
         if (configuration is null || root is null) return;
         var dark = root.ActualTheme == ElementTheme.Dark;
         configuration.Theme = dark ? SystemBackdropTheme.Dark : SystemBackdropTheme.Light;
-        var tint = dark ? Color.FromArgb(255, 31, 31, 35) : Color.FromArgb(255, 242, 242, 246);
+        var tint = dark ? Color.FromArgb(255, 32, 32, 34) : Color.FromArgb(255, 239, 239, 240);
         if (controller is not null)
         {
             controller.TintColor = controller.FallbackColor = tint;
-            controller.TintOpacity = 0.7f;
+            controller.TintOpacity = 0.72f;
         }
         else if (root is Panel host) host.Background = new SolidColorBrush(tint);
     }

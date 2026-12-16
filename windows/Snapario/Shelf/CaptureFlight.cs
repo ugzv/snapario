@@ -1,7 +1,7 @@
 using SkiaSharp;
 using Snapario.Core;
 using Snapario.Platform;
-using Windows.UI.ViewManagement;
+using Snapario.Capture;
 using static Snapario.Platform.Native;
 
 namespace Snapario.Shelf;
@@ -44,7 +44,7 @@ sealed class CaptureFlight
     /// </summary>
     public static CaptureFlight? Lift(PixelImage image, double scale, Rect area, Release? from = null)
     {
-        if (!Opening.Shows(ShelfItem.Sources.Snapario) || !Setting.On(Setting.Flight) || !new UISettings().AnimationsEnabled) return null;
+        if (!Opening.Shows(ShelfItem.Sources.Snapario) || !Setting.On(Setting.Flight) || Calm.On) return null;
         // The picture can be larger than the area, as a window capture with wallpaper round it is.
         var size = new Size(image.Width, image.Height);
         var middle = area.Center;
@@ -55,7 +55,7 @@ sealed class CaptureFlight
         var card = new FlightCard(layer, image, area, whole, screen.Scale, from?.Corner ?? 0);
         var colors = Glow(image);
         card.Lift(colors[0]);
-        if (from is not null) card.Shine(from, colors[0], colors[1]);
+        if (from is not null) card.Shine(from, colors);
         return new CaptureFlight(card, layer, screen, size);
     }
 
@@ -76,6 +76,7 @@ sealed class CaptureFlight
         {
             await Task.Delay(Settle);
             // No place to land when the shelf was closed or scrolled away, or is on another display.
+            if (Calm.On) return;
             if (item is ShelfItem landing && panel.PlaceOf(landing.Id) is Rect cell && screen.Bounds.Intersects(cell))
             {
                 // Above the shelf, which came up after this window did.
@@ -84,7 +85,8 @@ sealed class CaptureFlight
                 var edge = Ui.Dark ? new SKColor(255, 255, 255, 38) : new SKColor(0, 0, 0, 38);
                 var flying = card.Fly(cell, Cells.Frame(shape, cell.Size), edge);
                 await Task.Delay(TimeSpan.FromSeconds(flying));
-                card.SetDown(new SKColor(Brand.Orange.R, Brand.Orange.G, Brand.Orange.B));
+                if (panel.PlaceOf(landing.Id) is not Rect target || !screen.Bounds.Intersects(target)) return;
+                card.SetDown(target, Cells.Frame(shape, target.Size), new SKColor(Brand.Orange.R, Brand.Orange.G, Brand.Orange.B));
                 await Task.Delay(TimeSpan.FromSeconds(FlightCard.SetDownTime));
                 // The cell comes back under the card before the card goes, so it never blinks.
                 Arrived(store, landing.Id);
@@ -99,19 +101,21 @@ sealed class CaptureFlight
         }
         finally
         {
-            if (item is ShelfItem done) Arrived(store, done.Id);
+            if (item is ShelfItem done && store.Arriving.Contains(done.Id)) Arrived(store, done.Id);
             card.Dispose();
         }
     }
 
     static void Arrived(ShelfStore store, Guid id) => store.Arriving = store.Arriving.Where(a => a != id).ToList();
 
-    /// <summary>The two strongest hues in the picture, as light. One without colour gets Snapario's own.</summary>
+    /// <summary>Carry the distance between the picture's two strongest hues one step further, as on Mac.</summary>
     static SKColor[] Glow(PixelImage image)
     {
         const int side = 48;
         var palette = new AdaptivePalette(image.RgbaBytes(side, side), side);
-        var hues = palette.Intensity < 0.15 ? new[] { 0.045, 0.93 } : [palette.Hue, palette.Secondary];
+        var step = palette.Secondary - palette.Hue;
+        var next = palette.Secondary + step - Math.Round(step);
+        var hues = palette.Intensity < 0.15 ? new[] { 0.045, 0.93, 0.76 } : [palette.Hue, palette.Secondary, next - Math.Floor(next)];
         return hues.Select(h => SKColor.FromHsv((float)(h * 360), 80, 100)).ToArray();
     }
 }

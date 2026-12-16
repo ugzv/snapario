@@ -61,10 +61,9 @@ sealed class FirstThatFits : Panel
 sealed class ItemCell : Grid
 {
     static readonly ThemeShadow ShadowStyle = new();
-    static readonly Windows.UI.ViewManagement.UISettings Preferences = new();
     readonly ShelfStore store;
     ShelfItem item;
-    bool ringed, lifted, showsSource;
+    bool ringed, lifted, showsSource, used;
     /// <summary>The preview last made for this cell.</summary>
     Made? made;
     int generation;
@@ -75,7 +74,7 @@ sealed class ItemCell : Grid
     readonly Image image = new() { Stretch = Stretch.Fill, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     readonly Grid marks = new();
     readonly Canvas dots = new() { IsHitTestVisible = false };
-    readonly Border ring = new() { IsHitTestVisible = false };
+    readonly Border ring = new() { IsHitTestVisible = false, BorderBrush = Brand.OrangeBrush(), BorderThickness = new Thickness(2), Opacity = 0 };
 
     public ShelfItem Item => item;
     /// <summary>The picture's shape and true size, which the row's layout reads.</summary>
@@ -84,6 +83,7 @@ sealed class ItemCell : Grid
     public ItemCell(ShelfItem item, ShelfStore store, double corner = 7)
     {
         this.item = item;
+        used = item.UsedAt is not null;
         this.store = store;
         IsHitTestVisible = false;
         CornerRadius = new CornerRadius(corner);
@@ -96,6 +96,7 @@ sealed class ItemCell : Grid
         Children.Add(picture);
         Children.Add(marks);
         Children.Add(dots);
+        Children.Add(new Border { BorderBrush = Ui.Ink(0.10), BorderThickness = new Thickness(0.5), CornerRadius = CornerRadius });
         Children.Add(ring);
         SizeChanged += (_, _) => { PlaceImage(); PlaceDots(); CenterLift(); };
         made = Cached();
@@ -109,7 +110,8 @@ sealed class ItemCell : Grid
         var changed = !item.Equals(next);
         var file = item.Url != next.Url || item.AwaitingCheck != next.AwaitingCheck || !item.Covered.SequenceEqual(next.Covered);
         item = next;
-        var states = this.ringed != ringed || this.lifted != lifted || this.showsSource != showsSource;
+        var liftChanged = this.lifted != lifted;
+        var states = this.ringed != ringed || liftChanged || this.showsSource != showsSource;
         (this.ringed, this.lifted, this.showsSource) = (ringed, lifted, showsSource);
         if (file)
         {
@@ -122,6 +124,7 @@ sealed class ItemCell : Grid
         }
         if (changed || states || file) Apply(force: changed || file);
         else Refresh();
+        if (liftChanged) Lift();
     }
 
     /// <summary>Checks the preview when the shelf reopens, and dims items in flight.</summary>
@@ -266,8 +269,7 @@ sealed class ItemCell : Grid
 
     static Border Mark(string glyph, string? word, bool round)
     {
-        var icon = Ui.Glyph(glyph, 10, Ui.White());
-        icon.FontWeight = FontWeights.Bold;
+        var icon = Ui.Art(glyph, 12, Ui.White());
         var chip = Chip(icon, round);
         if (word is not null)
         {
@@ -328,7 +330,15 @@ sealed class ItemCell : Grid
             fits.Children.Add(Mark(ShelfGlyphs.Check, null, round: true));
             ToolTipService.SetToolTip(fits, "Used in a copy, paste, drag or agent request");
             marks.Children.Add(fits);
+            if (!used && !Capture.Calm.On)
+            {
+                var visual = ElementCompositionPreview.GetElementVisual(fits);
+                fits.SizeChanged += (_, e) => visual.CenterPoint = new Vector3((float)e.NewSize.Width, 0, 0);
+                visual.Scale = new Vector3(0.4f, 0.4f, 1);
+                Spring(visual, 1, 350, 0.45f);
+            }
         }
+        used = item.UsedAt is not null;
     }
 
     void Apply(bool force)
@@ -340,15 +350,17 @@ sealed class ItemCell : Grid
             BuildMarks();
             PlaceDots();
         }
-        ring.BorderBrush = ringed ? Brand.OrangeBrush() : Ui.Ink(0.10);
-        ring.BorderThickness = new Thickness(ringed ? 2 : 0.5);
+        if (ring.Opacity != (ringed ? 1 : 0))
+        {
+            ring.OpacityTransition = Capture.Calm.On ? null : new ScalarTransition { Duration = TimeSpan.FromMilliseconds(120) };
+            ring.Opacity = ringed ? 1 : 0;
+        }
         // What a screen reader says for it, and what the click-through check finds it by.
         AutomationProperties.SetAutomationId(image, "item");
         AutomationProperties.SetName(image, item.Title ?? System.IO.Path.GetFileName(item.Url));
         Refresh();
         Canvas.SetZIndex(this, lifted ? 1 : 0);
         Translation = new Vector3(0, 0, lifted ? 12 : 4);
-        Lift();
     }
 
     // The pointer is on this thumbnail, so it rises a little.
@@ -363,15 +375,21 @@ sealed class ItemCell : Grid
         var visual = ElementCompositionPreview.GetElementVisual(this);
         CenterLift();
         var scale = lifted ? (float)Cells.Lift : 1f;
-        if (!Preferences.AnimationsEnabled)
+        if (Capture.Calm.On)
         {
+            visual.StopAnimation("Scale");
             visual.Scale = new Vector3(scale, scale, 1);
             return;
         }
+        Spring(visual, scale, 220, 0.3f);
+    }
+
+    static void Spring(Microsoft.UI.Composition.Visual visual, float scale, int milliseconds, float bounce)
+    {
         var spring = visual.Compositor.CreateSpringVector3Animation();
         spring.FinalValue = new Vector3(scale, scale, 1);
-        spring.DampingRatio = 0.7f;
-        spring.Period = TimeSpan.FromMilliseconds(55);
+        spring.DampingRatio = 1 - bounce;
+        spring.Period = TimeSpan.FromMilliseconds(milliseconds);
         visual.StartAnimation("Scale", spring);
     }
 }

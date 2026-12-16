@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using SkiaSharp;
 using Snapario.Core;
 using static Snapario.Platform.Native;
 
@@ -38,24 +39,36 @@ sealed class LayeredWindow : IDisposable
     /// <summary>Shows <paramref name="image"/> (premultiplied, as PixelImage is) at <paramref name="x"/>, <paramref name="y"/> on the desktop, in pixels, at this opacity.</summary>
     public void Show(PixelImage image, int x, int y, double opacity = 1)
     {
+        using var source = image.ToSkImage();
+        Draw(image.Width, image.Height, x, y, opacity, canvas => canvas.DrawImage(source, 0, 0));
+    }
+
+    /// <summary>Draw straight into Windows' top-down bitmap. No full-size copies or pixel swaps on the UI thread.</summary>
+    public void Draw(int width, int height, int x, int y, double opacity, Action<SKCanvas> draw)
+    {
+        if (Handle == IntPtr.Zero || width <= 0 || height <= 0 || width > int.MaxValue / 4 / height) return;
         var screen = GetDC(IntPtr.Zero);
+        if (screen == IntPtr.Zero) return;
         var dc = CreateCompatibleDC(screen);
-        var header = new BITMAPINFOHEADER
-        {
-            biSize = Marshal.SizeOf<BITMAPINFOHEADER>(),
-            biWidth = image.Width,
-            biHeight = -image.Height,
-            biPlanes = 1,
-            biBitCount = 32,
-        };
-        var bitmap = CreateDIBSection(screen, ref header, 0, out var bits, IntPtr.Zero, 0);
-        var old = SelectObject(dc, bitmap);
+        IntPtr bitmap = IntPtr.Zero, old = IntPtr.Zero;
         try
         {
-            var bgra = (byte[])image.Pixels.Clone();
-            for (var i = 0; i < bgra.Length; i += 4) (bgra[i], bgra[i + 2]) = (bgra[i + 2], bgra[i]);
-            Marshal.Copy(bgra, 0, bits, bgra.Length);
-            var size = new SIZE { cx = image.Width, cy = image.Height };
+            if (dc == IntPtr.Zero) return;
+            var header = new BITMAPINFOHEADER
+            {
+                biSize = Marshal.SizeOf<BITMAPINFOHEADER>(),
+                biWidth = width, biHeight = -height, biPlanes = 1, biBitCount = 32,
+            };
+            bitmap = CreateDIBSection(screen, ref header, 0, out var bits, IntPtr.Zero, 0);
+            if (bitmap == IntPtr.Zero || bits == IntPtr.Zero) return;
+            old = SelectObject(dc, bitmap);
+            if (old == IntPtr.Zero) return;
+            using var surface = SKSurface.Create(new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Premul), bits, width * 4);
+            if (surface is null) return;
+            var canvas = surface.Canvas;
+            canvas.Clear(SKColors.Transparent);
+            draw(canvas);
+            var size = new SIZE { cx = width, cy = height };
             var place = new POINT { X = x, Y = y };
             var origin = new POINT();
             var blend = new BLENDFUNCTION { BlendOp = 0, SourceConstantAlpha = (byte)Math.Clamp(opacity * 255, 0, 255), AlphaFormat = 1 };
@@ -64,9 +77,9 @@ sealed class LayeredWindow : IDisposable
         }
         finally
         {
-            SelectObject(dc, old);
-            DeleteObject(bitmap);
-            DeleteDC(dc);
+            if (old != IntPtr.Zero) SelectObject(dc, old);
+            if (bitmap != IntPtr.Zero) DeleteObject(bitmap);
+            if (dc != IntPtr.Zero) DeleteDC(dc);
             ReleaseDC(IntPtr.Zero, screen);
         }
     }

@@ -1,5 +1,6 @@
 using System.Diagnostics;
-using System.Runtime.InteropServices;
+using Microsoft.UI.Xaml.Media;
+using Snapario.Capture;
 using Microsoft.UI.Dispatching;
 
 namespace Snapario.Shelf;
@@ -52,8 +53,8 @@ static class Ease
 }
 
 /// <summary>
-/// Runs motion at the display's rate. A thread waits for each frame of the desktop compositor and
-/// asks the UI thread to step every running animation. Use it from the UI thread.
+/// Runs the shelf's motions together on the next WinUI frame. A timer covers a flight over
+/// the desktop while there is no XAML window to draw.
 /// </summary>
 static class Animator
 {
@@ -69,46 +70,49 @@ static class Animator
 
     static readonly List<Job> jobs = [];
     static readonly Stopwatch clock = Stopwatch.StartNew();
-    static bool ticking;
-
-    [DllImport("dwmapi.dll")] static extern int DwmFlush();
+    static DispatcherQueueTimer? fallback;
+    static double lastWinUIFrame;
 
     /// <summary>Calls <paramref name="step"/> with 0 to 1 over <paramref name="seconds"/>, then <paramref name="done"/>.</summary>
     public static Job Run(double seconds, Action<double> step, Action? done = null)
     {
         var job = new Job { Start = clock.Elapsed.TotalSeconds, Length = Math.Max(seconds, 0.001), Step = step, Done = done };
+        if (Calm.On)
+        {
+            step(1);
+            job.Over = true;
+            done?.Invoke();
+            return job;
+        }
         jobs.Add(job);
         step(0);
-        Wake();
+        if (fallback is null)
+        {
+            lastWinUIFrame = clock.Elapsed.TotalSeconds;
+            CompositionTarget.Rendering += Frame;
+            fallback = App.Current!.Queue.CreateTimer();
+            fallback.Interval = TimeSpan.FromMilliseconds(16);
+            fallback.Tick += Fallback;
+            fallback.Start();
+        }
         return job;
     }
 
     /// <summary>Runs <paramref name="run"/> after a wait, on the UI thread.</summary>
     public static Job After(double seconds, Action run) => Run(seconds, _ => { }, run);
 
-    static void Wake()
+    static void Frame(object? sender, object args)
     {
-        if (ticking) return;
-        ticking = true;
-        var queue = App.Current!.Queue;
-        Task.Factory.StartNew(() => Loop(queue), TaskCreationOptions.LongRunning);
+        lastWinUIFrame = clock.Elapsed.TotalSeconds;
+        Tick();
     }
 
-    static void Loop(DispatcherQueue queue)
+    static void Fallback(DispatcherQueueTimer timer, object args)
     {
-        while (true)
-        {
-            // Without a compositor, as over a remote session, fall back on a steady 60 a second.
-            if (DwmFlush() != 0) Thread.Sleep(16);
-            using var stepped = new ManualResetEventSlim();
-            var more = true;
-            if (!queue.TryEnqueue(() => { try { more = Tick(); } finally { stepped.Set(); } })) return;
-            stepped.Wait();
-            if (!more) return;
-        }
+        if (clock.Elapsed.TotalSeconds - lastWinUIFrame >= 0.024) Tick();
     }
 
-    static bool Tick()
+    static void Tick()
     {
         var now = clock.Elapsed.TotalSeconds;
         foreach (var job in jobs.ToArray())
@@ -132,8 +136,10 @@ static class Animator
             }
             if (job.Over) jobs.Remove(job);
         }
-        if (jobs.Count > 0) return true;
-        ticking = false;
-        return false;
+        if (jobs.Count > 0 || fallback is null) return;
+        CompositionTarget.Rendering -= Frame;
+        fallback.Stop();
+        fallback.Tick -= Fallback;
+        fallback = null;
     }
 }

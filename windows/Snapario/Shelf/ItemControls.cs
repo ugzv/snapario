@@ -105,8 +105,8 @@ static class ItemControls
         }
         return new Border
         {
-            Background = Ui.Black(0.76),
-            BorderBrush = Ui.White(0.16),
+            Background = Ui.Rgb(24, 24, 26, 0.84),
+            BorderBrush = Ui.White(0.23),
             BorderThickness = new Thickness(0.5),
             CornerRadius = new CornerRadius(100),
             Padding = new Thickness(1.5),
@@ -122,7 +122,7 @@ static class ItemControls
             Height = ButtonHeight,
             CornerRadius = new CornerRadius(100),
             Background = Ui.White(0),
-            Child = Ui.Glyph(action.Glyph, 13, Ui.White(action.Dimmed ? 0.55 : 1)),
+            Child = Ui.Art(action.Glyph, 16, Ui.White(action.Dimmed ? 0.55 : 1)),
         };
         var button = Ui.Plain(face, action.Run, hovering => face.Background = Ui.White(hovering ? 0.24 : 0));
         ToolTipService.SetToolTip(button, action.Title);

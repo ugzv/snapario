@@ -36,7 +36,7 @@ sealed class ShelfView
     readonly Grid root = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
     readonly StackPanel column = new();
     readonly Dictionary<Guid, SetRow> rows = [];
-    readonly StackPanel rowList = new() { Spacing = 8, Margin = new Thickness(ShelfLayout.Inset, 0, ShelfLayout.Inset, 0) };
+    readonly StackPanel rowList = new() { Spacing = 6, Margin = new Thickness(ShelfLayout.Inset, 0, ShelfLayout.Inset, 0) };
     readonly ScrollViewer scroller = new();
     readonly ProjectBar projectBar = new();
     readonly Grid taskSlot = new(), projectSlot = new(), bodySlot = new(), selectionSlot = new(), toastSlot = new(), footerSlot = new();
@@ -145,6 +145,16 @@ sealed class ShelfView
         root.Children.Clear();
         column.Children.Clear();
         root.Width = layout.Width;
+        // A little light across the glass, including when Windows turns off transparency.
+        column.Background = new LinearGradientBrush
+        {
+            StartPoint = new(0, 0), EndPoint = new(0.35, 1),
+            GradientStops =
+            {
+                new GradientStop { Offset = 0, Color = Ui.White(Ui.Dark ? 0.035 : 0.12).Color },
+                new GradientStop { Offset = 1, Color = Ui.Black(Ui.Dark ? 0.06 : 0.035).Color },
+            },
+        };
         column.Children.Add(Header());
         foreach (var slot in new[] { taskSlot, projectSlot, bodySlot, selectionSlot, toastSlot, footerSlot }) column.Children.Add(slot);
         root.Children.Add(column);
@@ -257,21 +267,22 @@ sealed class ShelfView
     // MARK: The pieces
 
     /// <summary>A round button on the shelf itself.</summary>
-    static Button RoundButton(string title, string glyph, Action click, bool primary = false)
+    static Button RoundButton(string title, string glyph, Action click)
     {
-        var icon = Ui.Glyph(glyph, 13);
-        icon.FontWeight = FontWeights.SemiBold;
+        var icon = Ui.Art(glyph, 16);
         var face = new Border
         {
-            Width = 28, Height = 28, CornerRadius = new CornerRadius(14), Child = icon,
+            Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Child = icon,
         };
         void Paint(bool hovering)
         {
-            face.Background = primary ? Brand.OrangeBrush(hovering ? 0.85 : 1) : Ui.Ink(hovering ? 0.14 : 0.06);
-            icon.Foreground = primary ? Ui.White() : Ui.Ink(hovering ? 0.95 : 0.73);
+            face.Background = Ui.Ink(hovering ? 0.13 : Ui.Dark ? 0.065 : 0.035);
+            icon.Opacity = hovering ? 0.95 : Ui.Dark ? 0.73 : 0.55;
         }
         Paint(false);
         var button = Ui.Plain(face, click, Paint);
+        // The extra two points around the circle still accept a click.
+        button.Width = button.Height = 28;
         ToolTipService.SetToolTip(button, title);
         AutomationProperties.SetName(button, title);
         return button;
@@ -280,18 +291,18 @@ sealed class ShelfView
     /// <summary>The strip along the top: close on the left, the grabber that moves the shelf, and on the right what makes something new.</summary>
     Grid Header()
     {
-        var bar = new Grid { Height = 44, Padding = new Thickness(ShelfLayout.Inset, 0, ShelfLayout.Inset, 0), Background = Ui.Black(0.001), ColumnSpacing = 6 };
+        var bar = new Grid { Height = 40, Padding = new Thickness(ShelfLayout.Inset - 2, 0, ShelfLayout.Inset - 2, 0), Background = Ui.Black(0.001), ColumnSpacing = 2 };
         for (var i = 0; i < 5; i++) bar.ColumnDefinitions.Add(new ColumnDefinition { Width = i == 1 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
         var close = RoundButton("Hide Shelf", ShelfGlyphs.Close, onClose);
         AutomationProperties.SetAutomationId(close, "hide");
-        capture = RoundButton("Screenshot", ShelfGlyphs.Camera, actions.Capture, primary: true);
+        capture = RoundButton("Screenshot", ShelfGlyphs.Camera, actions.Capture);
         AutomationProperties.SetAutomationId(capture, "shelfCapture");
         record = RoundButton("Record Video", ShelfGlyphs.Video, actions.Record);
         AutomationProperties.SetAutomationId(record, "shelfVideo");
         var more = RoundButton("More", ShelfGlyphs.More, actions.More);
         var grabber = new Border
         {
-            Width = 32, Height = 4, CornerRadius = new CornerRadius(2), Background = Ui.Ink(0.2), IsHitTestVisible = false,
+            Width = 32, Height = 4, CornerRadius = new CornerRadius(2), Background = Ui.Ink(Ui.Dark ? 0.2 : 0.14), IsHitTestVisible = false,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         };
         Grid.SetColumn(capture, 2);
@@ -373,7 +384,8 @@ sealed class ShelfView
     Grid ClearBar()
     {
         var bar = new Grid { Height = Chrome.PillHeight + 2 * ShelfLayout.Inset, Padding = new Thickness(ShelfLayout.Inset, 0, ShelfLayout.Inset, 0), Background = Ui.Black(0.001) };
-        var button = Chrome.Pill(layout.Small ? "Clear" : "Clear Used", store.ClearUsed);
+        var button = Chrome.Pill(Ui.Labelled(ShelfGlyphs.Clear, layout.Small ? "Clear" : "Clear Used"), store.ClearUsed);
+        AutomationProperties.SetName(button, "Clear Used");
         button.HorizontalAlignment = HorizontalAlignment.Right;
         button.VerticalAlignment = VerticalAlignment.Center;
         ToolTipService.SetToolTip(button, "Clear used items. Pinned sets stay.");
@@ -409,7 +421,7 @@ sealed class ShelfView
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
         };
         var deselect = RoundButton("Deselect All", ShelfGlyphs.Close, () => store.Selected = []);
-        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
         if (PictureBoard.Available(picked))
         {
             tools.Children.Add(RoundButton("Choose a background for all selected pictures", ShelfGlyphs.Pictures, () => ItemMenu.OpenLooks?.Invoke(picked, store)));
