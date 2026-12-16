@@ -142,6 +142,10 @@ sealed class Check(string exe, string look)
     {
         app.Kill();
         app.WaitForExit();
+        // Keep the test recording as evidence. Otherwise Snapario recovers it as an
+        // orphaned capture when we replace the list below.
+        foreach (var video in Items().Where(i => i.Kind == "video"))
+            File.Move(video.Url, Path.Combine(look, "check-card.mp4"), overwrite: true);
         var saved = new JsonArray();
         void Set(string name, int minutes, params string[] photos)
         {
@@ -168,11 +172,12 @@ sealed class Check(string exe, string look)
         app = Process.Start(app.StartInfo)!;
         var shelf = Wait(() => AppWindow("Snapario"), 15);
         if (!Expect(shelf is not null && AppWindow("Set Up Snapario") is null, "saved sets reopen without setup")) return;
-        var restored = Wait(() => shelf!.FindAllDescendants(Find.ByAutomationId("item")) is { Length: 7 } items ? items : null);
+        var restored = Wait(() => shelf!.FindAllDescendants(Find.ByAutomationId("item")) is { Length: 7 } items ? items : null, 10);
         if (!Expect(restored is not null, "all seven saved pictures are back")) return;
         Pause(1);
         Picture("shelf-photos", shelf!);
-        var first = restored!.OrderBy(p => p.BoundingRectangle.Top).ThenBy(p => p.BoundingRectangle.Left).Take(2).ToList();
+        var first = restored!.Where(p => p.Name == "Places to stay").OrderBy(p => p.BoundingRectangle.Left).Take(2).ToList();
+        if (!Expect(first.Count == 2, "the most recent set has selectable photos")) return;
         Keyboard.Press(CONTROL);
         try { foreach (var photo in first) Click(photo); }
         finally { Keyboard.Release(CONTROL); }
@@ -437,7 +442,9 @@ sealed class Check(string exe, string look)
     {
         var shelf = SettledShelf();
         if (!Expect(shelf is not null, "the shelf is up for its menu")) return;
-        Click(shelf!.FindFirstDescendant(Find.ByName("More")));
+        var more = shelf!.FindFirstDescendant(Find.ByName("More"));
+        if (!Expect(more is not null, "the More button is on the shelf")) return;
+        Click(more);
         var entry = Wait(() => automation.GetDesktop().FindAllDescendants(Find.ByControlType(ControlType.MenuItem))
             .FirstOrDefault(m => m.Name.Contains("Settings")), 3);
         if (!Expect(entry is not null, "the shelf's More menu has Settings")) return;
@@ -606,6 +613,7 @@ sealed class Check(string exe, string look)
         if (element is null) return;
         Mouse.MoveTo(Middle(element));
         Pause(0.2);
+        if (!element.BoundingRectangle.Contains(Mouse.Position)) Mouse.MoveTo(Middle(element));
         Mouse.Click();
         Pause(0.3);
     }

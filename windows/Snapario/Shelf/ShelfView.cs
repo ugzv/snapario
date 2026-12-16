@@ -248,9 +248,7 @@ sealed class ShelfView
             ordered.Add(row);
         }
         foreach (var gone in rows.Keys.Where(id => !present.Contains(id)).ToList()) rows.Remove(gone);
-        if (rowList.Children.Count == ordered.Count && !ordered.Where((r, i) => !ReferenceEquals(rowList.Children[i], r)).Any()) return;
-        rowList.Children.Clear();
-        foreach (var row in ordered) rowList.Children.Add(row);
+        SetRow.Sync(rowList, ordered);
     }
 
     static Shortcut? Shortcut(ShortcutAction action) =>

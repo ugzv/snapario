@@ -292,11 +292,18 @@ sealed class SetRow : Grid
         foreach (var line in lines.Values) line.Cell.Dim();
     }
 
-    static void Sync(Panel panel, List<UIElement> wanted)
+    // Keep existing previews attached when an item arrives. Rebuilding the whole list
+    // cancels their outstanding image loads, even if they immediately return.
+    internal static void Sync(Panel panel, IReadOnlyList<UIElement> wanted)
     {
-        if (panel.Children.Count == wanted.Count && !wanted.Where((c, i) => !ReferenceEquals(panel.Children[i], c)).Any()) return;
-        panel.Children.Clear();
-        foreach (var child in wanted) panel.Children.Add(child);
+        var children = panel.Children;
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            if (i < children.Count && ReferenceEquals(children[i], wanted[i])) continue;
+            if (children.IndexOf(wanted[i]) is int old && old >= 0) children.RemoveAt(old);
+            children.Insert(i, wanted[i]);
+        }
+        while (children.Count > wanted.Count) children.RemoveAt(children.Count - 1);
     }
 
     static void Forget<T>(Dictionary<Guid, T> kept, IEnumerable<ShelfItem> items)

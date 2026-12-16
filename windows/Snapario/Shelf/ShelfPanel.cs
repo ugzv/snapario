@@ -319,7 +319,9 @@ sealed class ShelfPanel
         var edge = screen.WorkArea.MaxX;
         var atRightEdge = Math.Abs(frame.MaxX - edge) < 2 || Math.Abs(frame.MaxX - (edge - EdgeGap * screen.Scale)) < 2;
         var left = atRightEdge ? frame.MaxX - size.Width : frame.X;
-        var top = anchoredBottom ? frame.MaxY - size.Height : frame.Y;
+        // A toast can expire as the pointer reaches the toolbar. Don't slide another
+        // control under the pointer. The next update can use the bottom edge again.
+        var top = anchoredBottom && !ContainsCursor() ? screen.WorkArea.MaxY - EdgeGap * screen.Scale - size.Height : frame.Y;
         Place(Clamped(new Core.Point(left, top), size));
     }
 
