@@ -18,8 +18,8 @@ struct ShelfView: View {
     var onPointedAt: () -> Void = {}
     var onScrolling: (Bool) -> Void
 
-    /// Counts what has arrived, so a new item brings the list back to its top.
-    @State private var arrivals = 0
+    @Environment(\.accessibilityReduceMotion) private var calm
+    @State private var position = ScrollPosition(edge: .top)
     /// The project the shelf is showing alone, if one was chosen.
     @State private var project: String?
 
@@ -85,8 +85,7 @@ struct ShelfView: View {
                     .padding(.bottom, 14)
                 } else {
                     list(shown, now: timeline.date)
-                        // Each list starts at its own top.
-                        .id("\(arrivals) \(chosen ?? "")")
+                        .id(chosen)
                 }
                 if !store.selected.isEmpty { selectionBar }
                 if let toast = store.toast {
@@ -112,14 +111,20 @@ struct ShelfView: View {
             .fontDesign(.rounded)
             .tint(Brand.orange)
             .onHover { _ in onPointedAt() }
-            .animation(.snappy(duration: 0.22), value: store.items)
-            // What just arrived is at the top, and may be of any project, so show all of that.
+            .animation(.snappy(duration: 0.22), value: shown.map(\.id))
+            .animation(.snappy(duration: 0.22), value: store.items.count)
+            // Return to the top without tearing down the rows and their previews.
             .onChange(of: store.items.count) { old, new in
-                if new > old { (arrivals, project) = (arrivals + 1, nil) }
+                if new > old {
+                    project = nil
+                    position.scrollTo(edge: .top)
+                }
             }
+            .onChange(of: chosen) { position.scrollTo(edge: .top) }
             .animation(.snappy(duration: 0.22), value: project)
             .animation(.snappy(duration: 0.22), value: store.toast)
             .animation(.easeOut(duration: 0.12), value: store.dragging)
+            .transaction { if calm { $0.disablesAnimations = true; $0.animation = nil } }
             .dropDestination(for: URL.self) { urls, _ in
                 for url in urls where url.isFileURL { store.addFile(url, source: .dropped) }
                 return true
@@ -148,6 +153,7 @@ struct ShelfView: View {
             .padding(.horizontal, ShelfLayout.inset)
         }
         .scrollIndicators(.never)
+        .scrollPosition($position)
         .modifier(SoftEnds())
         .onScrollPhaseChange { _, phase in onScrolling(phase != .idle) }
         .onDisappear { onScrolling(false) }

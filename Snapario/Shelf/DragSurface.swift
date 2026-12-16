@@ -52,7 +52,16 @@ final class DragSurfaceView: NSView, NSDraggingSource {
     /// What the current press would drag: one picture, or the whole set.
     private var pressed: [ShelfItem] = []
     /// Turns the thumbnails into the pictures in the hand, as a drag begins.
-    private var gathering: Task<Void, Never>?
+    private struct Gathering {
+        let link: CADisplayLink
+        let session: NSDraggingSession
+        let lifts: [String: DragLift]
+        let grabbed: CGPoint
+        let began = CACurrentMediaTime()
+    }
+    private var gathering: Gathering? {
+        didSet { oldValue?.link.invalidate() }
+    }
     private(set) var hover: RowHover = .outside
 
     private static let cornerRadius: CGFloat = 7
@@ -124,7 +133,10 @@ final class DragSurfaceView: NSView, NSDraggingSource {
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
-        if newWindow == nil { leaveRow() }
+        if newWindow == nil {
+            gathering = nil
+            leaveRow()
+        }
         super.viewWillMove(toWindow: newWindow)
     }
 
@@ -192,42 +204,41 @@ final class DragSurfaceView: NSView, NSDraggingSource {
             return DragLift(file: entry.url, start: start, thumbnail: Self.preview(of: entry.item, size: start.size, scale: scale),
                             face: store.face(of: entry.item), place: place, count: handed.count, grabbedAt: pointer, scale: scale)
         }
+        let calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let start: CGFloat = calm ? 1 : 0
         let dragItems = lifts.map { lift in
             let dragItem = NSDraggingItem(pasteboardWriter: lift.file as NSURL)
-            dragItem.setDraggingFrame(lift.frame(at: 0, pointer: pointer, grabbed: pointer, flipped: isFlipped), contents: lift.image(at: 0))
+            dragItem.setDraggingFrame(lift.frame(at: start, pointer: pointer, grabbed: pointer, flipped: isFlipped), contents: lift.image(at: start))
             return dragItem
         }
         let session = beginDraggingSession(with: dragItems, event: event, source: self)
-        session.animatesToStartingPositionsOnCancelOrFail = true
+        session.animatesToStartingPositionsOnCancelOrFail = !calm
+        store.dragging = Set(pressed.map(\.id))
+        guard !calm else { session.draggingFormation = .none; return }
         // The pile macOS makes holds several together until `gather` has them.
         session.draggingFormation = lifts.count > 1 ? .pile : .none
-        store.dragging = Set(pressed.map(\.id))
-        gather(lifts, in: session, grabbedAt: pointer)
+        let link = displayLink(target: self, selector: #selector(gather(_:)))
+        let byPath = Dictionary(lifts.map { ($0.file.path, $0) }, uniquingKeysWith: { first, _ in first })
+        gathering = Gathering(link: link, session: session, lifts: byPath, grabbed: pointer)
+        link.add(to: .main, forMode: .common)
     }
 
     /// Turns the thumbnails into the pictures being handed over, gathered under the pointer.
     /// Should the drag not hand its items back, it goes on with the thumbnails as macOS piles them.
-    private func gather(_ lifts: [DragLift], in session: NSDraggingSession, grabbedAt grabbed: NSPoint) {
-        gathering?.cancel()
-        gathering = Task { [weak self] in
-            let began = ContinuousClock.now
-            while !Task.isCancelled, let self, let window = self.window {
-                let progress = min(1, (ContinuousClock.now - began) / .seconds(DragLift.time))
-                // Quick off the shelf and soft into the hand.
-                let eased = 1 - pow(1 - progress, 3)
-                let pointer = self.convert(window.mouseLocationOutsideOfEventStream, from: nil)
-                var reached = false
-                session.enumerateDraggingItems(options: [], for: self, classes: [NSURL.self], searchOptions: [:]) { item, _, _ in
-                    guard let file = item.item as? URL, let lift = lifts.first(where: { $0.file.path == file.path }) else { return }
-                    reached = true
-                    item.setDraggingFrame(lift.frame(at: eased, pointer: pointer, grabbed: grabbed, flipped: self.isFlipped), contents: lift.image(at: eased))
-                }
-                guard reached else { return }
-                session.draggingFormation = .none
-                if progress >= 1 { return }
-                try? await Task.sleep(for: .milliseconds(12))
-            }
+    @objc private func gather(_ link: CADisplayLink) {
+        guard let drag = gathering, let window else { gathering = nil; return }
+        let progress = min(1, max(0, (link.targetTimestamp - drag.began) / DragLift.time))
+        let eased = 1 - pow(1 - progress, 3)
+        let pointer = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        var reached = false
+        drag.session.enumerateDraggingItems(options: [], for: self, classes: [NSURL.self], searchOptions: [:]) { item, _, _ in
+            guard let file = item.item as? URL, let lift = drag.lifts[file.path] else { return }
+            reached = true
+            let frame = lift.frame(at: eased, pointer: pointer, grabbed: drag.grabbed, flipped: self.isFlipped)
+            item.setDraggingFrame(frame, contents: lift.image(at: eased))
         }
+        if reached { drag.session.draggingFormation = .none }
+        if !reached || progress >= 1 { gathering = nil }
     }
 
     /// The thumbnail drawn the way the shelf shows it: the same part of the picture, corners
@@ -252,7 +263,7 @@ final class DragSurfaceView: NSView, NSDraggingSource {
     }
 
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
-        gathering?.cancel()
+        gathering = nil
         store?.dragging = []
         let dragged = pressed
         pressed = []

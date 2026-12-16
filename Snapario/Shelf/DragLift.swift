@@ -10,7 +10,7 @@ struct DragLift {
     let start: NSRect
     let thumbnail: NSImage
     /// What goes out, small. Nil when that is the file as it is, which the thumbnail shows.
-    let face: CGImage?
+    let face: NSImage?
     /// Its place in the stack, the top one first, and how many are in it.
     let place: Int
     let count: Int
@@ -28,7 +28,8 @@ struct DragLift {
     private static let longSide: CGFloat = 200
 
     init(file: URL, start: NSRect, thumbnail: NSImage, face: CGImage?, place: Int, count: Int, grabbedAt pointer: NSPoint, scale: CGFloat) {
-        (self.file, self.start, self.thumbnail, self.face, self.place, self.count, self.scale) = (file, start, thumbnail, face, place, count, scale)
+        (self.file, self.start, self.thumbnail, self.place, self.count, self.scale) = (file, start, thumbnail, place, count, scale)
+        self.face = face.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
         // One that was not under the pointer is held by its middle.
         let on = start.contains(pointer) && start.width > 0 && start.height > 0
         grip = on ? CGPoint(x: min(0.85, max(0.15, (pointer.x - start.minX) / start.width)),
@@ -37,7 +38,7 @@ struct DragLift {
 
     /// The size it is held at: its own shape, and no larger than it really is.
     private var held: NSSize {
-        let (width, height) = face.map { (CGFloat($0.width), CGFloat($0.height)) } ?? (start.width * scale, start.height * scale)
+        let (width, height) = face.map { ($0.size.width, $0.size.height) } ?? (start.width * scale, start.height * scale)
         let long = min(count > 1 ? Self.longSide * 0.85 : Self.longSide, max(width, height) / scale)
         let fit = long / max(width, height, 1)
         return NSSize(width: max(1, width * fit), height: max(1, height * fit))
@@ -90,7 +91,7 @@ struct DragLift {
             NSGraphicsContext.saveGraphicsState()
             shape.addClip()
             Self.fill(picture, with: thumbnail, strength: face == nil ? 1 : 1 - progress)
-            if let face { Self.fill(picture, with: NSImage(cgImage: face, size: NSSize(width: face.width, height: face.height)), strength: progress) }
+            if let face { Self.fill(picture, with: face, strength: progress) }
             NSGraphicsContext.restoreGraphicsState()
             NSColor.black.withAlphaComponent(0.14).setStroke()
             shape.lineWidth = 0.5

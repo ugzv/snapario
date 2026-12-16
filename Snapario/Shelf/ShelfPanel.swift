@@ -140,6 +140,7 @@ final class ShelfPanel: NSPanel {
     private var contentSize: CGSize = .zero
     /// A little longer than the content's own animations run.
     private static let settle: TimeInterval = 0.3
+    private var shrink: DispatchWorkItem?
 
     /// Keeps the window the size of the content. The window is clear and has no shadow, so
     /// its own edge never shows: the glass inside does the gliding. So the window never
@@ -147,10 +148,13 @@ final class ShelfPanel: NSPanel {
     /// give the glass room to grow into, and shrinks only after the glass has settled.
     private func fit(_ size: CGSize) {
         contentSize = size
-        if !isShown || size.width > frame.width || size.height > frame.height {
+        shrink?.cancel()
+        if !isShown || size.width > frame.width || size.height > frame.height || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             applyContentSize()
-        } else {
-            DispatchQueue.main.asyncAfter(deadline: .now() + Self.settle) { [weak self] in self?.applyContentSize() }
+        } else if size != frame.size {
+            let work = DispatchWorkItem { [weak self] in self?.applyContentSize() }
+            shrink = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.settle, execute: work)
         }
     }
 
@@ -205,13 +209,14 @@ final class ShelfPanel: NSPanel {
             target = frame(topLeft: NSPoint(x: onLeft ? area.minX : area.maxX - frame.width, y: area.maxY - area.height * Self.smallScreenDrop), size: frame.size)
             start = target.offsetBy(dx: onLeft ? -Self.rise : Self.rise, dy: 0)
         }
-        setFrame(start, display: false)
+        let calm = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        setFrame(calm ? target : start, display: false)
         orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.2
+            context.duration = calm ? 0.12 : 0.2
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             animator().alphaValue = 1
-            animator().setFrame(target, display: true)
+            if !calm { animator().setFrame(target, display: true) }
         }
     }
 
