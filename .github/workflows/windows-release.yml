@@ -131,6 +131,7 @@ jobs:
         shell: pwsh
         env:
           SNAPARIO_REAL_CAPTURE: '1'
+          SNAPARIO_WAIT_FOR_WSL_PROMPT: ${{ matrix.arch == 'arm64' && runner.environment == 'github-hosted' }}
         run: dotnet run --project windows/Snapario.ClickCheck -c Release -- "$env:LOCALAPPDATA\Snapario\current\Snapario.exe" look
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

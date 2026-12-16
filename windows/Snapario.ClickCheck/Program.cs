@@ -42,8 +42,10 @@ sealed partial class Check(string exe, string look)
         Directory.CreateDirectory(data);
         Directory.CreateDirectory(look);
         Mouse.MovePixelsPerMillisecond = 2;
+        var actions = Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true";
+        if (actions && Environment.GetEnvironmentVariable("SNAPARIO_WAIT_FOR_WSL_PROMPT") == "true") WaitForFirstLogon();
         card = Card.Open();
-        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+        if (actions)
         {
             if (Environment.GetEnvironmentVariable("SNAPARIO_VISUAL_CHECK") == "1") EnableRunnerAnimations();
             // Windows 11 can open Start over a newly installed app on first logon.
@@ -83,6 +85,37 @@ sealed partial class Check(string exe, string look)
         Scenario("relaunch", SecondLaunchShowsExistingShelf);
         Scenario("saved shelf", RestoreAndDragSeveral);
         return Finish();
+    }
+
+    // On the hosted ARM image a delayed WSL install prompt can steal a drag or accept
+    // a test keystroke as consent. Keep the keyboard idle until first logon settles.
+    void WaitForFirstLogon()
+    {
+        Say("Waiting for the ARM runner's first-logon prompt before using the keyboard.");
+        var title = Path.Combine(Environment.SystemDirectory, "wsl.exe");
+        bool IsWsl(IntPtr window) => Native.Title(window).EndsWith(title, StringComparison.OrdinalIgnoreCase);
+        // The prompt appeared nearly three minutes into the job, irrespective of how long the build took.
+        using var worker = Process.GetProcessesByName("Runner.Worker").FirstOrDefault();
+        var deadline = (worker?.StartTime.ToUniversalTime() ?? DateTime.UtcNow).AddSeconds(200);
+        var window = Wait(() =>
+        {
+            var front = Native.GetForegroundWindow();
+            return IsWsl(front) ? front : IntPtr.Zero;
+        }, (deadline - DateTime.UtcNow).TotalSeconds);
+        if (window == IntPtr.Zero) return;
+        const string prompt = "Press any key to install Windows Subsystem for Linux.";
+        try
+        {
+            if (Wait(() => IsWsl(window) && automation.FromHandle(window).FindAllDescendants()
+                .Any(e => e.Patterns.Text.PatternOrDefault?.DocumentRange.GetText(2048).Contains(prompt) == true), 5))
+            {
+                Say("Closing the WSL installation prompt.");
+                automation.FromHandle(window).AsWindow().Close();
+            }
+        }
+        catch (System.Runtime.InteropServices.COMException) { Say("Windows could not read or close the prompt."); }
+        // If UI Automation cannot read the console, let its 60-second countdown cancel it.
+        if (!Wait(() => !IsWsl(window), 70)) throw new InvalidOperationException("The WSL prompt still covers the desktop.");
     }
 
     int Finish()
@@ -665,7 +698,12 @@ sealed partial class Check(string exe, string look)
 
     void Drag(Point from, Point to, bool hold = false, Action? during = null)
     {
-        if (hold) card.AcceptsDrop.Reset();
+        if (hold)
+        {
+            if (!Wait(() => card.Run(() => Control.FromChildHandle(Native.WindowFromPoint(to))?.FindForm() == card), 2))
+                throw new InvalidOperationException($"The drop point is covered by {Native.Title(Native.WindowFromPoint(to))}.");
+            card.AcceptsDrop.Reset();
+        }
         Mouse.MoveTo(from);
         Pause(0.2);
         Mouse.Down(MouseButton.Left);
