@@ -17,6 +17,7 @@ extension SelfCheck {
         await checkStyles()
         await checkCovers()
         checkEditorTools()
+        checkEditorLifetime()
         await checkProjects()
     }
 
@@ -224,9 +225,27 @@ extension SelfCheck {
         expect(PictureBoard.render(request) == nil, "a pending privacy check blocks the whole composition")
     }
 
+    private func checkEditorLifetime() {
+        guard let item = store.items.first, let copy = store.items.last else { return expect(false, "crop fixtures exist") }
+        weak var original: MarkupModel?
+        weak var cropped: MarkupModel?
+        do {
+            let history = CropHistory(MarkupModel(item: item, store: store))
+            original = history.models.last
+            original?.onCropped?(copy)
+            cropped = history.models.last
+            expect(cropped?.item.id == copy.id && cropped?.canUndo == true, "The cropped picture can return to its original")
+        }
+        expect(original == nil && cropped == nil, "Closing an editor releases its pictures and crop history")
+    }
+
     func checkEditorTools() {
         guard let item = store.items.last else { return expect(false, "editor fixture exists") }
         let size = CGSize(width: 600, height: 460)
+        let zoom = PictureZoom()
+        zoom.fit(room: size)
+        zoom.zoom(to: 1.1, animated: false)
+        expect((1320...2048).contains(zoom.pixels(density: 2)), "A slight pinch requests only enough pixels for the zoomed view")
         let point = CGPoint(x: 260, y: 180)
         let model = MarkupModel(item: item, store: store)
         model.tool = .arrow
@@ -248,7 +267,12 @@ extension SelfCheck {
         }
         let box = ScreenBox(CGRect(x: 200, y: 120, width: 130, height: 75), .surface)
         let other = ScreenBox(CGRect(x: 400, y: 300, width: 120, height: 60), .surface)
+        model.learn([other], at: size)
+        let doubled = CGSize(width: size.width * 2, height: size.height * 2)
+        expect(model.targets(in: doubled).boxes.first?.rect.width == other.rect.width * 2,
+               "Zooming keeps the editor targets on the picture")
         model.learn([box, other], at: size)
+        expect(model.targets(in: doubled).boxes.count == 2, "A new reading replaces targets even at the same zoom")
         model.tool = .mark
         model.click(at: point, in: size)
         let boxed = model.markers.last
@@ -368,6 +392,11 @@ extension SelfCheck {
         expect(offset > 0 && shared.height == image.height + 2 * offset, "sharing adds an even frame without a footer")
         expect(clean.width == image.width && clean.height == image.height, "agent omits the background and strip")
         let stage = Annotator.stage(item, options)
+        var plain = item
+        plain.frame = CaptureFrame(.clean)
+        plain.frame?.footer = false
+        let small = Annotator.stage(plain, options, longSide: 220)?.image
+        expect(small.map { max($0.width, $0.height) == 220 } == true, "A plain preview also fits the requested pixel budget")
         let place = stage.map { $0.place.applying(CGAffineTransform(scaleX: CGFloat($0.image.width), y: CGFloat($0.image.height))) }
         expect(place.map { abs($0.minX - CGFloat(offset)) < 0.5 && abs($0.minY - CGFloat(offset)) < 0.5
             && abs($0.width - size.width) < 0.5 && abs($0.height - size.height) < 0.5 } == true,

@@ -87,8 +87,8 @@ nonisolated enum Annotator {
 
     /// Also used by Compare and Combine. Apply privacy and notes once, before
     /// any pixels are compared, resized or placed beside another picture.
-    static func render(_ item: ShelfItem, _ options: Options, example: CGImage? = nil) -> (CGImage, CGFloat)? {
-        finish(item, options, example: example).map { ($0.image, $0.density) }
+    static func render(_ item: ShelfItem, _ options: Options, example: CGImage? = nil, longSide: Int = .max) -> (CGImage, CGFloat)? {
+        finish(item, options, example: example, longSide: longSide).map { ($0.image, $0.density) }
     }
 
     /// The picture as it will be shared but for its marks, which the editor draws on top, and
@@ -105,12 +105,12 @@ nonisolated enum Annotator {
         guard item.awaitingCheck != true, let image = example ?? Upright.image(at: item.url) else { return nil }
         let markers = item.markers ?? []
         let width = CGFloat(image.width), height = CGFloat(image.height)
-        let layout = NoteLayout(markers: markers, image: image, width: width, height: height,
-                                scale: finishedScale(item, options), numbered: item.showsNumbers)
         guard let covered = Redactor.hiding(item.covered, in: image) else { return nil }
         var result = covered
         var place = CGRect(x: 0, y: 0, width: 1, height: 1)
         if !markers.isEmpty {
+            let layout = NoteLayout(markers: markers, image: image, width: width, height: height,
+                                    scale: finishedScale(item, options), numbered: item.showsNumbers)
             guard let canvas = covered.canvas() else { return nil }
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current = NSGraphicsContext(cgContext: canvas, flipped: false)

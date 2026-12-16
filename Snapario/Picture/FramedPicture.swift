@@ -43,7 +43,10 @@ nonisolated struct FramedPicture {
     /// one. `longSide` draws the same thing with fewer pixels, for a screen that shows no more.
     func compose(wallpaper: CGImage?, logo: CGImage?, strip: CaptureStrip?,
                  source: CaptureStrip.SourceIcon? = nil, colors: CGImage? = nil, longSide: Int = .max) -> CGImage? {
-        guard frame.decorated || strip != nil else { return image }
+        guard frame.decorated || strip != nil else {
+            let length = max(image.width, image.height)
+            return length > longSide ? image.scaled(by: CGFloat(longSide) / CGFloat(length)) : image
+        }
         let footer = strip?.height ?? 0
         guard let plan = layout(footer: footer) else { return nil }
         let canvas = CGRect(origin: .zero, size: plan.size)

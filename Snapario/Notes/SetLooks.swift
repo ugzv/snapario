@@ -69,6 +69,13 @@ private struct Dressed: View {
     let item: ShelfItem
     let draft: CaptureFrame
     @State private var image: CGImage?
+    @State private var pixels = 0
+    @Environment(\.displayScale) private var scale
+
+    private struct Request: Equatable {
+        let item: ShelfItem
+        let pixels: Int
+    }
 
     var body: some View {
         var item = item
@@ -83,11 +90,26 @@ private struct Dressed: View {
             }
         }
         .frame(maxWidth: .infinity).frame(height: 230)
-        .task(id: wanted) {
+        .onGeometryChange(for: Int.self) { [scale] proxy in
+            Int(ceil(max(proxy.size.width, proxy.size.height) * scale))
+        } action: { pixels = $0 }
+        .task(id: Request(item: wanted, pixels: pixels)) {
+            let limit = pixels
+            guard limit > 0 else { return }
             do { try await Task.sleep(for: .milliseconds(65)) } catch { return }
             let options = await ShelfExports.presentation(for: wanted)
-            let made = await Task.detached(priority: .userInitiated) { Annotator.render(wanted, options)?.0 }.value
+            let made = await Preview.shared.render(wanted, options, limit: limit)
             if !Task.isCancelled { image = made }
+        }
+    }
+
+    /// Only one full-size source at a time, even when a slider changes the whole grid.
+    private actor Preview {
+        static let shared = Preview()
+
+        func render(_ item: ShelfItem, _ options: Annotator.Options, limit: Int) -> CGImage? {
+            guard !Task.isCancelled else { return nil }
+            return Annotator.render(item, options, longSide: limit)?.0
         }
     }
 }

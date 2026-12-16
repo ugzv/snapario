@@ -32,11 +32,10 @@ final class PictureZoom {
         pan = clamped(pan, scale: scale)
     }
 
-    /// The pixels the picture's longer side needs to look sharp: what the room shows, in steps so
-    /// that resizing the window asks for few, or all there are once zoomed in.
+    /// Round up in steps so a resize or pinch doesn't ask for a new image at every frame.
     func pixels(density: CGFloat) -> Int {
-        guard scale == 1 else { return .max }
-        return max(Int((max(room.width, room.height) * density / 512).rounded(.up)), 2) * 512
+        let pixels = max(room.width, room.height) * density * scale
+        return max(Int((pixels / 512).rounded(.up)), 2) * 512
     }
 
     /// The largest size at which the whole picture fits the room.
@@ -70,7 +69,7 @@ final class PictureZoom {
             x: point.x - (point.x - middle.x - pan.width) * ratio,
             y: point.y - (point.y - middle.y - pan.height) * ratio)
         let moved = clamped(CGSize(width: centre.x - middle.x, height: centre.y - middle.y), scale: new)
-        withAnimation(animated ? .snappy(duration: 0.18) : nil) {
+        withAnimation(animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? .snappy(duration: 0.18) : nil) {
             scale = new
             pan = moved
         }

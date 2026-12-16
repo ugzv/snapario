@@ -52,10 +52,14 @@ final class MarkupModel {
     private(set) var boxStyle = Marker.Style.outline
 
     /// What is in the picture: the things a click can mean. Found once, at `scanned` size.
-    private var things: [ScreenBox] = []
-    private var scanned = CGSize.zero
+    @ObservationIgnored private var things: [ScreenBox] = []
+    @ObservationIgnored private var scanned = CGSize.zero
+    @ObservationIgnored private var scaled: (size: CGSize, targets: SmartSelect.Targets)?
 
-    func learn(_ boxes: [ScreenBox], at size: CGSize) { (things, scanned) = (boxes, size) }
+    func learn(_ boxes: [ScreenBox], at size: CGSize) {
+        (things, scanned) = (boxes, size)
+        scaled = nil
+    }
 
     nonisolated static func things(in url: URL) async -> (boxes: [ScreenBox], size: CGSize) {
         guard let image = Upright.image(at: url) else { return ([], .zero) }
@@ -64,15 +68,19 @@ final class MarkupModel {
         return (await ScreenBoxes.read(ScreenBoxes.find(in: image, size: size), in: image, size: size), size)
     }
 
-    func things(in size: CGSize) -> [ScreenBox] {
-        guard scanned.width > 0, scanned.height > 0 else { return [] }
+    /// Pointer moves share the same geometry until a zoom, resize or new reading.
+    func targets(in size: CGSize) -> SmartSelect.Targets {
+        if let scaled, scaled.size == size { return scaled.targets }
+        guard scanned.width > 0, scanned.height > 0 else { return SmartSelect.Targets([]) }
         let fit = CGAffineTransform(scaleX: size.width / scanned.width, y: size.height / scanned.height)
-        return things.map { box in
+        let targets = SmartSelect.Targets(things.map { box in
             var box = box
             box.rect = box.rect.applying(fit)
             box.cornerRadius = box.cornerRadius.map { $0 * min(fit.a, fit.d) }
             return box
-        }
+        })
+        scaled = (size, targets)
+        return targets
     }
 
     /// The background and frame on screen. A change is kept a moment after the last one, so a
@@ -203,25 +211,29 @@ final class MarkupModel {
 
     func meaning(of point: CGPoint, in size: CGSize) -> Click {
         let free = NSEvent.modifierFlags.contains(.command)
-        let target = free ? nil : Marker.target(at: point, in: things(in: size), picture: CGRect(origin: .zero, size: size), finest: tool == .hide)
+        func target() -> ScreenBox? {
+            free ? nil : Marker.target(at: point, in: targets(in: size).boxes, picture: CGRect(origin: .zero, size: size), finest: tool == .hide)
+        }
         switch tool {
         case .mark:
             // A click on an arrow or a box is about that mark, not a second one beside it.
-            if let there = Marker.hit(at: point, in: size, among: markers, reach: Self.hitReach)
-                ?? target.flatMap({ Marker.around($0.rect, in: size, among: markers) }) { return .write(there.id) }
-            if let target { return .box(target) }
+            if let there = Marker.hit(at: point, in: size, among: markers, reach: Self.hitReach) { return .write(there.id) }
+            if let box = target() {
+                if let there = Marker.around(box.rect, in: size, among: markers) { return .write(there.id) }
+                return .box(box)
+            }
             return editing == nil || free ? .pin(Marker(x: point.x / size.width, y: point.y / size.height)) : .finish
         case .arrow:
             // An arrow can point anywhere, so after a written note only a click on something is
             // sure to mean another one.
             let written = markers.contains { $0.id == editing && !$0.note.isEmpty }
-            return written && target == nil && !free ? .finish : .arrow(.pointing(to: point, in: size, note: Self.noteRoom))
+            return written && !free && target() == nil ? .finish : .arrow(.pointing(to: point, in: size, note: Self.noteRoom))
         case .hide:
             let spot = point.shares(of: size)
             if let known = hidden.first(where: { $0.off == true && $0.rect.contains(spot) }) { return .hideAgain(known.id) }
-            return target.map(Click.hide) ?? .nothing
+            return target().map(Click.hide) ?? .nothing
         case .crop:
-            return target.map(Click.keep) ?? .nothing
+            return target().map(Click.keep) ?? .nothing
         case .background:
             return .nothing
         }

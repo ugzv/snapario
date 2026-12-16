@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The picture as it will be shared, background and all, and where the original lies in it.
 struct Stage {
-    let id = UUID()
+    var background: CaptureFrame.Background?
     let image: CGImage
     /// In shares of the image, from its top left.
     var place = CGRect(x: 0, y: 0, width: 1, height: 1)
@@ -43,9 +43,9 @@ struct EditorPicture: View {
                     .interpolation(.high)
                     .clipShape(.rect(cornerRadius: Self.corner))
                     .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
-                    .id(stage.id)
+                    .id(stage.background)
                     // The new one fades in over the old, so the window never shows through.
-                    .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(.linear(duration: 0.05).delay(0.25))))
+                    .transition(.asymmetric(insertion: .opacity, removal: .opacity.animation(calm ? nil : .linear(duration: 0.05).delay(0.22))))
                 // Outside the clip, so a note near the edge is never cut off.
                 GeometryReader { room in
                     let place = stage.place.scaled(to: room.size)
@@ -56,7 +56,7 @@ struct EditorPicture: View {
             }
         }
         .task(id: LayoutKey(markers: model.markers, numbered: model.showsNumbers, ready: model.small != nil)) {
-            guard let small = model.small else { return }
+            guard !model.markers.isEmpty, let small = model.small else { layout = nil; return }
             let (current, numbered, item, options) = (model.markers, model.showsNumbers, model.item, ShelfExports.options)
             let made = await Task.detached(priority: .userInitiated) {
                 Annotator.noteLayout(for: current, numbered: numbered, on: item, small: small, options)
@@ -82,7 +82,10 @@ struct EditorPicture: View {
                 }
                 .onContinuousHover { phase in
                     guard draft == nil, drawn == nil else { return }
-                    if case .active(let point) = phase { click = model.meaning(of: point, in: size) } else { forget() }
+                    if case .active(let point) = phase {
+                        let next = model.meaning(of: point, in: size)
+                        if next != click { click = next }
+                    } else { forget() }
                 }
                 .onChange(of: model.tool) { forget() }
             ForEach(model.hidden) { area in
@@ -131,7 +134,7 @@ struct EditorPicture: View {
                 case .arrow: model.addArrow(to: drag.location, from: drag.startLocation, in: size)
                 case .mark:
                     if let draft {
-                        let matched = model.things(in: size).first { $0.rect.insetBy(dx: -2, dy: -2).contains(draft)
+                        let matched = model.targets(in: size).boxes.first { $0.rect.insetBy(dx: -2, dy: -2).contains(draft)
                             && draft.insetBy(dx: -2, dy: -2).contains($0.rect) }
                         model.addBox(draft, corner: matched?.cornerRadius, in: size)
                     }
@@ -161,7 +164,7 @@ struct EditorPicture: View {
     /// What was meant by a drag: the thing it went round, unless ⌘ is held.
     private func fitted(_ drag: DragGesture.Value, in size: CGSize) -> CGRect {
         guard !NSEvent.modifierFlags.contains(.command) else { return CGRect(from: drag.startLocation, to: drag.location) }
-        return SmartSelect.crop(from: drag.startLocation, to: drag.location, in: model.things(in: size),
+        return SmartSelect.crop(from: drag.startLocation, to: drag.location, in: model.targets(in: size),
                                 window: CGRect(origin: .zero, size: size)).rect
     }
 

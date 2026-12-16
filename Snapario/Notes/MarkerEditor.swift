@@ -7,32 +7,45 @@ struct MarkerEditor: View {
     /// The window this editor fills.
     private weak var window: NSWindow?
     private let preview: Bool
-    /// The picture being edited, last, after the ones it was cropped from.
-    @State private var models: [MarkupModel]
+    @State private var history: CropHistory
 
     init(item: ShelfItem, store: ShelfStore, window: NSWindow?, preview: Bool = false, tool: MarkupModel.Tool = .mark) {
         self.window = window
         self.preview = preview
         let model = MarkupModel(item: store.item(item.id) ?? item, store: store)
         model.tool = tool
-        _models = State(initialValue: [model])
+        _history = State(initialValue: CropHistory(model))
     }
 
     var body: some View {
-        if let model = models.last {
+        if let model = history.models.last {
             EditorCanvas(model: model, window: window, preview: preview)
-                .onAppear { model.onCropped = { goOn(to: $0, store: model.store) } }
                 .id(model.item.id)
         }
     }
+}
 
-    private func goOn(to copy: ShelfItem, store: ShelfStore) {
-        models.append(MarkupModel(item: copy, store: store) {
-            models.removeLast()
-            models.last?.comeBack()
-            // Once the editor has left it, or it would close along with its picture.
-            DispatchQueue.main.async { store.remove([copy.id]) }
-        })
+/// Keep earlier pictures for Undo only while the editor is open.
+@Observable final class CropHistory {
+    private(set) var models: [MarkupModel] = []
+
+    init(_ first: MarkupModel) { append(first) }
+
+    private func append(_ model: MarkupModel) {
+        model.onCropped = { [weak self, store = model.store] copy in
+            self?.append(MarkupModel(item: copy, store: store) { [weak self, id = copy.id] in
+                self?.undo(id, store: store)
+            })
+        }
+        models.append(model)
+    }
+
+    private func undo(_ id: UUID, store: ShelfStore) {
+        guard models.last?.item.id == id else { return }
+        models.removeLast()
+        models.last?.comeBack()
+        // Once the editor has left it, or it would close along with its picture.
+        DispatchQueue.main.async { store.remove([id]) }
     }
 }
 
@@ -48,8 +61,9 @@ private struct EditorCanvas: View {
 
     @State private var zoom = PictureZoom()
     @State private var stage: Stage?
-    @State private var drawing = false
+    @State private var drawing: Task<Void, Never>?
     @Environment(\.displayScale) private var density
+    @Environment(\.accessibilityReduceMotion) private var calm
     @FocusState private var focused: UUID?
     /// Watches the keys that end a note. The text field swallows them before SwiftUI sees them.
     @State private var keys: Any?
@@ -74,8 +88,11 @@ private struct EditorCanvas: View {
         .onChange(of: request, initial: true) { draw() }
         .task {
             let url = item.url
-            model.small = await Task.detached(priority: .userInitiated) { Upright.image(at: url, limit: 480) }.value
+            let small = await Task.detached(priority: .userInitiated) { Upright.image(at: url, limit: 480) }.value
+            guard !Task.isCancelled else { return }
+            model.small = small
             let found = await Task.detached(priority: .userInitiated) { await MarkupModel.things(in: url) }.value
+            guard !Task.isCancelled else { return }
             model.learn(found.boxes, at: found.size)
         }
         .onAppear {
@@ -113,7 +130,10 @@ private struct EditorCanvas: View {
         .onChange(of: store.item(item.id)?.frame, initial: true) { _, saved in model.follow(saved) }
         .onChange(of: store.item(item.id) == nil) { if store.item(item.id) == nil { window?.close() } }
         .onDisappear {
+            drawing?.cancel()
+            drawing = nil
             keys.map(NSEvent.removeMonitor)
+            keys = nil
             model.save()
             model.keepLook()
             if model.changed { store.copyFinishedPicture(of: item.id) }
@@ -149,25 +169,29 @@ private struct EditorCanvas: View {
     /// Draws the picture as it will be shared. While one is being drawn newer requests wait, and
     /// only the last of them is drawn next, so it keeps up with a slider.
     private func draw() {
-        guard !drawing else { return }
-        drawing = true
-        Task {
-            defer { drawing = false }
+        guard drawing == nil else { return }
+        drawing = Task {
+            defer { if !Task.isCancelled { drawing = nil } }
             var done: Request?
             while done != request {
                 let now = request
                 let options = await ShelfExports.presentation(for: now.item)
+                guard !Task.isCancelled else { return }
+                guard now == request else { continue }
                 let made = await Task.detached(priority: .userInitiated) { () -> Stage? in
                     let item = now.item
                     if !now.bare, let made = Annotator.stage(item, options, longSide: now.pixels) {
-                        return Stage(image: made.image, place: made.place, covered: item.covered)
+                        return Stage(background: item.frame?.background, image: made.image, place: made.place, covered: item.covered)
                     }
-                    let plain = Redactor.picture(at: item.url, hiding: item.covered)
+                    let plain = Redactor.picture(at: item.url, hiding: item.covered, limit: now.pixels)
                     return plain.map { Stage(image: $0, covered: item.covered) }
                 }.value
+                guard !Task.isCancelled else { return }
                 done = now
-                guard let made else { continue }
-                withAnimation(stage == nil ? nil : .snappy(duration: 0.25)) {
+                guard let made, now.item.covered == request.item.covered else { continue }
+                // A sharper copy during a pinch should replace the old pixels in place.
+                let animate = !calm && stage != nil && stage?.background != made.background && now == request
+                withAnimation(animate ? .snappy(duration: 0.22) : nil) {
                     stage = made
                     zoom.picture = made.size
                 }
