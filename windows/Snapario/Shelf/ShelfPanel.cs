@@ -224,9 +224,12 @@ sealed class ShelfPanel
 
     // MARK: Building
 
-    void Ensure()
+    void Ensure(Screen screen)
     {
         if (window is not null) return;
+        // Build restored rows at the target scale the first time. Tearing down a just
+        // attached tree can cancel every thumbnail before the shelf reaches the screen.
+        SetLayout(screen);
         var made = new Window { Title = "Snapario" };
         window = made;
         var host = new Canvas();
@@ -258,16 +261,21 @@ sealed class ShelfPanel
     /// <summary>True for a shelf that sits on the bottom edge, which keeps that edge as it grows.</summary>
     bool anchoredBottom;
 
-    /// <summary>Takes on the sizes that suit this display, and lays the content out for them at once, so a place can be worked out from the size the shelf will really have.</summary>
-    void Adopt(Screen screen)
+    bool SetLayout(Screen screen)
     {
         var wasSmall = layout.Small;
         var scaleChanged = Ui.Scale != screen.Scale;
         layout.Small = ShelfLayout.IsSmall(screen);
         layout.ScreenHeight = screen.WorkArea.Height / screen.Scale;
         Ui.Scale = screen.Scale;
+        return wasSmall != layout.Small || scaleChanged;
+    }
+
+    /// <summary>Measure the shelf at the new display scale before placing it.</summary>
+    void Adopt(Screen screen)
+    {
         // A sharper display needs new previews, even when both screens have the same layout.
-        if (wasSmall != layout.Small || scaleChanged) view!.Rebuild();
+        if (SetLayout(screen)) view!.Rebuild();
         else view!.Refresh();
         view.Root.Measure(new Windows.Foundation.Size(layout.Width, double.PositiveInfinity));
         contentSize = view.Root.DesiredSize;
@@ -366,9 +374,10 @@ sealed class ShelfPanel
         var captured = JustCaptured;
         JustCaptured = null;
         if (IsShown && !(IsElsewhere && (byHand || !ButtonHeld))) return;
-        Ensure();
         // A picture may have been edited or replaced while the shelf was away.
         ThumbnailCache.Shared.FilesMayHaveChanged();
+        var screen = PointerScreen;
+        Ensure(screen);
         // One opened by hand keeps its long wait when it only changes displays.
         OpenedByHand = byHand || (IsShown && OpenedByHand);
         IsShown = true;
@@ -376,7 +385,6 @@ sealed class ShelfPanel
         handMoveFrom = null;
         motion?.Cancel();
         var pointer = Pointer;
-        var screen = PointerScreen;
         var area = screen.WorkArea;
         Adopt(screen);
         view!.Run(true);
@@ -510,7 +518,7 @@ sealed class ShelfPanel
     /// </summary>
     internal void OpenMenu(MenuFlyout menu, FrameworkElement? anchor, Windows.Foundation.Point? at = null)
     {
-        Ensure();
+        Ensure(PointerScreen);
         if (window is null || view is null) return;
         var hwnd = window.Handle();
         var before = GetForegroundWindow();

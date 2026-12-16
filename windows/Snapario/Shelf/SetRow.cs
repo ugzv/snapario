@@ -285,11 +285,10 @@ sealed class SetRow : Grid
         SwapList(pictures);
     }
 
-    /// <summary>The cells' own state changed (dragging, arriving): they dim or show again.</summary>
-    public void Dim()
+    public void RefreshCells()
     {
-        foreach (var cell in cells.Values) cell.Dim();
-        foreach (var line in lines.Values) line.Cell.Dim();
+        foreach (var cell in cells.Values) cell.Refresh();
+        foreach (var line in lines.Values) line.Cell.Refresh();
     }
 
     // Keep existing previews attached when an item arrives. Rebuilding the whole list
@@ -609,24 +608,42 @@ sealed class SetRow : Grid
     async void Starting(UIElement sender, DragStartingEventArgs e)
     {
         Trail.Note($"[shelf] A drag starts with {pressed.Count} items");
+        // A drop target can inspect the offer while Windows is still opening the
+        // files. Advertise the format now, then supply only the verified files.
+        e.Data.RequestedOperation = DataPackageOperation.Copy;
+        e.AllowedOperations = DataPackageOperation.Copy;
+        var ready = new TaskCompletionSource<List<IStorageItem>?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        e.Data.SetDataProvider(StandardDataFormats.StorageItems, async request =>
+        {
+            var pending = request.GetDeferral();
+            try
+            {
+                if (await ready.Task.ConfigureAwait(false) is { } files) request.SetData(files);
+            }
+            finally { pending.Complete(); }
+        });
         var deferral = e.GetDeferral();
-        try { await Begin(e); }
+        try { ready.TrySetResult(await Begin(e)); }
         catch (Exception error)
         {
             Trail.Note($"[shelf] The drag could not start: {error.Message}");
             e.Cancel = true;
             store.Show("Some items aren’t ready. Try dragging again.");
         }
-        finally { deferral.Complete(); }
+        finally
+        {
+            ready.TrySetResult(null);
+            deferral.Complete();
+        }
     }
 
     /// <summary>Hands the files to the drag: the dressed-up picture when there is one, with a preview for each.</summary>
-    async Task Begin(DragStartingEventArgs e)
+    async Task<List<IStorageItem>?> Begin(DragStartingEventArgs e)
     {
         if (pressed.Count == 0)
         {
             e.Cancel = true;
-            return;
+            return null;
         }
         // Let the background renderer finish. Never block the window making a second copy.
         var requested = pressed;
@@ -641,15 +658,13 @@ sealed class SetRow : Grid
         {
             store.Show("Some items aren’t ready. Try dragging again.");
             e.Cancel = true;
-            return;
+            return null;
         }
         pressed = handed.Select(h => h.Item).ToList();
-        e.Data.SetStorageItems(files, readOnly: true);
-        e.Data.RequestedOperation = DataPackageOperation.Copy;
-        e.AllowedOperations = DataPackageOperation.Copy;
         var preview = DragPreview.Make(handed.Select(h => h.Item).ToList(), this, pressPoint);
         if (preview is not null) e.DragUI.SetContentFromSoftwareBitmap(preview.Value.Image, preview.Value.Anchor);
         store.Dragging = pressed.Select(i => i.Id).ToHashSet();
+        return files;
     }
 
     void Dropped(UIElement sender, DropCompletedEventArgs e)

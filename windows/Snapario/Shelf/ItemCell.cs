@@ -68,7 +68,7 @@ sealed class ItemCell : Grid
     /// <summary>The preview last made for this cell.</summary>
     Made? made;
     int generation;
-    bool attached;
+    int previewEpoch = -1;
     string marksKey = "";
 
     readonly Grid picture = new();
@@ -97,28 +97,10 @@ sealed class ItemCell : Grid
         Children.Add(marks);
         Children.Add(dots);
         Children.Add(ring);
-        SizeChanged += (_, _) => { Attach(true); PlaceImage(); PlaceDots(); CenterLift(); };
-        Loaded += (_, _) => Attach(true);
-        Unloaded += (_, _) => Attach(false);
+        SizeChanged += (_, _) => { PlaceImage(); PlaceDots(); CenterLift(); };
         made = Cached();
         Shape = ShapeNow();
         Apply(force: true);
-    }
-
-    void Attach(bool on)
-    {
-        if (on == attached) return;
-        attached = on;
-        if (on)
-        {
-            ThumbnailCache.Shared.EpochChanged += Reload;
-            Reload();
-        }
-        else
-        {
-            ThumbnailCache.Shared.EpochChanged -= Reload;
-            generation++;
-        }
     }
 
     /// <summary>Takes in how the item is now, and how it is to be drawn.</summary>
@@ -136,15 +118,23 @@ sealed class ItemCell : Grid
             Shape = ShapeNow();
             PlaceImage();
             (Parent as UIElement)?.InvalidateMeasure();
-            if (attached) Reload();
+            previewEpoch = -1;
         }
         if (changed || states || file) Apply(force: changed || file);
-        else Dim();
+        else Refresh();
     }
 
-    /// <summary>Called when the dragging or arriving items changed.</summary>
-    public void Dim()
+    /// <summary>Checks the preview when the shelf reopens, and dims items in flight.</summary>
+    public void Refresh()
     {
+        // WinUI can deliver Unloaded after a restored row has already rejoined the list.
+        // Only a different file, privacy cover or shelf opening invalidates a preview.
+        if (previewEpoch != ThumbnailCache.Shared.Epoch)
+        {
+            previewEpoch = ThumbnailCache.Shared.Epoch;
+            var run = ++generation;
+            if (item.AwaitingCheck != true) _ = Load(run);
+        }
         Opacity = store.Arriving.Contains(item.Id) ? 0 : store.Dragging.Contains(item.Id) ? 0.25 : item.UsedAt is null ? 1 : 0.75;
     }
 
@@ -163,17 +153,10 @@ sealed class ItemCell : Grid
 
     Made? Cached() => item.AwaitingCheck == true ? null : ThumbnailCache.Shared.Cached(item.Url, item.Covered);
 
-    void Reload()
-    {
-        var run = ++generation;
-        if (item.AwaitingCheck != true) _ = Load(run);
-    }
-
     async Task Load(int run)
     {
         var cache = ThumbnailCache.Shared;
         var request = ThumbnailCache.Request(item, Pixels());
-        Trail.Note($"[shelf] Loading {request.Kind} preview at {request.Pixels}px");
         var latest = await cache.Preview(request);
         if (run != generation) return;
         Set(latest);
@@ -362,7 +345,7 @@ sealed class ItemCell : Grid
         // What a screen reader says for it, and what the click-through check finds it by.
         AutomationProperties.SetAutomationId(image, "item");
         AutomationProperties.SetName(image, item.Title ?? System.IO.Path.GetFileName(item.Url));
-        Dim();
+        Refresh();
         Canvas.SetZIndex(this, lifted ? 1 : 0);
         Translation = new Vector3(0, 0, lifted ? 12 : 4);
         Lift();

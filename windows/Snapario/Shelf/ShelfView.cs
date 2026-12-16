@@ -224,7 +224,7 @@ sealed class ShelfView
         else Selection(store.Selection);
         Slot(toastSlot, store.Toast is null ? "" : "toast " + store.Toast, () => Toast(store.Toast!));
         Slot(footerSlot, clearable ? $"clear {layout.Small}" : $"gap {shown.Count == 0}", () => clearable ? ClearBar() : new Grid { Height = shown.Count == 0 ? 0 : ShelfLayout.Inset });
-        foreach (var row in rows.Values) row.Dim();
+        foreach (var row in rows.Values) row.RefreshCells();
     }
 
     /// <summary>Puts what <paramref name="make"/> builds in a slot, unless the slot already holds what the key names. An empty key empties it.</summary>

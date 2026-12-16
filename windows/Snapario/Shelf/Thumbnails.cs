@@ -152,7 +152,6 @@ sealed class ThumbnailCache
     /// checks its file again.
     /// </summary>
     public int Epoch { get; private set; }
-    public event Action? EpochChanged;
 
     /// <summary>How long to wait before each new look at a file that may still be arriving.</summary>
     public static readonly TimeSpan[] Rechecks = [TimeSpan.FromMilliseconds(400), TimeSpan.FromMilliseconds(1500), TimeSpan.FromSeconds(4)];
@@ -163,11 +162,7 @@ sealed class ThumbnailCache
     /// Call when files may have been edited or replaced while nothing was looking, such as each
     /// time the shelf is shown.
     /// </summary>
-    public void FilesMayHaveChanged()
-    {
-        Epoch++;
-        EpochChanged?.Invoke();
-    }
+    public void FilesMayHaveChanged() => Epoch++;
 
     public static PreviewRequest Request(ShelfItem item, int pixels) => new(item.Url, item.Kind, item.Covered, pixels);
 

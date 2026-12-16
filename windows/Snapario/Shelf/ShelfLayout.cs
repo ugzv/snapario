@@ -24,7 +24,7 @@ sealed class ShelfLayout
     /// </summary>
     public double ThumbnailHeight => Small ? 152 : LargestCell.Height;
     /// <summary>The list shows more sets on a taller screen, up to a point.</summary>
-    public double ListHeight => Math.Min(Small ? 440 : 640, (ScreenHeight * 0.55).Rounded());
+    public double ListHeight => Math.Min(Small ? 440 : 640, (ScreenHeight * (Small ? 0.62 : 0.55)).Rounded());
     /// <summary>
     /// No picture is drawn larger than this: a row's full width, which is the shelf less the
     /// space round the list and inside the row, and its tallest height. Previews are made
