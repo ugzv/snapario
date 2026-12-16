@@ -116,7 +116,7 @@ public class StorePrivacyTests
         f.Find = (_, _) => Task.FromResult<List<HiddenArea>?>([found]);
         var store = f.Open();
         store.SetRule(PrivacyLevel.Details, on: true, new HideRule.Sources.App("slack.exe"), "Slack");
-        var id = store.AddCapture(StoreFixture.Shot(), new ShelfWindow("Slack", "slack.exe", "general"), hold: true)!.Value;
+        var id = (await store.AddCaptureAsync(StoreFixture.Shot(), new ShelfWindow("Slack", "slack.exe", "general"), hold: true))!.Value;
         Assert.True(store.Item(id)!.Value.AwaitingCheck);
         // Nothing of it is on the clipboard while it waits, and what was there is gone.
         Assert.Null(f.Board.PictureFile);
@@ -139,7 +139,7 @@ public class StorePrivacyTests
     {
         f.Settings.SetOn(SettingKeys.ContextStrip, false);
         var store = f.Open();
-        var id = store.AddCapture(StoreFixture.Shot(), new ShelfWindow("Slack", "slack.exe", null), hold: true)!.Value;
+        var id = (await store.AddCaptureAsync(StoreFixture.Shot(), new ShelfWindow("Slack", "slack.exe", null), hold: true))!.Value;
         await store.Idle();
         store.Release(id);
         await store.Idle();
@@ -153,7 +153,7 @@ public class StorePrivacyTests
         f.Find = (_, _) => Task.FromResult<List<HiddenArea>?>(null);
         var store = f.Open();
         store.SetRule(PrivacyLevel.Details, on: true, new HideRule.Sources.App("slack.exe"), "Slack");
-        var id = store.AddCapture(StoreFixture.Shot(), new ShelfWindow("Slack", "slack.exe", null), hold: true)!.Value;
+        var id = (await store.AddCaptureAsync(StoreFixture.Shot(), new ShelfWindow("Slack", "slack.exe", null), hold: true))!.Value;
         store.Release(id);
         await store.Idle();
         Assert.True(store.Item(id)!.Value.AwaitingCheck);

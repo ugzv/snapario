@@ -177,8 +177,8 @@ public sealed partial class ShelfStore
     void ExportMade(string? made, Guid id)
     {
         var stillOurs = Clipboard.Item == id && Clipboard.Holds;
-        var asked = awaitingClipboard.Remove(id, out var message);
         if (Item(id) is not ShelfItem current || current.AwaitingCheck == true) return;
+        var asked = TakeCopyRequest(id, out var message);
         if (stillOurs && Clipboard.ForAgent && !asked)
         {
             CopyForAgent(id, refreshing: true);
@@ -216,7 +216,7 @@ public sealed partial class ShelfStore
             if (Exports.Plain(item) is string file) PutOnClipboard(item, file);
             return;
         }
-        awaitingClipboard[id] = message;
+        awaitingClipboard = (id, Clipboard.Revision, message);
         if (!Exports.IsRemaking(id)) RefreshExport(id);
     }
 
@@ -230,7 +230,7 @@ public sealed partial class ShelfStore
         var board = platform.Board;
         // Retire the previous capture before rendering. Its in-flight refresh would otherwise
         // win the race with this explicit clipboard request.
-        if (!refreshing) awaitingClipboard.Remove(id);
+        if (!refreshing) awaitingClipboard = null;
         if (!refreshing || item.KeepsWordsIn) board.Clear();
         var revision = Clipboard.Revision;
         var folder = disk.NewExportFolder(id);

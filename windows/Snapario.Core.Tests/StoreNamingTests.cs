@@ -11,9 +11,9 @@ public class StoreNamingTests
         var store = f.Open();
         var window = new ShelfWindow("Warp", "warp.exe", "✳ build-server");
         // A batch leaves the clipboard alone.
-        ShelfItem? Capture() => store.Item(store.AddCapture(StoreFixture.Shot(batch: Guid.NewGuid()), window, hold: false)!.Value);
-        var first = Capture()!.Value;
-        var second = Capture()!.Value;
+        async Task<ShelfItem?> Capture() => store.Item((await store.AddCaptureAsync(StoreFixture.Shot(batch: Guid.NewGuid()), window, hold: false))!.Value);
+        var first = (await Capture())!.Value;
+        var second = (await Capture())!.Value;
         string Stem(ShelfItem item) => SwiftSupport.NameWithoutExtension(item.Url);
         Assert.True(first.Title == "build-server" && Naming.IsNumbered(Stem(first), "build-server"), "a capture is called after its window, without the spinner");
         Assert.True(Stem(second) != Stem(first) && second.FileName is null, "a second capture of the window is numbered on disk only");
@@ -64,7 +64,7 @@ public class StoreNamingTests
         var store = f.Open();
 
         // A fresh capture waits until its page has been read.
-        var id = store.AddCapture(StoreFixture.Shot(batch: Guid.NewGuid()), new ShelfWindow("Contoso", "contoso.exe", "Contoso"), hold: false)!.Value;
+        var id = (await store.AddCaptureAsync(StoreFixture.Shot(batch: Guid.NewGuid()), new ShelfWindow("Contoso", "contoso.exe", "Contoso"), hold: false))!.Value;
         await store.Idle();
         Assert.Empty(asked);
         var written = store.Item(id)!.Value.Url;
@@ -77,7 +77,7 @@ public class StoreNamingTests
         Assert.True(File.Exists(written));
 
         // A title that says what the window shows, a download and a file dropped in are not asked about.
-        var inbox = store.AddCapture(StoreFixture.Shot(batch: Guid.NewGuid()), new ShelfWindow("Contoso", "contoso.exe", "Inbox"), hold: false)!.Value;
+        var inbox = (await store.AddCaptureAsync(StoreFixture.Shot(batch: Guid.NewGuid()), new ShelfWindow("Contoso", "contoso.exe", "Inbox"), hold: false))!.Value;
         await store.PlaceCaptured(inbox, null, []);
         f.Add(store, "download", ShelfItem.Sources.Downloads, tweak: (ref ShelfItem i) => i.Title = null);
         f.Add(store, "dropped", ShelfItem.Sources.Dropped, tweak: (ref ShelfItem i) => i.Title = null);

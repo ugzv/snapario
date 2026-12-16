@@ -76,10 +76,11 @@ public partial class App : Application, IXamlMetadataProvider
         Panel.PointedAt += Timeout.Restart;
 
         // Clearing items whose file was deleted here keeps blank thumbnails off the shelf.
-        Store.OnNewItem = source =>
+        Store.OnNewItem = item =>
         {
             Store.Purge();
-            if (Opening.Shows(source)) Panel.Show();
+            if (item.CapturedArea is { } area) Panel.JustCaptured = area.Rect;
+            if (Opening.Shows(item.Source)) Panel.Show();
             else
             {
                 Panel.JustCaptured = null;

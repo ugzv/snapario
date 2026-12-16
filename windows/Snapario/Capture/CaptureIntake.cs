@@ -13,11 +13,9 @@ namespace Snapario.Capture;
 /// </summary>
 sealed class CaptureIntake(ShelfStore store, ShelfPanel panel)
 {
-    public void Keep(Taken taken)
+    public async void Keep(Taken taken)
     {
         var window = (taken.WindowId is uint id ? WindowProbe.Window(Hwnd.Of(id)) : null) ?? WindowProbe.Under(taken.Area);
-        // The shelf opens beside what was captured, not on top of it.
-        panel.JustCaptured = taken.Area;
         // A capture that might fall under a hiding rule waits to be copied until that is known.
         var held = store.HideRules.MightCover(window?.AppId, BrowserPage.IsOne(window?.AppId));
         // Off the page before it is saved, which for a whole screen takes long enough to feel.
@@ -25,7 +23,7 @@ sealed class CaptureIntake(ShelfStore store, ShelfPanel panel)
         var flight = CaptureFlight.Lift(taken.Image, taken.Scale, taken.Area, release);
         taken.Selection?.Leave(fading: flight is not null);
         if (flight is null) CaptureFlash.Show(taken.Area);
-        var saved = store.AddCapture(taken.ToShelf(), window is null ? null : new ShelfWindow(window.AppName, window.AppId, window.Title), held);
+        var saved = await store.AddCaptureAsync(taken.ToShelf(), window is null ? null : new ShelfWindow(window.AppName, window.AppId, window.Title), held);
         flight?.Land(saved, store, panel);
         if (saved is not Guid item)
         {

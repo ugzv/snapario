@@ -127,6 +127,15 @@ public sealed class PixelImage
         return (Pixels[i] / 255.0 / a, Pixels[i + 1] / 255.0 / a, Pixels[i + 2] / 255.0 / a, a);
     }
 
+    /// <summary>Use light lossless compression for a shot the person is waiting to paste.</summary>
+    internal byte[]? CapturePng()
+    {
+        using var image = ToSkImage();
+        using var pixels = image.PeekPixels();
+        using var data = pixels.Encode(new SKPngEncoderOptions(SKPngEncoderFilterFlags.AllFilters, 1));
+        return data?.ToArray();
+    }
+
     /// <summary>PNG keeps alpha. JPEG has none, so see-through corners go on white.</summary>
     public byte[]? Encoded(ImageFormat format)
     {

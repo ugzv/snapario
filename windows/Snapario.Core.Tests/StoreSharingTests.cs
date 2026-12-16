@@ -115,7 +115,7 @@ public class StoreSharingTests
         f.Settings.SetOn(SettingKeys.ContextStrip, true);
         var store = f.Open();
         var first = f.Add(store, "first");
-        var id = store.AddCapture(StoreFixture.Shot(), new ShelfWindow("Mail", "mail.exe", "Inbox"), hold: false)!.Value;
+        var id = (await store.AddCaptureAsync(StoreFixture.Shot(), new ShelfWindow("Mail", "mail.exe", "Inbox"), hold: false))!.Value;
         store.Copy([first, store.Item(id)!.Value]);
         await store.Idle();
         Assert.Equal(2, f.Board.Files.Count);
@@ -295,7 +295,7 @@ public class StoreSharingTests
     {
         f.Settings.SetOn(SettingKeys.ContextStrip, false);
         var store = f.Open();
-        var id = store.AddCapture(StoreFixture.Shot(), null, hold: false)!.Value;
+        var id = (await store.AddCaptureAsync(StoreFixture.Shot(), null, hold: false))!.Value;
         await store.Idle();
         Assert.Equal(store.Item(id)!.Value.Url, f.Board.PictureFile);
         store.SetMarkup([new Marker(0.5, 0.5, "note")], [], id);
@@ -313,14 +313,14 @@ public class StoreSharingTests
     {
         f.Settings.SetOn(SettingKeys.ContextStrip, false);
         var store = f.Open();
-        var id = store.AddCapture(StoreFixture.Shot(), null, hold: false)!.Value;
+        var id = (await store.AddCaptureAsync(StoreFixture.Shot(), null, hold: false))!.Value;
         await store.Idle();
         store.SetMarkup([], [new HiddenArea(new Rect(0, 0, 0.5, 0.5))], id);
         await store.Idle();
         Assert.StartsWith("Screenshot ", Path.GetFileName(f.Board.PictureFile!));
 
         // The picture is gone: what is on the clipboard still shows what was just hidden.
-        var other = store.AddCapture(StoreFixture.Shot(50, 50), null, hold: false)!.Value;
+        var other = (await store.AddCaptureAsync(StoreFixture.Shot(50, 50), null, hold: false))!.Value;
         await store.Idle();
         File.Delete(store.Item(other)!.Value.Url);
         store.SetMarkup([], [new HiddenArea(new Rect(0, 0, 0.5, 0.5))], other);
@@ -334,7 +334,7 @@ public class StoreSharingTests
     {
         f.Settings.SetOn(SettingKeys.ContextStrip, true);
         var store = f.Open();
-        var id = store.AddCapture(StoreFixture.Shot(800, 500), new ShelfWindow("Contoso Mail", "contoso.exe", "Inbox"), hold: false)!.Value;
+        var id = (await store.AddCaptureAsync(StoreFixture.Shot(800, 500), new ShelfWindow("Contoso Mail", "contoso.exe", "Inbox"), hold: false))!.Value;
         var plain = store.Item(id)!.Value.Url;
         // At once the plain picture is on the clipboard, so a paste never waits.
         Assert.Equal(plain, f.Board.PictureFile);

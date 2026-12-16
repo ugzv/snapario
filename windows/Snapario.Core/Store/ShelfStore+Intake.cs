@@ -3,6 +3,8 @@ namespace Snapario.Core;
 /// <summary>Making items out of what arrives: captures, recordings, files and drops.</summary>
 public sealed partial class ShelfStore
 {
+    Task lastSave = Task.CompletedTask;
+
     /// <summary>
     /// Saves a capture taken with Snapario's own shortcut, puts it on the clipboard, and adds it
     /// to the shelf. Returns the new item's id, or null if the file could not be written.
@@ -11,14 +13,27 @@ public sealed partial class ShelfStore
     /// <paramref name="hold"/> it is not copied until it has been checked. Marks drawn while
     /// capturing do not close the set, since more captures for the same message may follow.
     /// </summary>
-    public Guid? AddCapture(ShelfCapture capture, ShelfWindow? window, bool hold)
+    public Task<Guid?> AddCaptureAsync(ShelfCapture capture, ShelfWindow? window, bool hold)
     {
-        var image = capture.Image;
         var marks = capture.Marks ?? [];
+        // The last shot may still be encoding. Keep click order, and let a later copy win.
+        if (capture.Batch is null) platform.Board.Clear();
+        var saving = SaveCapture(capture, window, hold, marks, lastSave, Clipboard.Revision);
+        lastSave = ui.Track(saving);
+        return saving;
+    }
+
+    async Task<Guid?> SaveCapture(ShelfCapture capture, ShelfWindow? window, bool hold, Marker[] marks, Task previous, long revision)
+    {
+        await ui.Yield();
+        await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        var image = capture.Image;
+        var png = await Task.Run(image.CapturePng);
+        await ui.Switch();
         var title = ShelfItem.CaptureTitle(window?.Title, null, window?.AppName);
         // The Mac marks the file as Retina by a point size below its pixel size. A PNG written
         // here carries none: the capture's own scale stays with the item's area.
-        if (disk.Keep(image.Encoded(ImageFormat.Png), image.Width, image.Height, title is null ? null : Naming.FileName(title)) is not ShelfItem item)
+        if (disk.Keep(png, image.Width, image.Height, title is null ? null : Naming.FileName(title)) is not ShelfItem item)
             return null;
         item.SourceApp = window?.AppName;
         item.SourceBundleID = window?.AppId;
@@ -29,30 +44,18 @@ public sealed partial class ShelfStore
         item.Markers = marks.Length == 0 ? null : marks;
         item.SetID = capture.Batch;
 
-        if (capture.Batch is not null)
+        if (hold)
         {
-            // A batch goes to the shelf together. Do not overwrite the clipboard once per item,
-            // including when a deferred privacy check finishes.
-            if (hold) item.AwaitingCheck = true;
-        }
-        else if (hold)
-        {
-            // Nothing is copied until it has been checked, and what was copied before must not
-            // be pasted in its place.
             item.AwaitingCheck = true;
-            platform.Board.Clear();
+            if (capture.Batch is null && Clipboard.Revision == revision)
+                awaitingClipboard = (item.Id, revision, null);
         }
-        else if (marks.Length != 0)
+        else if (capture.Batch is null && Clipboard.Revision == revision)
         {
-            // Only the marked picture will do, so the clipboard waits empty until it is drawn.
-            platform.Board.Clear();
-            awaitingClipboard[item.Id] = marks.Length == 1 ? "Copied with 1 mark." : $"Copied with {marks.Length} marks.";
-        }
-        else
-        {
-            // The plain picture goes on the clipboard at once, so a paste never waits. It is
-            // swapped for the dressed-up one as soon as that is made (see ExportMade).
-            PutOnClipboard(item, item.Url);
+            // A marked picture must wait for its marks. Otherwise paste can use the plain
+            // picture until the dressed-up one replaces it (see ExportMade).
+            if (marks.Length == 0) PutOnClipboard(item, item.Url);
+            else awaitingClipboard = (item.Id, revision, marks.Length == 1 ? "Copied with 1 mark." : $"Copied with {marks.Length} marks.");
         }
 
         unread.Add(item.Id);

@@ -124,7 +124,7 @@ public sealed partial class ShelfStore
     public string? StartupNotice { get; }
 
     /// <summary>Called after a new item lands on the shelf.</summary>
-    public Action<ShelfItem.Sources>? OnNewItem { get; set; }
+    public Action<ShelfItem>? OnNewItem { get; set; }
     /// <summary>Called to show an item large.</summary>
     public Action<ShelfItem>? OnPreview { get; set; }
     /// <summary>Called after items were dragged out or copied.</summary>
@@ -132,11 +132,18 @@ public sealed partial class ShelfStore
     /// <summary>Called to capture once more the place a capture on the shelf shows.</summary>
     public Action<ShelfItem>? OnCaptureAgain { get; set; }
 
-    /// <summary>
-    /// Items to put on the clipboard as soon as their dressed-up picture is ready, each with what
-    /// to say then.
-    /// </summary>
-    readonly Dictionary<Guid, string> awaitingClipboard = [];
+    /// <summary>Only the last copy request can still own the clipboard when its picture is ready.</summary>
+    (Guid Id, long Revision, string? Message)? awaitingClipboard;
+
+    bool TakeCopyRequest(Guid id, out string? message)
+    {
+        message = null;
+        if (awaitingClipboard is not { } pending || pending.Id != id) return false;
+        awaitingClipboard = null;
+        if (pending.Revision != Clipboard.Revision) return false;
+        message = pending.Message;
+        return true;
+    }
     /// <summary>Fresh captures whose page is still being read, so their project cannot be told yet.</summary>
     readonly HashSet<Guid> unread = [];
     /// <summary>True while items are being placed in projects.</summary>
@@ -287,7 +294,7 @@ public sealed partial class ShelfStore
         items = [.. items, item];
         Save();
         RefreshExport(item.Id);
-        OnNewItem?.Invoke(item.Source);
+        OnNewItem?.Invoke(item);
         Name(item);
         // A fresh capture is placed once its page has been read.
         if (!unread.Contains(item.Id)) PlaceItems();

@@ -12,10 +12,11 @@ public class StoreIntakeTests
         await store.Idle();
         var before = f.Board.ChangeCount;
         var batch = Guid.NewGuid();
-        var ids = new List<Guid>();
-        foreach (var width in new[] { 100, 80, 60 })
-            ids.Add(store.AddCapture(StoreFixture.Shot(width, 30, batch), null, hold: false)!.Value);
+        var saving = new[] { 100, 80, 60 }.Select(width =>
+            store.AddCaptureAsync(StoreFixture.Shot(width, 30, batch), null, hold: false)).ToArray();
         await store.Idle();
+        Assert.All(saving, capture => Assert.True(capture.IsCompletedSuccessfully));
+        var ids = (await Task.WhenAll(saving)).Select(id => id!.Value);
         var set = store.Sets.Single(s => s.Items[0].SetID == batch);
         Assert.Equal(ids, set.Items.Select(i => i.Id));
         Assert.Equal(3, set.Items.Select(i => i.Url).Distinct().Count());
@@ -23,12 +24,30 @@ public class StoreIntakeTests
         Assert.Equal(before, f.Board.ChangeCount);
     });
 
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public Task AScreenshotFinishesWithoutReplacingANewerClipboardCopy(bool hold, bool mark) => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var saving = store.AddCaptureAsync(StoreFixture.Shot(marks: mark ? [new Marker(0.5, 0.5, "note")] : null), null, hold);
+        Assert.False(saving.IsCompleted);
+        if (mark) await saving;
+        f.Board.SetText("later");
+        var id = (await saving)!.Value;
+        if (hold) store.Release(id);
+        await store.Idle();
+        Assert.NotNull(store.Item(id));
+        Assert.Equal("later", f.Board.Text);
+    });
+
     [Fact]
     public Task ACaptureIsSavedUnderItsWindowsNameAndCopiedAtOnce() => StoreFixture.Run(async f =>
     {
         f.Settings.SetOn(SettingKeys.ContextStrip, false);
         var store = f.Open();
-        var id = store.AddCapture(StoreFixture.Shot(90, 50, window: 7), new ShelfWindow("Contoso Mail", "contoso.exe", "Inbox: today?"), hold: false)!.Value;
+        var id = (await store.AddCaptureAsync(StoreFixture.Shot(90, 50, window: 7), new ShelfWindow("Contoso Mail", "contoso.exe", "Inbox: today?"), hold: false))!.Value;
         var item = store.Item(id)!.Value;
         Assert.Equal(Path.Combine(f.Disk.Captures, "Inbox - today.png"), item.Url);
         Assert.Equal(("Contoso Mail", "contoso.exe", "Inbox: today?"), (item.SourceApp, item.SourceBundleID, item.Title));
@@ -49,8 +68,8 @@ public class StoreIntakeTests
     {
         var store = f.Open();
         var window = new ShelfWindow("App", "app.exe", "Same title");
-        var one = store.Item(store.AddCapture(StoreFixture.Shot(), window, hold: false)!.Value)!.Value;
-        var two = store.Item(store.AddCapture(StoreFixture.Shot(40, 20), window, hold: false)!.Value)!.Value;
+        var one = store.Item((await store.AddCaptureAsync(StoreFixture.Shot(), window, hold: false))!.Value)!.Value;
+        var two = store.Item((await store.AddCaptureAsync(StoreFixture.Shot(40, 20), window, hold: false))!.Value)!.Value;
         Assert.NotEqual(one.Url, two.Url);
         Assert.Equal("Same title 2.png", Path.GetFileName(two.Url));
         await store.Idle();
@@ -61,7 +80,7 @@ public class StoreIntakeTests
     {
         var store = f.Open();
         f.Board.SetText("something copied before");
-        var id = store.AddCapture(StoreFixture.Shot(), null, hold: true)!.Value;
+        var id = (await store.AddCaptureAsync(StoreFixture.Shot(), null, hold: true))!.Value;
         Assert.True(store.Item(id)!.Value.AwaitingCheck);
         Assert.Null(f.Board.Text);
         Assert.Null(f.Board.PictureFile);
@@ -77,7 +96,7 @@ public class StoreIntakeTests
         var store = f.Open();
         f.Board.SetText("something copied before");
         var marks = new[] { new Marker(0.4, 0.4, "this one") };
-        var id = store.AddCapture(StoreFixture.Shot(70, 40, marks: marks), null, hold: false)!.Value;
+        var id = (await store.AddCaptureAsync(StoreFixture.Shot(70, 40, marks: marks), null, hold: false))!.Value;
         // Only the marked picture will do, so the clipboard waits empty until it is drawn.
         Assert.Null(f.Board.Text);
         await store.Idle();
@@ -122,7 +141,7 @@ public class StoreIntakeTests
         // The captures folder is a file: nothing can be written there.
         Directory.Delete(f.Disk.Captures);
         File.WriteAllText(f.Disk.Captures, "in the way");
-        Assert.Null(store.AddCapture(StoreFixture.Shot(), null, hold: false));
+        Assert.Null(await store.AddCaptureAsync(StoreFixture.Shot(), null, hold: false));
         Assert.Empty(store.Items);
         await store.Idle();
     });
@@ -132,7 +151,7 @@ public class StoreIntakeTests
     {
         Directory.CreateDirectory(Path.Combine(f.Projects, "marigold.test"));
         var store = f.Open();
-        var id = store.AddCapture(StoreFixture.Shot(), new ShelfWindow("Browser", "chrome.exe", "Marigold"), hold: false)!.Value;
+        var id = (await store.AddCaptureAsync(StoreFixture.Shot(), new ShelfWindow("Browser", "chrome.exe", "Marigold"), hold: false))!.Value;
         await store.Idle();
         Assert.Null(store.Item(id)!.Value.ProjectFrom);
         store.Record(id, (ref ShelfItem i) => i.SourceHost = "marigold.test");

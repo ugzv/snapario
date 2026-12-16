@@ -98,7 +98,7 @@ public sealed partial class ShelfStore
             Update(id, (ref ShelfItem i) => i.AwaitingCheck = null);
             if (Item(id) is ShelfItem current)
             {
-                if (copy) PutOnClipboard(current, current.Url);
+                if (TakeCopyRequest(id, out _) && copy) PutOnClipboard(current, current.Url);
                 SearchForPrivate(id);
             }
             return;
@@ -129,6 +129,6 @@ public sealed partial class ShelfStore
             i.Guarded = true;
             i.AwaitingCheck = null;
         });
-        if (copy) CopyFinishedPicture(id, "Screenshot checked and copied.");
+        if (TakeCopyRequest(id, out _) && copy) CopyFinishedPicture(id, "Screenshot checked and copied.");
     }
 }
