@@ -71,12 +71,15 @@ sealed class SourceIcon : Grid
 
     ShelfItem item;
     readonly Image picture = new() { Width = 16, Height = 16, Stretch = Stretch.Uniform };
+    readonly bool onPicture;
     bool attached;
 
-    public SourceIcon(ShelfItem item)
+    public SourceIcon(ShelfItem item, bool onPicture = false)
     {
-        Width = Height = 16;
-        Ui.RoundClip(this, 3.5);
+        this.onPicture = onPicture;
+        Width = Height = onPicture ? 20 : 16;
+        Ui.RoundClip(this, onPicture ? 6 : 3.5);
+        if (onPicture) Ui.RoundClip(picture, 3.5);
         Children.Add(picture);
         Loaded += (_, _) => Attach(true);
         Unloaded += (_, _) => Attach(false);
@@ -115,9 +118,11 @@ sealed class SourceIcon : Grid
         item = next;
         if (item.Source.IsCapture() && item.SourceHost is string site)
         {
-            if (Favicons.Shared.Image(site) is ImageSource icon)
+            if (Favicons.Shared.Image(site) is { } icon)
             {
-                Show(icon, site);
+                Show(icon.Picture, site);
+                if (onPicture || icon.Light != Ui.Dark)
+                    Background = icon.Light ? Ui.Black(0.82) : Ui.White(0.96);
                 return;
             }
             Favicons.Shared.Load(site, item.SourceBundleID);

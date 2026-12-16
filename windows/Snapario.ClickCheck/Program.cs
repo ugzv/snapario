@@ -583,8 +583,15 @@ sealed partial class Check(string exe, string look)
     /// The tallest picture on the shelf, which leaves the most room beside its buttons, once the
     /// shelf holds still: it settles a moment after a new item, and a person aims at what has.
     /// </summary>
-    AutomationElement? TallestPicture() =>
-        SettledShelf()?.FindAllDescendants(Find.ByAutomationId("item")).OrderByDescending(p => p.BoundingRectangle.Height).FirstOrDefault();
+    AutomationElement? TallestPicture()
+    {
+        var shelf = SettledShelf();
+        if (shelf is null) return null;
+        var bounds = shelf.BoundingRectangle;
+        return shelf.FindAllDescendants(Find.ByAutomationId("item"))
+            .Where(p => bounds.Contains(Middle(p)))
+            .OrderByDescending(p => p.BoundingRectangle.Height).FirstOrDefault();
+    }
 
     AutomationElement? SettledShelf()
     {

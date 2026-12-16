@@ -24,7 +24,7 @@ sealed partial class Check
         var edge = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), @"Microsoft\Edge\Application\msedge.exe");
         var chrome = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Google\Chrome\Application\chrome.exe");
         BrowserCapture(edge, "https://snapario.com/", "Snapario", film: true);
-        BrowserCapture(chrome, "https://github.com/ugzv/snapario", "snapario");
+        BrowserCapture(chrome, "https://github.com/ugzv/snapario", "snapario", cover: true);
         BrowserCapture(edge, "https://www.python.org/", "Python.org");
         var shelf = Shelf();
         if (shelf is not null) Picture("browser-shelf", shelf);
@@ -44,7 +44,10 @@ sealed partial class Check
         PictureDragsOut();
     }
 
-    void BrowserCapture(string browser, string url, string title, bool film = false)
+    [DllImport("user32.dll")]
+    static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int width, int height, uint flags);
+
+    void BrowserCapture(string browser, string url, string title, bool film = false, bool cover = false)
     {
         var host = new Uri(url).Host;
         if (host.StartsWith("www.", StringComparison.Ordinal)) host = host[4..];
@@ -63,12 +66,21 @@ sealed partial class Check
             var from = new Point(area.Left + 70, area.Top + 175);
             if (film) from = new Point(area.Left + 492, area.Top + 152);
             var end = new Point(Math.Min(area.Right - 40, from.X + (film ? 420 : 562)), Math.Min(area.Bottom - 30, from.Y + 315));
-            Mouse.Click(new Point(area.Left + 20, area.Top + 180));
+            Mouse.Click(new Point(area.Left + area.Width / 2, area.Top + 16));
             Mouse.MoveTo(from);
             var before = Ids();
             Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_3);
             if (!Expect(Wait(Overlay, 5) != IntPtr.Zero, $"capture opens on {host}")) return;
             Pause(0.5);
+            if (cover)
+            {
+                // A window can appear after the picker freezes the tab. The capture still belongs to the tab.
+                const uint noSizeOrActivation = 0x0001 | 0x0010;
+                var picker = Overlay();
+                Expect(card.Run(() => SetWindowPos(card.Handle, picker, from.X, from.Y, 0, 0, noSizeOrActivation)
+                       && Native.Above(card.Handle, window)),
+                    "another window covers the browser behind the picker");
+            }
             var recording = film ? Task.Run(RecordMotion) : Task.CompletedTask;
             Keyboard.Press(CONTROL);
             try { Drag(from, end); }
@@ -89,7 +101,8 @@ sealed partial class Check
             Expect(Wait(Identified, 6), $"Snapario identifies {host} from the active tab");
             var file = Path.Combine(data, "Favicons", host);
             Expect(Wait(() => File.Exists(file) && new FileInfo(file).Length > 0, 15), $"the site icon for {host} is cached");
-            var shelf = Shelf();
+            // Wait for the shelf itself. A browser popup can briefly interrupt UI Automation.
+            var shelf = Wait(() => AppWindow("Snapario"), 5);
             if (shelf is null) { Expect(false, "the browser capture has a shelf"); return; }
             Expect(Wait(() => shelf.FindFirstDescendant(Find.ByAutomationId("sourceFavicon").And(Find.ByName(host))) is not null),
                 $"the shelf displays the site icon for {host}");
@@ -98,6 +111,7 @@ sealed partial class Check
         }
         finally
         {
+            if (cover) card.Front();
             if (!session.HasExited) session.Kill(entireProcessTree: true);
             session.WaitForExit(5000);
         }

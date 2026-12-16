@@ -315,7 +315,7 @@ sealed class ItemCell : Grid
         }
         if (showsSource && !lifted && (item.SourceBundleID is not null || item.SourceHost is not null))
         {
-            marks.Children.Add(new SourceIcon(item)
+            marks.Children.Add(new SourceIcon(item, onPicture: true)
             {
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(3),
             });

@@ -80,6 +80,17 @@ static class Native
 
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out RECT value, int size);
 
+    public static bool Above(IntPtr first, IntPtr second)
+    {
+        var above = false;
+        EnumWindows((window, _) =>
+        {
+            if (window == first) above = true;
+            return window != second;
+        }, IntPtr.Zero);
+        return above;
+    }
+
     /// <summary>The visible windows of one process with this window class.</summary>
     public static List<IntPtr> Windows(int process, string className)
     {

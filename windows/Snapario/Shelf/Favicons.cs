@@ -8,7 +8,8 @@ sealed class Favicons
 {
     public static Favicons Shared { get; } = new();
 
-    readonly Dictionary<string, ImageSource> images = [];
+    internal sealed record Icon(ImageSource Picture, bool Light);
+    readonly Dictionary<string, Icon> images = [];
     readonly Dictionary<string, DateTime> retryAfter = [];
     CancellationTokenSource downloads = new();
 
@@ -26,7 +27,20 @@ sealed class Favicons
 
     public event Action<string>? Loaded;
 
-    public ImageSource? Image(string host) => images.GetValueOrDefault(host);
+    public Icon? Image(string host) => images.GetValueOrDefault(host);
+
+    // Sample the mark itself, ignoring transparent pixels. RGB already includes alpha.
+    static bool IsLight(PixelImage icon)
+    {
+        var pixels = icon.RgbaBytes(16, 16);
+        int light = 0, alpha = 0;
+        for (var i = 0; i < pixels.Length; i += 4)
+        {
+            light += 3 * pixels[i] + 6 * pixels[i + 1] + pixels[i + 2];
+            alpha += pixels[i + 3];
+        }
+        return light > 6 * alpha;
+    }
 
     public void Load(string host, string? app)
     {
@@ -54,7 +68,7 @@ sealed class Favicons
                 if (icon is null || cancel.IsCancellationRequested || !Allowed()) return;
                 if (await Task.Run(() => Save(icon, host, folder), cancel)) store.FaviconDownloaded(host);
             }
-            images[host] = Bitmaps.From(icon);
+            images[host] = new Icon(Bitmaps.From(icon), IsLight(icon));
             Loaded?.Invoke(host);
         }
         catch (OperationCanceledException) { }
