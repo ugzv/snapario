@@ -53,13 +53,14 @@ spctl --assess --type open --context context:primary-signature $DMG
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" $APP/Contents/Info.plist)
 TAG=v$VERSION
 RELEASES=https://github.com/ugzv/snapario/releases
+NOTES="https://snapario.com/release-notes#$TAG"
 mkdir $OUT/feed
 ln $DMG $OUT/feed/
 .build/release-build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast $OUT/feed \
-    --download-url-prefix $RELEASES/download/$TAG/ --full-release-notes-url $RELEASES --link https://snapario.com
+    --download-url-prefix $RELEASES/download/$TAG/ --full-release-notes-url "$NOTES" --link https://snapario.com
 grep -q "sparkle:edSignature" $OUT/feed/appcast.xml || { echo "The appcast is not signed." >&2; exit 1 }
 if [[ "${1:-}" == --publish ]]; then
-    gh release create $TAG $DMG $OUT/feed/appcast.xml --target "$(git rev-parse HEAD)" --title "Snapario $VERSION" --generate-notes
+    gh release create $TAG $DMG $OUT/feed/appcast.xml --target "$(git rev-parse HEAD)" --title "Snapario $VERSION" --notes "[Release notes]($NOTES)"
 else
     echo "Made $DMG; --publish uploads it as $TAG"
 fi
