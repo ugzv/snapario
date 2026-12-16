@@ -57,6 +57,23 @@ public class PictureTests : IDisposable
     }
 
     [Fact]
+    public void DefaultStylePreviewUsesAnInMemorySampleAndLimitsTheCanvas()
+    {
+        var sample = Page();
+        var item = new ShelfItem("", ShelfItem.Kinds.Image, ShelfItem.Sources.Snapario, DateTimeOffset.Now)
+        {
+            Frame = new CaptureFrame(CaptureFrame.Backgrounds.Solid)
+            {
+                Canvas = CaptureFrame.Canvases.Custom, CustomSize = new Size(4800, 3600),
+            },
+        };
+        var stage = Annotator.Stage(item, Sharing, longSide: 480, example: sample);
+        Assert.Equal(new Size(480, 360), stage?.Image.Size);
+        item.Frame = item.Frame.Value with { CustomSize = new Size(0, 3600) };
+        Assert.Null(Annotator.Stage(item, Sharing, longSide: 480, example: sample));
+    }
+
+    [Fact]
     public void BothExportsWaitForPrivacyChecks()
     {
         var item = Marked();

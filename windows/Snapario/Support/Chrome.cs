@@ -1,8 +1,11 @@
 using Microsoft.UI;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.UI;
 
 namespace Snapario;
@@ -11,8 +14,18 @@ namespace Snapario;
 static class Brand
 {
     /// <summary>The same persimmon as the app icon and the dot in the logo.</summary>
-    public static readonly Color Orange = Color.FromArgb(255, 255, 84, 36);
-    public static SolidColorBrush OrangeBrush(double opacity = 1) => new(Color.FromArgb((byte)(opacity * 255), 255, 84, 36));
+    public static readonly Color Orange = OrangeColor(1);
+    public static Color OrangeColor(double opacity) => Color.FromArgb((byte)(opacity * 255), 255, 84, 36);
+    public static SolidColorBrush OrangeBrush(double opacity = 1) => new(OrangeColor(opacity));
+
+    public static Image AppIcon(double size)
+    {
+        var image = new Image { Width = size, Height = size, Stretch = Stretch.Uniform };
+        var path = Path.Combine(AppContext.BaseDirectory, "Assets", "Snapario.png");
+        if (File.Exists(path)) image.Source = new BitmapImage(new Uri(path)) { DecodePixelWidth = (int)(size * 2) };
+        AutomationProperties.SetAccessibilityView(image, AccessibilityView.Raw);
+        return image;
+    }
 }
 
 /// <summary>
@@ -22,6 +35,22 @@ static class Brand
 /// </summary>
 static class Chrome
 {
+    // The shelf floats above all windows. Keep the controls along the edges reachable.
+    public static void MakeRoom(Window window)
+    {
+        var shelf = App.Current!.Panel;
+        if (!shelf.IsShown) return;
+        var at = window.AppWindow.Position;
+        var size = window.AppWindow.Size;
+        var frame = new Core.Rect(at.X, at.Y, size.Width, size.Height);
+        var panel = shelf.Frame;
+        if (!panel.Intersects(frame)) return;
+        var gap = 12 * window.Scale();
+        var beside = panel.MidX > frame.MidX ? frame.WithX(panel.MinX - gap - frame.Width) : frame.WithX(panel.MaxX + gap);
+        if (Platform.Screen.Of(window.Handle())?.WorkArea.Contains(beside) == true) window.Place(beside);
+        else shelf.Hide();
+    }
+
     /// <summary>The text colour of the current theme, at an opacity: the Mac's .primary.opacity().</summary>
     public static SolidColorBrush Ink(FrameworkElement on, double opacity)
     {

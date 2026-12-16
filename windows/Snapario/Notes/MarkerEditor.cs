@@ -75,6 +75,7 @@ sealed class EditorWindow : Window
             if (e.WindowActivationState == WindowActivationState.Deactivated) content?.ReleaseKeys();
         };
         Activate();
+        Chrome.MakeRoom(this);
         // The app lives in the tray, so Windows may not bring a new window to the front by itself.
         SetForegroundWindow(this.Handle());
     }
@@ -84,6 +85,7 @@ sealed class EditorWindow : Window
     {
         if (tool != Tools.Mark && models[^1].Tool != tool) models[^1].Tool = tool;
         Activate();
+        Chrome.MakeRoom(this);
         SetForegroundWindow(this.Handle());
     }
 
@@ -120,6 +122,11 @@ sealed class EditorWindow : Window
         var width = Math.Min(Math.Max(pictureHeight * aspect, 640), 1180) + 48;
         var height = pictureHeight + 120;
         var work = screen.WorkArea;
+        if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
+        {
+            presenter.PreferredMinimumWidth = (int)Math.Min(460 * screen.Scale, work.Width);
+            presenter.PreferredMinimumHeight = (int)Math.Min(360 * screen.Scale, work.Height);
+        }
         // First onto the screen, so that its scale is the window's, then to size.
         AppWindow.Move(new Windows.Graphics.PointInt32((int)work.X + 80, (int)work.Y + 80));
         double w = Math.Min(width * screen.Scale, work.Width - 40), h = Math.Min(height * screen.Scale, work.Height - 80);
@@ -157,9 +164,9 @@ sealed class EditorContent : Grid
         if (!Microsoft.UI.Composition.SystemBackdrops.MicaController.IsSupported())
             Background = NoteViews.Page();
 
-        actions = new EditorActions(model, zoom, close) { Margin = new Thickness(16, 6, 16, 0) };
-        picture = new EditorPicture(model, zoom) { Margin = new Thickness(0, 4, 0, 0) };
-        bar = new EditorBar(model) { Margin = new Thickness(0, 14, 0, 14) };
+        actions = new EditorActions(model, zoom, close) { Margin = new Thickness(18, 8, 18, 0) };
+        picture = new EditorPicture(model, zoom) { Margin = new Thickness(0, 10, 0, 0) };
+        bar = new EditorBar(model) { Margin = new Thickness(0, 14, 0, 18) };
         SetRow(actions, 0);
         SetRow(picture, 1);
         SetRow(bar, 2);

@@ -110,7 +110,7 @@ sealed class EditorBar : UserControl
     readonly MarkupModel model;
     readonly Microsoft.UI.Xaml.Controls.TextBlock message = Line();
     readonly Microsoft.UI.Xaml.Controls.TextBlock hint = Line();
-    readonly StackPanel line = new() { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
+    readonly Grid line = new() { ColumnSpacing = 10, VerticalAlignment = VerticalAlignment.Center };
     readonly StackPanel hinted = new() { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     readonly LookRow looks;
     readonly Button highlight, numbers, remove, cancel, crop;
@@ -151,6 +151,9 @@ sealed class EditorBar : UserControl
 
         // The same with pills or without, so the picture above never shifts.
         var upper = new Grid { MinHeight = Chrome.PillHeight, HorizontalAlignment = HorizontalAlignment.Center };
+        line.ColumnDefinitions.Add(new ColumnDefinition());
+        line.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(hinted, 1);
         line.Children.Add(hint);
         line.Children.Add(hinted);
         upper.Children.Add(message);
@@ -175,6 +178,7 @@ sealed class EditorBar : UserControl
     static Microsoft.UI.Xaml.Controls.TextBlock Line() => new()
     {
         FontSize = 13,
+        TextWrapping = TextWrapping.Wrap,
         TextAlignment = TextAlignment.Center,
         VerticalAlignment = VerticalAlignment.Center,
         HorizontalAlignment = HorizontalAlignment.Center,
@@ -192,7 +196,7 @@ sealed class EditorBar : UserControl
         };
         glass.BorderBrush = Chrome.Ink(this, 0.1);
         divider.Background = Chrome.Ink(this, 0.12);
-        message.Foreground = hint.Foreground = Chrome.Ink(this, 0.55);
+        message.Foreground = hint.Foreground = Chrome.Ink(this, 0.68);
     }
 
     int Hiding(PrivacyLevel level) => model.Hidden.At(level, onlyFound: true).Covered().Length;

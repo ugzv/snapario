@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Snapario.Core;
+using Snapario.Notes;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage.Pickers;
 
@@ -194,34 +195,53 @@ static class SettingsPages
         foreach (var slot in Enum.GetValues<StyleLibrary.Slots>())
         {
             var menu = new MenuFlyout();
-            var button = new DropDownButton { Content = Summary(library, slot), Flyout = menu };
+            var swatch = new LookSwatch(34, 22, 5);
+            var label = new TextBlock { Width = 136, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            var button = new DropDownButton
+            {
+                Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { swatch, label } },
+                Flyout = menu,
+            };
+            AutomationProperties.SetAutomationId(button, "background" + slot);
             AutomationProperties.SetName(button, StyleLibrary.Title(slot));
-            void Item(string text, Action choose)
+            void Show()
+            {
+                swatch.Update(library.DefaultFrame(slot) ?? StyleLibrary.Automatic(slot), null);
+                label.Text = Summary(library, slot);
+                ToolTipService.SetToolTip(button, label.Text);
+                AutomationProperties.SetItemStatus(button, label.Text);
+            }
+            Show();
+            void Item(string text, CaptureFrame? frame, string? id = null)
             {
                 var item = new MenuFlyoutItem { Text = text };
+                if (id is not null) AutomationProperties.SetAutomationId(item, id);
                 item.Click += (_, _) =>
                 {
-                    choose();
-                    button.Content = Summary(library, slot);
+                    library.SetDefault(frame, slot);
+                    Show();
+                    _ = NoteViews.ReportLibrary(button, library);
                 };
                 menu.Items.Add(item);
             }
-            Item("Automatic", () => library.SetDefault(null, slot));
-            menu.Items.Add(new MenuFlyoutSeparator());
-            foreach (var look in CaptureFrame.Looks) Item(LookName(look), () => library.SetDefault(new CaptureFrame(look), slot));
-            if (library.Presets.Count > 0)
+            // The picture editor can add a preset while Settings is open.
+            menu.Opening += (_, _) =>
             {
+                menu.Items.Clear();
+                Item("Automatic", null, "automatic" + slot);
                 menu.Items.Add(new MenuFlyoutSeparator());
-                foreach (var preset in library.Presets) Item(preset.Name, () => library.SetDefault(preset.Frame, slot));
-            }
-            // The full design editor is the notes editor's; its port sets this to open it.
-            if (SettingsWindow.CustomizeDefault is { } customize)
-            {
+                foreach (var look in CaptureFrame.Looks) Item(look.Title(), new CaptureFrame(look));
+                if (library.Presets.Count > 0)
+                {
+                    menu.Items.Add(new MenuFlyoutSeparator());
+                    foreach (var preset in library.Presets) Item(preset.Name, preset.Frame);
+                }
                 menu.Items.Add(new MenuFlyoutSeparator());
                 var item = new MenuFlyoutItem { Text = "Customize…" };
-                item.Click += (_, _) => customize(slot);
+                AutomationProperties.SetAutomationId(item, "customize" + slot);
+                item.Click += (_, _) => SettingsWindow.CustomizeDefault(slot);
                 menu.Items.Add(item);
-            }
+            };
             looks.Add(new RowView(StyleLibrary.Title(slot), null, button, Glyph(slot)));
         }
         looks.AddNote("Adaptive uses colors from the picture. Wallpaper saves a copy of yours on this PC.");
@@ -251,16 +271,6 @@ static class SettingsPages
         _ => "",
     };
 
-    /// <summary>What a background is called: the Mac's names.</summary>
-    static string LookName(CaptureFrame.Backgrounds look) => look switch
-    {
-        CaptureFrame.Backgrounds.Clean => "None",
-        CaptureFrame.Backgrounds.Desktop => "Wallpaper",
-        CaptureFrame.Backgrounds.Solid => "Color",
-        CaptureFrame.Backgrounds.Custom => "Imported",
-        _ => look.ToString(),
-    };
-
     static string CanvasName(CaptureFrame.Canvases canvas) => canvas switch
     {
         CaptureFrame.Canvases.Square => "1:1",
@@ -274,9 +284,9 @@ static class SettingsPages
     /// <summary>The saved design in a few words: a preset's name, or its background and shape.</summary>
     static string Summary(StyleLibrary library, StyleLibrary.Slots slot)
     {
-        if (library.DefaultFrame(slot) is not CaptureFrame saved) return "Automatic · " + LookName(StyleLibrary.Automatic(slot).Background);
+        if (library.DefaultFrame(slot) is not CaptureFrame saved) return "Automatic · " + StyleLibrary.Automatic(slot).Background.Title();
         if (library.Presets.FirstOrDefault(p => p.Frame == saved) is { } preset) return preset.Name;
-        var name = library.Assets.FirstOrDefault(a => a.Id == saved.Wallpaper)?.Name ?? LookName(saved.Background);
+        var name = library.Assets.FirstOrDefault(a => a.Id == saved.Wallpaper)?.Name ?? saved.Background.Title();
         var shape = saved.Canvas ?? CaptureFrame.Canvases.Original;
         return shape == CaptureFrame.Canvases.Original ? name : $"{name} · {CanvasName(shape)}";
     }

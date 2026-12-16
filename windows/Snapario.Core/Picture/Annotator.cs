@@ -135,11 +135,11 @@ public static class Annotator
     /// where the original lies in it, in shares from the top left. <paramref name="longSide"/> is as many pixels as
     /// the screen has room for.
     /// </summary>
-    public static (PixelImage Image, Rect Place)? Stage(ShelfItem item, Options options, int longSide = int.MaxValue)
+    public static (PixelImage Image, Rect Place)? Stage(ShelfItem item, Options options, int longSide = int.MaxValue, PixelImage? example = null)
     {
         var bare = item;
         bare.Markers = null;
-        return Finish(bare, options, null, longSide) is { } done ? (done.Image, done.Place) : null;
+        return Finish(bare, options, example, longSide) is { } done ? (done.Image, done.Place) : null;
     }
 
     static (PixelImage Image, double Density, Rect Place)? Finish(ShelfItem item, Options options, PixelImage? example = null, int longSide = int.MaxValue)

@@ -4,8 +4,6 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Markup;
-using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
 
 namespace Snapario.Settings;
 
@@ -23,7 +21,7 @@ static class Form
         (T)XamlReader.Load($"<{element} {Ns} {attributes}/>");
 
     /// <summary>Help text and values: the theme's quieter text colour.</summary>
-    public static TextBlock Secondary(string text, double size = 12)
+    public static TextBlock Secondary(string text, double size = 13)
     {
         var block = Load<TextBlock>("TextBlock", "Foreground=\"{ThemeResource TextFillColorSecondaryBrush}\" TextWrapping=\"Wrap\"");
         block.Text = text;
@@ -36,17 +34,7 @@ static class Form
         "Background=\"{ThemeResource CardBackgroundFillColorDefaultBrush}\" BorderBrush=\"{ThemeResource CardStrokeColorDefaultBrush}\" " +
         "BorderThickness=\"1\" CornerRadius=\"8\"");
 
-    public static Border Divider() => Load<Border>("Border", "Height=\"1\" Background=\"{ThemeResource DividerStrokeColorDefaultBrush}\"");
-
-    /// <summary>The app's own icon, for the welcome and the sidebar.</summary>
-    public static Image AppIcon(double size)
-    {
-        var image = new Image { Width = size, Height = size, Stretch = Stretch.Uniform };
-        var path = Path.Combine(AppContext.BaseDirectory, "Assets", "Snapario.png");
-        if (File.Exists(path)) image.Source = new BitmapImage(new Uri(path)) { DecodePixelWidth = (int)(size * 2) };
-        AutomationProperties.SetAccessibilityView(image, AccessibilityView.Raw);
-        return image;
-    }
+    public static Border Divider() => Load<Border>("Border", "Height=\"1\" Margin=\"16,0,16,0\" Background=\"{ThemeResource DividerStrokeColorDefaultBrush}\"");
 
     /// <summary>Runs <paramref name="on"/> while the element is on screen, and <paramref name="off"/> once it leaves.</summary>
     public static void WhileShown(FrameworkElement element, Action on, Action off)
@@ -153,7 +141,7 @@ sealed class RowView
     /// <param name="glyph">A Segoe Fluent icon to the left, in the brand colour unless <paramref name="plain"/>.</param>
     public RowView(string title, string? text, FrameworkElement? trailing = null, string? glyph = null, bool plain = false)
     {
-        Root = new Grid { Padding = new Thickness(16, 10, 16, 10), MinHeight = 52, ColumnSpacing = 16 };
+        Root = new Grid { Padding = new Thickness(16, 8, 16, 8), MinHeight = 48, ColumnSpacing = 12 };
         Root.ColumnDefinitions.Add(new ColumnDefinition());
         Root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
@@ -172,7 +160,7 @@ sealed class RowView
         {
             left.ColumnDefinitions[0].Width = new GridLength(0);
         }
-        var stack = new StackPanel { Spacing = 1, VerticalAlignment = VerticalAlignment.Center };
+        var stack = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         stack.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap });
         help = Form.Secondary("");
         stack.Children.Add(help);
@@ -210,14 +198,14 @@ sealed class RowView
 /// <summary>A small heading, a card of rows, and a note under it.</summary>
 sealed class Section
 {
-    readonly StackPanel root = new() { Spacing = 6, Margin = new Thickness(0, 10, 0, 0) };
+    readonly StackPanel root = new() { Spacing = 8, Margin = new Thickness(0, 18, 0, 0) };
     readonly StackPanel rows = new();
 
     public Section(string? header = null, string? footer = null)
     {
         if (header is not null)
         {
-            var heading = new TextBlock { Text = header, FontWeight = FontWeights.SemiBold, Margin = new Thickness(1, 4, 0, 2) };
+            var heading = new TextBlock { Text = header, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(4, 0, 0, 0), TextWrapping = TextWrapping.Wrap };
             AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
             root.Children.Add(heading);
         }
@@ -247,7 +235,7 @@ sealed class Section
     public TextBlock AddNote(string text)
     {
         var note = Form.Secondary(text);
-        note.Margin = new Thickness(1, 0, 0, 0);
+        note.Margin = new Thickness(4, 0, 4, 0);
         root.Children.Add(note);
         return note;
     }
@@ -260,8 +248,8 @@ sealed class Section
 /// <summary>A page: its title, and below it a scrolling column of sections.</summary>
 sealed class PageView
 {
-    public Grid Root { get; } = new();
-    readonly StackPanel body = new() { MaxWidth = 800, HorizontalAlignment = HorizontalAlignment.Left, Padding = new Thickness(36, 0, 24, 32) };
+    public Grid Root { get; } = new() { MaxWidth = 800 };
+    readonly StackPanel body = new() { Padding = new Thickness(24, 0, 24, 28) };
 
     public PageView(string title)
     {
@@ -270,13 +258,13 @@ sealed class PageView
         var heading = new TextBlock
         {
             Text = title,
-            FontSize = 28,
-            FontWeight = FontWeights.SemiBold,
-            Margin = new Thickness(36, 14, 36, 4),
+            FontSize = 24,
+            FontWeight = FontWeights.Bold,
+            Margin = new Thickness(28, 16, 28, 0),
         };
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
         Root.Children.Add(heading);
-        var scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var scroll = new ScrollViewer { Content = body, HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         Grid.SetRow(scroll, 1);
         Root.Children.Add(scroll);
     }

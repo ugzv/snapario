@@ -1,10 +1,10 @@
+using Microsoft.UI.Text;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Snapario.Core;
-using Windows.Graphics;
 
 namespace Snapario.Settings;
 
@@ -22,8 +22,6 @@ static class SettingsWindow
     public static Func<bool>? HasShelfSpot { get; set; }
     /// <summary>Puts the shelf back where it opens by itself.</summary>
     public static Action? ForgetShelfSpot { get; set; }
-    /// <summary>Opens the design editor for a kind of capture's default. While it is null, the menu has no "Customize…".</summary>
-    public static Action<StyleLibrary.Slots>? CustomizeDefault { get; set; }
     /// <summary>The window came back to the front, so what changed elsewhere may be shown anew.</summary>
     public static event Action? Reactivated;
 
@@ -38,6 +36,7 @@ static class SettingsWindow
         if (settings is not null)
         {
             Bring(settings);
+            Chrome.MakeRoom(settings);
             return;
         }
         var window = Create("Settings", 764, 664, Navigation(), resizable: true);
@@ -48,6 +47,7 @@ static class SettingsWindow
             settings = null;
         };
         window.Activate();
+        Chrome.MakeRoom(window);
     }
 
     /// <summary>
@@ -107,19 +107,22 @@ static class SettingsWindow
         var window = new Window { Title = title, Content = content, SystemBackdrop = new MicaBackdrop() };
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Snapario.ico");
         if (File.Exists(icon)) window.AppWindow.SetIcon(icon);
-        if (window.AppWindow.Presenter is OverlappedPresenter presenter && !resizable)
-        {
-            presenter.IsResizable = false;
-            presenter.IsMaximizable = false;
-        }
-
         var screen = Platform.Screen.UnderPointer();
         var scale = screen?.Scale ?? window.Scale();
-        var area = screen?.WorkArea ?? new Core.Rect(0, 0, 1920, 1080);
+        var area = screen?.WorkArea ?? new Rect(0, 0, 1920, 1080);
+        if (window.AppWindow.Presenter is OverlappedPresenter presenter)
+        {
+            presenter.IsResizable = presenter.IsMaximizable = resizable;
+            if (resizable)
+            {
+                presenter.PreferredMinimumWidth = (int)Math.Min(500 * scale, area.Width);
+                presenter.PreferredMinimumHeight = (int)Math.Min(380 * scale, area.Height);
+            }
+        }
+
         var pixelWidth = (int)Math.Min(width * scale, area.Width);
         var pixelHeight = (int)Math.Min(height * scale, area.Height);
-        window.AppWindow.MoveAndResize(new RectInt32(
-            (int)(area.X + (area.Width - pixelWidth) / 2), (int)(area.Y + (area.Height - pixelHeight) / 2), pixelWidth, pixelHeight));
+        window.Place(new Rect(area.MidX - pixelWidth / 2.0, area.MidY - pixelHeight / 2.0, pixelWidth, pixelHeight));
 
         // Keys typed in another window are not for a shortcut waiting here, and while one waits
         // none is registered, so leaving must not leave them all off.
@@ -141,19 +144,26 @@ static class SettingsWindow
         foreach (var name in new[] { "ToggleSwitchKnobFillOn", "ToggleSwitchKnobFillOnPointerOver", "ToggleSwitchKnobFillOnPressed" })
             root.Resources[name] = white;
         root.Resources["NavigationViewSelectionIndicatorForeground"] = orange;
+        root.Resources["NavigationViewItemBackgroundSelected"] = Brand.OrangeBrush(0.11);
+        root.Resources["NavigationViewItemBackgroundSelectedPointerOver"] = Brand.OrangeBrush(0.17);
     }
 
     static UIElement Navigation()
     {
+        var header = Header();
         var nav = new NavigationView
         {
-            PaneDisplayMode = NavigationViewPaneDisplayMode.Left,
+            PaneDisplayMode = NavigationViewPaneDisplayMode.Auto,
+            ExpandedModeThresholdWidth = 680,
+            CompactModeThresholdWidth = 0,
             IsBackButtonVisible = NavigationViewBackButtonVisible.Collapsed,
             IsSettingsVisible = false,
             IsPaneToggleButtonVisible = false,
-            OpenPaneLength = 220,
-            PaneHeader = Header(),
+            OpenPaneLength = 194,
+            PaneHeader = header,
         };
+        nav.DisplayModeChanged += (_, args) =>
+            header.Visibility = args.DisplayMode == NavigationViewDisplayMode.Expanded ? Visibility.Visible : Visibility.Collapsed;
         Tint(nav);
         NavigationViewItem? first = null;
         foreach (var tab in Enum.GetValues<Tab>())
@@ -167,7 +177,10 @@ static class SettingsWindow
         }
         nav.SelectionChanged += (_, args) =>
         {
-            if (args.SelectedItemContainer?.Tag is Tab tab) nav.Content = Build(tab);
+            if (args.SelectedItem is not NavigationViewItem { Tag: Tab tab } selected) return;
+            foreach (var item in nav.MenuItems.OfType<NavigationViewItem>())
+                item.FontWeight = item == selected ? FontWeights.SemiBold : FontWeights.Normal;
+            nav.Content = Build(tab);
         };
         nav.SelectedItem = first;
         // Before it is shown the selection may not report itself.
@@ -187,6 +200,18 @@ static class SettingsWindow
         _ => SettingsPages.Advanced(),
     };
 
+    /// <summary>Give the preview the whole window. The draft stays here until saved or cancelled.</summary>
+    public static void CustomizeDefault(StyleLibrary.Slots slot)
+    {
+        if (settings?.Content is not NavigationView nav) return;
+        nav.IsPaneVisible = false;
+        nav.Content = new DefaultStyleEditor(slot, () =>
+        {
+            nav.IsPaneVisible = true;
+            nav.Content = SettingsPages.Sharing();
+        });
+    }
+
     static string Glyph(Tab tab) => tab switch
     {
         Tab.General => "",
@@ -201,14 +226,14 @@ static class SettingsWindow
     /// <summary>The app's icon, its name and its version, above the pages.</summary>
     static UIElement Header()
     {
-        var row = new Grid { ColumnSpacing = 10, Margin = new Thickness(14, 8, 8, 12) };
+        var row = new Grid { ColumnSpacing = 8, Margin = new Thickness(14, 14, 8, 16) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition());
-        row.Children.Add(Form.AppIcon(40));
+        row.Children.Add(Brand.AppIcon(44));
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock { Text = "Snapario", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+        text.Children.Add(new TextBlock { Text = "Snapario", FontSize = 16, FontWeight = FontWeights.Bold });
         if (typeof(SettingsWindow).Assembly.GetName().Version is Version version)
-            text.Children.Add(Form.Secondary($"Version {version.Major}.{version.Minor}.{Math.Max(version.Build, 0)}"));
+            text.Children.Add(Form.Secondary($"Version {version.Major}.{version.Minor}.{Math.Max(version.Build, 0)}", 12));
         Grid.SetColumn(text, 1);
         row.Children.Add(text);
         return row;

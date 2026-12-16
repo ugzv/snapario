@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using Microsoft.UI.Input;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -24,17 +25,29 @@ sealed class ShortcutRow
 
     public UIElement Root => row.Root;
 
-    public ShortcutRow(ShortcutAction action, string? title = null)
+    public ShortcutRow(ShortcutAction action, string? title = null, string? glyph = null)
     {
         this.action = action;
-        field = Chrome.Quiet("", Toggle);
-        field.MinWidth = 96;
+        field = new Microsoft.UI.Xaml.Controls.Button
+        {
+            MinWidth = 136,
+            Padding = new Thickness(10, 4, 10, 5),
+            CornerRadius = new CornerRadius(6),
+            FontSize = 13,
+            FontWeight = FontWeights.SemiBold,
+        };
+        field.Click += (_, _) => Toggle();
+        field.LostFocus += (_, _) =>
+        {
+            // Clicking a different control must return all the shortcuts to Windows.
+            if (HotKeys.Shared.Listening == action) HotKeys.Shared.StopListening();
+        };
         AutomationProperties.SetName(field, title ?? action.Title());
         AutomationProperties.SetHelpText(field, "Click, then type the new keys");
         ToolTipService.SetToolTip(field, "Click to change");
         // The orange ring marks the one that is waiting for keys.
-        outline = new Border { Child = field, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(10), Padding = new Thickness(0) };
-        row = new RowView(title ?? action.Title(), null, outline);
+        outline = new Border { Child = field, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(8) };
+        row = new RowView(title ?? action.Title(), null, outline, glyph);
         Refresh();
         Form.WhileShown(row.Root, () =>
         {
@@ -70,7 +83,6 @@ sealed class ShortcutRow
         outline.BorderBrush = listening ? Brand.OrangeBrush() : new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
         AutomationProperties.SetItemStatus(field, shortcut?.Label ?? "Off");
         row.SetHelp(Note(listening, shortcut));
-        Chrome.Refresh(field);
     }
 
     string? Note(bool listening, Shortcut? shortcut)
@@ -102,7 +114,7 @@ sealed class ShortcutRow
     static void KeyDown(object sender, KeyRoutedEventArgs e)
     {
         var keys = HotKeys.Shared;
-        if (e.Key == taken)
+        if (e.Key == taken && e.KeyStatus.WasKeyDown)
         {
             e.Handled = true;
             return;

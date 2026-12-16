@@ -3,7 +3,9 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Snapario.Core;
+using Snapario.Shelf;
 
 namespace Snapario.Settings;
 
@@ -14,70 +16,87 @@ namespace Snapario.Settings;
 /// </summary>
 static class SetupView
 {
-    public const double Width = 540, Height = 680;
+    public const double Width = 560, Height = 680;
 
     /// <param name="finish">True when the person asked to take a screenshot now.</param>
     public static FrameworkElement Build(Action<bool> finish)
     {
         var root = new Grid();
-        root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition());
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        var head = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(24, 26, 24, 8) };
-        var icon = Form.AppIcon(72);
+        // The welcome scrolls with the form on short displays. The two ways to finish stay in reach.
+        var body = new StackPanel { Padding = new Thickness(28, 22, 28, 12), Background = Glow() };
+        body.Children.Add(Welcome());
+        var keys = new Section("Shortcuts");
+        keys.Add(new ShortcutRow(ShortcutAction.Capture, "Take a screenshot", ShelfGlyphs.Camera).Root);
+        keys.Add(new ShortcutRow(ShortcutAction.Record, "Record a video", ShelfGlyphs.Video).Root);
+        keys.Add(new ShortcutRow(ShortcutAction.ToggleShelf, "Show the shelf", ShelfGlyphs.Library).Root);
+        keys.AddNote("Click a shortcut to change it. Find more in Settings.");
+        body.Children.Add(keys.Root);
+
+        var startup = new Section();
+        startup.Add(SettingsPages.LoginRow());
+        startup.AddNote("Snapario also adds Windows screenshots, copied images and downloads to your shelf. " +
+            "Choose what to include in Settings › Shelf.");
+        body.Children.Add(startup.Root);
+        root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
+
+        var buttons = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = 10,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(28, 10, 28, 22),
+        };
+        var done = Chrome.Quiet("Done", () => finish(false));
+        var label = Ui.Labelled(ShelfGlyphs.Camera, "Take a screenshot", 15);
+        var shot = Chrome.Primary(label, () => finish(true));
+        done.MinWidth = 80;
+        done.MinHeight = shot.MinHeight = 38;
+        AutomationProperties.SetName(shot, "Take a screenshot");
+        AutomationProperties.SetAutomationId(done, "setupDone");
+        AutomationProperties.SetAutomationId(shot, "setupCapture");
+        buttons.Children.Add(done);
+        buttons.Children.Add(shot);
+        Grid.SetRow(buttons, 1);
+        root.Children.Add(buttons);
+
+        ShortcutRow.Attach(root);
+        return root;
+    }
+
+    static StackPanel Welcome()
+    {
+        var head = new StackPanel { Spacing = 6, Margin = new Thickness(0, 0, 0, 6) };
+        var icon = Brand.AppIcon(80);
         icon.HorizontalAlignment = HorizontalAlignment.Center;
         head.Children.Add(icon);
         var title = new TextBlock
         {
             Text = "Welcome to Snapario",
-            FontSize = 24,
-            FontWeight = FontWeights.SemiBold,
-            HorizontalAlignment = HorizontalAlignment.Center,
+            FontSize = 26,
+            FontWeight = FontWeights.Bold,
+            TextAlignment = TextAlignment.Center,
+            TextWrapping = TextWrapping.Wrap,
         };
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level1);
         head.Children.Add(title);
-        var about = Form.Secondary("Screenshots wait on a shelf, ready to drop anywhere.\n" +
-            "It lives in the notification area by the clock. If you don’t see it, look under the ^ arrow.", 14);
+        var about = Form.Secondary("Drag screenshots from your shelf into any app.\n" +
+            "Open the shelf from the system tray by the clock.", 14);
         about.TextAlignment = TextAlignment.Center;
         head.Children.Add(about);
-        root.Children.Add(head);
+        return head;
+    }
 
-        var body = new StackPanel { Padding = new Thickness(24, 0, 24, 12) };
-        var keys = new Section("Shortcuts");
-        keys.Add(new ShortcutRow(ShortcutAction.Capture, "Take a screenshot").Root);
-        keys.Add(new ShortcutRow(ShortcutAction.Record, "Record a video").Root);
-        keys.Add(new ShortcutRow(ShortcutAction.ToggleShelf, "Show the shelf").Root);
-        keys.AddNote("Click one to type other keys. Settings has the rest.");
-        body.Children.Add(keys.Root);
-
-        var startup = new Section("Startup");
-        startup.Add(SettingsPages.LoginRow());
-        startup.AddNote("Your Windows screenshots, copied images and downloads come onto the shelf too. " +
-            "You can turn each off in Settings.");
-        body.Children.Add(startup.Root);
-        var scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
-        Grid.SetRow(scroll, 1);
-        root.Children.Add(scroll);
-
-        var buttons = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            Margin = new Thickness(20, 8, 20, 20),
-        };
-        var done = Chrome.Quiet("Done", () => finish(false));
-        var shot = Chrome.Primary("Take a Screenshot", () => finish(true));
-        done.MinHeight = shot.MinHeight = 34;
-        AutomationProperties.SetAutomationId(done, "setupDone");
-        AutomationProperties.SetAutomationId(shot, "setupCapture");
-        buttons.Children.Add(done);
-        buttons.Children.Add(shot);
-        Grid.SetRow(buttons, 2);
-        root.Children.Add(buttons);
-
-        ShortcutRow.Attach(root);
-        return root;
+    // Let the colour of the icon fade into the window, in both light and dark mode.
+    static RadialGradientBrush Glow()
+    {
+        var center = new Windows.Foundation.Point(0.5, 0.1);
+        var brush = new RadialGradientBrush { Center = center, GradientOrigin = center, RadiusX = 0.75, RadiusY = 0.38 };
+        brush.GradientStops.Add(new GradientStop { Color = Brand.OrangeColor(0.20) });
+        brush.GradientStops.Add(new GradientStop { Color = Brand.OrangeColor(0.09), Offset = 0.48 });
+        brush.GradientStops.Add(new GradientStop { Color = Brand.OrangeColor(0), Offset = 1 });
+        return brush;
     }
 }
