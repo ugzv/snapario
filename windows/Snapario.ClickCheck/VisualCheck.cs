@@ -26,6 +26,8 @@ sealed partial class Check
         BrowserCapture(edge, "https://snapario.com/", "Snapario", film: true);
         BrowserCapture(chrome, "https://github.com/ugzv/snapario", "snapario", cover: true);
         BrowserCapture(edge, "https://www.python.org/", "Python.org");
+        BrowserCapture(chrome, "https://go.dev/", "Go Programming Language");
+        BrowserCapture(edge, "https://www.wikipedia.org/", "Wikipedia");
         var shelf = Shelf();
         if (shelf is not null) Picture("browser-shelf", shelf);
         app.Kill();
@@ -34,9 +36,9 @@ sealed partial class Check
         var saved = Wait(() => AppWindow("Snapario"), 15);
         if (Expect(saved is not null, "website captures survive a restart"))
         {
-            var sites = new[] { "snapario.com", "github.com", "python.org" };
+            var sites = new[] { "snapario.com", "github.com", "python.org", "go.dev", "wikipedia.org" };
             Expect(Wait(() => sites.All(host => saved!.FindFirstDescendant(Find.ByAutomationId("sourceFavicon").And(Find.ByName(host))) is not null)),
-                "all three website icons return on the restored shelf");
+                "all five website icons return on the restored shelf");
             Pause(0.5);
             Picture("web-restored", saved!);
         }
@@ -106,6 +108,8 @@ sealed partial class Check
             if (shelf is null) { Expect(false, "the browser capture has a shelf"); return; }
             Expect(Wait(() => shelf.FindFirstDescendant(Find.ByAutomationId("sourceFavicon").And(Find.ByName(host))) is not null),
                 $"the shelf displays the site icon for {host}");
+            // The icon can load while the picture is still flying over the shelf.
+            if (!film) Pause(1);
             Picture(host + "-shelf", shelf);
             Shot(host + "-capture");
         }
