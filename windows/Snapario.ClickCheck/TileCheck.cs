@@ -73,10 +73,15 @@ sealed partial class Check
         {
             Glide(Middle(document));
             Pause(0.5);
-            var icon = document.BoundingRectangle;
-            Expect(Wait(() => shelf!.FindAllDescendants(Find.ByAutomationId("fileName").And(Find.ByName(itinerary)))
-                .Any(label => Visible(label) && label.BoundingRectangle.Height > icon.Height / 2 &&
-                    shelf.BoundingRectangle.Right - label.BoundingRectangle.Right >= icon.Height)),
+            // The thumbnail can be smaller than its row. Use a single-line name as the
+            // reference for line height and the shelf width for the inset at any scale.
+            Rectangle Label(string name) => shelf!.FindAllDescendants(Find.ByAutomationId("fileName").And(Find.ByName(name)))
+                .Where(Visible).Select(e => e.BoundingRectangle).OrderByDescending(rect => rect.Height).FirstOrDefault();
+            var one = Label(notes);
+            var wrapped = Label(itinerary);
+            var inset = shelf!.BoundingRectangle.Right - wrapped.Right;
+            Say($"One line {one}, itinerary {wrapped}, right inset {inset}");
+            Expect(one.Height > 0 && wrapped.Height >= one.Height * 1.5 && inset >= shelf.BoundingRectangle.Width / 6,
                 "the long document name uses two lines and stays clear of the remove button on hover");
             Picture("shelf-hover-document", shelf!);
         }
