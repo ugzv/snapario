@@ -54,10 +54,11 @@ jobs:
             dotnet publish windows/Snapario.Mcp -c Release -r "win-$arch" --self-contained -p:Version=$version -o $out
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
             # The last release of this kind lets Velopack make a small delta update.
+            # No splash yet: this Velopack draws its progress bright green over it. Newer ones
+            # take --splashImage Tools/Installer/windows-splash.png --splashProgressColor "#FFFFFF".
             vpk download github --repoUrl https://github.com/${{ github.repository }} --channel "win-$arch" --token $env:GH_TOKEN -o releases
             vpk pack --packId Snapario --packVersion $version --packDir $out --mainExe Snapario.exe `
               --packTitle Snapario --packAuthors Futuristica --icon windows/Snapario/Assets/Snapario.ico `
-              --splashImage Tools/Installer/windows-splash.png --splashProgressColor "#FFFFFF" `
               --channel "win-$arch" --runtime "win-$arch" -o releases
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
