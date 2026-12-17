@@ -27,7 +27,8 @@ static class SetupView
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
         // The welcome scrolls with the form on short displays. The two ways to finish stay in reach.
-        var body = new StackPanel { Padding = new Thickness(28, 22, 28, 12), Background = Glow() };
+        // Room at the top for the close button, which sits over the welcome.
+        var body = new StackPanel { Padding = new Thickness(28, 40, 28, 12), Background = Glow() };
         body.Children.Add(Welcome());
         var keys = new Section("Shortcuts");
         keys.Add(new ShortcutRow(ShortcutAction.Capture, "Take a screenshot", ShelfGlyphs.Camera).Root);
@@ -83,8 +84,9 @@ static class SetupView
         };
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level1);
         head.Children.Add(title);
+        // Windows 11 puts a new tray icon out of sight under ^, so say where to look.
         var about = Form.Secondary("Drag screenshots from your shelf into any app.\n" +
-            "Open the shelf from the system tray by the clock.", 14);
+            "Snapario lives by the clock. Not there? Click ^ and drag its icon out.", 14);
         about.TextAlignment = TextAlignment.Center;
         head.Children.Add(about);
         return head;

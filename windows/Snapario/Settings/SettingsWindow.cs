@@ -83,6 +83,10 @@ static class SettingsWindow
         });
         Tint(content);
         window = Create("Set Up Snapario", SetupView.Width, SetupView.Height, content, resizable: false);
+        // The welcome's glow runs up behind the close button, as on the Mac, with no other buttons.
+        window.ExtendsContentIntoTitleBar = true;
+        window.AppWindow.TitleBar.ButtonBackgroundColor = window.AppWindow.TitleBar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
+        if (window.AppWindow.Presenter is OverlappedPresenter presenter) presenter.IsMinimizable = false;
         setup = window;
         window.Closed += (_, _) =>
         {
