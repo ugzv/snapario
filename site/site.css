@@ -504,6 +504,12 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 @property --turn { syntax: "<angle>"; inherits: false; initial-value: 0deg; }
 @keyframes turn { to { --turn: 360deg; } }
 .ripple { position: absolute; border: 2px solid var(--accent); border-radius: 16px; }
+.shot > .veil { position: absolute; inset: 0; background: rgb(13 13 13 / 0.48); }
+.shot > .highlight { position: absolute; background: rgb(255 204 41 / 0.42); transform-origin: left center; }
+.subject-lift { position: absolute; }
+.subject-stand { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.subject-stand > img { position: absolute; max-width: none; }
+.flight-badge { position: absolute; display: flex; align-items: center; height: 16px; padding: 0 5px; border-radius: 8px; background: rgb(26 26 26 / 0.88); box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.28); color: #fff; font: 700 10px/1 var(--sys); transform-origin: right bottom; }
 .shot { position: relative; overflow: hidden; background: #17151a; color: #1d1d1f; font: 400 14px/1.45 var(--sys); text-align: left; }
 .shot > .scene { right: auto; bottom: auto; transform-origin: 0 0; }
 .ghost { position: absolute; z-index: 38; border-radius: 9px; overflow: hidden; background: #fff; box-shadow: 0 14px 30px rgb(0 0 0 / 0.4); opacity: 0.95; pointer-events: none; transition: scale 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }

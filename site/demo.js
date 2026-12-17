@@ -225,6 +225,8 @@ function describe(rect) {
 
 async function take(rect, marks = []) {
   const about = describe(rect);
+  // What it shows on the way is read off the page before the freeze goes.
+  const beat = still ? null : beatOf(rect);
   const item = newItem({
     w: rect.w, h: rect.h, node: shotOf(rect, marks), area: rect, marks: marks.length, kind: "capture",
     about, icon: about.icon, strip: about.strip, title: about.strip[0], label: "Your capture from " + about.origin,
@@ -242,49 +244,190 @@ async function take(rect, marks = []) {
   shelfRoot.classList.remove("away");
   const visitor = !playing;
   if (still) shelf.add(item, about.origin, about.icon);
-  else await fly(item, rect, about, wasAway);
+  else await fly(item, rect, about, wasAway, beat, visitor ? calmNext() : "full");
   if (visitor) say(lastPointer === "touch" ? "Tap the screenshot on the shelf to send it to Slack." : "Drag the screenshot into Slack or click it to send.");
   return item;
 }
 
+/* ---------- The flight ---------- */
+
+// As the app's Flight: one beat for what was found, a weight for the size, and less of the
+// show for captures that come one after another.
+
+/** Where the tram is in the video's photo, as shares of it. Cut out of it as the app would. */
+const subjectShare = { x: 264 / 1280, y: 265 / 720, w: 410 / 1280, h: 384 / 720 };
+let subjectPicture = null;
+function loadSubject() {
+  if (still || subjectPicture) return;
+  subjectPicture = new Image();
+  subjectPicture.src = "/assets/photos/tram-subject.webp";
+}
+
+/** The lines of writing inside `rect`, in reading order: top to bottom, then left to right. */
+function linesIn(rect) {
+  const lines = [];
+  const range = document.createRange();
+  const walk = document.createTreeWalker(scene, NodeFilter.SHOW_TEXT);
+  for (let node; (node = walk.nextNode()); ) {
+    if (!node.data.trim() || node.parentElement.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) === false) continue;
+    range.selectNodeContents(node);
+    const base = screen.getBoundingClientRect();
+    const k = scale();
+    for (const r of range.getClientRects()) {
+      const line = { x: (r.left - base.left) / k, y: (r.top - base.top) / k, w: r.width / k, h: r.height / k };
+      if (line.w < 2 || !contains(rect, line)) continue;
+      // The words of one line are one line, not each their own: closer than a line is tall.
+      const before = lines.find((other) => Math.abs(middle(other).y - middle(line).y) < Math.min(other.h, line.h) / 2 && Math.abs(line.x - other.x - other.w) < Math.min(other.h, line.h));
+      if (before) Object.assign(before, span({ x: before.x, y: Math.min(before.y, line.y) }, { x: line.x + line.w, y: Math.max(before.y + before.h, line.y + line.h) }));
+      else lines.push(line);
+    }
+  }
+  const rows = [];
+  for (const line of lines.sort((a, b) => a.y - b.y)) {
+    const row = rows.at(-1);
+    if (row?.some((other) => Math.abs(middle(other).y - middle(line).y) < Math.min(other.h, line.h) / 2)) row.push(line);
+    else rows.push([line]);
+  }
+  return rows.flatMap((row) => row.sort((a, b) => a.x - b.x));
+}
+
+/** The one thing shown on the way, the first that fits: a photo's subject, the lines read, or the ring. */
+function beatOf(rect) {
+  const photo = rectOf($("img", frame));
+  const subject = {
+    x: photo.x + subjectShare.x * photo.w, y: photo.y + subjectShare.y * photo.h,
+    w: subjectShare.w * photo.w, h: subjectShare.h * photo.h,
+  };
+  // A photo takes at least half of it, and its subject is in it, neither a speck nor all of it.
+  const share = overlap(rect, subject) / area(rect);
+  if (subjectPicture?.complete && subjectPicture.naturalWidth && overlap(rect, photo) >= area(rect) * 0.5
+    && overlap(rect, subject) >= area(subject) * 0.5 && share >= 0.04 && share <= 0.8) return { beat: "subject", subject };
+  const lines = linesIn(rect);
+  if (lines.length >= 2) return { beat: "reading", lines: lines.slice(0, 24) };
+  return { beat: "ring" };
+}
+
+/** A button hops, a window glides. */
+function weightOf(rect) {
+  const { w, h } = size();
+  if (area(rect) <= 160 * 160) return "light";
+  return area(rect) >= w * h * 0.4 ? "heavy" : "normal";
+}
+
+/** Captures this close together are one run: the first gets the whole flight, the next less, the rest least. */
+const pace = { last: -Infinity, run: 0 };
+function calmNext() {
+  const now = performance.now();
+  pace.run = now - pace.last < 20000 ? pace.run + 1 : 1;
+  pace.last = now;
+  return pace.run === 1 ? "full" : pace.run === 2 ? "short" : "slide";
+}
+
+/** Milliseconds from lift-off to the cell, never longer than before beats. */
+function glideTime(distance, weight, calm) {
+  const ms = calm === "slide" ? 260 + distance / 20 : calm === "short" ? 340 + distance / 14
+    : weight === "light" ? 320 + distance / 12 : weight === "heavy" ? 520 + distance / 9 : 420 + distance / 10;
+  return Math.min(ms, calm === "full" ? 650 : 450);
+}
+function riseOf(distance, weight, calm) {
+  const full = Math.min(150, distance * 0.3);
+  if (calm !== "full") return calm === "short" ? full * 0.35 : 0;
+  return full * { light: 0.8, normal: 1, heavy: 0.6 }[weight];
+}
+const springs = {
+  light: (t) => (t === 1 ? 1 : 1 - Math.exp(-5 * t) * Math.cos(9.5 * t)),
+  normal: spring,
+  heavy: (t) => (t === 1 ? 1 : 1 - Math.exp(-8 * t) * Math.cos(5 * t)),
+};
+const straight = bezier(0.3, 0, 0.2, 1);
+const weighty = bezier(0.55, 0, 0.2, 1);
+
 /** The app's flight: off the page, over in an arc, and set down into its cell. */
-async function fly(item, rect, about, shelfComing) {
+async function fly(item, rect, about, shelfComing, { beat, lines, subject }, calm) {
   const flown = epoch;
+  const weight = weightOf(rect);
   const face = item.node();
   const card = el("div", "card-fly", face);
-  // Light runs over it from the corner the pointer is at, as in the app.
-  const right = at.x > rect.x + rect.w / 2, low = at.y > rect.y + rect.h / 2;
-  const light = el("i", "shine");
-  light.style.setProperty("--way", `to ${low ? "bottom" : "top"} ${right ? "right" : "left"}`);
-  card.append(light);
-  const off = `${right ? 0 : 100}% ${low ? 0 : 100}%`, on = `${right ? 100 : 0}% ${low ? 100 : 0}%`;
-  light.animate([{ backgroundPosition: off }, { backgroundPosition: on }], { duration: 460, easing: "cubic-bezier(0.3, 0.1, 0.4, 1)", fill: "forwards" }).finished.then(() => light.remove());
+  // What the beat puts on the picture rides along with it, and is gone as it lands.
+  const riders = [];
+  const held = calm === "full";
+  if (held && beat === "ring") {
+    // Light runs over it from the corner the pointer is at, as in the app.
+    const right = at.x > rect.x + rect.w / 2, low = at.y > rect.y + rect.h / 2;
+    const light = el("i", "shine");
+    light.style.setProperty("--way", `to ${low ? "bottom" : "top"} ${right ? "right" : "left"}`);
+    card.append(light);
+    const off = `${right ? 0 : 100}% ${low ? 0 : 100}%`, on = `${right ? 100 : 0}% ${low ? 100 : 0}%`;
+    light.animate([{ backgroundPosition: off }, { backgroundPosition: on }], { duration: 460, easing: "cubic-bezier(0.3, 0.1, 0.4, 1)", fill: "forwards" }).finished.then(() => light.remove());
+  }
   // A ring of colour turns round it while it is held up, and lets go as it leaves.
   const ring = el("i", "aura");
-  flight.append(ring, card);
+  // A photo's subject, off the card so it can step beyond its edge.
+  const lifted = el("div", "subject-lift");
+  const stand = el("div", "subject-stand");
+  lifted.append(stand);
+  flight.append(ring, card, lifted);
   const look = (l) => {
-    const transform = `rotate(${l.lean || 0}rad) scale(${l.press || 1})`;
+    const transform = `rotate(${l.lean || 0}rad) scale(${l.sx ?? 1}, ${l.sy ?? 1})`;
     place(card, {
       left: l.x, top: l.y, width: l.w, height: l.h, "border-radius": l.corner,
       "box-shadow": `0 0 0 ${l.edge}px #fff, 0 ${l.drop}px ${l.blur}px rgb(${255 * l.glow} ${84 * l.glow} ${36 * l.glow} / ${l.shade})`,
       transform,
     });
     place(ring, { left: l.x - 5, top: l.y - 5, width: l.w + 10, height: l.h + 10, "border-radius": l.corner + 5, opacity: l.ring, transform });
+    place(lifted, { left: l.x, top: l.y, width: l.w, height: l.h, transform });
     cover(face, rect.w, rect.h, l.w, l.h);
+    cover(stand, rect.w, rect.h, l.w, l.h);
   };
 
+  // A small thing pops up a little larger, a window comes off much smaller, lower and heavier.
   const flat = { ...rect, corner: 0, edge: 0, drop: 0, blur: 0, shade: 0, glow: 1, ring: 0 };
-  const shrink = Math.min(0.9, 560 / Math.max(rect.w, rect.h));
+  const shrink = weight === "light" ? 1.08 : Math.min(0.9, 560 / Math.max(rect.w, rect.h));
   const w = rect.w * shrink;
   const h = rect.h * shrink;
-  const short = Math.min(w, h);
-  const lifted = {
-    x: rect.x + (rect.w - w) / 2, y: rect.y + (rect.h - h) / 2 - 10, w, h,
-    corner: Math.min(12, short / 6), edge: 1.5, drop: 10, blur: 34, shade: 0.5, glow: 1, ring: 0.9,
+  const corner = Math.min(12, Math.min(w, h) / 6);
+  const up = {
+    x: rect.x + (rect.w - w) / 2, y: rect.y + (rect.h - h) / 2 - (weight === "light" ? 4 : 10), w, h,
+    corner, edge: Math.min(1.5, corner / 6), glow: 1, ring: held && beat === "ring" ? 0.9 : 0,
+    ...{ light: { drop: 5, blur: 12, shade: 0.42 }, normal: { drop: 10, blur: 24, shade: 0.42 }, heavy: { drop: 22, blur: 44, shade: 0.55 } }[weight],
   };
-  const done = () => (ring.remove(), card.remove());
+  const unit = 1 / shrink; // Sizes that are to look the same however far the card has shrunk.
+  const done = () => (ring.remove(), card.remove(), lifted.remove());
   look(flat);
-  await tween(420, (t) => look(mix(flat, lifted, t)), { ease: spring });
+  if (held && beat === "reading") {
+    // A highlighter runs along each line in reading order, as fast as the light crosses a picture.
+    const step = Math.min(60, (440 * 0.6) / lines.length);
+    lines.forEach((line, i) => {
+      const pad = Math.max(1, line.h * 0.08);
+      const bar = place(el("i", "highlight"), {
+        left: line.x - rect.x - 2 * unit, top: line.y - rect.y - pad, width: line.w + 4 * unit, height: line.h + pad * 2,
+        "border-radius": Math.min(3 * unit, (line.h + pad * 2) / 4),
+      });
+      face.append(bar);
+      riders.push(bar);
+      bar.animate([{ scale: "0 1" }, { scale: "1 1" }], { duration: 160, delay: i * step, easing: "ease-out", fill: "backwards" });
+    });
+  }
+  let sticker = null;
+  if (held && beat === "subject") {
+    // The subject steps off with a white edge as the rest dims.
+    const veil = el("i", "veil");
+    face.append(veil);
+    riders.push(veil);
+    veil.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+    sticker = subjectPicture.cloneNode();
+    sticker.alt = "";
+    // Only what was captured of it, as the app cuts it from the capture.
+    const cut = [rect.y - subject.y, subject.x + subject.w - rect.x - rect.w, subject.y + subject.h - rect.y - rect.h, rect.x - subject.x];
+    place(sticker, {
+      left: subject.x - rect.x, top: subject.y - rect.y, width: subject.w, height: subject.h,
+      "clip-path": `inset(${cut.map((side) => Math.max(0, side) + "px").join(" ")})`,
+      filter: `drop-shadow(0 0 ${1.2 * unit}px #fff) drop-shadow(0 0 ${0.8 * unit}px #fff) drop-shadow(0 ${6 * unit}px ${8 * unit}px rgb(0 0 0 / 0.4))`,
+    });
+    stand.append(sticker);
+    sticker.animate([{ transform: "none" }, { transform: `translateY(${-18 * unit}px) scale(1.07)` }], { duration: 300, easing: "cubic-bezier(0.34, 1.5, 0.64, 1)", fill: "forwards" });
+  }
+  await tween(420, (t) => look(mix(flat, up, t)), { ease: springs[weight] });
   if (shelfComing) await sleep(300);
   if (flown !== epoch) return done();
 
@@ -293,29 +436,58 @@ async function fly(item, rect, about, shelfComing) {
   $(".shelf-list", shelfRoot).scrollTop = 0;
   const target = rectOf(shelf.cell(item.id));
   const landed = { ...target, corner: 7, edge: 0.5, drop: 0.5, blur: 1.5, shade: 0.14, glow: 0, ring: 0 };
-  const a = middle(lifted);
+  const a = middle(up);
   const b = middle(landed);
   const distance = Math.hypot(b.x - a.x, b.y - a.y);
-  const over = { x: a.x + (b.x - a.x) * 0.75, y: Math.min(a.y, b.y) - Math.min(150, distance * 0.3) };
-  const lean = Math.max(-0.09, Math.min((b.x - a.x) / 6000, 0.09));
-  await tween(Math.min(420 + distance / 10, 650), (t) => {
-    const l = mix(lifted, landed, t);
+  const over = { x: a.x + (b.x - a.x) * 0.75, y: Math.min(a.y, b.y) - riseOf(distance, weight, calm) };
+  const most = calm === "slide" ? 0 : weight === "heavy" ? 0.04 : 0.09;
+  const lean = Math.max(-most, Math.min((b.x - a.x) / 6000, most));
+  const time = glideTime(distance, weight, calm);
+  for (const rider of riders) rider.animate([{ opacity: 1 }, { opacity: 0 }], { duration: time * 0.4, delay: time * 0.6, fill: "forwards" });
+  if (sticker) {
+    // A little ahead of its photo the way it goes, then back into it.
+    const raised = `translateY(${-18 * unit}px) scale(1.07)`;
+    const ahead = `translate(${Math.max(-24, Math.min(24, (b.x - a.x) / 30)) * unit}px, ${-28 * unit}px) scale(1.07)`;
+    sticker.animate([{ transform: raised, easing: "ease-out" }, { transform: ahead, easing: "ease-in" }, { transform: "none" }], { duration: time, fill: "forwards" });
+    sticker.animate([{ opacity: 1 }, { opacity: 0 }], { duration: time * 0.4, delay: time * 0.6, fill: "forwards" });
+  }
+  await tween(time, (t) => {
+    const l = mix(up, landed, t);
     l.x = (1 - t) ** 2 * a.x + 2 * (1 - t) * t * over.x + t * t * b.x - l.w / 2;
     l.y = (1 - t) ** 2 * a.y + 2 * (1 - t) * t * over.y + t * t * b.y - l.h / 2;
     l.lean = lean * Math.sin(Math.PI * t);
-    l.ring = Math.max(0, lifted.ring * (1 - t * 3.5));
+    l.ring = Math.max(0, up.ring * (1 - t * 3.5));
     look(l);
-  }, { ease: carried });
+  }, { ease: calm === "slide" ? straight : weight === "heavy" ? weighty : carried });
   if (flown !== epoch) return done();
 
-  const ripple = place(el("div", "ripple"), (({ x, y, w: width, h: height }) => ({ left: x, top: y, width, height }))(grow(target, 9)));
-  flight.append(ripple);
-  ripple.animate([{ opacity: 0 }, { opacity: 1 }, { opacity: 0 }], { duration: 440 }).finished.then(() => ripple.remove());
-  const presses = [1, 0.94, 1.02, 1];
-  await tween(220, (t) => {
-    const step = Math.min(Math.floor(t * 3), 2);
-    look({ ...landed, press: presses[step] + (presses[step + 1] - presses[step]) * (t * 3 - step) });
-  }, { ease: (t) => t });
+  // Pressed into its place with a ripple round the cell: a small thing squashes, a big one
+  // settles without a bounce. One that slid in late in a run just stops.
+  if (calm !== "slide") {
+    const ripple = place(el("div", "ripple"), (({ x, y, w: width, h: height }) => ({ left: x, top: y, width, height }))(grow(target, weight === "heavy" ? 13 : 9)));
+    flight.append(ripple);
+    ripple.animate([{ opacity: 0 }, { opacity: 1 }, { opacity: 0 }], { duration: 440 }).finished.then(() => ripple.remove());
+    if (held && beat === "reading") {
+      // The cell says it was read, for a moment.
+      const badge = place(el("span", "flight-badge", "Aa"), { right: size().w - target.x - target.w + 3, bottom: size().h - target.y - target.h + 3 });
+      flight.append(badge);
+      badge.animate([
+        { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1.08, offset: 0.25 }, { opacity: 1, scale: 1, offset: 0.55 }, { opacity: 0, scale: 1 },
+      ], { duration: 510, delay: 40, easing: "ease-out", fill: "backwards" }).finished.then(() => badge.remove());
+    }
+    const presses = {
+      light: [[1, 1], [1.14, 0.84], [0.95, 1.06], [1, 1]],
+      normal: [[1, 1], [0.94, 0.94], [1.02, 1.02], [1, 1]],
+      heavy: [[1, 1], [0.95, 0.95], [1, 1]],
+    }[weight];
+    const steps = presses.length - 1;
+    await tween(220, (t) => {
+      const i = Math.min(Math.floor(t * steps), steps - 1);
+      const [from, to] = [presses[i], presses[i + 1]];
+      const k = t * steps - i;
+      look({ ...landed, sx: from[0] + (to[0] - from[0]) * k, sy: from[1] + (to[1] - from[1]) * k });
+    }, { ease: (t) => t });
+  }
   item.arriving = false;
   if (flown === epoch) shelf.render();
   done();
@@ -346,6 +518,7 @@ const boxOf = (thing) => ({ ...grow(thing.rect, 4), note: "" });
 
 function startPicking(from) {
   endPicking();
+  loadSubject();
   // A button that began this keeps the keys: ↑ and ↓ are for the pick.
   if (screen.contains(document.activeElement)) document.activeElement.blur();
   chapter(0, 4800);
