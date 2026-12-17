@@ -79,35 +79,87 @@ import Testing
     }
 }
 
-@Test func darkPhotoDoesNotTurnItsSolidLightBorderTransparent() throws {
-    let image = canvas { context in
-        let bounds = CGRect(x: 0, y: 0, width: 600, height: 300)
-        context.setFillColor(CGColor(gray: 0.9, alpha: 1))
-        context.addPath(CGPath(roundedRect: bounds, cornerWidth: 12, cornerHeight: 12, transform: nil))
-        context.fillPath()
-        context.setFillColor(CGColor(gray: 0, alpha: 1))
-        context.addPath(CGPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), cornerWidth: 10, cornerHeight: 10, transform: nil))
-        context.fillPath()
+/// A page sets a photo off with a thin grey line. On a backdrop of its own that line, and the white
+/// page round its corners, looked like a bad cut (a photo on 24ur.com, December 2026).
+@Test func photoLosesThePagesHairlineButCardsAndFramesKeepTheirLines() throws {
+    let bounds = CGRect(x: 0, y: 0, width: 600, height: 300)
+    func picture(page: CGFloat = 1, line: CGColor = CGColor(gray: 0.9, alpha: 1), width: CGFloat = 2,
+                 inside: CGFloat = 0, sky: CGFloat = 0) -> CGImage {
+        canvas { context in
+            context.setFillColor(CGColor(gray: page, alpha: 1))
+            context.fill(bounds)
+            context.setFillColor(line)
+            context.addPath(CGPath(roundedRect: bounds, cornerWidth: 12, cornerHeight: 12, transform: nil))
+            context.fillPath()
+            let photo = bounds.insetBy(dx: width, dy: width)
+            context.addPath(CGPath(roundedRect: photo, cornerWidth: 12 - width, cornerHeight: 12 - width, transform: nil))
+            context.clip()
+            context.setFillColor(CGColor(gray: inside, alpha: 1))
+            context.fill(photo)
+            // A pale sky the colour of the line, touching it along the top.
+            context.setFillColor(line)
+            context.fill(CGRect(x: 0, y: 0, width: 600, height: sky))
+        }
     }
-    let cut = try #require(CaptureFrame(.adaptive).exportCutout(in: image))
-    let data = try #require(cut.image.dataProvider?.data)
-    let pixels = try #require(CFDataGetBytePtr(data))
-    let border = cut.image.bytesPerRow + 10 * 4
-    #expect(pixels[border + 3] == 255)
-    #expect(pixels[border] == pixels[100 * 4])
-    // A drag ended one pixel early on the right and two early at the bottom.
-    let tight = try #require(image.cropping(to: CGRect(x: 0, y: 0, width: 599, height: 298)))
-    let restored = try #require(CaptureFrame(.adaptive).exportCutout(in: tight))
-    try #require(restored.image.width == image.width && restored.image.height == image.height)
-    let fixed = try #require(restored.image.dataProvider?.data)
-    let result = try #require(CFDataGetBytePtr(fixed))
-    for y in 0..<image.height {
-        let start = y * restored.image.bytesPerRow
-        #expect((0..<image.width).allSatisfy { result[start + $0 * 4 + 3] == pixels[y * cut.image.bytesPerRow + $0 * 4 + 3] })
+    // A crop can share the whole picture's memory, so read a copy.
+    func bytes(_ image: CGImage) throws -> (UnsafePointer<UInt8>, Int, CGContext) {
+        let copy = try #require(image.canvas())
+        return (UnsafePointer(try #require(copy.data).assumingMemoryBound(to: UInt8.self)), copy.bytesPerRow, copy)
     }
-    for (x, y) in [(0, 100), (100, 0), (599, 100), (100, 299), (598, 100), (100, 298), (100, 297)] {
-        let i = y * restored.image.bytesPerRow + x * 4
-        #expect((0..<4).allSatisfy { result[i + $0] == pixels[i + $0] })
+    let frame = CaptureFrame(.studio)
+
+    // Light line on white and dark line on black: it goes, with the page in the corners.
+    for image in [picture(), picture(page: 0.1, line: CGColor(gray: 0.2, alpha: 1), inside: 0.8)] {
+        let cut = try #require(frame.exportCutout(in: image))
+        #expect(cut.rect == bounds.insetBy(dx: 2, dy: 2))
+        let (pixels, row, data) = try bytes(cut.image)
+        let source = try bytes(image)
+        let photo = Int(source.0[150 * source.1 + 300 * 4])
+        #expect(pixels[3] == 0 && pixels[row - 1] == 0)
+        #expect(Int(pixels[300 * 4]) == photo && pixels[300 * 4 + 3] == 255)
+        // No pixel of the line is left, also where the corners blend.
+        for y in 0..<cut.image.height {
+            for x in 0..<cut.image.width where pixels[y * row + x * 4 + 3] > 0 {
+                let alpha = Int(pixels[y * row + x * 4 + 3]), red = Int(pixels[y * row + x * 4])
+                #expect(abs(red - photo * alpha / 255) <= 3, "\(x), \(y)")
+            }
+        }
+        _ = data
+    }
+
+    // A selection keeps the coordinates and makes the line see-through.
+    let selection = try #require(frame.selectionCutout(in: picture()))
+    #expect(selection.image.width == 600 && abs(selection.radius - 10) < 1)
+    let (picked, stride, held) = try bytes(selection.image)
+    #expect(picked[300 * 4 + 3] == 0 && picked[stride + 300 * 4 + 3] == 0)
+    #expect(picked[2 * stride + 300 * 4 + 3] == 255 && picked[2 * stride + 300 * 4] == 0)
+    _ = held
+
+    // A drag that ended one pixel early on the right and cut the bottom line off gives the same
+    // photo, with corners as round, though only the top left one is whole.
+    let whole = try #require(frame.exportCutout(in: picture()))
+    let tight = try #require(picture().cropping(to: CGRect(x: 0, y: 0, width: 599, height: 298)))
+    let early = try #require(frame.exportCutout(in: tight))
+    #expect(early.rect == whole.rect)
+    let (a, rowA, dataA) = try bytes(whole.image), (b, rowB, dataB) = try bytes(early.image)
+    for y in 0..<whole.image.height {
+        #expect((0..<whole.image.width * 4).allSatisfy { abs(Int(a[y * rowA + $0]) - Int(b[y * rowB + $0])) <= 1 }, "row \(y)")
+    }
+    _ = (dataA, dataB)
+
+    // A pale sky touching the line stays; only the line comes off.
+    let sky = try #require(frame.exportCutout(in: picture(sky: 40)))
+    #expect(sky.rect == bounds.insetBy(dx: 2, dy: 2))
+
+    // A pale card, a focus ring and a wide frame keep their lines.
+    for kept in [picture(inside: 0.98), picture(line: CGColor(srgbRed: 0, green: 0.48, blue: 1, alpha: 1)),
+                 picture(width: 8)] {
+        let cut = try #require(frame.exportCutout(in: kept))
+        #expect(cut.rect == bounds)
+        let (pixels, row, data) = try bytes(cut.image)
+        #expect(pixels[300 * 4 + 3] == 255)
+        #expect((0..<3).contains { pixels[300 * 4 + $0] != pixels[150 * row + 300 * 4 + $0] })
+        _ = data
     }
 }
 

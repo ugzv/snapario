@@ -47,7 +47,7 @@ public extension CaptureFrame {
             return edges.cut(from: source).map { ($0, edges.rect, edges.radius) }
         }
         if let selection {
-            return Self.isolate(fit, in: selection).map { ($0, bounds, fit.radius) }
+            return Self.isolate(fit, in: selection).map { ($0.image, bounds, $0.radius) }
         }
         if cards.count > 1 { return Self.gridCutout(in: image, cards: cards) }
         guard let crop = image.cropping(to: fit.rect) else { return nil }
@@ -57,6 +57,13 @@ public extension CaptureFrame {
         let rect = CGRect(origin: .zero, size: fit.rect.size)
         let rim = Self.rimColor(pixels, stride: crop.width, rect: rect, allowPair: true)
         guard pixels[0].w == 255 || pixels[0].w == 0 else { return nil }
+        if let line = Hairline.find(pixels, stride: crop.width, rect: rect, radius: fit.radius,
+                                    cut: Hairline.cut(fit.rect, in: bounds)) {
+            let inner = line.inner(rect)
+            line.clearCorners(pixels, stride: crop.width, photo: inner)
+            let area = inner.offsetBy(dx: fit.rect.minX, dy: fit.rect.minY)
+            return context.makeImage()?.cropping(to: inner).map { ($0, area, line.radius) }
+        }
         if let rim, let fixed = Self.completeBorder(of: context, pixels: pixels, rim: rim, radius: fit.radius,
                                                      crop: fit.rect, bounds: bounds) {
             return (fixed, fit.rect, fit.radius)
@@ -67,13 +74,16 @@ public extension CaptureFrame {
         return context.makeImage().map { ($0, fit.rect, fit.radius) }
     }
 
-    private static func isolate(_ fit: Card, in context: CGContext) -> CGImage? {
+    private static func isolate(_ fit: Card, in context: CGContext) -> (image: CGImage, radius: CGFloat)? {
         guard let data = context.data else { return nil }
         let pixels = data.assumingMemoryBound(to: SIMD4<UInt8>.self)
         guard pixels[0].w == 255 else { return nil }
         let w = context.width, h = context.height
-        let left = Int(fit.rect.minX), right = Int(fit.rect.maxX)
-        let top = Int(fit.rect.minY), bottom = Int(fit.rect.maxY)
+        let bounds = CGRect(x: 0, y: 0, width: w, height: h)
+        let line = Hairline.find(pixels, stride: w, rect: fit.rect, radius: fit.radius, cut: Hairline.cut(fit.rect, in: bounds))
+        let card = line?.inner(fit.rect) ?? fit.rect
+        let left = Int(card.minX), right = Int(card.maxX)
+        let top = Int(card.minY), bottom = Int(card.maxY)
         if left > 0 || top > 0 || right < w || bottom < h {
             for y in 0..<h {
                 let row = pixels.advanced(by: y * w)
@@ -85,9 +95,13 @@ public extension CaptureFrame {
                 }
             }
         }
+        if let line {
+            line.clearCorners(pixels, stride: w, photo: card)
+            return context.makeImage().map { ($0, line.radius) }
+        }
         let rim = Self.rimColor(pixels, stride: w, rect: fit.rect)
         Self.clearCorners(pixels, stride: w, rect: fit.rect, radius: fit.radius, rim: rim)
-        return context.makeImage()
+        return context.makeImage().map { ($0, fit.radius) }
     }
 
     /// A status badge breaks the circular outline. Keep both pieces by
