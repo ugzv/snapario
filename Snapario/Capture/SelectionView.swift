@@ -405,7 +405,9 @@ final class SelectionView: NSView {
         let rect = local(area), hand = state.pointer ?? CGPoint(x: rect.maxX, y: rect.maxY)
         return Release(hand: CGPoint(x: hand.x - rect.minX, y: hand.y - rect.minY),
                        things: SmartSelect.things(in: rect, of: boxes),
-                       corner: state.fit?.cornerRadius ?? state.target?.outlineRadius ?? 0)
+                       corner: state.fit?.cornerRadius ?? state.target?.outlineRadius ?? 0,
+                       lines: SmartSelect.lines(in: rect, of: boxes),
+                       photo: SmartSelect.photoShare(in: rect, of: boxes))
     }
 
     private func endDrag() {

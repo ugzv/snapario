@@ -1,5 +1,6 @@
 import AppKit
 import QuartzCore
+import SnaparioCore
 
 /// How a selection was let go, for the card that lifts off it. Counted from the top left of
 /// what was taken.
@@ -9,12 +10,16 @@ struct Release {
     /// What was found in it: lines of writing, buttons, pictures.
     var things: [CGRect] = []
     var corner: CGFloat = 0
+    /// The lines of writing alone, in reading order.
+    var lines: [CGRect] = []
+    /// How much of it its largest photo takes, from 0 to 1.
+    var photo: CGFloat = 0
 }
 
-/// A captured picture as a card of Core Animation layers: it comes off the page in a ring of
-/// moving colour, flies into its cell leaving motes of light, and is set down there. Core
-/// Animation moves it outside the app, so it stays smooth while the capture is being saved and
-/// the shelf laid out. Rects count from the bottom left of the layer it flies over.
+/// A captured picture as a card of Core Animation layers: it comes off the page showing what
+/// was found in it, flies into its cell and is set down there. Core Animation moves it outside
+/// the app, so it stays smooth while the capture is being saved and the shelf laid out. Rects
+/// count from the bottom left of the layer it flies over.
 final class FlightCard {
     static let liftTime = 0.28
     /// For the light to run over the picture. The shelf takes about as long to come up.
@@ -58,14 +63,31 @@ final class FlightCard {
     /// What was captured, and the picture's whole rect there.
     private let area: CGRect
     private let whole: CGRect
+    private let weight: Flight.Weight
+    /// What a beat put on the picture, which rides along and is gone as it lands.
+    private var riders: [CALayer] = []
+    /// A photo's subject, lifted off it.
+    private var sticker: CALayer?
+    /// What the cell says for a moment once the card is down.
+    private var badge: Badge?
+    /// Once it is on its way, a beat that comes late is left out.
+    private(set) var flying = false
+
+    enum Badge {
+        /// Its text was read.
+        case text
+        /// This many private details were found in it.
+        case privateDetails(Int)
+    }
 
     /// Puts the card exactly over what was captured, looking like the page itself. `whole` is
     /// the picture's rect there, which is larger than `area` when it has wallpaper round it:
     /// that margin comes into view as the card lifts.
-    init(_ image: CGImage, area: CGRect, whole: CGRect, on stage: CALayer, corner: CGFloat = 0) {
+    init(_ image: CGImage, area: CGRect, whole: CGRect, on stage: CALayer, corner: CGFloat = 0, weight: Flight.Weight = .normal) {
         self.stage = stage
         self.area = area
         self.whole = whole
+        self.weight = weight
         picture.contents = image
         // A big capture shrinks a long way, which without this shimmers.
         picture.minificationFilter = .trilinear
@@ -85,29 +107,30 @@ final class FlightCard {
         take(Look(frame: area, picture: shown, corner: corner, edge: 0, edgeColor: .white, shade: 0, blur: 0, drop: 0))
     }
 
-    /// Off the page at once: a little smaller, much smaller for a big capture, with a thin white
-    /// edge and a soft shadow under it, which takes on `glow`.
+    /// Off the page at once, with a thin white edge and a soft shadow under it, which takes on
+    /// `glow`. A small thing pops up a little larger, like a coin flipped; others come off a
+    /// little smaller, and a window or the whole screen much smaller, lower and heavier.
     func lift(glow: CGColor = .black) {
         let size = CGSize(width: whole.width * heldScale, height: whole.height * heldScale)
-        let spring = CASpringAnimation(perceptualDuration: Self.liftTime, bounce: 0.3)
+        let heavy = weight == .heavy
+        let spring = CASpringAnimation(perceptualDuration: heavy ? Self.liftTime * 1.3 : Self.liftTime, bounce: weight == .light ? 0.45 : heavy ? 0.1 : 0.3)
         spring.duration = spring.settlingDuration
         take(Look(
-            frame: CGRect(x: whole.midX - size.width / 2, y: whole.midY - size.height / 2 + 10, width: size.width, height: size.height),
+            frame: CGRect(x: whole.midX - size.width / 2, y: whole.midY - size.height / 2 + (weight == .light ? 4 : 10), width: size.width, height: size.height),
             picture: CGRect(origin: .zero, size: size),
-            corner: heldCorner, edge: min(1.5, heldCorner / 6), edgeColor: CGColor(gray: 1, alpha: 0.85), shadeColor: glow, shade: 0.42, blur: 24, drop: 10), with: spring)
+            corner: heldCorner, edge: min(1.5, heldCorner / 6), edgeColor: CGColor(gray: 1, alpha: 0.85), shadeColor: glow,
+            shade: heavy ? 0.55 : 0.42, blur: heavy ? 44 : weight == .light ? 12 : 24, drop: heavy ? 22 : weight == .light ? 5 : 10), with: spring)
     }
 
-    private var heldScale: CGFloat { min(0.9, Self.heldSide / max(whole.width, whole.height)) }
+    private var heldScale: CGFloat { weight == .light ? 1.08 : min(0.9, Self.heldSide / max(whole.width, whole.height)) }
     private var heldCorner: CGFloat { min(12, min(whole.width, whole.height) * heldScale / 6) }
 
     /// Light runs from the hand to the far corner, and what was found in the picture shows as it
     /// passes. The card comes off the page by the corner the hand was at.
     func shine(from release: Release, colors: [CGColor]) {
         guard let first = colors.first, let second = colors.last else { return }
-        let place = CGRect(x: area.minX - whole.minX, y: area.minY - whole.minY, width: area.width, height: area.height)
-        let right = release.hand.x > area.width / 2, low = release.hand.y > area.height / 2
-        let from = CGPoint(x: right ? place.maxX : place.minX, y: low ? place.minY : place.maxY)
-        let to = CGPoint(x: place.minX + place.maxX - from.x, y: place.minY + place.maxY - from.y)
+        let place = self.place
+        let (from, to) = corners(from: release)
         let length = max(1, hypot(to.x - from.x, to.y - from.y))
         let way = CGVector(dx: (to.x - from.x) / length, dy: (to.y - from.y) / length)
         // Away from the hand at once, and soft into the far corner.
@@ -211,17 +234,160 @@ final class FlightCard {
             }
         }
 
-        // The corner at the hand comes up first, and the rest follows.
-        let lean = CGVector(dx: -way.dx, dy: -way.dy)
+        peel(from: release)
+    }
+
+    /// Where what was captured is on the picture, which counts from its bottom left.
+    private var place: CGRect {
+        CGRect(x: area.minX - whole.minX, y: area.minY - whole.minY, width: area.width, height: area.height)
+    }
+
+    /// The corner of what was captured where the hand let go, and the one across from it.
+    private func corners(from release: Release) -> (CGPoint, CGPoint) {
+        let place = self.place
+        let right = release.hand.x > area.width / 2, low = release.hand.y > area.height / 2
+        let from = CGPoint(x: right ? place.maxX : place.minX, y: low ? place.minY : place.maxY)
+        return (from, CGPoint(x: place.minX + place.maxX - from.x, y: place.minY + place.maxY - from.y))
+    }
+
+    /// A rect counted from the top left of what was captured, on the picture.
+    func onPicture(_ rect: CGRect) -> CGRect {
+        CGRect(x: place.minX + rect.minX, y: place.maxY - rect.maxY, width: rect.width, height: rect.height)
+    }
+
+    /// A rect given as shares of the whole picture from its bottom left, as Vision gives them.
+    func onPicture(shares rect: CGRect) -> CGRect {
+        CGRect(x: rect.minX * whole.width, y: rect.minY * whole.height, width: rect.width * whole.width, height: rect.height * whole.height)
+    }
+
+    /// The corner at the hand comes up first, and the rest follows.
+    private func peel(from release: Release) {
+        let (from, to) = corners(from: release)
+        let length = max(1, hypot(to.x - from.x, to.y - from.y))
+        let lean = CGVector(dx: (from.x - to.x) / length, dy: (from.y - to.y) / length)
         var tilted = CATransform3DIdentity
         tilted.m34 = -1 / 900
-        tilted = CATransform3DRotate(tilted, 0.2, lean.dy, -lean.dx, 0)
+        tilted = CATransform3DRotate(tilted, weight == .heavy ? 0.1 : 0.2, lean.dy, -lean.dx, 0)
         let peel = CAKeyframeAnimation(keyPath: "transform")
         peel.values = [CATransform3DIdentity, tilted, CATransform3DIdentity]
         peel.keyTimes = [0, 0.3, 1]
         peel.duration = Self.shineTime
         peel.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeInEaseOut)]
         card.add(peel, forKey: "peel")
+    }
+
+    /// Sizes that are to look the same however far the card has shrunk.
+    private var unit: CGFloat { 1 / heldScale }
+
+    /// A highlighter runs along each line that was read, in reading order. The marks stay on
+    /// in flight and fade as it lands, where the cell says Aa for a moment. `lines` count from
+    /// the picture's bottom left.
+    func read(_ lines: [CGRect], from release: Release) {
+        peel(from: release)
+        badge = .text
+        let shown = Array(lines.prefix(Self.mostThings))
+        // The whole page is read in the time the light takes to cross a picture.
+        let step = min(0.06, Self.shineTime * 0.6 / Double(max(1, shown.count)))
+        quietly {
+            for (index, line) in shown.enumerated() {
+                let bar = CALayer()
+                bar.anchorPoint = CGPoint(x: 0, y: 0.5)
+                bar.frame = line.insetBy(dx: -2 * unit, dy: -max(1, line.height * 0.08))
+                bar.backgroundColor = CGColor(srgbRed: 1, green: 0.8, blue: 0.16, alpha: 0.42)
+                bar.cornerRadius = min(3 * unit, bar.frame.height / 4)
+                bar.cornerCurve = .continuous
+                light.addSublayer(bar)
+                riders.append(bar)
+                let sweep = CABasicAnimation(keyPath: "transform.scale.x")
+                sweep.fromValue = 0
+                sweep.toValue = 1
+                sweep.duration = 0.16
+                sweep.beginTime = bar.convertTime(CACurrentMediaTime(), from: nil) + Double(index) * step
+                sweep.fillMode = .backwards
+                sweep.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                bar.add(sweep, forKey: "sweep")
+            }
+        }
+    }
+
+    /// Each private detail is outlined, with a lock beside it, as the light reaches it. They
+    /// are found, not hidden: the marks go as it lands, and the cell counts them for a moment.
+    /// `details` count from the picture's bottom left.
+    func mark(_ details: [CGRect], from release: Release) {
+        peel(from: release)
+        badge = .privateDetails(details.count)
+        let orange = CGColor(srgbRed: 1, green: 0.33, blue: 0.14, alpha: 1)
+        let (from, _) = corners(from: release)
+        let reach = max(1, hypot(place.width, place.height))
+        quietly {
+            for detail in details.prefix(Self.mostThings) {
+                let spot = CALayer()
+                spot.frame = detail.insetBy(dx: -3 * unit, dy: -max(1.5 * unit, detail.height * 0.15))
+                spot.backgroundColor = orange.copy(alpha: 0.16)
+                spot.borderColor = orange
+                spot.borderWidth = 1.5 * unit
+                spot.cornerRadius = min(4 * unit, spot.frame.height / 3)
+                spot.cornerCurve = .continuous
+                let lock = Self.lock(side: min(14 * unit, spot.frame.height * 0.9), color: orange)
+                lock.position = CGPoint(x: spot.frame.maxX + lock.bounds.width * 0.7, y: spot.frame.midY)
+                light.addSublayer(spot)
+                light.addSublayer(lock)
+                riders += [spot, lock]
+                // Nearer the hand first, as the light would reach it.
+                let wait = Self.shineTime * 0.6 * Double(min(1, hypot(spot.frame.midX - from.x, spot.frame.midY - from.y) / reach))
+                for (layer, grow) in [(spot, [1.12, 1] as [CGFloat]), (lock, [0.3, 1.25, 1])] {
+                    let fade = CABasicAnimation(keyPath: "opacity")
+                    fade.fromValue = 0
+                    let size = CAKeyframeAnimation(keyPath: "transform.scale")
+                    size.values = grow
+                    let all = CAAnimationGroup()
+                    all.animations = [fade, size]
+                    all.duration = 0.2
+                    all.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + wait
+                    all.fillMode = .backwards
+                    all.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                    layer.add(all, forKey: "appear")
+                }
+            }
+        }
+    }
+
+    /// The subject steps off the photo with a white edge as the rest dims, leads the flight a
+    /// little, and settles back into it in the cell. `subject` is the picture with all but the
+    /// subject clear.
+    func lift(subject: CGImage, from release: Release) {
+        peel(from: release)
+        let veil = CALayer()
+        let holder = CALayer(), cut = CALayer()
+        quietly {
+            veil.frame = light.bounds
+            veil.backgroundColor = CGColor(gray: 0.05, alpha: 0.48)
+            light.addSublayer(veil)
+            riders.append(veil)
+            holder.frame = rim.bounds
+            holder.shadowColor = .black
+            holder.shadowOpacity = 0.4
+            holder.shadowRadius = 10 * unit
+            holder.shadowOffset = CGSize(width: 0, height: -6 * unit)
+            cut.frame = holder.bounds
+            cut.contents = subject
+            // The shadow follows the subject's own outline: a white edge round it.
+            cut.shadowColor = .white
+            cut.shadowOpacity = 1
+            cut.shadowRadius = 2 * unit
+            cut.shadowOffset = .zero
+            holder.addSublayer(cut)
+            rim.addSublayer(holder)
+        }
+        let dim = CABasicAnimation(keyPath: "opacity")
+        dim.fromValue = 0
+        dim.duration = 0.2
+        veil.add(dim, forKey: "dim")
+        let raised = CATransform3DScale(CATransform3DMakeTranslation(0, 18 * unit, 0), 1.07, 1.07, 1)
+        let rise = CASpringAnimation(perceptualDuration: 0.3, bounce: 0.35)
+        rise.duration = rise.settlingDuration
+        quietly { move(holder, "transform", to: raised, with: rise) }
+        sticker = holder
     }
 
     /// More outlines than this are a flicker, not things.
@@ -403,17 +569,18 @@ final class FlightCard {
     }
 
     /// Over in an arc and down into `cell`, leaning the way it goes, until it looks like the
-    /// cell itself. `shown` is where the cell draws the picture, from its top left. Returns how
-    /// long that takes.
-    func fly(into cell: CGRect, picture shown: CGRect, edgeColor: CGColor) -> TimeInterval {
+    /// cell itself. `shown` is where the cell draws the picture, from its top left. The later in
+    /// a run, the lower the arc and the less it does. Returns how long that takes.
+    func fly(into cell: CGRect, picture shown: CGRect, edgeColor: CGColor, calm: Flight.Calm = .full) -> TimeInterval {
+        flying = true
         let start = (card.presentation() ?? card).position
         let end = CGPoint(x: cell.midX, y: cell.midY)
         let distance = hypot(end.x - start.x, end.y - start.y)
         let glide = CABasicAnimation()
-        // Longer the farther it goes, or a flight across a wide screen reads as a jump.
-        glide.duration = min(0.42 + distance / 10_000, 0.65)
-        // Slow off the mark, quick across, soft into the box.
-        glide.timingFunction = CAMediaTimingFunction(controlPoints: 0.45, 0, 0.2, 1)
+        glide.duration = Flight.glide(distance: distance, weight: weight, calm: calm)
+        // Slow off the mark, quick across, soft into the box. Straight in when it slides.
+        glide.timingFunction = calm == .slide ? CAMediaTimingFunction(controlPoints: 0.3, 0, 0.2, 1)
+            : CAMediaTimingFunction(controlPoints: weight == .heavy ? 0.55 : 0.45, 0, 0.2, 1)
         take(Look(
             frame: cell, picture: shown, corner: Self.cellCorner, edge: 0.5, edgeColor: edgeColor,
             shade: 0.14, blur: 1.5, drop: 0.5), with: glide)
@@ -421,7 +588,7 @@ final class FlightCard {
         // Replaces the straight line with one that comes down on the cell from above.
         let arc = CGMutablePath()
         arc.move(to: start)
-        let rise = min(150, distance * 0.3)
+        let rise = Flight.rise(distance: distance, weight: weight, calm: calm)
         arc.addQuadCurve(to: end, control: CGPoint(x: start.x + (end.x - start.x) * 0.75, y: max(start.y, end.y) + rise))
         let along = CAKeyframeAnimation(keyPath: "position")
         along.path = arc
@@ -433,10 +600,34 @@ final class FlightCard {
             fade.duration = 0.24
             quietly { move(aura, "opacity", to: 0, with: fade) }
         }
-        shed(along: arc, like: along)
+        // What the beat put on the picture stays for most of the way, and goes as it lands.
+        func fadeLate(_ layer: CALayer) {
+            let late = CABasicAnimation()
+            late.duration = glide.duration * 0.4
+            late.beginTime = layer.convertTime(CACurrentMediaTime(), from: nil) + glide.duration * 0.6
+            late.fillMode = .backwards
+            quietly { move(layer, "opacity", to: 0, with: late) }
+        }
+        riders.forEach(fadeLate)
+        if let sticker {
+            // A little ahead of its photo the way it goes, then back into it.
+            let ahead = CATransform3DTranslate((sticker.presentation() ?? sticker).transform,
+                                               max(-24, min(24, (end.x - start.x) / 30)) * unit, 10 * unit, 0)
+            let lead = CAKeyframeAnimation(keyPath: "transform")
+            lead.values = [(sticker.presentation() ?? sticker).transform, ahead, CATransform3DIdentity]
+            lead.keyTimes = [0, 0.5, 1]
+            lead.duration = glide.duration
+            lead.timingFunctions = [CAMediaTimingFunction(name: .easeOut), CAMediaTimingFunction(name: .easeIn)]
+            quietly { sticker.transform = CATransform3DIdentity }
+            sticker.add(lead, forKey: "transform")
+            fadeLate(sticker)
+        }
+        if calm == .full { shed(along: arc, like: along) }
+        guard calm != .slide else { return glide.duration }
 
         let lean = CAKeyframeAnimation(keyPath: "transform.rotation.z")
-        lean.values = [0, max(-0.09, min((start.x - end.x) / 6000, 0.09)), 0]
+        let most = weight == .heavy ? 0.04 : 0.09
+        lean.values = [0, max(-most, min((start.x - end.x) / 6000, most)), 0]
         lean.keyTimes = [0, 0.4, 1]
         lean.duration = glide.duration
         lean.timingFunctions = [CAMediaTimingFunction(name: .easeInEaseOut), CAMediaTimingFunction(name: .easeInEaseOut)]
@@ -444,15 +635,27 @@ final class FlightCard {
         return glide.duration
     }
 
-    /// Pressed into its place as it arrives, with a ripple round the cell that shows where it went.
-    func setDown(ripple color: CGColor) {
-        let press = CAKeyframeAnimation(keyPath: "transform.scale")
-        press.values = [1, 0.94, 1.02, 1]
-        press.duration = Self.setDownTime
-        card.add(press, forKey: "press")
+    /// Pressed into its place as it arrives, with a ripple round the cell that shows where it
+    /// went. A small thing squashes and springs back, a big one settles without a bounce. One
+    /// that slid in late in a run just stops.
+    func setDown(ripple color: CGColor, calm: Flight.Calm = .full) {
+        guard calm != .slide else { return }
+        switch weight {
+        case .light:
+            let squash = CAKeyframeAnimation(keyPath: "transform")
+            squash.values = ([(1, 1), (1.14, 0.84), (0.95, 1.06), (1, 1)] as [(CGFloat, CGFloat)]).map { CATransform3DMakeScale($0.0, $0.1, 1) }
+            squash.duration = Self.setDownTime
+            card.add(squash, forKey: "press")
+        case .normal, .heavy:
+            let press = CAKeyframeAnimation(keyPath: "transform.scale")
+            press.values = weight == .heavy ? [1, 0.95, 1] : [1, 0.94, 1.02, 1]
+            press.duration = Self.setDownTime
+            card.add(press, forKey: "press")
+        }
+        if let badge, calm == .full { show(badge) }
 
         let ripple = CALayer()
-        let spread: CGFloat = 9
+        let spread: CGFloat = weight == .heavy ? 13 : 9
         quietly {
             ripple.frame = card.frame.insetBy(dx: -spread, dy: -spread)
             ripple.cornerRadius = Self.cellCorner + spread
@@ -474,6 +677,7 @@ final class FlightCard {
         wave.timingFunction = CAMediaTimingFunction(name: .easeOut)
         ripple.add(wave, forKey: "wave")
 
+        guard calm == .full else { return }
         // Two glints off its corners, to say it is here.
         let place = card.frame
         for (at, size, tint, wait) in [(CGPoint(x: place.maxX + 2, y: place.maxY + 2), 14.0, colors.first, 0.02), (CGPoint(x: place.minX - 2, y: place.minY - 1), 9, colors.last, 0.1)] {
@@ -484,6 +688,64 @@ final class FlightCard {
             }
             flash(glint, after: wait, for: 0.4, grow: [0.2, 1, 0.2], turn: 0.7)
         }
+    }
+
+    /// A small dark label on the cell's lower right corner, there for a moment.
+    private func show(_ badge: Badge) {
+        let pill = CALayer()
+        let height: CGFloat = 16
+        var parts: [CALayer] = []
+        if case .privateDetails = badge { parts.append(Self.lock(side: 9, color: .white)) }
+        let words = CATextLayer()
+        words.string = switch badge {
+        case .text: "Aa"
+        case .privateDetails(let count): "\(count)"
+        }
+        words.font = NSFont.systemFont(ofSize: 10, weight: .bold)
+        words.fontSize = 10
+        words.foregroundColor = .white
+        words.contentsScale = stage.contentsScale > 0 ? stage.contentsScale : 2
+        words.alignmentMode = .center
+        words.bounds = CGRect(x: 0, y: 0, width: words.preferredFrameSize().width, height: 13)
+        parts.append(words)
+        let width = parts.reduce(10) { $0 + $1.bounds.width } + CGFloat(parts.count - 1) * 3
+        let place = card.frame
+        quietly {
+            pill.bounds = CGRect(x: 0, y: 0, width: width, height: height)
+            pill.position = CGPoint(x: place.maxX - width / 2 - 3, y: place.minY + height / 2 + 3)
+            pill.cornerRadius = height / 2
+            pill.backgroundColor = CGColor(gray: 0.1, alpha: 0.88)
+            pill.borderColor = CGColor(gray: 1, alpha: 0.28)
+            pill.borderWidth = 0.5
+            var x: CGFloat = 5
+            for part in parts {
+                part.position = CGPoint(x: x + part.bounds.width / 2, y: height / 2 - (part is CATextLayer ? 1 : 0))
+                x += part.bounds.width + 3
+                pill.addSublayer(part)
+            }
+            pill.opacity = 0
+            stage.addSublayer(pill)
+        }
+        flash(pill, after: 0.04, for: Self.setDownTime + Self.leaveTime + 0.05, grow: [0.6, 1.08, 1, 1])
+    }
+
+    /// A small padlock, `side` points tall.
+    private static func lock(side: CGFloat, color: CGColor) -> CAShapeLayer {
+        let lock = CAShapeLayer()
+        let path = CGMutablePath()
+        let w = side * 0.78, body = side * 0.56
+        path.addRoundedRect(in: CGRect(x: 0, y: 0, width: w, height: body), cornerWidth: side * 0.12, cornerHeight: side * 0.12)
+        let shackle = CGMutablePath()
+        shackle.addArc(center: CGPoint(x: w / 2, y: body + side * 0.04), radius: w * 0.3, startAngle: .pi, endAngle: 0, clockwise: true)
+        shackle.move(to: CGPoint(x: w / 2 - w * 0.3, y: body))
+        shackle.addLine(to: CGPoint(x: w / 2 - w * 0.3, y: body + side * 0.04))
+        shackle.move(to: CGPoint(x: w / 2 + w * 0.3, y: body))
+        shackle.addLine(to: CGPoint(x: w / 2 + w * 0.3, y: body + side * 0.04))
+        path.addPath(shackle.copy(strokingWithWidth: max(1, side * 0.13), lineCap: .round, lineJoin: .round, miterLimit: 1))
+        lock.path = path
+        lock.fillColor = color
+        lock.bounds = CGRect(x: 0, y: 0, width: w, height: side)
+        return lock
     }
 
     /// Gives way to the real cell, which is drawn by now.

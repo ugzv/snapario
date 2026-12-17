@@ -32,23 +32,34 @@ nonisolated enum PrivateDetails {
     private static func lines(in url: URL) -> [VNRecognizedText]? {
         let changed = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
         if let known = read.object(forKey: url as NSURL), known.changed == changed { return known.lines }
-        guard let lines = recognize(in: url) else { return nil }
+        guard let lines = recognize(VNImageRequestHandler(url: url)) else { return nil }
         read.setObject(Read(lines, changed: changed), forKey: url as NSURL)
         return lines
     }
 
-    private static func recognize(in url: URL) -> [VNRecognizedText]? {
+    private static func recognize(_ handler: VNImageRequestHandler) -> [VNRecognizedText]? {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         // Keys and addresses are not words; correction would change them.
         request.usesLanguageCorrection = false
         do {
-            try VNImageRequestHandler(url: url).perform([request])
+            try handler.perform([request])
         } catch {
             log.error("Could not read text: \(error.localizedDescription, privacy: .public)")
             return nil
         }
         return (request.results ?? []).compactMap { $0.topCandidates(1).first }
+    }
+
+    /// The lines of a picture still in memory, and where its private details are, as Vision's
+    /// boxes: from the bottom left, as shares of its size. For the flight, which shows them
+    /// before the picture is saved; the saved picture is searched as every picture is.
+    static func glance(at image: CGImage) -> (lines: [CGRect], details: [CGRect])? {
+        guard let lines = recognize(VNImageRequestHandler(cgImage: image)) else { return nil }
+        let details = lines.flatMap { text in
+            PrivateText.matches(in: text.string, own: ownNames).compactMap { try? text.boundingBox(for: $0.range)?.boundingBox }
+        }
+        return (lines.compactMap { try? $0.boundingBox(for: $0.string.startIndex..<$0.string.endIndex)?.boundingBox }, details)
     }
 
     /// The text in a picture, line by line, for telling which project it shows. Nil when it
