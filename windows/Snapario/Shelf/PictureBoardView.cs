@@ -154,14 +154,13 @@ sealed class PictureBoardView
         if (images.Before is not null)
         {
             before = new Image { Source = images.Before, Stretch = Stretch.Fill };
-            handle = new Grid { Background = Brand.OrangeBrush(), Width = 2, HorizontalAlignment = HorizontalAlignment.Left };
-            var knob = new Border
+            handle = new Grid { Width = 30, HorizontalAlignment = HorizontalAlignment.Left };
+            handle.Children.Add(new Border { Background = Brand.OrangeBrush(), Width = 2, HorizontalAlignment = HorizontalAlignment.Center });
+            handle.Children.Add(new Border
             {
-                Background = Brand.OrangeBrush(), CornerRadius = new CornerRadius(100), Padding = new Thickness(8),
-                Child = Ui.Glyph(ShelfGlyphs.Arrows, 14, Ui.White()), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-            };
-            handle.Children.Add(knob);
-            knob.HorizontalAlignment = HorizontalAlignment.Center;
+                Background = Brand.OrangeBrush(), CornerRadius = new CornerRadius(15), Height = 30,
+                Child = Ui.Glyph(ShelfGlyphs.Arrows, 14, Ui.White()), VerticalAlignment = VerticalAlignment.Center,
+            });
             holder.Children.Add(before);
             holder.Children.Add(handle);
             holder.Background = Ui.Black(0.001);
@@ -198,7 +197,7 @@ sealed class PictureBoardView
         if (holder is null || before is null || handle is null) return;
         var x = divider * holder.Width;
         before.Clip = new RectangleGeometry { Rect = new Windows.Foundation.Rect(0, 0, x, holder.Height) };
-        handle.Margin = new Thickness(Math.Max(x - 1, 0), 0, 0, 0);
+        handle.Translation = new((float)(x - handle.Width / 2), 0, 0);
     }
 
     // MARK: The controls under the picture
