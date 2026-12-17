@@ -264,6 +264,7 @@ extension SelfCheck {
         HotKeys.shared.stopListening()
         await shoot("setup", SetupView.size) { SetupView(welcome: true) { _ in } }
         await shoot("setup-dark", SetupView.size, dark: true) { SetupView(welcome: true) { _ in } }
+        await shoot("setup-misplaced", SetupView.size) { SetupView(welcome: true, misplaced: true) { _ in } }
     }
 
     // MARK: Pictures

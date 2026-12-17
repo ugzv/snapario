@@ -43,8 +43,11 @@ struct SetupView: View {
     static let size = CGSize(width: 540, height: 724)
     /// False when it opens later, because a capture found no screen access.
     let welcome: Bool
+    /// True when Snapario runs from the disk image or Downloads.
+    var misplaced = AppPlace.isMisplaced
     let finish: (_ capture: Bool) -> Void
     @State private var allowed = ScreenAccess.allowed
+    private let keys = HotKeys.shared
 
     var body: some View {
         VStack(spacing: 0) {
@@ -65,20 +68,24 @@ struct SetupView: View {
             }
             .padding(.top, 34)
             Form {
+                // First, since the rest is asked again of the moved copy.
+                if misplaced { Section { MoveRow() } }
                 Section { ScreenAccessRow() }
                 Section {
-                    ShortcutRow(action: .capture, title: "Take a screenshot")
-                    ShortcutRow(action: .record, title: "Record a video")
-                    ShortcutRow(action: .toggleShelf, title: "Show the shelf")
+                    ShortcutRow(action: .capture, title: "Take a screenshot", mentionsTabs: false)
+                    ShortcutRow(action: .record, title: "Record a video", mentionsTabs: false)
+                    ShortcutRow(action: .toggleShelf, title: "Show the shelf", mentionsTabs: false)
                 } header: {
                     Text("Shortcuts")
                 } footer: {
-                    Text("Click one to type other keys. Settings has the rest.")
+                    // Said once here, not on each row.
+                    let tabs = [ShortcutAction.capture, .record, .toggleShelf].contains { keys.shortcut(for: $0)?.switchesTabs == true }
+                    Text("Click one to type other keys." + (tabs ? " While Snapario has them, they won’t switch browser tabs." : ""))
                 }
                 Section {
                     LoginToggle()
                 } footer: {
-                    Text("Your macOS screenshots and downloads come onto the shelf too, so macOS may ask to let Snapario see your Desktop and Downloads.")
+                    Text("Your Mac’s screenshots and downloads join the shelf too, so macOS may ask about your Desktop and Downloads.")
                 }
             }
             .formStyle(.grouped)
@@ -110,6 +117,52 @@ struct SetupView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             allowed = ScreenAccess.allowed
             HotKeys.shared.refresh()
+        }
+    }
+}
+
+/// Where the app runs from, and the move into Applications.
+enum AppPlace {
+    static var isMisplaced: Bool {
+        #if DEBUG
+        false
+        #else
+        AppMove.isMisplaced(Bundle.main.bundleURL)
+        #endif
+    }
+
+    /// Copies Snapario into Applications, or the person's own when they can't write there, and
+    /// opens that copy once this one has quit, so the shortcuts are free for it.
+    static func move() throws {
+        let app = Bundle.main.bundleURL
+        let moved: URL
+        do {
+            moved = try AppMove.install(app, into: URL(fileURLWithPath: "/Applications"))
+        } catch CocoaError.fileWriteNoPermission {
+            moved = try AppMove.install(app, into: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications"))
+        }
+        let relaunch = Process()
+        relaunch.executableURL = URL(fileURLWithPath: "/bin/sh")
+        relaunch.arguments = ["-c", "while /bin/kill -0 \(ProcessInfo.processInfo.processIdentifier) 2>/dev/null; do /bin/sleep 0.2; done; /usr/bin/open \"$0\"", moved.path]
+        try relaunch.run()
+        NSApp.terminate(nil)
+    }
+}
+
+/// Shown while Snapario runs from the disk image or Downloads.
+struct MoveRow: View {
+    @State private var failure: String?
+
+    var body: some View {
+        LabeledContent {
+            Button("Move to Applications") {
+                do { try AppPlace.move() } catch { failure = error.localizedDescription }
+            }
+            .buttonStyle(.borderedProminent)
+        } label: {
+            Text("Not in Applications yet")
+            Text(failure ?? "There it can open at login and update itself.")
+                .foregroundStyle(failure == nil ? Color.secondary : Color.red)
         }
     }
 }

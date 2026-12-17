@@ -62,6 +62,8 @@ struct ShortcutSettings: View {
 struct ShortcutRow: View {
     let action: ShortcutAction
     var title: String?
+    /// False where one note below the rows says it for all of them.
+    var mentionsTabs = true
     private let keys = HotKeys.shared
 
     var body: some View {
@@ -77,7 +79,7 @@ struct ShortcutRow: View {
         if keys.listening == action { return keys.refusal ?? "Delete turns it off. Esc keeps it." }
         if keys.unavailable.contains(action) { return "Another app uses these keys. Click to choose others." }
         if keys.takenByMacOS.contains(action) { return "macOS takes these keys for its own screenshots." }
-        if keys.shortcut(for: action)?.switchesTabs == true { return "While Snapario has it, it won’t switch browser tabs." }
+        if mentionsTabs, keys.shortcut(for: action)?.switchesTabs == true { return "While Snapario has it, it won’t switch browser tabs." }
         return nil
     }
 }
