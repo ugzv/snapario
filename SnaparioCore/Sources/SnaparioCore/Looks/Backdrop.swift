@@ -77,6 +77,8 @@ public struct Backdrop: Sendable {
     struct Sheet: Sendable {
         var radius: Double
         var phase: Double
+        /// How far it leans toward the accent, from 0 for the back.
+        var lean: Double = 0
     }
 
     /// Four bytes a pixel, rows from the top, to show only within the outline. Without one it
@@ -93,6 +95,10 @@ public struct Backdrop: Sendable {
     private let sheetWidth: Double
     /// How much darker a sheet is right beside the next one.
     private let shading: Double
+    /// How much the edges of the sheets wave.
+    private let swing: Double
+    /// The colour the sheets lean toward as they come forward.
+    private let front: SIMD3<Double>?
     /// The point the sheets are rings round.
     private let origin: SIMD2<Double>
     /// How far each colour reaches before the next takes over.
@@ -109,6 +115,8 @@ public struct Backdrop: Sendable {
         sheets = []
         sheetWidth = 1
         shading = 0
+        swing = 0
+        front = nil
         origin = .zero
         reach = 0.7 / last
         phase = Double(ramp.first ?? 0).truncatingRemainder(dividingBy: 6)
@@ -141,9 +149,11 @@ public struct Backdrop: Sendable {
         // The strongest colour goes to the upper corner nearest the colour in the picture.
         // The lower edge stays light enough for the footer's dark type.
         let left = palette.center.x < 0.5
-        func spot(_ x: Double, _ y: Double, _ shade: Double, _ lightness: Double, _ chroma: Double) -> Spot {
+        // The accent takes the lower corner across from the strongest colour.
+        let accent = palette.accentTintHue
+        func spot(_ x: Double, _ y: Double, _ shade: Double, _ lightness: Double, _ chroma: Double, hue fixed: Double? = nil) -> Spot {
             func tint(_ shade: Double, _ lightness: Double, _ chroma: Double) -> Tint {
-                let hue = light + across * shade
+                let hue = fixed ?? light + across * shade
                 // Yellow is only clean when it is light. Any darker, it is khaki.
                 let yellowness = max(0, 1 - abs(turn(hue - yellow)) / 0.14)
                 let lift = 0.8 * yellowness * max(0, 0.9 - lightness)
@@ -160,8 +170,8 @@ public struct Backdrop: Sendable {
             spot(0, 0, 1, 0.55, 0.23),
             spot(0.55, 0, 0.72, 0.62, 0.21),
             spot(1, 0.05, 0.4, 0.72, 0.18),
-            spot(1, 0.7, 0.12, 0.83, 0.13),
-            spot(0.55, 1, 0.3, 0.88, 0.09),
+            accent.map { spot(1, 0.72, 0.12, 0.78, 0.19, hue: $0) } ?? spot(1, 0.7, 0.12, 0.83, 0.13),
+            accent.map { spot(0.62, 1, 0.3, 0.87, 0.12, hue: $0) } ?? spot(0.55, 1, 0.3, 0.88, 0.09),
             spot(0, 0.85, 0.6, 0.84, 0.12),
         ]
         reach = 0.4
@@ -175,11 +185,17 @@ public struct Backdrop: Sendable {
         // the lower edge. Fewer are further apart, so they still cross the whole canvas.
         let gap = count > 1 ? 0.58 / Double(count - 1) : 0.5
         let largest = hypot(aside, 1.2) - (count > 1 ? 0.45 : 0.6)
+        // Each sheet further forward takes more of the accent, so the second colour shows in
+        // the folds and not only in its corner.
         sheets = (0..<count).map { i in
-            Sheet(radius: largest - gap * Double(i), phase: phase + 0.7 * Double(i))
+            Sheet(radius: largest - gap * Double(i), phase: phase + 0.7 * Double(i),
+                  lean: count > 0 ? 0.5 * Double(i + 1) / Double(count) : 0)
         }
+        front = accent == nil ? nil : spots[3].lit.lab
         sheetWidth = min(gap, 0.4)
         shading = 0.2 * (1 - 0.5 * busy)
+        // A calm page of straight lines gets bold, sweeping folds; a busy photo gentle ones.
+        swing = 0.26 - 0.14 * busy
     }
 
     public static let mostSheets = 3
@@ -192,7 +208,7 @@ public struct Backdrop: Sendable {
 
     /// How far from the origin the edge of a sheet is in this direction.
     private func edge(_ sheet: Sheet, _ angle: Double, _ flow: Double) -> Double {
-        sheet.radius + flow * (0.2 * sin(2 * angle + sheet.phase) + 0.06 * sin(4 * angle - 2 * sheet.phase))
+        sheet.radius + flow * (swing * sin(2 * angle + sheet.phase) + 0.3 * swing * sin(4 * angle - 2 * sheet.phase))
     }
 
     /// From the back to the front. `flow` bends the colours and the edges, from 0 for straight
@@ -231,14 +247,26 @@ public struct Backdrop: Sendable {
                     let out = max(0, away - edge(sheet, angle, flow))
                     return 0.6 * exp(-out / 0.03) + 0.4 * exp(-out / 0.13)
                 } ?? 0
-                var mixed = SIMD3<Double>.zero, total = 0.0
+                var mixed = SIMD3<Double>.zero, total = 0.0, strength = 0.0
                 for i in spots.indices {
                     let dx = x - spots[i].x, dy = y - spots[i].y
                     let weight = exp(-(dx * dx + dy * dy) / (reach * reach))
-                    mixed += (body[i] + (lit[i] - body[i]) * glow) * weight
+                    let color = body[i] + (lit[i] - body[i]) * glow
+                    mixed += color * weight
+                    strength += hypot(color.y, color.z) * weight
                     total += weight
                 }
                 mixed /= total
+                // Where far-apart hues meet they cancel out to grey. Turn what they lose into
+                // light instead, so blue and yellow meet in a bright seam rather than mud.
+                if let front, let lean = sheet?.lean {
+                    let reach = lean * (0.35 + 0.65 * glow)
+                    strength = strength / total * (1 - reach) + hypot(front.y, front.z) * reach
+                    mixed += (front - mixed) * reach
+                    total = 1
+                }
+                let lost = strength / total - hypot(mixed.y, mixed.z)
+                mixed.x = min(0.97, mixed.x + 0.9 * lost)
                 mixed.x *= 1 - shading * (1 - 0.65 * v) * shade
                 let color = Tint.linear(mixed)
                 let at = (row * side + column) * 4

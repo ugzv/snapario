@@ -66,7 +66,7 @@ The agent server is a separate process that reads the saved shelf.
 | The edges of a shared photo | `PhotoEdges`, after `Card` found no card in it |
 | Where a drag stops | `SmartSelect+Drag` |
 | A background | `CaptureFrame.Background`, and `looks` there for the ones on offer. `FramedPicture+Background` draws it |
-| The colours of Adaptive and Studio | `AdaptivePalette` reads them from the picture, `Backdrop` turns them into light, folds and shade |
+| The colours of Adaptive and Studio | `AdaptivePalette` reads them from the picture and the site's icon, `Backdrop` turns them into light, folds and shade |
 | How a taken picture lifts and flies | `FlightCard`, started by `CaptureFlight` |
 | How a mark looks | `MarkViews` on screen, `Annotator` in the shared picture |
 | What counts as private | `PrivateText`, and raise `ShelfStore.searchRules` so saved pictures are searched again |

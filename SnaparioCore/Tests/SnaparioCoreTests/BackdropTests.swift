@@ -140,6 +140,7 @@ func backdropsStayColourfulAndBrightForEveryHue(deep: Bool, room: Int) {
     }
     let card = frame(12), banner = frame(84)
     #expect((0.63...0.72).contains(card.hue) && (0.63...0.72).contains(banner.hue))
+    #expect(card.accent.map { (0.1...0.16).contains($0) } == true)
     #expect(card.intensity < banner.intensity)
 }
 
@@ -182,12 +183,29 @@ func backdropsStayColourfulAndBrightForEveryHue(deep: Bool, room: Int) {
     #expect((0.02...0.15).contains(mixed.secondary))
 }
 
-@Test func adaptiveLimitsIconTintEvenOnWhitePages() {
+@Test func aSiteColourLeadsOnlyWhereThePageHasNone() {
     let white = [UInt8](repeating: 255, count: 16)
     let red: [UInt8] = [255, 0, 0, 255]
     let plain = AdaptivePalette(rgba: white, side: 2)
     let page = AdaptivePalette(rgba: white, side: 2, icon: red)
-    #expect(page.hue == plain.hue)
-    #expect(abs(page.secondary - plain.secondary) <= 6 / 360.0)
+    #expect(page.hue < 0.05 || page.hue > 0.95)
+    // A black or white logo has no colour to give.
     #expect(AdaptivePalette(rgba: white, side: 2, icon: white).hue == plain.hue)
+    #expect(AdaptivePalette(rgba: white, side: 2, icon: [0, 0, 0, 255]).hue == plain.hue)
+    // On a page with colour of its own, the site's stays an accent.
+    let blue: [UInt8] = [0, 100, 255, 255]
+    let card = AdaptivePalette(rgba: Array(repeating: blue, count: 4).flatMap { $0 }, side: 2, icon: red)
+    #expect((0.5...0.7).contains(card.hue))
+    #expect(card.accent.map { $0 < 0.05 || $0 > 0.95 } == true)
+}
+
+@Test func aSmallPureColourBecomesTheAccent() {
+    let blue: [UInt8] = [40, 120, 220, 255]
+    let sun: [UInt8] = [255, 210, 63, 255]
+    let grey: [UInt8] = [150, 150, 150, 255]
+    // Ten suns on a blue card count; ten grey-yellow specks would not.
+    let card = AdaptivePalette(rgba: (Array(repeating: sun, count: 10) + Array(repeating: blue, count: 1590)).flatMap { $0 }, side: 40)
+    #expect(card.accent.map { (0.1...0.16).contains($0) } == true)
+    let plain = AdaptivePalette(rgba: (Array(repeating: grey, count: 10) + Array(repeating: blue, count: 1590)).flatMap { $0 }, side: 40)
+    #expect(plain.accent == nil)
 }
