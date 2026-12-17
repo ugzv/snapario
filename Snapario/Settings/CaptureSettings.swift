@@ -1,7 +1,9 @@
+import SnaparioCore
 import SwiftUI
 
 struct CaptureSettings: View {
     @AppStorage(Setting.screenshotFolder) private var folder: String?
+    @AppStorage(Setting.copyDays) private var copyDays = 0
     @State private var choosing = false
     @AppStorage(Setting.snapEdges) private var snap = true
     @AppStorage(Setting.magnifier) private var magnifier = true
@@ -14,6 +16,19 @@ struct CaptureSettings: View {
         folder.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? ShelfDisk.captures
     }
 
+    private func useFolder(_ path: String?) {
+        guard path != folder else { return }
+        copyDays = 0
+        ShelfDisk.copies.forget()
+        folder = path
+    }
+
+    private var folderNote: String {
+        if folder == nil { return "The shelf keeps the originals. Choose a folder to also save a PNG of each new screenshot." }
+        if copyDays == 0 { return "Shelf cleanup leaves saved PNGs alone. A time limit applies only to new copies." }
+        return "Only new, unchanged copies go to the Trash. This also applies to pinned screenshots. Choose Never to cancel."
+    }
+
     var body: some View {
         Section {
             LabeledContent {
@@ -23,7 +38,7 @@ struct CaptureSettings: View {
                 .labelStyle(.iconOnly)
                 .help("Show in Finder")
                 if folder != nil {
-                    Button("Stop Saving Copies") { folder = nil }
+                    Button("Stop Saving Copies") { useFolder(nil) }
                 }
                 Button("Choose Folder…") { choosing = true }
             } label: {
@@ -34,14 +49,24 @@ struct CaptureSettings: View {
                     .accessibilityLabel(Text(destination.path))
             }
             .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { result in
-                if case .success(let picked) = result { folder = picked.path }
+                if case .success(let picked) = result { useFolder(picked.path) }
+            }
+            if folder != nil {
+                Picker("Move copies to Trash", selection: $copyDays) {
+                    Text("Never").tag(0)
+                    ForEach(ScreenshotCopies.periods, id: \.self) { days in
+                        Text(days == 1 ? "After 1 day" : "After \(days) days").tag(days)
+                    }
+                }
+                .tint(.secondary)
+                .onChange(of: copyDays) { old, new in
+                    if old == 0 || new == 0 { ShelfDisk.copies.forget() }
+                }
             }
         } header: {
             Text("Screenshots")
         } footer: {
-            Text(folder == nil
-                 ? "The shelf keeps the originals. Choose a folder to also save a PNG of each new screenshot."
-                 : "Shelf edits and cleanup leave saved PNGs unchanged.")
+            Text(folderNote)
         }
 
         Section("Selecting") {

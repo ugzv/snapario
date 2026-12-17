@@ -20,6 +20,8 @@ To keep a PNG of every new Snapario screenshot, go to **Settings → Capture →
 
 Hover over the folder name to see its full path. Click the folder icon to find it in Finder or Explorer. The default Captures folder contains the shelf’s originals, before marks and privacy covers.
 
+Folder copies stay until you remove them by default. To move new copies to the Trash or Recycle Bin after 1, 7, 30, or 90 days, choose a time limit below the folder. Changing the limit affects copies already on the timer. Choosing **Never**, changing folders, or stopping copies cancels cleanup. Snapario skips files you edit or rename. Pinning protects the shelf original only. On Windows, folder cleanup runs on fixed local drives.
+
 Under **Settings → Shelf → Automatic cleanup**, Smart deletes used originals a day after last use and moves unused ones to the Trash or Recycle Bin after a week. You can instead choose 7, 30, or 90 days since arrival or last use, or Never. Cleanup skips pinned items and leaves files in other folders alone.
 
 [Shortcuts](https://snapario.com/#keys) · [Coding agents](https://snapario.com/#developers) · [Privacy](https://snapario.com/privacy) · [Release notes](https://snapario.com/release-notes) · [Build from source](DEVELOPING.md)

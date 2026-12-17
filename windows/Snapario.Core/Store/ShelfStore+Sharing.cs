@@ -211,7 +211,8 @@ public sealed partial class ShelfStore
 
     async Task SaveScreenshot(string? file, string folder)
     {
-        var saved = await Task.Run(() => ShelfDisk.SaveCopy(file, folder, path => ui.Post(() => IgnoreCopy(path))));
+        var tracking = ScreenshotCopies.Periods.Contains(settings.GetInt(SettingKeys.CopyDays)) ? Copies : null;
+        var saved = await Task.Run(() => ShelfDisk.SaveCopy(file, folder, tracking, path => ui.Post(() => IgnoreCopy(path))));
         if (saved) return;
         await ui.Switch();
         Show("Saved to the shelf only. Check your screenshot folder in Settings → Capture.");

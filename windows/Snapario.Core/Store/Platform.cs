@@ -112,6 +112,7 @@ public interface ISettings
 public static class SettingKeys
 {
     public const string KeepDays = "shelfKeepDays";
+    public const string CopyDays = "screenshotCopyDays";
     public const string NameImages = "nameImages";
     public const string SuggestTasks = "suggestTasks";
     public const string ProjectFolders = "projectFolders";

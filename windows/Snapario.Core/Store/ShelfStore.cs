@@ -26,6 +26,7 @@ public sealed partial class ShelfStore
     public event Action? Changed;
 
     public ShelfDisk Disk => disk;
+    public ScreenshotCopies Copies { get; }
     public StyleLibrary Styles { get; }
     public ProjectFolders ProjectFolders { get; }
     /// <summary>Kept here for the other files, which cannot hold state of their own.</summary>
@@ -195,6 +196,7 @@ public sealed partial class ShelfStore
     {
         this.hooks = hooks ?? new Hooks();
         this.disk = disk ?? new ShelfDisk();
+        Copies = new ScreenshotCopies(this.disk.Folder);
         this.settings = settings ?? new MemorySettings();
         this.platform = platform ?? new StorePlatform();
         ui = new UiContext(context ?? SynchronizationContext.Current);

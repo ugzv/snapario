@@ -17,6 +17,7 @@ enum ShelfDisk {
     }()
     /// Clipboard images are written here so they can be dragged as files.
     static let captures = folder.appendingPathComponent("Captures", isDirectory: true)
+    static let copies = ScreenshotCopies(directory: folder)
     private static let exports = folder.appendingPathComponent("Exports", isDirectory: true)
     private static let itemsFile = folder.appendingPathComponent("items.json")
     private static let rulesFile = folder.appendingPathComponent("hide-rules.json")
@@ -100,18 +101,21 @@ enum ShelfDisk {
     }
 
     /// Publish only a complete PNG. A simultaneous capture may take the same name.
-    @concurrent static func saveCopy(_ file: URL?, in folder: URL, beforeMove: @MainActor (String) -> Void) async -> Bool {
+    @concurrent static func saveCopy(_ file: URL?, in folder: URL, tracking: ScreenshotCopies?,
+                                     beforeMove: @MainActor (String) -> Void) async -> Bool {
         guard let file else { return false }
         let files = FileManager.default
         let temp = folder.appendingPathComponent(".\(UUID().uuidString).tmp")
         do {
             try files.copyItem(at: file, to: temp)
+            let remember = tracking?.prepare(temp, at: Date())
             let name = file.deletingPathExtension().lastPathComponent
             while true {
                 let target = unused(in: folder, name: name, ext: "png")
                 await beforeMove(target.standardizedFileURL.path)
                 do {
                     try files.moveItem(at: temp, to: target)
+                    remember?(target)
                     return true
                 } catch CocoaError.fileWriteFileExists where files.fileExists(atPath: target.path) {
                     continue

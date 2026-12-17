@@ -36,6 +36,8 @@ public partial class App : Application, IXamlMetadataProvider
     FolderWatcher? downloads;
     FileSystemWatcher? fetched;
     DispatcherQueueTimer? purgeTimer;
+    Task cleaningCopies = Task.CompletedTask;
+    CancellationTokenSource? copyCleanup;
 
     public App()
     {
@@ -121,7 +123,12 @@ public partial class App : Application, IXamlMetadataProvider
 
         purgeTimer = Queue.CreateTimer();
         purgeTimer.Interval = TimeSpan.FromMinutes(10);
-        purgeTimer.Tick += (_, _) => Store.Purge();
+        CleanCopies();
+        purgeTimer.Tick += (_, _) =>
+        {
+            Store.Purge();
+            CleanCopies();
+        };
         purgeTimer.Start();
 
         // Let WinUI finish launching before the first shelf starts loading images.
@@ -138,10 +145,23 @@ public partial class App : Application, IXamlMetadataProvider
         Setting.Changed += name =>
         {
             if (name is Setting.Clipboard or Setting.Screenshots or Setting.Downloads) UpdateSources();
+            if (name is Setting.ScreenshotFolder or SettingKeys.CopyDays) copyCleanup?.Cancel();
         };
 
         // Not in the middle of a capture or an edit.
         Updater.Start(() => Capture.IsBusy || MarkerEditor.HasOpen);
+    }
+
+    void CleanCopies()
+    {
+        var days = Setting.Get<int>(SettingKeys.CopyDays);
+        if (!cleaningCopies.IsCompleted || !ScreenshotCopies.Periods.Contains(days)
+            || Setting.Get<string>(Setting.ScreenshotFolder) is not { Length: > 0 } path) return;
+        copyCleanup?.Dispose();
+        copyCleanup = new CancellationTokenSource();
+        var token = copyCleanup.Token;
+        cleaningCopies = Task.Run(() => Store.Copies.Purge(path, days, DateTimeOffset.UtcNow,
+            file => !token.IsCancellationRequested && RecycleBin.RecycleCopy(file)));
     }
 
     static ShelfOpening Opening =>

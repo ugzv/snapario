@@ -114,13 +114,44 @@ static class SettingsPages
         buttons.Children.Add(stop);
         buttons.Children.Add(choose);
         var row = new RowView("Save to", null, buttons);
+        screenshots.Add(row);
+        var picker = new Grid();
+        var cleanup = screenshots.Add(picker);
+        void Describe(int days)
+        {
+            note.Text = days == 0
+                ? "Shelf cleanup leaves saved PNGs alone. A time limit applies only to new copies."
+                : "Only new, unchanged copies on local drives go to the Recycle Bin. This also applies to pinned screenshots. Choose Never to cancel.";
+        }
         void ShowFolder(string? path)
         {
+            picker.Children.Clear();
+            cleanup.Visibility = path is null ? Visibility.Collapsed : Visibility.Visible;
             row.SetFolder(path ?? Store.Disk.Captures, path is null ? "SnaparioData › Captures" : null);
             stop.Visibility = path is null ? Visibility.Collapsed : Visibility.Visible;
-            note.Text = path is null
-                ? "The shelf keeps the originals. Choose a folder to also save a PNG of each new screenshot."
-                : "Shelf edits and cleanup leave saved PNGs unchanged.";
+            if (path is null)
+            {
+                note.Text = "The shelf keeps the originals. Choose a folder to also save a PNG of each new screenshot.";
+                return;
+            }
+            var choices = ScreenshotCopies.Periods.Select(d => (d == 1 ? "After 1 day" : $"After {d} days", d))
+                .Prepend(("Never", 0)).ToList();
+            var days = Setting.Get<int>(SettingKeys.CopyDays);
+            Describe(days);
+            picker.Children.Add(Form.Choice("Move copies to Recycle Bin", null, choices, days, value =>
+            {
+                if (value == 0 || Setting.Get<int>(SettingKeys.CopyDays) == 0) Store.Copies.Forget();
+                Setting.Set(SettingKeys.CopyDays, value);
+                Describe(value);
+            }));
+        }
+        void UseFolder(string? path)
+        {
+            if (path == Setting.Get<string>(Setting.ScreenshotFolder)) return;
+            Setting.Set<int?>(SettingKeys.CopyDays, null);
+            Store.Copies.Forget();
+            Setting.Set(Setting.ScreenshotFolder, path);
+            ShowFolder(path);
         }
         reveal.Click += (_, _) =>
         {
@@ -128,19 +159,13 @@ static class SettingsPages
             if (Directory.Exists(path)) Snapario.Shelf.ItemMenu.ShowInExplorer([path]);
             else note.Text = "This folder is unavailable. Choose another folder or reconnect the drive.";
         };
-        stop.Click += (_, _) =>
-        {
-            Setting.Set<string>(Setting.ScreenshotFolder, null);
-            ShowFolder(null);
-        };
+        stop.Click += (_, _) => UseFolder(null);
         choose.Click += async (_, _) =>
         {
             if (await PickFolder(PickerLocationId.PicturesLibrary) is not { Length: > 0 } path) return;
-            Setting.Set(Setting.ScreenshotFolder, path);
-            ShowFolder(path);
+            UseFolder(path);
         };
         ShowFolder(Setting.Get<string>(Setting.ScreenshotFolder));
-        screenshots.Add(row);
         return screenshots.Root;
     }
 

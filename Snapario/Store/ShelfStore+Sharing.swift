@@ -143,7 +143,10 @@ extension ShelfStore {
     }
 
     private func saveScreenshot(_ file: URL?, in folder: URL) async {
-        let saved = await ShelfDisk.saveCopy(file, in: folder, beforeMove: ignoreCopy)
+        let defaults = UserDefaults.standard
+        let track = ScreenshotCopies.periods.contains(defaults.integer(forKey: Setting.copyDays))
+            && defaults.string(forKey: Setting.screenshotFolder) == folder.path
+        let saved = await ShelfDisk.saveCopy(file, in: folder, tracking: track ? ShelfDisk.copies : nil, beforeMove: ignoreCopy)
         if !saved { show(toast: "Saved to the shelf only. Check your screenshot folder in Settings → Capture.") }
     }
 

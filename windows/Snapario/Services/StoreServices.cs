@@ -170,14 +170,29 @@ sealed class RecycleBin : ITrash
     const uint FO_DELETE = 3;
     const ushort FOF_SILENT = 0x4, FOF_NOCONFIRMATION = 0x10, FOF_ALLOWUNDO = 0x40, FOF_NOERRORUI = 0x400;
 
-    public bool MoveToTrash(string path)
+    public bool MoveToTrash(string path) => Recycle(path, 0);
+
+    // Keep copies on network and removable drives. Ask if Windows would bypass the bin.
+    public static bool RecycleCopy(string path)
+    {
+        const ushort FOF_WANTNUKEWARNING = 0x4000, FOF_NO_CONNECTED_ELEMENTS = 0x2000;
+        try
+        {
+            return Path.IsPathFullyQualified(path) && !path.StartsWith(@"\\") && File.Exists(path)
+                && new DriveInfo(path).DriveType == DriveType.Fixed
+                && Recycle(path, FOF_WANTNUKEWARNING | FOF_NO_CONNECTED_ELEMENTS);
+        }
+        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { return false; }
+    }
+
+    static bool Recycle(string path, ushort flags)
     {
         if (!File.Exists(path) && !Directory.Exists(path)) return false;
         var op = new SHFILEOPSTRUCT
         {
             wFunc = FO_DELETE,
             pFrom = path + "\0\0",
-            fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI,
+            fFlags = (ushort)(FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | flags),
         };
         return SHFileOperation(ref op) == 0 && !op.fAnyOperationsAborted && !File.Exists(path);
     }

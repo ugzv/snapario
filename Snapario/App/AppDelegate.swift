@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var screenshotFolders: [FolderWatcher] = []
     private var downloads: FolderWatcher?
     private var purgeTimer: Timer?
+    private var cleaningCopies: Task<Void, Never>?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let layout = ShelfLayout()
@@ -86,8 +87,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ])
         }
 
+        cleanCopies()
         purgeTimer = Timer.scheduledTimer(withTimeInterval: 600, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.store.purge() }
+            MainActor.assumeIsolated {
+                self?.store.purge()
+                self?.cleanCopies()
+            }
         }
         if hasUnusedSets || store.startupNotice != nil { showShelf() }
         if let notice = store.startupNotice { store.show(toast: notice) }
@@ -107,6 +112,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Task { await check.run() }
         }
         #endif
+    }
+
+    private func cleanCopies() {
+        let defaults = UserDefaults.standard
+        let days = defaults.integer(forKey: Setting.copyDays)
+        guard !isChecking, cleaningCopies == nil, ScreenshotCopies.periods.contains(days),
+              let path = defaults.string(forKey: Setting.screenshotFolder) else { return }
+        let copies = ShelfDisk.copies
+        cleaningCopies = Task {
+            await Task.detached(priority: .utility) {
+                copies.purge(in: URL(fileURLWithPath: path, isDirectory: true), after: days, now: Date()) { file in
+                    guard UserDefaults.standard.integer(forKey: Setting.copyDays) == days else { return false }
+                    return (try? FileManager.default.trashItem(at: file, resultingItemURL: nil)) != nil
+                }
+            }.value
+            cleaningCopies = nil
+        }
     }
 
     /// Start each watch at the current clipboard or folder contents. A change to one

@@ -288,7 +288,7 @@ public sealed class ShelfDisk
     }
 
     /// <summary>Publish only a complete PNG. A simultaneous capture may take the same name.</summary>
-    internal static bool SaveCopy(string? file, string folder, Action<string> beforeMove)
+    internal static bool SaveCopy(string? file, string folder, ScreenshotCopies? tracking, Action<string> beforeMove)
     {
         if (file is null) return false;
         try
@@ -297,13 +297,16 @@ public sealed class ShelfDisk
             File.Copy(file, temp);
             try
             {
+                var remember = tracking?.Prepare(temp, DateTimeOffset.UtcNow);
                 var name = Path.GetFileNameWithoutExtension(file);
                 while (true)
                 {
                     var target = Unused(folder, name, "png");
                     beforeMove(target);
-                    try { File.Move(temp, target); return true; }
-                    catch (IOException) when (File.Exists(target)) { }
+                    try { File.Move(temp, target); }
+                    catch (IOException) when (File.Exists(target)) { continue; }
+                    remember?.Invoke(target);
+                    return true;
                 }
             }
             catch
