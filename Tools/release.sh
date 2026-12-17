@@ -41,9 +41,8 @@ codesign --verify --strict --deep $APP
 # A public build must not say where it was built.
 if grep -raqF "$HOME" $APP; then echo "The app holds paths from this Mac." >&2; exit 1; fi
 
-ln -s /Applications $OUT/disk/Applications
 DMG=$OUT/Snapario.dmg
-hdiutil create -quiet -volname Snapario -srcfolder $OUT/disk -format UDZO $DMG
+Tools/dmg.sh $APP $DMG
 codesign --force --timestamp --sign "Developer ID Application" $DMG
 xcrun notarytool submit $DMG --keychain-profile "${NOTARY_PROFILE:-snapario}" --wait
 # The ticket stapled to the disk image covers the app inside, so it opens offline too.

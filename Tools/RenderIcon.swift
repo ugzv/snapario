@@ -2,8 +2,8 @@ import AppKit
 import CoreText
 
 // Draws the Snapario logo and writes everything made from it: the app icon, the menu bar glyph
-// and the logo on shared captures into the asset catalog, and the logo, favicon and touch icon
-// into the website.
+// and the logo on shared captures into the asset catalog, the logo, favicon and touch icon
+// into the website, and the pictures the installers show into Tools/Installer.
 //
 //     swift Tools/RenderIcon.swift
 //
@@ -116,13 +116,13 @@ func outline(_ word: String, size: CGFloat, squared: Bool = false) -> (path: CGP
 
 // MARK: The logo
 
-/// The name in `ink` with its i dotted by the orange capture.
+/// The name in `ink` with its i dotted by the capture, orange unless `mark` says otherwise.
 struct Logo {
     let width: CGFloat
     let height: CGFloat
     let pieces: [(path: CGPath, color: NSColor)]
 
-    init(ink: NSColor) {
+    init(ink: NSColor, mark: NSColor = persimmon) {
         // Set with a dotless i, where the capture takes the dot's place.
         let name = outline("Snapar\u{131}o", size: 100, squared: true)
         let font = CTFontCreateWithFontDescriptor(face, 100, nil)
@@ -136,7 +136,7 @@ struct Logo {
         let pad: CGFloat = 2, low = -ground.minY, left = pad - ground.minX
         var baseline = CGAffineTransform(translationX: left, y: low + pad)
         var pieces: [(path: CGPath, color: NSColor)] = [(name.path.copy(using: &baseline)!, ink)]
-        pieces.append((capture(CGPoint(x: left + before + dotted.midX, y: low + pad + dotted.maxY - dot * 0.45), dot), persimmon))
+        pieces.append((capture(CGPoint(x: left + before + dotted.midX, y: low + pad + dotted.maxY - dot * 0.45), dot), mark))
         self.pieces = pieces
         width = (left + name.width + pad).rounded(.up)
         height = (dotted.maxY + dot * 0.2 + low + pad * 2).rounded(.up)
@@ -245,3 +245,90 @@ write(png(180, 180) { canvas in
     fill(canvas, CGPath(rect: CGRect(x: 0, y: 0, width: 180, height: 180), transform: nil), persimmon)
     fill(canvas, capturePath(share: 0.52, side: 180), .white)
 }, "site/assets/icon-180.png")
+
+// MARK: Installers
+
+/// The warm orange of the icon, lighter at the top left, as a fill for a whole picture.
+func orangeGround(_ canvas: CGContext, _ size: CGSize) {
+    let colors = [NSColor(srgbRed: 1.0, green: 0.47, blue: 0.27, alpha: 1).cgColor, persimmon.cgColor,
+                  NSColor(srgbRed: 0.9, green: 0.24, blue: 0.09, alpha: 1).cgColor] as CFArray
+    let ramp = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors, locations: [0, 0.5, 1])!
+    canvas.drawLinearGradient(ramp, start: CGPoint(x: 0, y: size.height), end: CGPoint(x: size.width, y: 0), options: [])
+    // Light from above, as on the welcome window.
+    let glow = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
+                          colors: [CGColor(gray: 1, alpha: 0.22), CGColor(gray: 1, alpha: 0)] as CFArray, locations: [0, 1])!
+    canvas.drawRadialGradient(glow, startCenter: CGPoint(x: size.width / 2, y: size.height * 1.05), startRadius: 0,
+                              endCenter: CGPoint(x: size.width / 2, y: size.height * 1.05), endRadius: size.height * 0.9, options: [])
+}
+
+/// Text centred on `x` with its baseline at `y`, in the canvas `png` made current.
+func centered(_ text: String, x: CGFloat, y: CGFloat, size: CGFloat, weight: NSFont.Weight, alpha: CGFloat) {
+    let string = NSAttributedString(string: text, attributes: [
+        .font: NSFont.systemFont(ofSize: size, weight: weight),
+        .foregroundColor: NSColor.white.withAlphaComponent(alpha),
+    ])
+    string.draw(at: CGPoint(x: x - string.size().width / 2, y: y))
+}
+
+/// The disk image's window, 660 × 400 points, at `scale`. Tools/dmg.sh puts the app at (170, 190)
+/// and Applications at (490, 190), counted from the top left; newer macOS draws them up to 45
+/// points lower, so the arrow sits between the two.
+/// Orange, because Finder writes the names under the icons black in light mode and white in dark.
+func diskImage(scale: CGFloat) -> Data {
+    png(Int(660 * scale), Int(400 * scale)) { canvas in
+        canvas.scaleBy(x: scale, y: scale)
+        orangeGround(canvas, CGSize(width: 660, height: 400))
+        // From the app to Applications, rising a little as a thrown capture does.
+        let y: CGFloat = 400 - 212
+        let arrow = CGMutablePath()
+        arrow.move(to: CGPoint(x: 262, y: y))
+        arrow.addQuadCurve(to: CGPoint(x: 394, y: y), control: CGPoint(x: 328, y: y + 34))
+        canvas.setStrokeColor(CGColor(gray: 1, alpha: 0.92))
+        canvas.setLineWidth(5)
+        canvas.setLineCap(.round)
+        canvas.setLineJoin(.round)
+        canvas.addPath(arrow)
+        canvas.strokePath()
+        let head = CGMutablePath()
+        head.move(to: CGPoint(x: 380, y: y + 14))
+        head.addLine(to: CGPoint(x: 395, y: y))
+        head.addLine(to: CGPoint(x: 378, y: y - 9))
+        canvas.addPath(head)
+        canvas.strokePath()
+        centered("Drag Snapario into Applications", x: 330, y: 30, size: 15, weight: .semibold, alpha: 0.95)
+        // The name above, clear of where Finder puts a hidden file on a Mac that shows them.
+        let logo = Logo(ink: .white, mark: .white)
+        let width: CGFloat = 150, share = width / logo.width
+        canvas.translateBy(x: (660 - width) / 2, y: 400 - 92)
+        canvas.scaleBy(x: share, y: share)
+        logo.draw(canvas)
+    }
+}
+
+/// What Windows setup shows while it installs, 480 × 300 pixels: Velopack scales it to the
+/// display and draws its progress, 12 pixels tall, along the bottom edge.
+func windowsSplash() -> Data {
+    png(480, 300) { canvas in
+        let size = CGSize(width: 480, height: 300)
+        orangeGround(canvas, size)
+        // Captures on their way to the shelf.
+        for (x, y, side, alpha) in [(70.0, 228.0, 46.0, 0.16), (418, 236, 30, 0.2), (400, 74, 58, 0.12), (96, 82, 24, 0.22)] {
+            fill(canvas, capture(CGPoint(x: x, y: y), side), NSColor.white.withAlphaComponent(alpha))
+        }
+        let logo = Logo(ink: .white, mark: .white)
+        let width: CGFloat = 236, share = width / logo.width
+        canvas.saveGState()
+        canvas.translateBy(x: (size.width - width) / 2, y: 150)
+        canvas.scaleBy(x: share, y: share)
+        logo.draw(canvas)
+        canvas.restoreGState()
+        centered("Getting your shelf ready…", x: size.width / 2, y: 106, size: 14, weight: .medium, alpha: 0.86)
+        // A track for the progress, which Velopack draws without one.
+        fill(canvas, CGPath(rect: CGRect(x: 0, y: 0, width: size.width, height: 12), transform: nil), NSColor.white.withAlphaComponent(0.2))
+    }
+}
+
+try! FileManager.default.createDirectory(at: root.appendingPathComponent("Tools/Installer"), withIntermediateDirectories: true)
+write(diskImage(scale: 1), "Tools/Installer/dmg-background.png")
+write(diskImage(scale: 2), "Tools/Installer/dmg-background@2x.png")
+write(windowsSplash(), "Tools/Installer/windows-splash.png")
