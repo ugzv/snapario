@@ -26,7 +26,7 @@ what it does in `check.log` in that folder:
 dotnet run --project windows/Snapario.ClickCheck -- <path to Snapario.exe> [folder for pictures]
 ```
 
-The release workflow runs the same checks against the installed x64 and ARM64 apps. It sets
+The release workflow runs the same checks against the installed, signed x64 app. It sets
 `SNAPARIO_REAL_CAPTURE=1` so Windows leaves Snapario's own windows out of screenshots as it does
 in normal use. For pictures of the interface, use the Windows build's `look` artifact.
 
@@ -132,19 +132,21 @@ Rules:
 
 ## Signing a release
 
-Use the Futuristica d.o.o. profile in Azure Artifact Signing. Keep credentials outside the repository and pass them to the signing process at runtime.
+`windows-release.yml` signs in its `sign` job, the only job that sees the signing account. That
+job runs on Linux in the `release` environment, which GitHub allows only from `main`. Its secrets
+are the Azure app's tenant, client ID and client secret, and the Artifact Signing endpoint,
+account and certificate profile (Futuristica d.o.o.). The client secret expires: when signing
+fails with an Azure authentication error, make a new one and set `AZURE_CLIENT_SECRET` again.
 
-Use the same Velopack version, build output, version and channels as `windows-release.yml`. Sign during packaging so the installer, portable ZIP and updater contain the same signed files. Velopack supports [cross-platform signing](https://docs.velopack.io/packaging/cross-compiling) with `vpk [win] pack --signTemplate` and [Jsign](https://ebourg.github.io/jsign/). Sign the Snapario and MCP executables and assemblies, the execution stub, the updater and Setup. Use SHA-256 and a Microsoft RFC 3161 timestamp. Keep third-party signatures intact: from a Mac, `vpk` calls the template once for every binary in the package, so the template signs only these files and leaves the rest as they are. Build deltas from the previous public full package.
+`vpk [win] pack --signTemplate` calls `windows/sign.py` once for every binary in the package.
+It signs Snapario's own files, the updater and Setup with [Jsign](https://ebourg.github.io/jsign/),
+SHA-256 and a Microsoft RFC 3161 timestamp, and leaves third-party signatures as they are. The
+job stops unless exactly eight files were signed per architecture, so a new program of ours must
+be added to `sign.py`. Signing during packaging puts the same signed files in Setup, the portable
+ZIP and the update packages. The delta is made from the last public release.
 
-Replace all five Windows assets per channel in the draft. Download both installers again and check their SHA-256 hashes against the signed builds. On a fresh Windows desktop of each architecture, verify Setup before running it. After installation, check the installed app and updater too.
-
-```powershell
-$channel = 'win-x64'  # Use win-arm64 on Arm.
-$setup = (Resolve-Path ".\Snapario-$channel-Setup.exe").Path
-.\windows\Test-WindowsSignature.ps1 -SetupPath $setup
-# Install Setup, then unpack the matching portable ZIP into a fresh folder.
-Expand-Archive ".\Snapario-$channel-Portable.zip" -DestinationPath .\portable
-.\windows\Test-WindowsSignature.ps1 -SetupPath $setup -InstalledFolder "$env:LOCALAPPDATA\Snapario" -PortableFolder .\portable
-```
-
-Repeat the install, upgrade and interaction checks on these signed packages before publishing.
+Each architecture is then checked once, signed, on a fresh desktop: the last public release
+applies the new package with its own updater, Setup reinstalls twice and keeps the shelf
+(`Test-InstallerData.ps1`), every one of our files is signed (`Test-WindowsSignature.ps1`), and
+the app and agent server start. x64 also runs the click-through; ARM64 skips it, as every Windows
+push runs it in `windows.yml`. Only then are the files added to the draft.

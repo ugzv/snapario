@@ -1,11 +1,11 @@
 name: Windows release
 
-# Builds Snapario for Windows from a released tag and adds its installers and update feed to
-# that GitHub release, next to the Mac disk image. A draft stays a draft.
+# Builds, signs and checks Snapario for Windows from a release tag, then adds its installers and
+# update feed to that tag's draft release, next to the Mac disk image. Tools/ship.sh starts it:
 #   gh workflow run windows-release.yml -f tag="$tag"
-# Installed copies find updates through Velopack, which reads the release's releases.*.json.
-# To try the installers first, build from the branch and keep them on the run instead:
+# To try a build without touching any release, keep the files on the run instead:
 #   gh workflow run windows-release.yml -f tag="$tag" -f publish=false
+# Installed copies find updates through Velopack, which reads the release's releases.*.json.
 
 on:
   workflow_dispatch:
@@ -14,72 +14,131 @@ on:
         description: Release tag to build and add to
         required: true
       publish:
-        description: Add to the release; otherwise build from the branch and keep the installers on the run
+        description: Add to the draft release; otherwise build main and keep the files on the run
         type: boolean
         default: true
 
 permissions:
   contents: read
 
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
+
 env:
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
   DOTNET_NOLOGO: 1
+  DOTNET_ROLL_FORWARD: Major
   VPK_VERSION: 1.2.161
+  JSIGN_VERSION: 7.7
+  JSIGN_SHA256: 61045bff112a523422fc0a8aa90b45c3606666608ad07b180809adc25dea4db1
 
 jobs:
   build:
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
+    outputs:
+      sha: ${{ steps.build.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: ${{ inputs.publish && inputs.tag || github.sha }}
           persist-credentials: false
       - run: dotnet test windows/Snapario.Core.Tests
-      - run: dotnet tool install --global vpk --version $env:VPK_VERSION
-      - name: Build and pack
+      - name: Build both architectures
+        id: build
         shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ inputs.tag }}
         run: |
           $ErrorActionPreference = 'Stop'
           $version = $env:TAG.TrimStart('v')
           foreach ($arch in 'x64', 'arm64') {
             $platform = if ($arch -eq 'x64') { 'x64' } else { 'ARM64' }
-            $out = "out/$arch"
             # Both programs go in one folder and share its .NET runtime.
-            dotnet publish windows/Snapario -c Release -r "win-$arch" -p:Platform=$platform -p:Version=$version -o $out
+            dotnet publish windows/Snapario -c Release -r "win-$arch" -p:Platform=$platform -p:Version=$version -o "app/$arch"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            dotnet publish windows/Snapario.Mcp -c Release -r "win-$arch" --self-contained -p:Version=$version -o $out
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            # The last release of this kind lets Velopack make a small delta update.
-            vpk download github --repoUrl https://github.com/${{ github.repository }} --channel "win-$arch" --token $env:GH_TOKEN -o releases
-            vpk pack --packId Snapario --packVersion $version --packDir $out --mainExe Snapario.exe `
-              --packTitle Snapario --packAuthors Futuristica --icon windows/Snapario/Assets/Snapario.ico `
-              --splashImage Tools/Installer/windows-splash.png --splashProgressColor "#FFFFFF" `
-              --channel "win-$arch" --runtime "win-$arch" -o releases
+            dotnet publish windows/Snapario.Mcp -c Release -r "win-$arch" --self-contained -p:Version=$version -o "app/$arch"
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
+          "sha=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: installers
-          path: releases/*Setup.exe
+          name: app
+          path: app
           if-no-files-found: error
-          compression-level: 0
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: inputs.publish
-        with:
-          name: packages
-          path: |
-            releases/*
-            !releases/*Setup.exe
-          if-no-files-found: error
-          compression-level: 0
           retention-days: 1
 
-  install:
+  # Signing runs apart from the build and the checks: only this job sees the signing account,
+  # and only on main (the release environment allows no other branch).
+  sign:
     needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.build.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app
+          path: app
+      - name: Install vpk and Jsign
+        run: |
+          dotnet tool install --global vpk --version "$VPK_VERSION"
+          curl -fsSLo "$RUNNER_TEMP/jsign.jar" "https://repo1.maven.org/maven2/net/jsign/jsign/$JSIGN_VERSION/jsign-$JSIGN_VERSION.jar"
+          echo "$JSIGN_SHA256  $RUNNER_TEMP/jsign.jar" | sha256sum -c -
+      - name: Pack and sign both architectures
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          SIGN_ENDPOINT: ${{ secrets.SIGN_ENDPOINT }}
+          SIGN_ACCOUNT: ${{ secrets.SIGN_ACCOUNT }}
+          SIGN_PROFILE: ${{ secrets.SIGN_PROFILE }}
+        run: |
+          set -euo pipefail
+          JSIGN_ACCESS=$(printf %s "$AZURE_CLIENT_SECRET" | curl -fsS "https://login.microsoftonline.com/$AZURE_TENANT_ID/oauth2/v2.0/token" \
+            -d grant_type=client_credentials -d "client_id=$AZURE_CLIENT_ID" --data-urlencode client_secret@- \
+            -d scope=https://codesigning.azure.net/.default | jq -er .access_token)
+          echo "::add-mask::$JSIGN_ACCESS"
+          export JSIGN_ACCESS JSIGN_JAR="$RUNNER_TEMP/jsign.jar" JSIGN_ENDPOINT="${SIGN_ENDPOINT#https://}" JSIGN_PROFILE="$SIGN_ACCOUNT/$SIGN_PROFILE"
+          unset AZURE_CLIENT_SECRET
+          version="${TAG#v}"
+          for arch in x64 arm64; do
+            export SIGNED_LOG="$RUNNER_TEMP/signed-$arch.txt"
+            # The last public release lets Velopack make a small delta update.
+            vpk download github --repoUrl "https://github.com/$GITHUB_REPOSITORY" --channel "win-$arch" --token "$GH_TOKEN" -o releases
+            vpk '[win]' pack --packId Snapario --packVersion "$version" --packDir "app/$arch" --mainExe Snapario.exe \
+              --packTitle Snapario --packAuthors Futuristica --icon windows/Snapario/Assets/Snapario.ico \
+              --splashImage Tools/Installer/windows-splash.png --splashProgressColor '#FFFFFF' \
+              --channel "win-$arch" --runtime "win-$arch" -o releases \
+              --signTemplate "python3 $PWD/windows/sign.py {{file}}"
+            # Our six files, the updater and Setup: a new file must be added to windows/sign.py.
+            signed=$(sort -fu "$SIGNED_LOG" | wc -l)
+            [ "$signed" -eq 8 ] || { echo "Signed $signed files for $arch, expected 8:"; cat "$SIGNED_LOG"; exit 1; }
+            mkdir -p "signed/$arch"
+            cp releases/Snapario-win-$arch-Setup.exe releases/Snapario-win-$arch-Portable.zip releases/releases.win-$arch.json \
+              releases/Snapario-$version-win-$arch-full.nupkg "signed/$arch/"
+            cp releases/Snapario-$version-win-$arch-delta.nupkg "signed/$arch/" 2>/dev/null || echo "No earlier release for a delta"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed
+          path: signed
+          if-no-files-found: error
+          compression-level: 0
+
+  # The signed files, on a fresh desktop of each architecture: the last public version updates
+  # with its own updater, Setup reinstalls twice and keeps the shelf, every file is signed, the
+  # app and its agent server start. x64 also clicks through the app. The same click-through runs
+  # on every Windows push (windows.yml), so ARM64 skips it.
+  check:
+    needs: [build, sign]
     strategy:
       fail-fast: false
       matrix:
@@ -91,21 +150,53 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.publish && inputs.tag || github.sha }}
+          ref: ${{ needs.build.outputs.sha }}
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: installers
-      - name: Install and start Snapario and its agent server
+          name: signed
+          path: signed
+      - name: Update the last public version, reinstall, check signatures and start
         shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          ARCH: ${{ matrix.arch }}
         run: |
-          $setup = Start-Process ".\Snapario-win-${{ matrix.arch }}-Setup.exe" -ArgumentList '--silent' -Wait -PassThru
-          if ($setup.ExitCode) { throw "Setup exited with $($setup.ExitCode)" }
-          & .\windows\Test-InstallerData.ps1 -SetupPath ".\Snapario-win-${{ matrix.arch }}-Setup.exe"
+          $ErrorActionPreference = 'Stop'
+          $version = $env:TAG.TrimStart('v')
+          $dist = "signed\$env:ARCH"
+          $setup = (Resolve-Path "$dist\Snapario-win-$env:ARCH-Setup.exe").Path
+          & .\windows\Test-WindowsSignature.ps1 -SetupPath $setup
+
+          $previous = gh release view --repo $env:GITHUB_REPOSITORY --json tagName --jq .tagName
+          gh release download $previous --repo $env:GITHUB_REPOSITORY -p "Snapario-win-$env:ARCH-Setup.exe" -O old.exe
+          if ($LASTEXITCODE) { throw "Could not download $previous" }
+          $run = Start-Process .\old.exe -ArgumentList '--silent' -Wait -PassThru
+          if ($run.ExitCode) { throw "Setup $previous exited with $($run.ExitCode)" }
+          Start-Sleep 3
+          Get-Process Snapario -ErrorAction SilentlyContinue | Stop-Process -Force
+          $root = "$env:LOCALAPPDATA\Snapario"
+          $installed = "$root\current\Snapario.exe"
+          $was = (Get-Item $installed).VersionInfo.ProductVersion
+          if (!$was.StartsWith("$($previous.TrimStart('v'))+")) { throw "Installed $was, expected $previous" }
+
+          # What the installed app's UpdateManager runs once a download is done.
+          New-Item -ItemType Directory -Force "$root\packages" | Out-Null
+          Copy-Item "$dist\Snapario-$version-win-$env:ARCH-full.nupkg" "$root\packages\"
+          $run = Start-Process "$root\Update.exe" -ArgumentList '--silent', 'apply', '--package', "`"$root\packages\Snapario-$version-win-$env:ARCH-full.nupkg`"", '--norestart' -Wait -PassThru
+          if ($run.ExitCode) { throw "The $previous updater exited with $($run.ExitCode)" }
+          $now = (Get-Item $installed).VersionInfo.ProductVersion
+          if (!$now.StartsWith("$version+")) { throw "The $previous updater left $now" }
+          Write-Host "The $previous updater applied $now"
+
+          & .\windows\Test-InstallerData.ps1 -SetupPath $setup
+          Expand-Archive "$dist\Snapario-win-$env:ARCH-Portable.zip" -DestinationPath "$env:RUNNER_TEMP\portable"
+          & .\windows\Test-WindowsSignature.ps1 -SetupPath $setup -InstalledFolder $root -PortableFolder "$env:RUNNER_TEMP\portable"
+
           $env:SNAPARIO_DATA = "$env:RUNNER_TEMP\shelf"
           New-Item -ItemType Directory -Force $env:SNAPARIO_DATA | Out-Null
-          $bin = "$env:LOCALAPPDATA\Snapario\current"
-          $app = Start-Process "$bin\Snapario.exe" -PassThru
+          $app = Start-Process $installed -PassThru
           Start-Sleep 15
           $app.Refresh()
           if ($app.HasExited -or $app.MainWindowHandle -eq [IntPtr]::Zero) {
@@ -119,52 +210,41 @@ jobs:
           Write-Host "Opened $($app.MainWindowTitle)"
           Stop-Process $app
           $app.WaitForExit()
-          $answer = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | & "$bin\snapario-mcp.exe"
+          $answer = '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | & "$root\current\snapario-mcp.exe"
           if (($answer | ConvertFrom-Json).result.serverInfo.name -ne 'snapario') { throw "Agent server did not start" }
-      # Some fresh ARM runners have a full-screen Windows setup page in front of every app.
-      # Close that page for this disposable session without submitting any privacy choices.
-      - name: Clear first-logon windows on the test desktop
-        if: matrix.arch == 'arm64'
-        shell: pwsh
-        run: |
-          Get-Process | Where-Object MainWindowTitle | Format-Table Name, MainWindowTitle
-          Get-Process UserOOBEBroker, CloudExperienceHostBroker, CloudExperienceHost, WWAHost -ErrorAction SilentlyContinue | Stop-Process -Force
       - name: Capture, edit, drag and record with the installed app
+        if: matrix.arch == 'x64'
         shell: pwsh
         env:
           SNAPARIO_REAL_CAPTURE: '1'
-          SNAPARIO_WAIT_FOR_WSL_PROMPT: ${{ matrix.arch == 'arm64' && runner.environment == 'github-hosted' }}
         run: dotnet run --project windows/Snapario.ClickCheck -c Release -- "$env:LOCALAPPDATA\Snapario\current\Snapario.exe" look
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: always() && matrix.arch == 'x64'
         with:
-          name: look-${{ matrix.arch }}
+          name: look
           path: look
           retention-days: 7
 
-  publish:
-    needs: install
+  attach:
+    needs: [build, check]
     if: inputs.publish
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: releases
-          merge-multiple: true
-      - run: dotnet tool install --global vpk --version $env:VPK_VERSION
-      - name: Attach both channels to the Mac release
-        shell: pwsh
+          name: signed
+          path: signed
+      - name: Attach both channels to the draft release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ inputs.tag }}
+          SHA: ${{ needs.build.outputs.sha }}
         run: |
-          gh release view $env:TAG --repo $env:GITHUB_REPOSITORY
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          foreach ($channel in 'win-x64', 'win-arm64') {
-            vpk upload github --repoUrl "https://github.com/$env:GITHUB_REPOSITORY" --token $env:GH_TOKEN `
-              -o releases --channel $channel --tag $env:TAG --merge
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
+          set -euo pipefail
+          [ "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true ] || { echo "$TAG is not a draft"; exit 1; }
+          [ "$(gh api "repos/$GH_REPO/commits/$TAG" --jq .sha)" = "$SHA" ] || { echo "$TAG moved since the build"; exit 1; }
+          gh release upload "$TAG" signed/*/* --clobber
