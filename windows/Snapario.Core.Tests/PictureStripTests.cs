@@ -122,6 +122,31 @@ public class PictureStripTests : IDisposable
     public void InternalAddressesAreSkippedEvenForPublicNames(string address) =>
         Assert.False(SiteIcon.Public(System.Net.IPAddress.Parse(address)));
 
+    [Theory]
+    [InlineData(CaptureFrame.Backgrounds.Adaptive, false)]
+    [InlineData(CaptureFrame.Backgrounds.Clean, true)]
+    [InlineData(CaptureFrame.Backgrounds.Transparent, true)]
+    public void ASeparateInfoStripTakesItsColorFromTheCaptureInsteadOfAddingABlackBar(CaptureFrame.Backgrounds background, bool blend)
+    {
+        SKColor Bottom(SKColor color)
+        {
+            var item = folder.Item(Pictures.Flat(480, 320, color));
+            item.Frame = new CaptureFrame(background) { Footer = true };
+            var path = Annotator.Export(item, Options() with { BlendStrip = blend }, folder.Combine("share"));
+            var image = Upright.Image(path!)!;
+            if (background == CaptureFrame.Backgrounds.Transparent)
+                Assert.Equal(0, Pictures.At(image, 0, 0).Alpha);
+            if (background == CaptureFrame.Backgrounds.Clean)
+                Assert.Equal(color, Pictures.At(image, 0, 319));
+            var bottom = Pictures.At(image, 0, image.Height - 1);
+            Assert.Equal(255, bottom.Alpha);
+            Assert.True(bottom.Red + bottom.Green + bottom.Blue > 3 * 180, $"Dark strip on {background}: {bottom}");
+            return bottom;
+        }
+
+        Assert.NotEqual(Bottom(SKColors.Coral), Bottom(SKColors.RoyalBlue));
+    }
+
     [Fact]
     public void ACachedFaviconReplacesTheAppInExportedPixelsAndABrokenOneFallsBack()
     {

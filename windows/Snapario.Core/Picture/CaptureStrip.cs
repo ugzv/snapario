@@ -4,7 +4,7 @@ namespace Snapario.Core;
 
 /// <summary>
 /// Source details and branding share a framed picture's background. A clean
-/// or transparent capture can still use the separate dark strip.
+/// or transparent capture gets a separate strip tinted by the picture.
 /// </summary>
 public sealed class CaptureStrip
 {
@@ -100,6 +100,7 @@ public sealed class CaptureStrip
     }
 
     public bool Integrated { get; }
+    readonly bool tinted;
     readonly double width;
     readonly (SourceIcon Source, Rect Rect)? icon;
     readonly (string Words, SKFont Font, Rect Rect)[] lines;
@@ -125,6 +126,7 @@ public sealed class CaptureStrip
         var margin = Math.Max(padding, Math.Min(inset ?? 0, width * 0.065)).Rounded();
         var gap = (fontSize * 0.2).Rounded();
         var adaptive = frame.Background == CaptureFrame.Backgrounds.Adaptive;
+        tinted = adaptive || frame.Background is CaptureFrame.Backgrounds.Clean or CaptureFrame.Backgrounds.Transparent;
         source = width >= 240 ? source : null;
         var preferred = (fontSize * 2.2).Rounded();
         var side = source?.Side(preferred) ?? preferred;
@@ -184,12 +186,12 @@ public sealed class CaptureStrip
     {
         if (!Integrated)
         {
-            using var dark = new SKPaint { Color = Ink.Gray(0.12), Style = SKPaintStyle.Fill };
-            canvas.DrawRect(0, (float)(canvasHeight - Height), (float)width, (float)Height, dark);
-            using var rule = new SKPaint { Color = Ink.Gray(1, 0.18), Style = SKPaintStyle.Fill };
+            using var fill = new SKPaint { Color = tinted ? Ink.Gray(1, 0.62) : Ink.Gray(0.12) };
+            canvas.DrawRect(0, (float)(canvasHeight - Height), (float)width, (float)Height, fill);
+            using var rule = new SKPaint { Color = tinted ? Ink.Gray(0, 0.09) : Ink.Gray(1, 0.18) };
             var line = Math.Max((Height / 70).Rounded(), 1);
             canvas.DrawRect(0, (float)(canvasHeight - Height), (float)width, (float)line, rule);
-            return false;
+            return tinted;
         }
         var bytes = bitmap.GetPixelSpan();
         double low = 1, high = 0;
