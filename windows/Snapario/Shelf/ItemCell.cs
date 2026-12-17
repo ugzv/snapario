@@ -261,7 +261,7 @@ sealed class ItemCell : Grid
             Background = Ui.Black(0.66),
             BorderBrush = Ui.White(0.16),
             BorderThickness = new Thickness(0.5),
-            CornerRadius = new CornerRadius(100),
+            CornerRadius = new CornerRadius(9),
             Padding = round ? new Thickness(0) : new Thickness(5.5, 0, 5.5, 0),
             MinWidth = 18,
             MinHeight = 18,
@@ -312,7 +312,7 @@ sealed class ItemCell : Grid
             var ring = new ProgressRing { Width = 16, Height = 16, IsActive = true, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
             marks.Children.Add(new Border
             {
-                Background = Ui.Ink(0.12), CornerRadius = new CornerRadius(100), Padding = new Thickness(5),
+                Background = Ui.Ink(0.12), CornerRadius = new CornerRadius(13), Padding = new Thickness(5),
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = ring,
             });
             ToolTipService.SetToolTip(marks, "Checking for private details");
