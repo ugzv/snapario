@@ -43,6 +43,8 @@ final class ShelfStore {
     }
     /// Captures still on their way to the shelf, whose cells wait empty for them to land.
     var arriving: Set<UUID> = []
+    /// The project a fresh capture just joined, lit on the shelf for a moment.
+    var joined: String?
     /// The sites and apps whose captures are hidden as soon as they are taken.
     private(set) var hideRules: [HideRule] = []
     /// The sites whose captures the person has given to a project.

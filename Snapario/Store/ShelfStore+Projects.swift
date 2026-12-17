@@ -40,6 +40,19 @@ extension ShelfStore {
         }
         let open = Set(folders.map { $0.flatMap { ProjectFolders.project(at: $0, among: projects) } })
         await place(id, among: projects, windowTitle: windowTitle, server: server, open: open)
+        if let project = self.item(id)?.project { light(project) }
+    }
+
+    /// How long the project a capture joined stays lit.
+    private static let lit: Duration = .milliseconds(1400)
+
+    /// Lights the project's place on the shelf, so a capture is seen to go where it belongs.
+    private func light(_ project: String) {
+        joined = project
+        Task {
+            try? await Task.sleep(for: Self.lit)
+            if joined == project { joined = nil }
+        }
     }
 
     /// Places every item not placed yet, newest first, one at a time and out of the way.

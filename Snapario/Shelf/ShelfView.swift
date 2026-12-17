@@ -66,7 +66,7 @@ struct ShelfView: View {
                     .padding(.horizontal, ShelfLayout.inset).padding(.bottom, 6)
                 }
                 if !projects.isEmpty {
-                    ProjectBar(projects: projects, chosen: $project, narrow: layout.small)
+                    ProjectBar(projects: projects, chosen: $project, narrow: layout.small, joined: store.joined)
                 }
                 if shown.isEmpty {
                     VStack(spacing: 6) {
