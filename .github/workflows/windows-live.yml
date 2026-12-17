@@ -1,0 +1,63 @@
+name: Windows live update
+
+# After a release is public: installs the version before it, takes a screenshot, clicks Check for
+# Updates and quits, then checks the app came back as the latest release with the shelf intact.
+# This is the path every installed copy takes, through the real feed. Tools/ship.sh starts it:
+#   gh workflow run windows-live.yml -f from=v0.1.289
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: Public release tag to update from
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_NOLOGO: 1
+
+jobs:
+  update:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Install the earlier release
+        id: install
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM: ${{ inputs.from }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $latest = gh release view --repo $env:GITHUB_REPOSITORY --json tagName --jq .tagName
+          if ($latest -eq $env:FROM) { throw "$env:FROM is still the latest release" }
+          gh release download $env:FROM --repo $env:GITHUB_REPOSITORY -p Snapario-win-x64-Setup.exe -O old.exe
+          if ($LASTEXITCODE) { throw "Could not download $env:FROM" }
+          $run = Start-Process .\old.exe -ArgumentList '--silent' -Wait -PassThru
+          if ($run.ExitCode) { throw "Setup exited with $($run.ExitCode)" }
+          Start-Sleep 3
+          Get-Process Snapario -ErrorAction SilentlyContinue | Stop-Process -Force
+          "to=$($latest.TrimStart('v'))" >> $env:GITHUB_OUTPUT
+      - name: Check for Updates, quit and check the shelf
+        shell: pwsh
+        env:
+          SNAPARIO_REAL_CAPTURE: '1'
+          SNAPARIO_UPDATE_TO: ${{ steps.install.outputs.to }}
+        run: dotnet run --project windows/Snapario.ClickCheck -c Release -- "$env:LOCALAPPDATA\Snapario\current\Snapario.exe" look
+      - name: Check the updated files are signed
+        shell: pwsh
+        run: |
+          $root = "$env:LOCALAPPDATA\Snapario"
+          & .\windows\Test-WindowsSignature.ps1 -SetupPath "$root\current\Snapario.exe" -InstalledFolder $root
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: look
+          path: look
+          retention-days: 7

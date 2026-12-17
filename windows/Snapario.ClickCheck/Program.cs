@@ -75,6 +75,7 @@ sealed partial class Check(string exe, string look)
         Say($"Started Snapario {app.Id} on {data}");
 
         Scenario("welcome", Welcome);
+        if (Environment.GetEnvironmentVariable("SNAPARIO_UPDATE_TO") is { Length: > 0 } to) return LiveUpdate(start, to);
         if (Environment.GetEnvironmentVariable("SNAPARIO_TILE_CHECK") == "1")
         {
             Scenario("tiles", RestoreFileTiles);
