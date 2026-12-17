@@ -21,7 +21,8 @@ public sealed class ShelfDisk
     // as soon as the hook returns.
     public static void PreservePreviousInstall()
     {
-        foreach (var old in Directory.EnumerateDirectories(Local, "Snapario?????????????????"))
+        // Not "Snapario?…": on Windows a ? in a search pattern never matches the dot in Snapario.<16>.
+        foreach (var old in Directory.EnumerateDirectories(Local, "Snapario*"))
         {
             if (!IsRollbackName(Path.GetFileName(old)) ||
                 !File.Exists(Path.Combine(old, "current", "Snapario.exe")) ||
