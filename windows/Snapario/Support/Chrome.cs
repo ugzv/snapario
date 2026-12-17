@@ -36,14 +36,8 @@ static class Brand
 /// </summary>
 static class Chrome
 {
-    // Let Windows blur the desktop. Keep the same cool light across the pane when
-    // transparency is disabled, including on a remote display.
-    public static SystemBackdrop? Backdrop() =>
-        DesktopAcrylicController.IsSupported() ? new DesktopAcrylicBackdrop() :
-        MicaController.IsSupported() ? new MicaBackdrop() : null;
-
-    // The native caption can stay light even when the app is dark.
-    public static void MatchTitleBar(Window window)
+    // Use Mica behind long-lived dark windows. The floating shelf has its own acrylic.
+    public static void ApplyTheme(Window window, bool backdrop = false)
     {
         if (window.Content is not FrameworkElement root) return;
         var handle = window.Handle();
@@ -51,6 +45,15 @@ static class Chrome
         {
             const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
             var dark = root.ActualTheme == ElementTheme.Dark ? 1 : 0;
+            if (backdrop)
+            {
+                if (dark == 1 && MicaController.IsSupported())
+                    window.SystemBackdrop = new MicaBackdrop();
+                else if (DesktopAcrylicController.IsSupported())
+                    window.SystemBackdrop = new DesktopAcrylicBackdrop();
+                else if (MicaController.IsSupported())
+                    window.SystemBackdrop = new MicaBackdrop();
+            }
             Platform.Native.DwmSetWindowAttribute(handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
         }
         root.Loaded += (_, _) => Paint();
@@ -63,7 +66,7 @@ static class Chrome
         {
             var dark = root.ActualTheme == ElementTheme.Dark;
             var wash = dark
-                ? Gradient(Color.FromArgb(164, 49, 85, 127), Color.FromArgb(130, 13, 24, 47), Color.FromArgb(148, 61, 50, 105))
+                ? Gradient(Color.FromArgb(74, 44, 44, 44), Color.FromArgb(80, 31, 31, 31), Color.FromArgb(88, 27, 27, 27))
                 : Gradient(Color.FromArgb(172, 201, 230, 255), Color.FromArgb(108, 241, 249, 255), Color.FromArgb(164, 218, 216, 249));
             if (!DesktopAcrylicController.IsSupported() && !MicaController.IsSupported())
                 foreach (var stop in wash.GradientStops)
@@ -86,12 +89,22 @@ static class Chrome
         },
     };
 
+    public static LinearGradientBrush DarkGlass(double top, double bottom) => new()
+    {
+        StartPoint = new(0, 0), EndPoint = new(0, 1),
+        GradientStops =
+        {
+            new GradientStop { Color = Color.FromArgb((byte)(255 * top), 255, 255, 255) },
+            new GradientStop { Color = Color.FromArgb((byte)(255 * bottom), 255, 255, 255), Offset = 1 },
+        },
+    };
+
     public static Brush Rim(FrameworkElement on) => on.ActualTheme == ElementTheme.Dark
-        ? Gradient(Color.FromArgb(125, 238, 249, 255), Color.FromArgb(33, 180, 214, 255), Color.FromArgb(68, 195, 207, 255))
+        ? DarkGlass(0.17, 0.06)
         : Gradient(Colors.White, Color.FromArgb(162, 255, 255, 255), Color.FromArgb(50, 93, 120, 166));
 
     public static Brush Frost(FrameworkElement on) => on.ActualTheme == ElementTheme.Dark
-        ? Gradient(Color.FromArgb(51, 185, 221, 255), Color.FromArgb(24, 151, 185, 238), Color.FromArgb(36, 137, 147, 222))
+        ? DarkGlass(0.085, 0.05)
         : Gradient(Color.FromArgb(217, 255, 255, 255), Color.FromArgb(131, 255, 255, 255), Color.FromArgb(157, 241, 247, 255));
 
     public static Brush Accent(bool pressed = false, bool hovering = false)

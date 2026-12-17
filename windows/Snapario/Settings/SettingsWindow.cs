@@ -101,11 +101,11 @@ static class SettingsWindow
         Platform.Native.SetForegroundWindow(window.Handle());
     }
 
-    /// <summary>A window with acrylic behind it, as big as asked in points, in the middle of the screen the pointer is on.</summary>
+    /// <summary>A window with a system backdrop behind it, as big as asked in points, in the middle of the screen the pointer is on.</summary>
     static Window Create(string title, double width, double height, UIElement content, bool resizable)
     {
-        var window = new Window { Title = title, Content = content, SystemBackdrop = Chrome.Backdrop() };
-        Chrome.MatchTitleBar(window);
+        var window = new Window { Title = title, Content = content };
+        Chrome.ApplyTheme(window, backdrop: true);
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Snapario.ico");
         if (File.Exists(icon)) window.AppWindow.SetIcon(icon);
         var screen = Platform.Screen.UnderPointer();

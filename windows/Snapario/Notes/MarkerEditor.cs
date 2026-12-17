@@ -59,7 +59,6 @@ sealed class EditorWindow : Window
     {
         this.store = store;
         Title = item.Title ?? "Edit Picture";
-        SystemBackdrop = Chrome.Backdrop();
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Snapario.ico");
         if (File.Exists(icon)) AppWindow.SetIcon(icon);
         models.Add(new MarkupModel(store.Item(item.Id) ?? item, store) { Tool = tool });
@@ -97,7 +96,7 @@ sealed class EditorWindow : Window
         model.OnCropped = GoOn;
         content = new EditorContent(model, () => Close());
         Content = content;
-        Chrome.MatchTitleBar(this);
+        Chrome.ApplyTheme(this, backdrop: true);
     }
 
     void GoOn(ShelfItem copy)

@@ -47,7 +47,6 @@ sealed class SetLooks : Window
         ids = items.Select(i => i.Id).ToArray();
         draft = items[0].Frame ?? new CaptureFrame();
         Title = $"Background for {items.Count} Pictures";
-        SystemBackdrop = Chrome.Backdrop();
 
         // The pictures as they will look, as many to a row as fit.
         var grid = new AdaptiveGrid(ids.Length < 5 ? 360 : 240, 230, 18) { Margin = new Thickness(20) };
@@ -92,7 +91,7 @@ sealed class SetLooks : Window
             else if (e.Key == VirtualKey.Enter && e.OriginalSource is not Microsoft.UI.Xaml.Controls.TextBox) { e.Handled = true; Apply(); }
         };
         Content = root;
-        Chrome.MatchTitleBar(this);
+        Chrome.ApplyTheme(this, backdrop: true);
 
         Closed += (_, _) => open.Remove(this);
         Place();
