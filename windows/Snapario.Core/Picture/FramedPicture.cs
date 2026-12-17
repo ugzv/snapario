@@ -79,7 +79,14 @@ public sealed partial class FramedPicture
         var content = new Rect(0, reserved, canvasWidth, canvasHeight - reserved);
         var subject = colors ?? Image;
         context.Save();
-        if (strip is not null && !strip.Integrated)
+        if (strip is { Integrated: false } && frame.Background is CaptureFrame.Backgrounds.Clean or CaptureFrame.Backgrounds.Transparent)
+        {
+            // Only the strip gets a backdrop. Keep every transparent pixel above it.
+            context.ClipRect(new SKRect(0, (float)content.Height, (float)canvasWidth, (float)canvasHeight));
+            Background(new CaptureFrame(CaptureFrame.Backgrounds.Adaptive), context,
+                new Rect(0, 0, canvasWidth, canvasHeight), null, subject, source);
+        }
+        else if (strip is { Integrated: false } && frame.Background != CaptureFrame.Backgrounds.Adaptive)
         {
             context.ClipRect(Top(content));
             Background(frame, context, new Rect(0, 0, content.Width, content.Height), wallpaper, subject, source);

@@ -42,6 +42,19 @@ public class ShortcutTests
         Assert.True(new Shortcut('A', "a", (uint)Win).WorksEverywhere);
     }
 
+    [Theory]
+    [InlineData(Ctrl, "Ctrl+Print Screen")]
+    [InlineData(Shift, "Shift+Print Screen")]
+    [InlineData(Ctrl | Shift, "Ctrl+Shift+Print Screen")]
+    public void ModifiedPrintScreenCanBeAssigned(Shortcut.ModifierKeys modifiers, string label)
+    {
+        var shortcut = new Shortcut(0x2C, "", modifiers);
+        Assert.True(shortcut.WorksEverywhere);
+        Assert.Equal(label, shortcut.Label);
+        Assert.DoesNotContain(shortcut, ShortcutExtensions.SystemScreenshots);
+        Assert.False(new Shortcut(0x2C, "", 0u).WorksEverywhere);
+    }
+
     [Fact]
     public void ControlAndADigitSwitchTabs()
     {

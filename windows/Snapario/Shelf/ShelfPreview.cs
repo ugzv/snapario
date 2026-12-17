@@ -120,6 +120,7 @@ sealed class ShelfPreview
                 Children = { new Image { Source = new BitmapImage(new Uri(file)), Stretch = Stretch.Uniform } },
             };
         }
+        Chrome.ApplyTheme(made);
         // Escape closes it, as it does on the Mac.
         ((UIElement)made.Content).KeyDown += (_, e) =>
         {

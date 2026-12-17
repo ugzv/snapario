@@ -101,10 +101,11 @@ static class SettingsWindow
         Platform.Native.SetForegroundWindow(window.Handle());
     }
 
-    /// <summary>A window with acrylic behind it, as big as asked in points, in the middle of the screen the pointer is on.</summary>
+    /// <summary>A window with a system backdrop behind it, as big as asked in points, in the middle of the screen the pointer is on.</summary>
     static Window Create(string title, double width, double height, UIElement content, bool resizable)
     {
-        var window = new Window { Title = title, Content = content, SystemBackdrop = Chrome.Backdrop() };
+        var window = new Window { Title = title, Content = content };
+        Chrome.ApplyTheme(window, backdrop: true);
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Snapario.ico");
         if (File.Exists(icon)) window.AppWindow.SetIcon(icon);
         var screen = Platform.Screen.UnderPointer();
@@ -124,8 +125,7 @@ static class SettingsWindow
         var pixelHeight = (int)Math.Min(height * scale, area.Height);
         window.Place(new Rect(area.MidX - pixelWidth / 2.0, area.MidY - pixelHeight / 2.0, pixelWidth, pixelHeight));
 
-        // Keys typed in another window are not for a shortcut waiting here, and while one waits
-        // none is registered, so leaving must not leave them all off.
+        // Restore the normal shortcuts as soon as this window loses focus.
         window.Activated += (_, args) =>
         {
             if (args.WindowActivationState == WindowActivationState.Deactivated) HotKeys.Shared.StopListening();

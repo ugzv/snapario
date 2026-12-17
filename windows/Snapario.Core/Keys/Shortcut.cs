@@ -12,6 +12,8 @@ namespace Snapario.Core;
 /// </summary>
 public record struct Shortcut
 {
+    public const int PrintScreen = 0x2C;
+
     /// <summary>A Windows virtual-key code: '0' to '9' and 'A' to 'Z' are their own capitals' codes, F1 is 0x70.</summary>
     [JsonRequired]
     public int KeyCode { get; init; }
@@ -70,11 +72,12 @@ public record struct Shortcut
 
     /// <summary>
     /// True when it can start something in every app without getting in the way of typing:
-    /// Ctrl, Alt or the Windows key is held, or it is a function key.
+    /// Ctrl, Alt or the Windows key is held, or it is a function key or Shift+Print Screen.
     /// </summary>
     [JsonIgnore]
     public readonly bool WorksEverywhere =>
-        (Modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) != 0 || FunctionKeys.Contains(KeyCode);
+        (Modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) != 0
+        || FunctionKeys.Contains(KeyCode) || (KeyCode == PrintScreen && Modifiers == ModifierKeys.Shift);
 
     /// <summary>True for Ctrl and a digit from 1 to 9, which picks a tab in browsers and many other apps.</summary>
     [JsonIgnore]
@@ -93,7 +96,7 @@ public record struct Shortcut
         var keys = new Dictionary<int, (string Key, string Label)>
         {
             [0x20] = (" ", "Space"), [0x0D] = ("\r", "Enter"), [0x09] = ("\t", "Tab"), [0x08] = ("\u0008", "Backspace"),
-            [0x2E] = ("", "Delete"),
+            [0x2E] = ("", "Delete"), [PrintScreen] = ("", "Print Screen"),
             [0x25] = ("", "←"), [0x27] = ("", "→"), [0x28] = ("", "↓"), [0x26] = ("", "↑"),
             [0x24] = ("", "Home"), [0x23] = ("", "End"), [0x21] = ("", "Page Up"), [0x22] = ("", "Page Down"),
         };
@@ -212,12 +215,12 @@ public static class ShortcutExtensions
     /// </summary>
     public static IReadOnlyList<Shortcut> SystemScreenshots { get; } =
     [
-        new Shortcut(0x2C, "", Shortcut.ModifierKeys.None),
-        new Shortcut(0x2C, "", Shortcut.ModifierKeys.Alt),
-        new Shortcut(0x2C, "", Shortcut.ModifierKeys.Windows),
+        new Shortcut(Shortcut.PrintScreen, "", Shortcut.ModifierKeys.None),
+        new Shortcut(Shortcut.PrintScreen, "", Shortcut.ModifierKeys.Alt),
+        new Shortcut(Shortcut.PrintScreen, "", Shortcut.ModifierKeys.Windows),
         new Shortcut(0x53, "", Shortcut.ModifierKeys.Windows | Shortcut.ModifierKeys.Shift),
         new Shortcut(0x52, "", Shortcut.ModifierKeys.Windows | Shortcut.ModifierKeys.Alt),
-        new Shortcut(0x2C, "", Shortcut.ModifierKeys.Windows | Shortcut.ModifierKeys.Alt),
+        new Shortcut(Shortcut.PrintScreen, "", Shortcut.ModifierKeys.Windows | Shortcut.ModifierKeys.Alt),
         new Shortcut(0x47, "", Shortcut.ModifierKeys.Windows),
     ];
 }

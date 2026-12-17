@@ -108,7 +108,8 @@ static class ItemControls
             Background = Ui.Rgb(24, 24, 26, 0.84),
             BorderBrush = Ui.White(0.23),
             BorderThickness = new Thickness(0.5),
-            CornerRadius = new CornerRadius(100),
+            // WinUI stretches an oversized radius into an ellipse on wide toolbars.
+            CornerRadius = new CornerRadius(ButtonHeight / 2 + 2),
             Padding = new Thickness(1.5),
             Child = row,
         };
@@ -120,7 +121,7 @@ static class ItemControls
         {
             Width = action.Width,
             Height = ButtonHeight,
-            CornerRadius = new CornerRadius(100),
+            CornerRadius = new CornerRadius(ButtonHeight / 2),
             Background = Ui.White(0),
             Child = Ui.Art(action.Glyph, 16, Ui.White(action.Dimmed ? 0.55 : 1)),
         };

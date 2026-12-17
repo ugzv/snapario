@@ -194,9 +194,9 @@ sealed class EditorBar : UserControl
         var dark = ActualTheme == ElementTheme.Dark;
         glass.Background = new AcrylicBrush
         {
-            TintColor = dark ? Color.FromArgb(255, 43, 52, 73) : Colors.White,
+            TintColor = dark ? Color.FromArgb(255, 36, 36, 36) : Colors.White,
             TintOpacity = 0.32,
-            FallbackColor = dark ? Color.FromArgb(235, 49, 59, 81) : Color.FromArgb(210, 248, 252, 255),
+            FallbackColor = dark ? Color.FromArgb(245, 45, 45, 45) : Color.FromArgb(210, 248, 252, 255),
         };
         glass.BorderBrush = Chrome.Rim(this);
         divider.Background = Chrome.Ink(this, 0.12);
