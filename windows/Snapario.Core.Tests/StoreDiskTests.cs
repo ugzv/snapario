@@ -49,6 +49,18 @@ public class StoreDiskTests
         Assert.Equal(original, items[1].Url);
     });
 
+    // Velopack 0.0.1298 Setup renames the old install to Snapario_<16>, 1.2 to Snapario.<16>.
+    // Missing either loses a shelf kept in the old install folder on reinstall.
+    [Theory]
+    [InlineData("Snapario_0123456789abcdef", true)]
+    [InlineData("Snapario.0123456789abcdef", true)]
+    [InlineData("SnaparioData", false)]
+    [InlineData("Snapario.old", false)]
+    [InlineData("Snapario-0123456789abcdef", false)]
+    [InlineData("Snapario.0123456789abcde!", false)]
+    public void SetupRollbackFoldersAreFoundByName(string name, bool rollback) =>
+        Assert.Equal(rollback, ShelfDisk.IsRollbackName(name));
+
     [Fact]
     public Task TheListsAreSavedWholeAndReadBack() => StoreFixture.Run(f =>
     {

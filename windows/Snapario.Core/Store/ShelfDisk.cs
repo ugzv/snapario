@@ -17,14 +17,13 @@ public sealed class ShelfDisk
         Environment.GetEnvironmentVariable("SNAPARIO_DATA") is { Length: > 0 } other ? other :
         OperatingSystem.IsWindows() ? DataFolder(Local) : Path.Combine(Local, "SnaparioData");
 
-    // Velopack 0.0.1298 renames the entire old install to Snapario_<16 random characters>
-    // before this hook. The installer deletes that rollback folder as soon as the hook returns.
+    // Setup renames the entire old install before this hook, and deletes that rollback folder
+    // as soon as the hook returns.
     public static void PreservePreviousInstall()
     {
-        foreach (var old in Directory.EnumerateDirectories(Local, "Snapario_????????????????"))
+        foreach (var old in Directory.EnumerateDirectories(Local, "Snapario?????????????????"))
         {
-            var name = Path.GetFileName(old);
-            if (name.Length != 25 || !name[9..].All(char.IsAsciiLetterOrDigit) ||
+            if (!IsRollbackName(Path.GetFileName(old)) ||
                 !File.Exists(Path.Combine(old, "current", "Snapario.exe")) ||
                 !File.Exists(Path.Combine(old, "Update.exe")) ||
                 !Directory.Exists(Path.Combine(old, "Data")) ||
@@ -32,6 +31,11 @@ public sealed class ShelfDisk
             DataFolder(Local, old);
         }
     }
+
+    /// <summary>The name Setup gives the old install: Snapario_ and 16 letters or digits from
+    /// Velopack 0.0.1298, Snapario. and 16 from Velopack 1.2.</summary>
+    internal static bool IsRollbackName(string name) =>
+        name.Length == 25 && name.StartsWith("Snapario") && name[8] is '_' or '.' && name[9..].All(char.IsAsciiLetterOrDigit);
 
     // Ordinary updates leave Data in the old location. Full reinstalls only expose it in the
     // rollback directory. Rename on the same volume so even a large library moves in one step.
