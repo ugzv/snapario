@@ -22,14 +22,8 @@ final class StyleLibrary {
         var id: String { rawValue }
         case window = "Windows", selection = "Cards and controls", plain = "Text, photos and areas"
 
-        /// What such captures get until a default is picked for them.
-        var automatic: CaptureFrame {
-            switch self {
-            case .window: CaptureFrame(.desktop)
-            case .selection: CaptureFrame(.adaptive)
-            case .plain: CaptureFrame()
-            }
-        }
+        /// What such captures get until a default is picked for them: colours from the picture.
+        var automatic: CaptureFrame { CaptureFrame(.adaptive) }
     }
     private struct Contents: Codable {
         var assets: [Asset] = []
