@@ -89,7 +89,7 @@ The agent server is a separate process that reads the saved shelf.
 
 ## Release and website
 
-`Tools/release.sh` builds, signs and notarizes the Mac app and writes `Snapario.dmg` and `appcast.xml`. `Tools/dmg.sh` lays out the disk image's window with Finder, so the first release from a terminal asks to let it control Finder. The installer pictures come from `Tools/RenderIcon.swift`. Windows setup will show its splash once Velopack is new enough to set the progress colour. Installed copies download it with [Sparkle](https://sparkle-project.org), check that it is signed with our key, and install it when the Mac locks or Snapario quits. The private key is in the Keychain.
+`Tools/release.sh` builds, signs and notarizes the Mac app and writes `Snapario.dmg` and `appcast.xml`. `Tools/dmg.sh` lays out the disk image's window with Finder, so the first release from a terminal asks to let it control Finder. The installer pictures for both platforms come from `Tools/RenderIcon.swift`. Installed copies download it with [Sparkle](https://sparkle-project.org), check that it is signed with our key, and install it when the Mac locks or Snapario quits. The private key is in the Keychain.
 
 The website links to files on the latest GitHub release. Keep it on the previous version until both platforms are ready. From a clean, pushed `main`, prepare a draft (`Tools/release.sh --publish` would publish the Mac files immediately).
 
