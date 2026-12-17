@@ -15,8 +15,8 @@ public extension CaptureFrame {
     }
 
     private func cutout(in image: CGImage, exporting: Bool) -> (image: CGImage, rect: CGRect, radius: CGFloat)? {
-        guard background == .adaptive || (exporting && background == .transparent),
-              rounding == nil, min(image.width, image.height) >= 16 else { return nil }
+        // The page round the corners is never part of the picture, on any background.
+        guard rounding == nil, min(image.width, image.height) >= 16 else { return nil }
         let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         let selection = exporting ? nil : Self.copyPixels(image)
         guard let source = exporting ? image : selection?.makeImage() else { return nil }
@@ -94,8 +94,7 @@ public extension CaptureFrame {
     /// clearing only solid page pixels reachable from the outside.
     func avatarCutout(in image: CGImage) -> CGImage? {
         let w = image.width, h = image.height
-        guard background == .adaptive, rounding == nil,
-              (32...512).contains(w), abs(w - h) <= w / 10,
+        guard rounding == nil, (32...512).contains(w), abs(w - h) <= w / 10,
               let context = Self.copyPixels(image), let data = context.data else { return nil }
         let pixels = data.assumingMemoryBound(to: SIMD4<UInt8>.self)
         let page = pixels[0]

@@ -2,7 +2,7 @@ import CoreGraphics
 import Testing
 @testable import SnaparioCore
 
-@Test func adaptiveExportRemovesOnlyThePageOutsideMatchingRoundedCorners() throws {
+@Test func everyBackgroundRemovesOnlyThePageOutsideMatchingRoundedCorners() throws {
     func card(_ bounds: CGRect, radius: CGFloat, extra: Bool = false) -> CGImage {
         canvas { context in
             context.setFillColor(CGColor(gray: 0.3, alpha: 1))
@@ -19,10 +19,14 @@ import Testing
     }
     let inset = CGRect(x: 12, y: 12, width: 576, height: 276)
     #expect(Card.find(in: card(inset, radius: 12, extra: true)) == nil)
-    var frame = CaptureFrame(.adaptive)
-    #expect(frame.exportCutout(in: card(inset, radius: 12)) != nil)
-    frame.rounding = 0
-    #expect(frame.exportCutout(in: card(inset, radius: 12)) == nil)
+    // The page in the corners is never part of the picture, whatever it is put on.
+    for background in CaptureFrame.Background.allCases {
+        var frame = CaptureFrame(background)
+        #expect(frame.exportCutout(in: card(inset, radius: 12)) != nil, "\(background)")
+        #expect(frame.selectionCutout(in: card(inset, radius: 12)) != nil, "\(background)")
+        frame.rounding = 0
+        #expect(frame.exportCutout(in: card(inset, radius: 12)) == nil)
+    }
 }
 
 @Test func exportClearsThePageAndClippedDividerButKeepsWhiteDetailsAndOutsideMarks() throws {
@@ -220,7 +224,6 @@ import Testing
     }
     #expect(frame.selectionCutout(in: pick(radius: 0)) == nil)
     #expect(frame.selectionCutout(in: pick(radius: 24, badge: true)) == nil)
-    #expect(CaptureFrame().selectionCutout(in: pick(radius: 24)) == nil)
 }
 
 @Test func automaticRoundingOnlyClipsEmptyCornersAndRespectsSquareOverrides() {
@@ -295,7 +298,6 @@ import Testing
         #expect(pixel(135, 90)[3] == 255 && pixel(135, 90)[0] == (dark ? 255 : 0))
         #expect((25..<54).count { y in (22..<54).contains { x in (1...254).contains(pixel(x, y)[3]) } } > 15)
         #expect(frame.exportCutout(in: badge(dark: dark, extra: true)) == nil)
-        #expect(CaptureFrame().exportCutout(in: source) == nil)
     }
 }
 
