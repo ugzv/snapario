@@ -582,6 +582,19 @@ sealed partial class Check(string exe, string look)
         Click(settings!.FindFirstDescendant(Find.ByAutomationId("settingsShortcuts")));
         var field = Wait(() => settings.FindFirstDescendant(Find.ByName("Capture an area or window").And(Find.ByControlType(ControlType.Button))), 3);
         if (!Expect(field is not null, "the Shortcuts page lists Capture an area or window")) return;
+        foreach (var modifier in new[] { CONTROL, SHIFT })
+        {
+            var before = Ids();
+            Click(field);
+            Pause(0.4);
+            Keyboard.TypeSimultaneously(modifier, SNAPSHOT);
+            var label = modifier == CONTROL ? "Ctrl+Print Screen" : "Shift+Print Screen";
+            if (!Expect(Wait(() => field!.Properties.ItemStatus.ValueOrDefault == label, 3),
+                $"Settings records {label} ({field!.Properties.ItemStatus.ValueOrDefault})")) return;
+            if (!OpensPicker(label, modifier, SNAPSHOT)) return;
+            Expect(Items().All(i => before.Contains(i.Id)), $"{label} did not also save a desktop screenshot");
+            settings.SetForeground();
+        }
         Click(field);
         Pause(0.4);
         Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_7);
@@ -592,17 +605,23 @@ sealed partial class Check(string exe, string look)
         settings.AsWindow().Close();
         Wait(() => AppWindow("Settings") is null, 3);
 
-        card.Front();
-        Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_7);
-        var picker = Wait(Overlay, 5);
-        if (!Expect(picker != IntPtr.Zero && Wait(() => Native.GetForegroundWindow() == picker),
-            "the new keys open the selection and give it the keyboard")) return;
-        Keyboard.Type(ESCAPE);
-        if (!Expect(Wait(() => Overlay() == IntPtr.Zero, 3), "Escape closes the new shortcut's selection")) return;
+        if (!OpensPicker("Ctrl+Shift+7", CONTROL, SHIFT, KEY_7)) return;
         Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_3);
         Pause(1.5);
         Expect(Overlay() == IntPtr.Zero, "the old keys no longer do");
         if (Overlay() != IntPtr.Zero) Keyboard.Type(ESCAPE);
+    }
+
+    bool OpensPicker(string label, params VirtualKeyShort[] keys)
+    {
+        card.Front();
+        Keyboard.TypeSimultaneously(keys);
+        var picker = Wait(Overlay, 5);
+        // The overlay is visible just before it takes keyboard focus.
+        if (!Expect(picker != IntPtr.Zero && Wait(() => Native.GetForegroundWindow() == picker),
+            $"{label} opens the picker outside Settings and gives it the keyboard")) return false;
+        Keyboard.Type(ESCAPE);
+        return Expect(Wait(() => Overlay() == IntPtr.Zero, 3), "Escape closes the new shortcut's selection");
     }
 
     void ChangeDefaultBackground(AutomationElement settings)

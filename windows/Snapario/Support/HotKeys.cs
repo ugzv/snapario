@@ -1,6 +1,7 @@
 using Snapario.Core;
 using Snapario.Platform;
 using static Snapario.Platform.Native;
+using Modifiers = Snapario.Core.Shortcut.ModifierKeys;
 
 namespace Snapario;
 
@@ -25,8 +26,7 @@ static class ShortcutTitles
 
 /// <summary>
 /// The system-wide shortcuts: what the person chose, registered with Windows. A change takes
-/// effect at once. While new keys are being typed for one, none is registered, so the keys reach
-/// Settings instead of starting a capture.
+/// effect at once. While Settings listens, shortcuts go to the field instead of running actions.
 /// </summary>
 sealed class HotKeys
 {
@@ -76,7 +76,18 @@ sealed class HotKeys
         foreach (var id in registered.Keys) UnregisterHotKey(MessageWindow.Shared.Handle, id);
         registered.Clear();
         var failed = new HashSet<ShortcutAction>();
-        if (Listening is null)
+        if (Listening is not null)
+        {
+            // Print Screen can bypass WinUI key-down events. Ask Windows to send these
+            // combinations to the recorder only while a shortcut field is active.
+            foreach (var flags in new[] { Modifiers.Control, Modifiers.Shift, Modifiers.Control | Modifiers.Shift })
+            {
+                var id = 0x100 + (int)flags;
+                if (RegisterHotKey(MessageWindow.Shared.Handle, id, (uint)flags | MOD_NOREPEAT, Shortcut.PrintScreen))
+                    registered[id] = () => Take(Shortcut.PrintScreen, "", flags);
+            }
+        }
+        else
         {
             foreach (var action in Enum.GetValues<ShortcutAction>())
             {

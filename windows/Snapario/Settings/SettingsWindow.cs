@@ -124,8 +124,7 @@ static class SettingsWindow
         var pixelHeight = (int)Math.Min(height * scale, area.Height);
         window.Place(new Rect(area.MidX - pixelWidth / 2.0, area.MidY - pixelHeight / 2.0, pixelWidth, pixelHeight));
 
-        // Keys typed in another window are not for a shortcut waiting here, and while one waits
-        // none is registered, so leaving must not leave them all off.
+        // Restore the normal shortcuts as soon as this window loses focus.
         window.Activated += (_, args) =>
         {
             if (args.WindowActivationState == WindowActivationState.Deactivated) HotKeys.Shared.StopListening();
