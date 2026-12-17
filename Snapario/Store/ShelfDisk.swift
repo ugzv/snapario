@@ -89,7 +89,7 @@ enum ShelfDisk {
     }
 
     /// A file with this name that does not exist yet, numbered when the plain name is taken.
-    static func unused(in folder: URL, name: String, ext: String) -> URL {
+    nonisolated static func unused(in folder: URL, name: String, ext: String) -> URL {
         var url = folder.appendingPathComponent("\(name).\(ext)")
         var copy = 2
         while FileManager.default.fileExists(atPath: url.path) {
@@ -97,6 +97,30 @@ enum ShelfDisk {
             copy += 1
         }
         return url
+    }
+
+    /// Publish only a complete PNG. A simultaneous capture may take the same name.
+    @concurrent static func saveCopy(_ file: URL?, in folder: URL, beforeMove: @MainActor (String) -> Void) async -> Bool {
+        guard let file else { return false }
+        let files = FileManager.default
+        let temp = folder.appendingPathComponent(".\(UUID().uuidString).tmp")
+        do {
+            try files.copyItem(at: file, to: temp)
+            let name = file.deletingPathExtension().lastPathComponent
+            while true {
+                let target = unused(in: folder, name: name, ext: "png")
+                await beforeMove(target.standardizedFileURL.path)
+                do {
+                    try files.moveItem(at: temp, to: target)
+                    return true
+                } catch CocoaError.fileWriteFileExists where files.fileExists(atPath: target.path) {
+                    continue
+                }
+            }
+        } catch {
+            try? files.removeItem(at: temp)
+            return false
+        }
     }
 
     /// A fresh folder for a finished picture: the file keeps a clean name, and nothing shows

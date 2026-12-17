@@ -25,7 +25,9 @@ sealed class CaptureIntake(ShelfStore store, ShelfPanel panel)
             panel.FirstLift = Task.Delay(TimeSpan.FromSeconds(FlightCard.LiftTime));
         taken.Selection?.Leave(fading: flight is not null);
         if (flight is null) CaptureFlash.Show(taken.Area);
-        var saved = await store.AddCaptureAsync(taken.ToShelf(), window is null ? null : new ShelfWindow(window.AppName, window.AppId, window.Title), held);
+        var saved = await store.AddCaptureAsync(taken.ToShelf(),
+            window is null ? null : new ShelfWindow(window.AppName, window.AppId, window.Title),
+            held, Setting.Get<string>(Setting.ScreenshotFolder));
         flight?.Land(saved, store, panel);
         if (saved is not Guid item)
         {

@@ -67,6 +67,9 @@ final class ShelfStore {
     /// Items to put on the clipboard as soon as their dressed-up picture is ready, each with
     /// what to say then.
     @ObservationIgnored var awaitingClipboard: [UUID: String] = [:]
+    /// One copy per capture, once its privacy check and first export finish.
+    @ObservationIgnored var awaitingFolder: [UUID: URL] = [:]
+    @ObservationIgnored var recentCopies: Set<String> = []
     /// Fresh captures whose page is still being read, so their project cannot be told yet.
     @ObservationIgnored var unread: Set<UUID> = []
     /// Places items in projects, while there are any to place.
@@ -260,6 +263,7 @@ final class ShelfStore {
                 try? FileManager.default.trashItem(at: item.url, resultingItemURL: nil)
             }
             exports.forget(item.id)
+            awaitingFolder[item.id] = nil
         }
         selected.removeAll { ids.contains($0) }
         items.removeAll { ids.contains($0.id) }

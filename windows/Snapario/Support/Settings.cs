@@ -13,6 +13,7 @@ static class Setting
     public const string Clipboard = "importClipboardImages";
     public const string Downloads = "importDownloads";
     public const string Screenshots = "importScreenshots";
+    public const string ScreenshotFolder = "screenshotFolder";
     public const string NameImages = "nameImages";
     public const string SiteIcons = "downloadSiteIcons";
     public const string Opening = "shelfOpening";

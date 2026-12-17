@@ -287,6 +287,37 @@ public sealed class ShelfDisk
         return path;
     }
 
+    /// <summary>Publish only a complete PNG. A simultaneous capture may take the same name.</summary>
+    internal static bool SaveCopy(string? file, string folder, Action<string> beforeMove)
+    {
+        if (file is null) return false;
+        try
+        {
+            var temp = Path.Combine(folder, $".{Guid.NewGuid():N}.tmp");
+            File.Copy(file, temp);
+            try
+            {
+                var name = Path.GetFileNameWithoutExtension(file);
+                while (true)
+                {
+                    var target = Unused(folder, name, "png");
+                    beforeMove(target);
+                    try { File.Move(temp, target); return true; }
+                    catch (IOException) when (File.Exists(target)) { }
+                }
+            }
+            catch
+            {
+                File.Delete(temp);
+                throw;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
     /// <summary>A fresh folder for a finished picture: the file keeps a clean name, and nothing shows a stale copy.</summary>
     public string NewExportFolder(Guid id) =>
         Path.Combine(Exports, $"{ShelfIds.Text(id)}-{ShelfIds.Text(Guid.NewGuid())[..8]}");

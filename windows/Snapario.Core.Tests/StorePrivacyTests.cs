@@ -135,6 +135,75 @@ public class StorePrivacyTests
     });
 
     [Fact]
+    public Task TheScreenshotFolderGetsOnlyTheMarkedPictureAtReleaseEvenWithoutCopying() => StoreFixture.Run(async f =>
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(f.Root, "Screenshots")).FullName;
+        var store = f.Open();
+        var shot = StoreFixture.Shot(300, 180, batch: Guid.NewGuid(), marks: [new Marker(0.5, 0.5, "check this")]);
+        var id = (await store.AddCaptureAsync(shot, null, hold: true, screenshotFolder: folder))!.Value;
+        await store.Idle();
+        Assert.Empty(Directory.GetFileSystemEntries(folder));
+
+        store.Release(id, copy: false);
+        await store.Idle();
+        Assert.Null(f.Board.PictureFile);
+        var item = store.Item(id)!.Value;
+        var saved = Assert.Single(Directory.GetFileSystemEntries(folder));
+        Assert.Equal(".png", Path.GetExtension(saved));
+        var bytes = File.ReadAllBytes(saved);
+        Assert.NotEqual(File.ReadAllBytes(item.Url), bytes);
+        Assert.Equal(File.ReadAllBytes(store.FileFor(item)!), bytes);
+
+        store.SetMarkup([new Marker(0.2, 0.3, "later")], [], id);
+        await store.Idle();
+        Assert.Equal(saved, Assert.Single(Directory.GetFileSystemEntries(folder)));
+        Assert.Equal(bytes, File.ReadAllBytes(saved));
+    });
+
+    [Theory]
+    [InlineData(ShelfItem.Sources.ScreenshotFolder)]
+    [InlineData(ShelfItem.Sources.Downloads)]
+    public Task ANameCollisionKeepsBothFilesAndTheWatcherSkipsOurCopy(ShelfItem.Sources source) => StoreFixture.Run(async f =>
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(f.Root, "Screenshots")).FullName;
+        var existing = Path.Combine(folder, "Inbox.png");
+        File.WriteAllText(existing, "existing file");
+        var store = f.Open();
+        var window = new ShelfWindow("Mail", "mail.exe", "Inbox");
+        var id = (await store.AddCaptureAsync(StoreFixture.Shot(), window, hold: true, screenshotFolder: folder))!.Value;
+        store.Release(id, copy: false);
+        await store.Idle();
+        Assert.Equal("existing file", File.ReadAllText(existing));
+        var saved = Assert.Single(Directory.GetFiles(folder, "*.png"), path => path != existing);
+        Assert.True(Naming.IsNumbered(Path.GetFileNameWithoutExtension(saved), "Inbox"));
+        var bytes = File.ReadAllBytes(store.FileFor(store.Item(id)!.Value)!);
+        Assert.Equal(bytes, File.ReadAllBytes(saved));
+
+        store.AddFile(saved, source);
+        await store.Idle();
+        Assert.Equal(id, Assert.Single(store.Items).Id);
+        store.Remove([id], forGood: true);
+        await store.Idle();
+        Assert.Equal(bytes, File.ReadAllBytes(saved));
+    });
+
+    [Fact]
+    public Task AnUnavailableScreenshotFolderLeavesTheShelfCaptureIntact() => StoreFixture.Run(async f =>
+    {
+        var path = Path.Combine(f.Root, "Screenshots");
+        File.WriteAllText(path, "existing file");
+        var store = f.Open();
+        var id = (await store.AddCaptureAsync(StoreFixture.Shot(), null, hold: true, screenshotFolder: path))!.Value;
+        store.Release(id, copy: false);
+        await store.Idle();
+        Assert.NotEmpty(f.Toasts.Shown);
+        Assert.Equal("existing file", File.ReadAllText(path));
+        var item = store.Item(id)!.Value;
+        Assert.Null(item.AwaitingCheck);
+        Assert.True(File.Exists(item.Url));
+    });
+
+    [Fact]
     public Task ACaptureWhoseRuleWasRemovedIsCopiedAsAnyIs() => StoreFixture.Run(async f =>
     {
         f.Settings.SetOn(SettingKeys.ContextStrip, false);

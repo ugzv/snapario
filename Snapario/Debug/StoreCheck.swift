@@ -11,6 +11,7 @@ extension SelfCheck {
         checkMenuDot()
         checkBatch()
         checkNaming()
+        await checkScreenshotFolder()
         await checkFreeze()
         checkBoard()
         await checkFrames()
@@ -74,6 +75,45 @@ extension SelfCheck {
         expect(store.item(first.id)?.fileName == nil, "a title that is only the app's name leaves the file its own name")
         store.unread.subtract([first.id, second.id])
         store.remove([first.id, second.id], forGood: true)
+    }
+
+    private func checkScreenshotFolder() async {
+        let files = FileManager.default
+        let folder = Self.folder.appendingPathComponent("Screenshots", isDirectory: true)
+        try? files.createDirectory(at: folder, withIntermediateDirectories: true)
+        func contents() -> [URL]? { try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) }
+        guard let image = NSBitmapImageRep(data: Self.picture(wide: true))?.cgImage else {
+            return expect(false, "screenshot fixture renders")
+        }
+        let area = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        let box = CGRect(x: 60, y: 50, width: 110, height: 48)
+        let shot = Capture(image: image, scale: 1, area: area, windowID: nil,
+                           marks: [Marker(box, on: area, cornerRadius: 9)], batch: UUID())
+        guard let id = store.addCapture(shot, window: nil, hold: true, screenshotFolder: folder) else {
+            return expect(false, "held screenshot is added")
+        }
+        defer { store.remove([id], forGood: true) }
+        let ready = await wait { !self.store.exports.isRemaking(id) }
+        expect(ready && contents() == [], "a held screenshot stays out of the selected folder")
+
+        let board = NSPasteboard.shelf.changeCount
+        store.release(id, copy: false)
+        _ = await wait { contents()?.count == 1 && !self.store.exports.isRemaking(id) }
+        guard let item = store.item(id), let shared = store.fileURL(for: item),
+              let saved = contents()?.first, let bytes = try? Data(contentsOf: saved) else {
+            return expect(false, "release saves the screenshot without copying it")
+        }
+        expect(NSPasteboard.shelf.changeCount == board, "saving a batch leaves the clipboard alone")
+        expect(contents() == [saved] && saved.pathExtension == "png" && bytes != (try? Data(contentsOf: item.url))
+               && bytes == (try? Data(contentsOf: shared)), "the folder gets one marked PNG at release")
+
+        store.addFile(saved, source: .downloads)
+        expect(!store.items.contains { $0.url == saved }, "a watched folder skips Snapario’s own copy")
+
+        let moved = Marker(box.offsetBy(dx: 120, dy: 0), on: area, cornerRadius: 9)
+        store.setMarkup(markers: [moved], hidden: [], for: id)
+        _ = await wait { !self.store.exports.isRemaking(id) }
+        expect(contents() == [saved] && bytes == (try? Data(contentsOf: saved)), "later edits leave the saved PNG alone")
     }
 
     /// Runs on the same disposable shelf without needing a visible screen.

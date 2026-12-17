@@ -200,6 +200,16 @@ sealed class RowView
         help.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    public void SetFolder(string? path, string fallback)
+    {
+        var name = path is null ? fallback : Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
+        SetHelp(string.IsNullOrEmpty(name) ? path : name);
+        help.TextWrapping = TextWrapping.NoWrap;
+        help.TextTrimming = TextTrimming.CharacterEllipsis;
+        ToolTipService.SetToolTip(help, path);
+        AutomationProperties.SetName(help, path ?? fallback);
+    }
+
     /// <summary>Moves the switch without calling for a change.</summary>
     public void SetOn(bool on)
     {

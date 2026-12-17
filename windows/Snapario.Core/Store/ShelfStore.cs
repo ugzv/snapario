@@ -438,6 +438,7 @@ public sealed partial class ShelfStore
             if (forGood) DeleteOwnedFile(item);
             else if (item.OwnsFile) platform.Trash.MoveToTrash(item.Url);
             Exports.Forget(item.Id);
+            awaitingFolder.Remove(item.Id);
             DeleteFolder(disk.FramesFor(item.Id));
         }
         selected = selected.Where(s => !wanted.Contains(s)).ToList();

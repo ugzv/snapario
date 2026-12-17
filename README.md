@@ -16,4 +16,6 @@ Snapario keeps screenshots and screen recordings on a small shelf at the edge of
 2. Click what you want to capture or drag to select an area.
 3. Drag your screenshot from the shelf into a chat or email. To add a note or cover a name first, double-click it.
 
+To keep a PNG of every new Snapario screenshot, go to **Settings → Capture → Screenshots → Choose Folder**. Each copy includes marks and privacy covers applied during capture. Later edits and clearing the shelf leave the file alone. Choose **Stop Saving Copies** to go back to the shelf only.
+
 [Shortcuts](https://snapario.com/#keys) · [Coding agents](https://snapario.com/#developers) · [Privacy](https://snapario.com/privacy) · [Release notes](https://snapario.com/release-notes) · [Build from source](DEVELOPING.md)

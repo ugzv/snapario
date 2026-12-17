@@ -24,7 +24,12 @@ struct CaptureIntake {
         let flight = CaptureFlight.lift(taken.image, scale: taken.scale, area: taken.area, from: release)
         taken.selection?.leave(fading: flight != nil)
         if flight == nil { CaptureFlash.show(over: taken.area) }
-        let id = store.addCapture(taken, window: window, hold: held)
+        var folder = UserDefaults.standard.string(forKey: Setting.screenshotFolder)
+        #if DEBUG
+        if SelfCheck.isOn { folder = nil }
+        #endif
+        let id = store.addCapture(taken, window: window, hold: held,
+                                  screenshotFolder: folder.map { URL(fileURLWithPath: $0, isDirectory: true) })
         flight?.land(on: id, store: store, panel: panel)
         guard let id else { return store.show(toast: "Couldn’t save the screenshot.") }
         let correction = taken.correction, automaticCopy = taken.batch == nil

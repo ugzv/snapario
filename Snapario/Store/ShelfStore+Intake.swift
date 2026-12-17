@@ -10,7 +10,7 @@ extension ShelfStore {
     /// `window` is what the picture shows, as far as is known. With `hold` it is not copied
     /// until it has been checked. Marks drawn while capturing do not close the set, since more
     /// captures for the same message may follow.
-    func addCapture(_ capture: Capture, window: CapturedWindow?, hold: Bool) -> UUID? {
+    func addCapture(_ capture: Capture, window: CapturedWindow?, hold: Bool, screenshotFolder: URL? = nil) -> UUID? {
         let (image, scale, area, marks) = (capture.image, capture.scale, capture.area, capture.marks)
         let bitmap = NSBitmapImageRep(cgImage: image)
         // Point size below pixel size marks the file as Retina, so it opens at true size.
@@ -48,6 +48,7 @@ extension ShelfStore {
         }
 
         unread.insert(item.id)
+        awaitingFolder[item.id] = screenshotFolder
         add(item)
         return item.id
     }
@@ -103,6 +104,7 @@ extension ShelfStore {
 
     /// Adds a file from a watched folder or a drop.
     func addFile(_ url: URL, source: ShelfItem.Source) {
+        if source != .dropped, recentCopies.contains(url.standardizedFileURL.path) { return }
         let type = (try? url.resourceValues(forKeys: [.contentTypeKey]))?.contentType
         let kind: ShelfItem.Kind =
             type?.conforms(to: .image) == true ? .image

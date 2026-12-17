@@ -13,17 +13,18 @@ public sealed partial class ShelfStore
     /// <paramref name="hold"/> it is not copied until it has been checked. Marks drawn while
     /// capturing do not close the set, since more captures for the same message may follow.
     /// </summary>
-    public Task<Guid?> AddCaptureAsync(ShelfCapture capture, ShelfWindow? window, bool hold)
+    public Task<Guid?> AddCaptureAsync(ShelfCapture capture, ShelfWindow? window, bool hold, string? screenshotFolder = null)
     {
         var marks = capture.Marks ?? [];
         // The last shot may still be encoding. Keep click order, and let a later copy win.
         var busy = capture.Batch is null && !platform.Board.Clear();
-        var saving = SaveCapture(capture, window, hold, marks, lastSave, busy ? null : Clipboard.Revision);
+        var saving = SaveCapture(capture, window, hold, marks, lastSave, busy ? null : Clipboard.Revision, screenshotFolder);
         lastSave = ui.Track(saving);
         return saving;
     }
 
-    async Task<Guid?> SaveCapture(ShelfCapture capture, ShelfWindow? window, bool hold, Marker[] marks, Task previous, long? revision)
+    async Task<Guid?> SaveCapture(ShelfCapture capture, ShelfWindow? window, bool hold, Marker[] marks,
+        Task previous, long? revision, string? screenshotFolder)
     {
         await ui.Yield();
         await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
@@ -62,6 +63,7 @@ public sealed partial class ShelfStore
         }
 
         unread.Add(item.Id);
+        if (!string.IsNullOrEmpty(screenshotFolder)) awaitingFolder[item.Id] = screenshotFolder;
         Add(item);
         if (revision is null) Show("Saved to the shelf. The clipboard is busy.");
         return item.Id;
@@ -144,6 +146,7 @@ public sealed partial class ShelfStore
     /// <summary>Adds a file from a watched folder or a drop.</summary>
     public void AddFile(string path, ShelfItem.Sources source)
     {
+        if (source != ShelfItem.Sources.Dropped && recentCopies.Contains(path)) return;
         var extension = Path.GetExtension(path);
         var kind = ImageTypes.Contains(extension) ? ShelfItem.Kinds.Image
             : VideoTypes.Contains(extension) ? ShelfItem.Kinds.Video : ShelfItem.Kinds.File;

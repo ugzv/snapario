@@ -81,6 +81,11 @@ static class SettingsPages
     public static UIElement Capture()
     {
         var page = new PageView("Capture");
+        var screenshots = new Section("Screenshots");
+        screenshots.Add(ScreenshotFolder());
+        screenshots.AddNote("Keep a PNG of each new screenshot. Later edits and clearing the shelf leave saved copies unchanged.");
+        page.Add(screenshots.Root);
+
         var selecting = new Section("Selecting");
         selecting.Add(Form.SettingSwitch(Setting.SnapEdges, "Snap to edges",
             "The orange corner marks equal margins. Hold Ctrl to drag freely."));
@@ -96,6 +101,34 @@ static class SettingsPages
         video.AddNote("Videos have no sound.");
         page.Add(video.Root);
         return page;
+    }
+
+    static RowView ScreenshotFolder()
+    {
+        var stop = new Button { Content = "Stop Saving Copies" };
+        var choose = new Button { Content = "Choose Folder…" };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        buttons.Children.Add(stop);
+        buttons.Children.Add(choose);
+        var row = new RowView("Save to", null, buttons);
+        void ShowFolder(string? path)
+        {
+            row.SetFolder(path, "Shelf only");
+            stop.Visibility = path is null ? Visibility.Collapsed : Visibility.Visible;
+        }
+        stop.Click += (_, _) =>
+        {
+            Setting.Set<string>(Setting.ScreenshotFolder, null);
+            ShowFolder(null);
+        };
+        choose.Click += async (_, _) =>
+        {
+            if (await PickFolder(PickerLocationId.PicturesLibrary) is not { Length: > 0 } path) return;
+            Setting.Set(Setting.ScreenshotFolder, path);
+            ShowFolder(path);
+        };
+        ShowFolder(Setting.Get<string>(Setting.ScreenshotFolder));
+        return row;
     }
 
     // Shelf
@@ -475,9 +508,9 @@ static class SettingsPages
     static string List(IReadOnlyList<string> items) =>
         items.Count < 2 ? string.Join("", items) : string.Join(", ", items.Take(items.Count - 1)) + " and " + items[^1];
 
-    static async Task<string?> PickFolder()
+    static async Task<string?> PickFolder(PickerLocationId start = PickerLocationId.DocumentsLibrary)
     {
-        var picker = new FolderPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+        var picker = new FolderPicker { SuggestedStartLocation = start };
         picker.FileTypeFilter.Add("*");
         WinRT.Interop.InitializeWithWindow.Initialize(picker, SettingsWindow.Handle);
         return (await picker.PickSingleFolderAsync())?.Path;

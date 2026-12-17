@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct CaptureSettings: View {
+    @AppStorage(Setting.screenshotFolder) private var folder: String?
+    @State private var choosing = false
     @AppStorage(Setting.snapEdges) private var snap = true
     @AppStorage(Setting.magnifier) private var magnifier = true
     @AppStorage(Setting.haptics) private var haptics = true
@@ -9,6 +11,32 @@ struct CaptureSettings: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        Section {
+            LabeledContent {
+                if folder != nil {
+                    Button("Stop Saving Copies") { folder = nil }
+                }
+                Button("Choose Folder…") { choosing = true }
+            } label: {
+                Text("Save to")
+                if let folder {
+                    Text((folder as NSString).lastPathComponent)
+                        .lineLimit(1).truncationMode(.middle)
+                        .help(folder)
+                        .accessibilityLabel(Text(folder))
+                } else {
+                    Text("Shelf only")
+                }
+            }
+            .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { result in
+                if case .success(let picked) = result { folder = picked.path }
+            }
+        } header: {
+            Text("Screenshots")
+        } footer: {
+            Text("Keep a PNG of each new screenshot. Later edits and clearing the shelf leave saved copies unchanged.")
+        }
+
         Section("Selecting") {
             Toggle(isOn: $snap) {
                 Text("Snap to edges")

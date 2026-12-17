@@ -6,6 +6,7 @@ nonisolated enum Setting {
     static let clipboard = "importClipboardImages"
     static let downloads = "importDownloads"
     static let screenshots = "importScreenshots"
+    static let screenshotFolder = "screenshotFolder"
     static let nameImages = "nameImages"
     static let siteIcons = "downloadSiteIcons"
     static let opening = "shelfOpening"

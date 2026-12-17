@@ -182,12 +182,13 @@ public sealed partial class ShelfStore
         var stillOurs = Clipboard.Item == id && Clipboard.Holds;
         if (Item(id) is not ShelfItem current || current.AwaitingCheck == true) return;
         var asked = TakeCopyRequest(id, out var message);
+        var file = Annotator.HasAdditions(current, Exports.Options) ? made : Exports.Plain(current);
+        if (awaitingFolder.Remove(id, out var folder)) ui.Track(SaveScreenshot(file, folder));
         if (stillOurs && Clipboard.ForAgent && !asked)
         {
             CopyForAgent(id, refreshing: true);
             return;
         }
-        var file = Annotator.HasAdditions(current, Exports.Options) ? made : Exports.Plain(current);
         if (file is not null && (asked || stillOurs))
         {
             if (PutOnClipboard(current, file) && message is not null) Show(message);
@@ -202,6 +203,27 @@ public sealed partial class ShelfStore
             Show(platform.Board.Clear() ? "Couldn’t hide private details. Clipboard cleared."
                 : "Clipboard busy. Your previous copy still shows private details.");
         }
+    }
+
+    // One copy per capture, once its privacy check and first export finish.
+    readonly Dictionary<Guid, string> awaitingFolder = [];
+    readonly HashSet<string> recentCopies = new(StringComparer.OrdinalIgnoreCase);
+
+    async Task SaveScreenshot(string? file, string folder)
+    {
+        var saved = await Task.Run(() => ShelfDisk.SaveCopy(file, folder, path => ui.Post(() => IgnoreCopy(path))));
+        if (saved) return;
+        await ui.Switch();
+        Show("Saved to the shelf only. Check your screenshot folder in Settings → Capture.");
+    }
+
+    // A watcher can report the move after the save returns.
+    async void IgnoreCopy(string path)
+    {
+        recentCopies.Add(path);
+        await Task.Delay(TimeSpan.FromSeconds(10));
+        await ui.Switch();
+        recentCopies.Remove(path);
     }
 
     // MARK: The clipboard

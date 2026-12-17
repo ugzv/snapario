@@ -122,11 +122,14 @@ extension ShelfStore {
         let message = awaitingClipboard.removeValue(forKey: id)
         let asked = message != nil
         guard let current = item(id), current.awaitingCheck != true else { return }
+        let file = Annotator.hasAdditions(current, ShelfExports.options) ? made : exports.plain(current)
+        if let folder = awaitingFolder.removeValue(forKey: id) {
+            Task { await saveScreenshot(file, in: folder) }
+        }
         if stillOurs && clipboard.forAgent && !asked {
             copyForAgent(id, refreshing: true)
             return
         }
-        let file = Annotator.hasAdditions(current, ShelfExports.options) ? made : exports.plain(current)
         if let file, asked || stillOurs {
             putOnClipboard(current, file: file)
             if let message { show(toast: message) }
@@ -136,6 +139,20 @@ extension ShelfStore {
             // What is on the clipboard still shows what was just hidden.
             NSPasteboard.shelf.clearContents()
             show(toast: "Couldn’t hide private details. Clipboard cleared.")
+        }
+    }
+
+    private func saveScreenshot(_ file: URL?, in folder: URL) async {
+        let saved = await ShelfDisk.saveCopy(file, in: folder, beforeMove: ignoreCopy)
+        if !saved { show(toast: "Saved to the shelf only. Check your screenshot folder in Settings → Capture.") }
+    }
+
+    /// The folder watcher may report our own file after the save returns.
+    private func ignoreCopy(_ path: String) {
+        recentCopies.insert(path)
+        Task {
+            try? await Task.sleep(for: .seconds(10))
+            recentCopies.remove(path)
         }
     }
 
