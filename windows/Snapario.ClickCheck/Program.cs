@@ -87,7 +87,7 @@ sealed partial class Check(string exe, string look)
         }
         Scenario("selection", SelectionOpensAndEscapeCloses);
         Scenario("slow clipboard", SlowClipboardDoesNotBlockCapture);
-        Scenario("click", ClickTakesWhatIsUnderIt);
+        Scenario("click", () => ClickTakesWhatIsUnderIt(mark: false));
         Scenario("drag", CtrlDragTakesTheArea);
         Scenario("window", SpaceTakesTheWindow);
         Scenario("shelf", ShelfShowsThePictures);
@@ -98,6 +98,7 @@ sealed partial class Check(string exe, string look)
         Scenario("busy window", BusyWindowStillCaptures);
         Scenario("locked clipboard", CaptureWithoutClipboard);
         Scenario("sources", OtherSourcesLand);
+        Scenario("mark selection", () => ClickTakesWhatIsUnderIt(mark: true));
         Scenario("shortcuts", ShortcutCanBeChanged);
         Scenario("relaunch", SecondLaunchShowsExistingShelf);
         Scenario("saved shelf", RestoreAndDragSeveral);
@@ -267,10 +268,19 @@ sealed partial class Check(string exe, string look)
             "Ctrl-click and drag delivers just the two selected photos");
     }
 
-    void ClickTakesWhatIsUnderIt()
+    void ClickTakesWhatIsUnderIt(bool mark)
     {
         var before = Ids();
         if (!OpenSelection()) return;
+        if (mark)
+        {
+            // The picker draws its own toolbar. Mark is one button left of Cancel.
+            var screen = Screen.FromPoint(card.At(0, 0));
+            var scale = Math.Min(card.PixelsPerPoint, screen.Bounds.Width / 714.0);
+            Mouse.Click(new Point(screen.Bounds.Left + screen.Bounds.Width / 2 + (int)(208 * scale),
+                screen.WorkingArea.Bottom - (int)(16 * card.PixelsPerPoint + 48 * scale)));
+            Pause(0.3);
+        }
         var badge = card.BadgeOnScreen;
         var middle = new Point(badge.X + badge.Width / 2, badge.Y + badge.Height / 2);
         Mouse.MoveTo(middle with { Y = middle.Y - 20 });
@@ -279,8 +289,15 @@ sealed partial class Check(string exe, string look)
         // Give the emulated CPU time to find the badge. Check the actual saved pixels below.
         Thread.Sleep(Emulated ? Deadline(4) : TimeSpan.FromSeconds(0.4));
         Mouse.Click();
+        if (mark)
+        {
+            Pause(0.3);
+            Drag(new Point(middle.X - 50, middle.Y - 12), new Point(middle.X - 15, middle.Y + 12));
+            Keyboard.Type(RETURN);
+        }
         var item = WaitForNew(before);
         if (!Expect(item is not null, "a click takes what is under it")) return;
+        if (mark) Expect(item is { Window: null, Marks: 1 }, "Enter keeps one mark on the selected area");
         Expect(File.Exists(item!.Url), "its file is there");
         var slack = 3 * card.PixelsPerPoint;
         Expect(Math.Abs((item.Width ?? 0) - badge.Width) <= slack && Math.Abs((item.Height ?? 0) - badge.Height) <= slack,

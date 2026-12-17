@@ -645,8 +645,7 @@ sealed class SelectionView
     }
 
     /// <summary>
-    /// A click without a drag takes what is highlighted. With Alt or Mark, it points at it: the
-    /// window around it is taken, with a box round the thing and its note ready to type.
+    /// Mark keeps the highlighted area for drawing. Alt+click alone marks the item in its window.
     /// </summary>
     void Click()
     {
@@ -664,7 +663,7 @@ sealed class SelectionView
         if (!State.MarksNext) AcceptedCorrection = target.Correction;
         if (target.Window?.Id is uint id && hovered is not null && Hwnd.Id(hovered.Handle) == id && (hovered.IsOrdinary || !State.Recording))
             Take(new WindowPick(id, hovered.Bounds));
-        else if (State.MarksNext && hovered is not null)
+        else if (State.MarksNext && !State.MarkChosen && hovered is not null)
             Take(new WindowPick(Hwnd.Id(hovered.Handle), hovered.Bounds), new SelectionState.Mark(target.Rect, target.CornerRadius));
         else
             Take(new AreaPick(target.Rect, target.Frame, target.Source?.Id));
