@@ -105,6 +105,7 @@ static class SettingsWindow
     static Window Create(string title, double width, double height, UIElement content, bool resizable)
     {
         var window = new Window { Title = title, Content = content, SystemBackdrop = Chrome.Backdrop() };
+        Chrome.MatchTitleBar(window);
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Snapario.ico");
         if (File.Exists(icon)) window.AppWindow.SetIcon(icon);
         var screen = Platform.Screen.UnderPointer();

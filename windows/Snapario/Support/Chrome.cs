@@ -42,13 +42,28 @@ static class Chrome
         DesktopAcrylicController.IsSupported() ? new DesktopAcrylicBackdrop() :
         MicaController.IsSupported() ? new MicaBackdrop() : null;
 
+    // The native caption can stay light even when the app is dark.
+    public static void MatchTitleBar(Window window)
+    {
+        if (window.Content is not FrameworkElement root) return;
+        var handle = window.Handle();
+        void Paint()
+        {
+            const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+            var dark = root.ActualTheme == ElementTheme.Dark ? 1 : 0;
+            Platform.Native.DwmSetWindowAttribute(handle, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
+        }
+        root.Loaded += (_, _) => Paint();
+        root.ActualThemeChanged += (_, _) => Paint();
+    }
+
     public static void Wash(FrameworkElement root)
     {
         void Paint()
         {
             var dark = root.ActualTheme == ElementTheme.Dark;
             var wash = dark
-                ? Gradient(Color.FromArgb(190, 43, 62, 83), Color.FromArgb(128, 24, 31, 47), Color.FromArgb(164, 47, 42, 69))
+                ? Gradient(Color.FromArgb(164, 49, 85, 127), Color.FromArgb(130, 13, 24, 47), Color.FromArgb(148, 61, 50, 105))
                 : Gradient(Color.FromArgb(172, 201, 230, 255), Color.FromArgb(108, 241, 249, 255), Color.FromArgb(164, 218, 216, 249));
             if (!DesktopAcrylicController.IsSupported() && !MicaController.IsSupported())
                 foreach (var stop in wash.GradientStops)
@@ -72,11 +87,11 @@ static class Chrome
     };
 
     public static Brush Rim(FrameworkElement on) => on.ActualTheme == ElementTheme.Dark
-        ? Gradient(Color.FromArgb(97, 238, 249, 255), Color.FromArgb(36, 211, 227, 255), Color.FromArgb(22, 185, 204, 241))
+        ? Gradient(Color.FromArgb(125, 238, 249, 255), Color.FromArgb(33, 180, 214, 255), Color.FromArgb(68, 195, 207, 255))
         : Gradient(Colors.White, Color.FromArgb(162, 255, 255, 255), Color.FromArgb(50, 93, 120, 166));
 
     public static Brush Frost(FrameworkElement on) => on.ActualTheme == ElementTheme.Dark
-        ? Gradient(Color.FromArgb(146, 70, 88, 112), Color.FromArgb(122, 57, 68, 87), Color.FromArgb(138, 41, 47, 67))
+        ? Gradient(Color.FromArgb(51, 185, 221, 255), Color.FromArgb(24, 151, 185, 238), Color.FromArgb(36, 137, 147, 222))
         : Gradient(Color.FromArgb(217, 255, 255, 255), Color.FromArgb(131, 255, 255, 255), Color.FromArgb(157, 241, 247, 255));
 
     public static Brush Accent(bool pressed = false, bool hovering = false)

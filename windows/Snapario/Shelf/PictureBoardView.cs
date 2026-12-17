@@ -74,6 +74,7 @@ sealed class PictureBoardView
         root.Children.Add(bar);
         area.SizeChanged += (_, _) => Fit();
         window.Content = root;
+        Chrome.MatchTitleBar(window);
         window.Closed += (_, _) => work?.Cancel();
 
         var screen = Screen.UnderPointer() ?? Screen.All()[0];

@@ -92,6 +92,7 @@ sealed class SetLooks : Window
             else if (e.Key == VirtualKey.Enter && e.OriginalSource is not Microsoft.UI.Xaml.Controls.TextBox) { e.Handled = true; Apply(); }
         };
         Content = root;
+        Chrome.MatchTitleBar(this);
 
         Closed += (_, _) => open.Remove(this);
         Place();

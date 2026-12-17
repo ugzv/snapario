@@ -97,6 +97,7 @@ sealed class EditorWindow : Window
         model.OnCropped = GoOn;
         content = new EditorContent(model, () => Close());
         Content = content;
+        Chrome.MatchTitleBar(this);
     }
 
     void GoOn(ShelfItem copy)

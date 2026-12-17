@@ -40,13 +40,13 @@ sealed class ShelfBackdrop : SystemBackdrop
         if (configuration is null || root is null) return;
         var dark = root.ActualTheme == ElementTheme.Dark;
         configuration.Theme = dark ? SystemBackdropTheme.Dark : SystemBackdropTheme.Light;
-        var fallback = dark ? Color.FromArgb(255, 30, 34, 44) : Color.FromArgb(255, 220, 228, 240);
+        var fallback = dark ? Color.FromArgb(255, 20, 28, 46) : Color.FromArgb(255, 220, 228, 240);
         if (controller is not null)
         {
             controller.FallbackColor = fallback;
-            controller.TintColor = dark ? Color.FromArgb(255, 20, 23, 31) : Color.FromArgb(255, 247, 250, 255);
-            controller.TintOpacity = dark ? 0.48f : 0.35f;
-            controller.LuminosityOpacity = dark ? 0.68f : 0.65f;
+            controller.TintColor = dark ? Color.FromArgb(255, 14, 23, 43) : Color.FromArgb(255, 247, 250, 255);
+            controller.TintOpacity = dark ? 0.36f : 0.35f;
+            controller.LuminosityOpacity = dark ? 0.60f : 0.65f;
         }
         else if (root is Panel host) host.Background = new SolidColorBrush(fallback);
     }
@@ -75,22 +75,29 @@ static class Glass
         return fill;
     }
 
-    public static Brush Surface() => Wash(0.65, 1,
-        (0, Ui.White(Ui.Dark ? 0.15 : 0.55)),
-        (0.32, Ui.Rgb(137, 187, 255, Ui.Dark ? 0.09 : 0.15)),
-        (0.68, Ui.Rgb(183, 166, 242, Ui.Dark ? 0.07 : 0.18)),
-        (1, Ui.Rgb(135, 206, 245, Ui.Dark ? 0.13 : 0.21)));
+    public static Brush Surface() => Ui.Dark
+        ? Wash(0.65, 1,
+            (0, Ui.Rgb(141, 197, 255, 0.26)),
+            (0.36, Ui.Rgb(19, 34, 61, 0.38)),
+            (0.72, Ui.Rgb(102, 83, 171, 0.19)),
+            (1, Ui.Rgb(69, 158, 200, 0.23)))
+        : Wash(0.65, 1,
+            (0, Ui.White(0.55)),
+            (0.32, Ui.Rgb(137, 187, 255, 0.15)),
+            (0.68, Ui.Rgb(183, 166, 242, 0.18)),
+            (1, Ui.Rgb(135, 206, 245, 0.21)));
 
     public static Brush Rim() => Wash(0.55, 1,
-        (0, Ui.White(Ui.Dark ? 0.54 : 0.98)), (0.36, Ui.White(Ui.Dark ? 0.16 : 0.56)),
-        (0.74, Ui.White(Ui.Dark ? 0.055 : 0.24)), (1, Ui.White(Ui.Dark ? 0.31 : 0.88)));
+        (0, Ui.White(Ui.Dark ? 0.66 : 0.98)), (0.36, Ui.White(Ui.Dark ? 0.21 : 0.56)),
+        (0.74, Ui.White(Ui.Dark ? 0.08 : 0.24)), (1, Ui.White(Ui.Dark ? 0.38 : 0.88)));
 
-    public static Brush Pane() => Wash(0.28, 1,
-        (0, Ui.White(Ui.Dark ? 0.115 : 0.53)), (1, Ui.White(Ui.Dark ? 0.045 : 0.27)));
+    public static Brush Pane() => Ui.Dark
+        ? Wash(0.28, 1, (0, Ui.Rgb(186, 218, 255, 0.18)), (1, Ui.Rgb(139, 158, 213, 0.055)))
+        : Wash(0.28, 1, (0, Ui.White(0.53)), (1, Ui.White(0.27)));
 
     public static Brush Button(bool hover) => Wash(0, 1,
-        (0, Ui.White((Ui.Dark ? 0.21 : 0.77) + (hover ? 0.18 : 0))),
-        (1, Ui.White((Ui.Dark ? 0.05 : 0.31) + (hover ? 0.21 : 0))));
+        (0, Ui.White((Ui.Dark ? 0.28 : 0.77) + (hover ? 0.18 : 0))),
+        (1, Ui.White((Ui.Dark ? 0.07 : 0.31) + (hover ? 0.21 : 0))));
 
     // The light follows the hand across the rim without tinting the screenshots.
     public static Border Reflection(Grid root)
