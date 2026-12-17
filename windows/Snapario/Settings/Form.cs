@@ -200,14 +200,14 @@ sealed class RowView
         help.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    public void SetFolder(string? path, string fallback)
+    public void SetFolder(string path, string? label)
     {
-        var name = path is null ? fallback : Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
+        var name = label ?? Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
         SetHelp(string.IsNullOrEmpty(name) ? path : name);
         help.TextWrapping = TextWrapping.NoWrap;
         help.TextTrimming = TextTrimming.CharacterEllipsis;
         ToolTipService.SetToolTip(help, path);
-        AutomationProperties.SetName(help, path ?? fallback);
+        AutomationProperties.SetName(help, path);
     }
 
     /// <summary>Moves the switch without calling for a change.</summary>

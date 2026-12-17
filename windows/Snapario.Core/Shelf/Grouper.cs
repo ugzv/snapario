@@ -263,14 +263,14 @@ public static class Grouper
     public const double UnusedLifetime = 7 * 24 * 60 * 60;
 
     /// <summary>
-    /// True when an item is old enough to clear: a day after its use, or a week after it
-    /// arrived when it was never used.
+    /// Smart cleanup uses separate lifetimes. A fixed period restarts on each use.
     /// </summary>
-    public static bool IsExpired(ShelfItem item, DateTimeOffset now)
+    public static bool IsExpired(ShelfItem item, DateTimeOffset now, int keepDays = 0)
     {
-        if (item.Pinned == true) return false;
-        if (item.UsedAt is not DateTimeOffset usedAt) return Seconds(now, item.CreatedAt) > UnusedLifetime;
-        return Seconds(now, usedAt) > UsedLifetime;
+        if (item.Pinned == true || keepDays == -1) return false;
+        var lifetime = keepDays is 7 or 30 or 90 ? TimeSpan.FromDays(keepDays).TotalSeconds
+            : item.UsedAt is null ? UnusedLifetime : UsedLifetime;
+        return Seconds(now, item.UsedAt ?? item.CreatedAt) > lifetime;
     }
 }
 

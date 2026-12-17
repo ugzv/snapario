@@ -11,6 +11,7 @@ nonisolated enum Setting {
     static let siteIcons = "downloadSiteIcons"
     static let opening = "shelfOpening"
     static let shelfDelay = "shelfDelay"
+    static let keepDays = "shelfKeepDays"
     static let flight = "captureFlight"
     static let snapEdges = "snapEdges"
     static let magnifier = "magnifier"

@@ -189,12 +189,14 @@ public enum Grouper {
     /// does not fill up with captures nobody came back for.
     public static let unusedLifetime: TimeInterval = 7 * 24 * 60 * 60
 
-    /// True when an item is old enough to clear: a day after its use, or a week after it
-    /// arrived when it was never used.
-    public static func isExpired(_ item: ShelfItem, now: Date) -> Bool {
-        if item.pinned == true { return false }
-        guard let usedAt = item.usedAt else { return now.timeIntervalSince(item.createdAt) > unusedLifetime }
-        return now.timeIntervalSince(usedAt) > usedLifetime
+    /// Smart cleanup uses separate lifetimes. A fixed period restarts on each use.
+    public static func isExpired(_ item: ShelfItem, now: Date, keepDays: Int = 0) -> Bool {
+        if item.pinned == true || keepDays == -1 { return false }
+        let lifetime: TimeInterval = switch keepDays {
+        case 7, 30, 90: TimeInterval(keepDays) * 86_400
+        default: item.usedAt == nil ? unusedLifetime : usedLifetime
+        }
+        return now.timeIntervalSince(item.usedAt ?? item.createdAt) > lifetime
     }
 }
 

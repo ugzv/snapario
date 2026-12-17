@@ -10,23 +10,28 @@ struct CaptureSettings: View {
     @AppStorage(Setting.recordingLimit) private var limit = Recorder.Limit.twoMinutes
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var destination: URL {
+        folder.map { URL(fileURLWithPath: $0, isDirectory: true) } ?? ShelfDisk.captures
+    }
+
     var body: some View {
         Section {
             LabeledContent {
+                Button("Show in Finder", systemImage: "folder") {
+                    NSWorkspace.shared.activateFileViewerSelecting([destination])
+                }
+                .labelStyle(.iconOnly)
+                .help("Show in Finder")
                 if folder != nil {
                     Button("Stop Saving Copies") { folder = nil }
                 }
                 Button("Choose Folder…") { choosing = true }
             } label: {
                 Text("Save to")
-                if let folder {
-                    Text((folder as NSString).lastPathComponent)
-                        .lineLimit(1).truncationMode(.middle)
-                        .help(folder)
-                        .accessibilityLabel(Text(folder))
-                } else {
-                    Text("Shelf only")
-                }
+                Text(folder == nil ? "Snapario › Captures" : destination.lastPathComponent)
+                    .lineLimit(1).truncationMode(.middle)
+                    .help(destination.path)
+                    .accessibilityLabel(Text(destination.path))
             }
             .fileImporter(isPresented: $choosing, allowedContentTypes: [.folder]) { result in
                 if case .success(let picked) = result { folder = picked.path }
@@ -34,7 +39,9 @@ struct CaptureSettings: View {
         } header: {
             Text("Screenshots")
         } footer: {
-            Text("Keep a PNG of each new screenshot. Later edits and clearing the shelf leave saved copies unchanged.")
+            Text(folder == nil
+                 ? "The shelf keeps the originals. Choose a folder to also save a PNG of each new screenshot."
+                 : "Shelf edits and cleanup leave saved PNGs unchanged.")
         }
 
         Section("Selecting") {

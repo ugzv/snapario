@@ -109,6 +109,31 @@ func duplicates(name: String, a: ShelfItem, b: ShelfItem, expected: Bool) {
     #expect(Grouper.isExpired(item(at: 0, usedAt: 5), now: later))
 }
 
+@Test(arguments: [7, 30, 90])
+func fixedRetentionCountsFromCreationOrLastUseAndSparesPins(_ days: Int) {
+    let deadline = start + TimeInterval(days * 86_400)
+    for var capture in [item(at: 0), item(at: -100, usedAt: 0)] {
+        #expect(!Grouper.isExpired(capture, now: deadline, keepDays: days))
+        #expect(Grouper.isExpired(capture, now: deadline + 1, keepDays: days))
+        capture.pinned = true
+        #expect(!Grouper.isExpired(capture, now: deadline + 1, keepDays: days))
+    }
+}
+
+@Test func disablingExpiryKeepsOldUsedAndUnusedCaptures() {
+    let later = start + 365 * 86_400
+    #expect(!Grouper.isExpired(item(at: 0), now: later, keepDays: -1))
+    #expect(!Grouper.isExpired(item(at: 0, usedAt: 5), now: later, keepDays: -1))
+}
+
+@Test(arguments: [0, -2, 14])
+func smartAndUnknownSettingsKeepSeparateLifetimes(_ days: Int) {
+    let later = start + Grouper.usedLifetime + 1
+    #expect(Grouper.isExpired(item(at: 0, usedAt: 0), now: later, keepDays: days))
+    #expect(!Grouper.isExpired(item(at: 0), now: later, keepDays: days))
+    #expect(Grouper.isExpired(item(at: 0), now: start + Grouper.unusedLifetime + 1, keepDays: days))
+}
+
 @Test func relatedAppsStayTogetherButDistinctProjectsSplitAfterAPause() {
     var a = shot(0), b = shot(35, "Xcode"), c = shot(68, "Xcode")
     a.project = "North"

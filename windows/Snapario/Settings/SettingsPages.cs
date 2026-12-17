@@ -81,10 +81,7 @@ static class SettingsPages
     public static UIElement Capture()
     {
         var page = new PageView("Capture");
-        var screenshots = new Section("Screenshots");
-        screenshots.Add(ScreenshotFolder());
-        screenshots.AddNote("Keep a PNG of each new screenshot. Later edits and clearing the shelf leave saved copies unchanged.");
-        page.Add(screenshots.Root);
+        page.Add(ScreenshotFolder());
 
         var selecting = new Section("Selecting");
         selecting.Add(Form.SettingSwitch(Setting.SnapEdges, "Snap to edges",
@@ -103,19 +100,34 @@ static class SettingsPages
         return page;
     }
 
-    static RowView ScreenshotFolder()
+    static UIElement ScreenshotFolder()
     {
+        var screenshots = new Section("Screenshots");
+        var note = screenshots.AddNote("");
+        var reveal = new Button { Content = new FontIcon { Glyph = "\uE8B7", FontSize = 16 } };
+        AutomationProperties.SetName(reveal, "Show in Explorer");
+        ToolTipService.SetToolTip(reveal, "Show in Explorer");
         var stop = new Button { Content = "Stop Saving Copies" };
         var choose = new Button { Content = "Choose Folder…" };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        buttons.Children.Add(reveal);
         buttons.Children.Add(stop);
         buttons.Children.Add(choose);
         var row = new RowView("Save to", null, buttons);
         void ShowFolder(string? path)
         {
-            row.SetFolder(path, "Shelf only");
+            row.SetFolder(path ?? Store.Disk.Captures, path is null ? "SnaparioData › Captures" : null);
             stop.Visibility = path is null ? Visibility.Collapsed : Visibility.Visible;
+            note.Text = path is null
+                ? "The shelf keeps the originals. Choose a folder to also save a PNG of each new screenshot."
+                : "Shelf edits and cleanup leave saved PNGs unchanged.";
         }
+        reveal.Click += (_, _) =>
+        {
+            var path = Setting.Get<string>(Setting.ScreenshotFolder) ?? Store.Disk.Captures;
+            if (Directory.Exists(path)) Snapario.Shelf.ItemMenu.ShowInExplorer([path]);
+            else note.Text = "This folder is unavailable. Choose another folder or reconnect the drive.";
+        };
         stop.Click += (_, _) =>
         {
             Setting.Set<string>(Setting.ScreenshotFolder, null);
@@ -128,7 +140,8 @@ static class SettingsPages
             ShowFolder(path);
         };
         ShowFolder(Setting.Get<string>(Setting.ScreenshotFolder));
-        return row;
+        screenshots.Add(row);
+        return screenshots.Root;
     }
 
     // Shelf
@@ -144,6 +157,17 @@ static class SettingsPages
         sources.Add(Form.SettingSwitch(Setting.Downloads, "Downloads", "Show new files from Downloads without moving them."));
         sources.AddNote("Turning a source off keeps existing items. Turning it back on adds only new items.");
         page.Add(sources.Root);
+
+        var cleanup = new Section("Automatic cleanup");
+        var choices = new (string, int)[] { ("Smart", 0), ("After 7 days", 7), ("After 30 days", 30), ("After 90 days", 90), ("Never", -1) };
+        var days = Setting.Get<int>(SettingKeys.KeepDays);
+        var note = cleanup.AddNote(CleanupNote(days));
+        cleanup.Add(Form.Choice("Remove from shelf", null, choices, days, value =>
+        {
+            Setting.Set(SettingKeys.KeepDays, value);
+            note.Text = CleanupNote(value);
+        }));
+        page.Add(cleanup.Root);
 
         var opening = new Section("Opening and hiding");
         var modes = new (string, string)[]
@@ -189,10 +213,17 @@ static class SettingsPages
                 if (on) Store.SuggestTask();
                 else Store.DismissTask();
             }));
-        names.AddNote("Snapario deletes its captures and clipboard images a day after use. Unused ones go to the Recycle Bin after a week. " +
-            "Pin a set to keep it. Files in other folders stay put.");
         page.Add(names.Root);
         return page;
+    }
+
+    static string CleanupNote(int days)
+    {
+        if (days == -1) return "Items stay on the shelf until you remove them.";
+        var timing = days == 0
+            ? "Snapario deletes used originals a day after last use and moves unused ones to the Recycle Bin after a week."
+            : "Time starts when an item arrives and resets on use. Snapario deletes used originals and moves unused ones to the Recycle Bin.";
+        return timing + " Pinned items and files in other folders stay put.";
     }
 
     /// <summary>The shelf remembers where it was dragged to. The shelf's port gives the window the means to ask.</summary>

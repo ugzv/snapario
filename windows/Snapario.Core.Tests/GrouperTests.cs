@@ -140,6 +140,41 @@ public class GrouperTests
         Assert.True(Grouper.IsExpired(Item(0, usedAt: 5), later));
     }
 
+    [Theory]
+    [InlineData(7)]
+    [InlineData(30)]
+    [InlineData(90)]
+    public void FixedRetentionCountsFromCreationOrLastUseAndSparesPins(int days)
+    {
+        var deadline = Start.AddDays(days);
+        foreach (var capture in new[] { Item(0), Item(-100, usedAt: 0) })
+        {
+            Assert.False(Grouper.IsExpired(capture, deadline, keepDays: days));
+            Assert.True(Grouper.IsExpired(capture, deadline.AddSeconds(1), keepDays: days));
+            Assert.False(Grouper.IsExpired(capture with { Pinned = true }, deadline.AddSeconds(1), keepDays: days));
+        }
+    }
+
+    [Fact]
+    public void DisablingExpiryKeepsOldUsedAndUnusedCaptures()
+    {
+        var later = Start.AddDays(365);
+        Assert.False(Grouper.IsExpired(Item(0), later, keepDays: -1));
+        Assert.False(Grouper.IsExpired(Item(0, usedAt: 5), later, keepDays: -1));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-2)]
+    [InlineData(14)]
+    public void SmartAndUnknownSettingsKeepSeparateLifetimes(int days)
+    {
+        var later = Start.AddSeconds(Grouper.UsedLifetime + 1);
+        Assert.True(Grouper.IsExpired(Item(0, usedAt: 0), later, keepDays: days));
+        Assert.False(Grouper.IsExpired(Item(0), later, keepDays: days));
+        Assert.True(Grouper.IsExpired(Item(0), Start.AddSeconds(Grouper.UnusedLifetime + 1), keepDays: days));
+    }
+
     [Fact]
     public void RelatedAppsStayTogetherButDistinctProjectsSplitAfterAPause()
     {

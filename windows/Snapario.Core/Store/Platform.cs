@@ -111,6 +111,7 @@ public interface ISettings
 /// <summary>The names the store reads its settings under. They match the Mac's.</summary>
 public static class SettingKeys
 {
+    public const string KeepDays = "shelfKeepDays";
     public const string NameImages = "nameImages";
     public const string SuggestTasks = "suggestTasks";
     public const string ProjectFolders = "projectFolders";

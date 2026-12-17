@@ -282,8 +282,9 @@ final class ShelfStore {
     /// never used goes to the Trash, since nobody chose to let it go; a used one is deleted.
     func purge() {
         let now = Date()
+        let keepDays = UserDefaults.standard.integer(forKey: Setting.keepDays)
         let stale = items.filter {
-            Grouper.isExpired($0, now: now) || !FileManager.default.fileExists(atPath: $0.url.path)
+            Grouper.isExpired($0, now: now, keepDays: keepDays) || !FileManager.default.fileExists(atPath: $0.url.path)
         }
         let unused = stale.filter { $0.usedAt == nil }.map(\.id)
         if !unused.isEmpty { remove(unused) }

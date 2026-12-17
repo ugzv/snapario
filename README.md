@@ -18,4 +18,8 @@ Snapario keeps screenshots and screen recordings on a small shelf at the edge of
 
 To keep a PNG of every new Snapario screenshot, go to **Settings → Capture → Screenshots → Choose Folder**. Each copy includes marks and privacy covers applied during capture. Later edits and clearing the shelf leave the file alone. Choose **Stop Saving Copies** to go back to the shelf only.
 
+Hover over the folder name to see its full path. Click the folder icon to find it in Finder or Explorer. The default Captures folder contains the shelf’s originals, before marks and privacy covers.
+
+Under **Settings → Shelf → Automatic cleanup**, Smart deletes used originals a day after last use and moves unused ones to the Trash or Recycle Bin after a week. You can instead choose 7, 30, or 90 days since arrival or last use, or Never. Cleanup skips pinned items and leaves files in other folders alone.
+
 [Shortcuts](https://snapario.com/#keys) · [Coding agents](https://snapario.com/#developers) · [Privacy](https://snapario.com/privacy) · [Release notes](https://snapario.com/release-notes) · [Build from source](DEVELOPING.md)

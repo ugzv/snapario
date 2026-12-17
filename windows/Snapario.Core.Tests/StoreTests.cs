@@ -114,6 +114,26 @@ public class StoreTests
     });
 
     [Fact]
+    public Task PurgeHonorsTheChosenLifetimeAndProtectsPinsAndOriginalFiles() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        f.Settings.SetInt(SettingKeys.KeepDays, 30);
+        var now = DateTimeOffset.Now;
+        var used = f.Add(store, "used", at: now.AddDays(-40), tweak: (ref ShelfItem i) => i.UsedAt = now.AddDays(-29));
+        var pinned = f.Add(store, "pinned", at: now.AddDays(-35), tweak: (ref ShelfItem i) => i.Pinned = true);
+        var download = f.Add(store, "download", ShelfItem.Sources.Downloads, now.AddDays(-31), owned: false);
+        var old = f.Add(store, "old", at: now.AddDays(-32));
+
+        store.Purge();
+        await store.Idle();
+        Assert.Equal(new[] { used.Id, pinned.Id }.Order(), store.Items.Select(i => i.Id).Order());
+        Assert.Equal(new[] { old.Url }, f.Trash.Trashed);
+        Assert.True(File.Exists(used.Url));
+        Assert.True(File.Exists(pinned.Url));
+        Assert.True(File.Exists(download.Url));
+    });
+
+    [Fact]
     public Task ClearUsedKeepsWhatIsPinned() => StoreFixture.Run(f =>
     {
         var store = f.Open();

@@ -10,6 +10,7 @@ struct ShelfSettings: View {
     @AppStorage(Setting.nameImages) private var nameImages = true
     @AppStorage(Setting.opening) private var opening = ShelfOpening.all
     @AppStorage(Setting.shelfDelay) private var delay = ShelfTimeout.Delay.normal
+    @AppStorage(Setting.keepDays) private var keepDays = 0
     @AppStorage(Setting.flight) private var flight = true
     @AppStorage(Setting.suggestTasks) private var suggest = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -35,6 +36,21 @@ struct ShelfSettings: View {
             Text("Turning a source off keeps existing items. Turning it back on adds only new items.")
         }
         .onChange(of: [screenshots, clipboard, downloads]) { updateSources() }
+
+        Section {
+            Picker("Remove from shelf", selection: $keepDays) {
+                Text("Smart").tag(0)
+                ForEach([7, 30, 90], id: \.self) { days in
+                    Text("After \(days) days").tag(days)
+                }
+                Text("Never").tag(-1)
+            }
+            .tint(.secondary)
+        } header: {
+            Text("Automatic cleanup")
+        } footer: {
+            Text(cleanupNote)
+        }
 
         Section {
             Picker("Open the shelf", selection: $opening) {
@@ -92,8 +108,14 @@ struct ShelfSettings: View {
             }
         } header: {
             Text("Names and sets")
-        } footer: {
-            Text("Snapario deletes its captures and clipboard images a day after use. Unused ones go to the Trash after a week. Pin a set to keep it. Files in other folders stay put.")
         }
+    }
+
+    private var cleanupNote: String {
+        if keepDays == -1 { return "Items stay on the shelf until you remove them." }
+        let timing = keepDays == 0
+            ? "Snapario deletes used originals a day after last use and moves unused ones to the Trash after a week."
+            : "Time starts when an item arrives and resets on use. Snapario deletes used originals and moves unused ones to the Trash."
+        return timing + " Pinned items and files in other folders stay put."
     }
 }

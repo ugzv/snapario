@@ -457,7 +457,8 @@ public sealed partial class ShelfStore
     public void Purge()
     {
         var now = DateTimeOffset.Now;
-        var stale = items.Where(i => Grouper.IsExpired(i, now) || !File.Exists(i.Url)).ToList();
+        var keepDays = settings.GetInt(SettingKeys.KeepDays);
+        var stale = items.Where(i => Grouper.IsExpired(i, now, keepDays) || !File.Exists(i.Url)).ToList();
         var unused = stale.Where(i => i.UsedAt is null).Select(i => i.Id).ToList();
         if (unused.Count != 0) Remove(unused);
         var used = stale.Where(i => i.UsedAt is not null).Select(i => i.Id).ToList();
