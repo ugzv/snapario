@@ -135,8 +135,10 @@ Rules:
 `windows-release.yml` signs in its `sign` job, the only job that sees the signing account. That
 job runs on Linux in the `release` environment, which GitHub allows only from `main`. Its secrets
 are the Azure app's tenant, client ID and client secret, and the Artifact Signing endpoint,
-account and certificate profile (Futuristica d.o.o.). The client secret expires: when signing
-fails with an Azure authentication error, make a new one and set `AZURE_CLIENT_SECRET` again.
+account and certificate profile (Futuristica d.o.o.). The client secret expires on 8 November
+2028. Before then, make a new one in Azure, save it in Bitwarden and set `AZURE_CLIENT_SECRET`
+again. A federated credential for this repository's `release` environment would remove the
+secret altogether.
 
 `vpk [win] pack --signTemplate` calls `windows/sign.py` once for every binary in the package.
 It signs Snapario's own files, the updater and Setup with [Jsign](https://ebourg.github.io/jsign/),
