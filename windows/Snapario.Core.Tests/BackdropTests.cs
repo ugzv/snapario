@@ -69,8 +69,7 @@ public class BackdropTests
     [InlineData(true, Backdrop.MostSheets)]
     public void BackdropsStayColourfulAndBrightForEveryHue(bool deep, int room)
     {
-        // The odd steps hold the hues that come closest to each limit.
-        for (var step = 1; step < 18; step += 2)
+        for (var step = 0; step < 18; step++)
         {
             var rgb = Tint.Linear(new Tint(0.7, 0.1, step / 18.0).Shown.Lab);
             var color = Enumerable.Range(0, 3).Select(i => (byte)(255 * Math.Pow(Math.Min(1, Math.Max(0, rgb[i])), 1 / 2.2))).Append((byte)255).ToArray();

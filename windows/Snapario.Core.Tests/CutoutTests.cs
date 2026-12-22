@@ -267,6 +267,7 @@ public class CutoutTests
         var cut = frame.ExportCutout(Badge(extra: false))!.Value;
         Assert.Equal(bounds, cut.Rect);
         Assert.Null(frame.ExportCutout(Badge(extra: true)));
+        Assert.Null(new CaptureFrame().ExportCutout(Badge(extra: false)));
         var image = frame.SelectionCutout(Badge(extra: false))!.Value.Image;
         Assert.Equal(cut.Image.Pixels, frame.ExportCutout(image)!.Value.Image.Pixels);
         Assert.True(Alpha(image, 18, 90) == 0 && Alpha(image, 130, 160) == 0);

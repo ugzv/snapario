@@ -44,8 +44,7 @@ private let white: [UInt8] = [255, 255, 255, 255], ink: [UInt8] = [16, 18, 24, 2
 /// Orange captures used to get brown edges, yellow ones khaki and white ones a smear of near black.
 @Test(arguments: [false, true], [1, Backdrop.mostSheets])
 func backdropsStayColourfulAndBrightForEveryHue(deep: Bool, room: Int) {
-    // The odd steps hold the hues that come closest to each limit.
-    for step in stride(from: 1, to: 18, by: 2) {
+    for step in 0..<18 {
         let rgb = Tint.linear(Tint(lightness: 0.7, chroma: 0.1, hue: Double(step) / 18).shown.lab)
         let color = (0..<3).map { UInt8(255 * pow(min(1, max(0, rgb[$0])), 1 / 2.2)) } + [255]
         for palette in [subject(color, white, busy: false), subject(color, ink, busy: false), subject(color, white, busy: true)] {
