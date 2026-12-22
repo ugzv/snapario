@@ -203,47 +203,22 @@ public class PictureTests : IDisposable
     [Fact]
     public void ExportKeepsTheSizeInPointsOfAShrunkenRetinaCapture()
     {
-        var big = PixelImage.Draw(2400, 1200, c => c.Clear(SKColors.White));
+        var png = PixelImage.Draw(2400, 1200, c => c.Clear(SKColors.White)).Encoded(ImageFormat.Png)!;
         var file = folder.Combine("retina.png");
-        File.WriteAllBytes(file, WithDensity(big.Encoded(ImageFormat.Png)!, 5669));
+        // It goes after the header, which is always 33 bytes. Nothing checks the four at its end.
+        File.WriteAllBytes(file, [.. png[..33], .. Density(5669), 0, 0, 0, 0, .. png[33..]]);
         var item = new ShelfItem(file, ShelfItem.Kinds.Image, ShelfItem.Sources.Snapario, DateTimeOffset.Now, "Safari", 2400, 1200);
         var options = new Annotator.Options(context: false, shrink: true);
-        var made = Annotator.Export(item, options, folder.Combine("out"))!;
-        var image = PixelImage.Decode(File.ReadAllBytes(made))!;
-        Assert.Equal(2000, image.Width);
-        Assert.Equal(Math.Round(5669 * 2000.0 / 2400), DensityOf(File.ReadAllBytes(made)));
+        var made = File.ReadAllBytes(Annotator.Export(item, options, folder.Combine("out"))!);
+        Assert.Equal(2000, PixelImage.Decode(made)!.Width);
+        Assert.NotEqual(-1, made.AsSpan().IndexOf(Density(5669 * 2000 / 2400)));
     }
 
-    static byte[] WithDensity(byte[] png, uint perMetre)
+    /// <summary>The start of the chunk that says how many pixels go to a metre.</summary>
+    static byte[] Density(uint perMetre)
     {
-        var body = new byte[9];
-        for (var i = 0; i < 2; i++)
-            (body[i * 4], body[i * 4 + 1], body[i * 4 + 2], body[i * 4 + 3]) = ((byte)(perMetre >> 24), (byte)(perMetre >> 16), (byte)(perMetre >> 8), (byte)perMetre);
-        body[8] = 1;
-        var typed = System.Text.Encoding.ASCII.GetBytes("pHYs").Concat(body).ToArray();
-        var crc = 0xFFFFFFFFu;
-        foreach (var b in typed)
-        {
-            crc ^= b;
-            for (var bit = 0; bit < 8; bit++) crc = (crc & 1) != 0 ? crc >> 1 ^ 0xEDB88320u : crc >> 1;
-        }
-        crc = ~crc;
-        byte[] Big(uint v) => [(byte)(v >> 24), (byte)(v >> 16), (byte)(v >> 8), (byte)v];
-        var chunk = Big(9).Concat(typed).Concat(Big(crc)).ToArray();
-        return png.Take(33).Concat(chunk).Concat(png.Skip(33)).ToArray();
-    }
-
-    static double DensityOf(byte[] png)
-    {
-        var at = 8;
-        while (at + 12 <= png.Length)
-        {
-            var length = png[at] << 24 | png[at + 1] << 16 | png[at + 2] << 8 | png[at + 3];
-            if (System.Text.Encoding.ASCII.GetString(png, at + 4, 4) == "pHYs")
-                return png[at + 8] << 24 | png[at + 9] << 16 | png[at + 10] << 8 | png[at + 11];
-            at += 12 + length;
-        }
-        return -1;
+        byte[] size = [(byte)(perMetre >> 24), (byte)(perMetre >> 16), (byte)(perMetre >> 8), (byte)perMetre];
+        return [0, 0, 0, 9, .. "pHYs"u8, .. size, .. size, 1];
     }
 
     [Fact]

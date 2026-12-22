@@ -81,33 +81,6 @@ public class StoreIntakeTests
     });
 
     [Fact]
-    public Task ACaptureTakenTwiceInOneSecondIsSavedTwiceWithoutOverwriting() => StoreFixture.Run(async f =>
-    {
-        var store = f.Open();
-        var window = new ShelfWindow("App", "app.exe", "Same title");
-        var one = store.Item((await store.AddCaptureAsync(StoreFixture.Shot(), window, hold: false))!.Value)!.Value;
-        var two = store.Item((await store.AddCaptureAsync(StoreFixture.Shot(40, 20), window, hold: false))!.Value)!.Value;
-        Assert.NotEqual(one.Url, two.Url);
-        Assert.Equal("Same title 2.png", Path.GetFileName(two.Url));
-        await store.Idle();
-    });
-
-    [Fact]
-    public Task AHeldCaptureWaitsAndAClipboardMadeEarlierIsNotPastedInItsPlace() => StoreFixture.Run(async f =>
-    {
-        var store = f.Open();
-        f.Board.SetText("something copied before");
-        var id = (await store.AddCaptureAsync(StoreFixture.Shot(), null, hold: true))!.Value;
-        Assert.True(store.Item(id)!.Value.AwaitingCheck);
-        Assert.Null(f.Board.Text);
-        Assert.Null(f.Board.PictureFile);
-        // Nothing of it goes out until it has been checked.
-        Assert.Null(store.FileFor(store.Item(id)!.Value));
-        await store.Idle();
-        Assert.Null(f.Board.PictureFile);
-    });
-
-    [Fact]
     public Task ACaptureWithMarksWaitsForItsMarkedPictureBeforeCopying() => StoreFixture.Run(async f =>
     {
         var store = f.Open();

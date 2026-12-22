@@ -35,34 +35,36 @@ public class PictureBoardTests : IDisposable
         Assert.Equal(3072, result.Image.Width);
     }
 
+    (ShelfItem White, ShelfItem Black) Two() =>
+        (folder.Item(Pictures.Flat(100, 50, SKColors.White), "one"), folder.Item(Pictures.Flat(60, 80, SKColors.Black), "two"));
+
+    static PixelImage? Rendered(PictureBoard.Modes mode, PictureBoard.Papers paper, ShelfItem[] items, CancellationToken cancel = default) =>
+        PictureBoard.Render(new PictureBoard.Request(items, mode, 10, paper), cancel)?.Image;
+
     [Fact]
-    public void TwoReadyPicturesAreNeededAndModesOtherThanSliderLaySeveralOut()
+    public void NothingIsMadeFromOnePictureOneBeingCheckedThreeToCompareOrAfterCancelling()
     {
-        var one = folder.Item(Pictures.Flat(100, 50, SKColors.White), "one");
-        var two = folder.Item(Pictures.Flat(60, 80, SKColors.Black), "two");
-        Assert.False(PictureBoard.Available([one]));
-        Assert.True(PictureBoard.Available([one, two]));
+        var (one, two) = Two();
         var waiting = two;
         waiting.AwaitingCheck = true;
+        Assert.True(PictureBoard.Available([one, two]));
+        Assert.False(PictureBoard.Available([one]));
         Assert.False(PictureBoard.Available([one, waiting]));
-        Assert.Null(PictureBoard.Render(new PictureBoard.Request([one, waiting], PictureBoard.Modes.Row, 10, PictureBoard.Papers.Light)));
+        Assert.Null(Rendered(PictureBoard.Modes.Row, PictureBoard.Papers.Light, [one, waiting]));
+        Assert.Null(Rendered(PictureBoard.Modes.Wipe, PictureBoard.Papers.Light, [one, two, one]));
+        Assert.Null(Rendered(PictureBoard.Modes.Grid, PictureBoard.Papers.Dark, [one, two], new CancellationToken(canceled: true)));
+    }
 
+    [Fact]
+    public void ARowLaysEachPictureInItsOwnPlaceFromTheTopLeft()
+    {
+        var (one, two) = Two();
         var plan = PicturePlan.Create([new Size(100, 50), new Size(60, 80)], PicturePlan.Styles.Row, 10)!.Value;
-        var row = PictureBoard.Render(new PictureBoard.Request([one, two], PictureBoard.Modes.Row, 10, PictureBoard.Papers.Light))!.Image;
-        Assert.Equal((int)plan.Size.Width, row.Width);
-        Assert.Equal((int)plan.Size.Height, row.Height);
-        // Each lies in its own place on the paper, from the top left.
-        var first = plan.Frames[0];
-        Assert.Equal(SKColors.White, Pictures.At(row, (int)first.MidX, (int)first.MidY));
-        var second = plan.Frames[1];
-        Assert.Equal(SKColors.Black, Pictures.At(row, (int)second.MidX, (int)second.MidY));
-        Assert.Equal(0, PictureBoard.Render(new PictureBoard.Request([one, two], PictureBoard.Modes.Column, 10, PictureBoard.Papers.Clear))!.Image.Pixels[3]);
-        // Three or more cannot be compared two by two.
-        Assert.Null(PictureBoard.Render(new PictureBoard.Request([one, two, one], PictureBoard.Modes.Wipe, 10, PictureBoard.Papers.Light)));
-        // A cancelled render makes nothing.
-        using var cancelled = new CancellationTokenSource();
-        cancelled.Cancel();
-        Assert.Null(PictureBoard.Render(new PictureBoard.Request([one, two], PictureBoard.Modes.Grid, 10, PictureBoard.Papers.Dark), cancelled.Token));
+        var row = Rendered(PictureBoard.Modes.Row, PictureBoard.Papers.Light, [one, two])!;
+        Assert.Equal(((int)plan.Size.Width, (int)plan.Size.Height), (row.Width, row.Height));
+        Assert.Equal(SKColors.White, Pictures.At(row, (int)plan.Frames[0].MidX, (int)plan.Frames[0].MidY));
+        Assert.Equal(SKColors.Black, Pictures.At(row, (int)plan.Frames[1].MidX, (int)plan.Frames[1].MidY));
+        Assert.Equal(0, Rendered(PictureBoard.Modes.Column, PictureBoard.Papers.Clear, [one, two])!.Pixels[3]);
     }
 
     [Fact]

@@ -8,6 +8,13 @@ public class CutoutTests
     /// <summary>The picture's alpha at a pixel.</summary>
     static byte Alpha(PixelImage image, int x, int y) => image.Pixels[(y * image.Width + x) * 4 + 3];
 
+    static IEnumerable<byte> Alphas(PixelImage image) => image.Pixels.Where((_, i) => i % 4 == 3);
+
+    static byte[] Colour(PixelImage image, int x, int y) => image.Pixels.AsSpan((y * image.Width + x) * 4, 4).ToArray();
+
+    static IEnumerable<(int X, int Y)> Corners(PixelImage image) =>
+        [(0, 0), (image.Width - 1, 0), (0, image.Height - 1), (image.Width - 1, image.Height - 1)];
+
     static byte Red(PixelImage image, int x, int y) => image.Pixels[(y * image.Width + x) * 4];
 
     [Fact]
@@ -59,8 +66,7 @@ public class CutoutTests
                 var cut = frame.ExportCutout(image)!.Value;
                 Assert.Equal(bounds, cut.Rect);
                 Assert.Equal(radius > 0 ? 0 : 255, Alpha(cut.Image, 0, 0));
-                var white = (100 * cut.Image.Width + 100) * 4;
-                Assert.True(Enumerable.Range(0, 4).All(i => cut.Image.Pixels[white + i] == 255));
+                Assert.Equal([255, 255, 255, 255], Colour(cut.Image, 100, 100));
                 Assert.Null(frame.ExportCutout(Photo(radius, mark: true)));
                 Assert.Null(frame.SelectionCutout(image));
             }
@@ -78,10 +84,7 @@ public class CutoutTests
             pen.FillRounded(new Rect(0, 0, 601, 302), 12);
         });
         var cut = new CaptureFrame(Backgrounds.Adaptive).ExportCutout(image)!.Value;
-        foreach (var x in new[] { 0, image.Width - 1 })
-        {
-            foreach (var y in new[] { 0, image.Height - 1 }) Assert.Equal(0, Alpha(cut.Image, x, y));
-        }
+        Assert.All(Corners(cut.Image), corner => Assert.Equal(0, Alpha(cut.Image, corner.X, corner.Y)));
     }
 
     [Fact]
@@ -96,25 +99,15 @@ public class CutoutTests
             pen.FillRounded(bounds.Inset(2, 2), 10);
         });
         var cut = new CaptureFrame(Backgrounds.Adaptive).ExportCutout(image)!.Value.Image;
-        var pixels = cut.Pixels;
-        var border = (cut.Width + 10) * 4;
-        Assert.Equal(255, pixels[border + 3]);
-        Assert.Equal(pixels[100 * 4], pixels[border]);
+        Assert.Equal(255, Alpha(cut, 10, 1));
+        Assert.Equal(Red(cut, 100, 0), Red(cut, 10, 1));
         // A drag ended one pixel early on the right and two early at the bottom.
         var tight = image.Cropping(new Rect(0, 0, 599, 298))!;
         var restored = new CaptureFrame(Backgrounds.Adaptive).ExportCutout(tight)!.Value.Image;
-        Assert.True(restored.Width == image.Width && restored.Height == image.Height);
-        var result = restored.Pixels;
-        for (var y = 0; y < image.Height; y++)
-        {
-            var start = y * restored.Width * 4;
-            Assert.True(Enumerable.Range(0, image.Width).All(x => result[start + x * 4 + 3] == pixels[y * cut.Width * 4 + x * 4 + 3]));
-        }
+        Assert.Equal(image.Size, restored.Size);
+        Assert.Equal(Alphas(cut), Alphas(restored));
         foreach (var (x, y) in new[] { (0, 100), (100, 0), (599, 100), (100, 299), (598, 100), (100, 298), (100, 297) })
-        {
-            var i = (y * restored.Width + x) * 4;
-            Assert.True(Enumerable.Range(0, 4).All(c => result[i + c] == pixels[i + c]), $"pixel {x},{y}");
-        }
+            Assert.Equal(Colour(cut, x, y), Colour(restored, x, y));
     }
 
     [Fact]
@@ -214,10 +207,7 @@ public class CutoutTests
         var edge = Enumerable.Range(0, 24).First(x => Alpha(cut, x, 6) >= 1 && Alpha(cut, x, 6) <= 254);
         Assert.True(Red(cut, edge, 6) < Alpha(cut, edge, 6) / 2);
         // Along a near-horizontal arc, one row can contain many blended pixels.
-        for (var x = 0; x < 24; x++)
-        {
-            if (Alpha(cut, x, 0) > 10) Assert.True(Red(cut, x, 0) < Alpha(cut, x, 0) / 2);
-        }
+        Assert.All(Enumerable.Range(0, 24).Where(x => Alpha(cut, x, 0) > 10), x => Assert.True(Red(cut, x, 0) < Alpha(cut, x, 0) / 2));
         Assert.Null(frame.SelectionCutout(Pick(0)));
         Assert.Null(frame.SelectionCutout(Pick(24, badge: true)));
         Assert.Null(new CaptureFrame().SelectionCutout(Pick(24)));
@@ -230,77 +220,59 @@ public class CutoutTests
         var frame = new CaptureFrame(Backgrounds.Adaptive);
         double Radius(PixelImage image) => frame.Radius(image.Height, image);
         Assert.True(Radius(plain) > 0);
-        foreach (var x in new[] { 0, plain.Width - 1 })
+        foreach (var (x, y) in Corners(plain))
         {
-            foreach (var y in new[] { 0, plain.Height - 1 })
+            Assert.Equal(0, Radius(Canvas(pen =>
             {
-                var marked = Canvas(pen =>
-                {
-                    pen.FillColor = Pen.Gray(0);
-                    pen.Fill(x, y, 1, 1);
-                });
-                Assert.Equal(0, Radius(marked));
-            }
+                pen.FillColor = Pen.Gray(0);
+                pen.Fill(x, y, 1, 1);
+            })));
         }
-        var cutout = Canvas(pen => pen.Clear(0, 0, 12, 12));
-        Assert.Equal(0, Radius(cutout));
+        Assert.Equal(0, Radius(Canvas(pen => pen.Clear(0, 0, 12, 12))));
         frame.Rounding = 0;
         Assert.Equal(0, Radius(plain));
         frame.Rounding = null;
         frame.InsetShare = 0;
         Assert.Equal(0, Radius(plain));
-        foreach (var background in new[] { Backgrounds.Clean, Backgrounds.Transparent, Backgrounds.Studio })
-        {
-            frame = new CaptureFrame(background);
-            Assert.Equal(0, Radius(plain));
-        }
+        Assert.All(new[] { Backgrounds.Clean, Backgrounds.Transparent, Backgrounds.Studio },
+            background => Assert.Equal(0, new CaptureFrame(background).Radius(plain.Height, plain)));
     }
 
-    [Fact]
-    public void SoftShadowDoesNotBecomeAnOpaqueHaloAroundAPaleControl()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SoftShadowDoesNotBecomeAnOpaqueHaloAroundAPaleControl(bool dark)
     {
         var bounds = new Rect(24, 26, 260, 128);
-        PixelImage Badge(bool dark, bool extra = false) =>
-            Canvas(pen =>
-            {
-                var paper = dark ? 0.0 : 1.0;
-                pen.FillColor = Pen.Plain(paper);
-                pen.Fill(0, 0, 600, 300);
-                pen.FillColor = Pen.Plain(dark ? 0.1 : 0.9);
-                pen.FillRounded(bounds, 32, new Pen.Shadow(4, 12, Pen.Gray(1 - paper, 0.1)));
-                // The bottom of a blurred outline can fade over two extra rows.
-                var row = 0;
-                foreach (var shade in new[] { 0.92, 0.94 })
-                {
-                    pen.FillColor = Pen.Plain(dark ? 1 - shade : shade);
-                    pen.Fill(56, 154 + row, 196, 1);
-                    row += 1;
-                }
-                pen.FillColor = Pen.Plain(paper);
-                pen.FillRounded(bounds.Inset(2, 2), 30);
-                pen.FillColor = Pen.Plain(1 - paper);
-                pen.Fill(130, 65, 12, 55);
-                if (extra) pen.Fill(5, 65, 6, 10);
-            }).Cropping(new Rect(0, 0, 306, 180))!;
-        foreach (var dark in new[] { false, true })
+        double Tone(double grey) => dark ? 1 - grey : grey;
+        PixelImage Badge(bool extra) => Canvas(pen =>
         {
-            var frame = new CaptureFrame(Backgrounds.Adaptive);
-            var source = Badge(dark);
-            var cut = frame.ExportCutout(source)!.Value;
-            Assert.Equal(bounds, cut.Rect);
-            var selection = frame.SelectionCutout(source)!.Value;
-            var saved = frame.ExportCutout(selection.Image)!.Value;
-            Assert.Equal(cut.Rect, saved.Rect);
-            Assert.Equal(cut.Image.Pixels, saved.Image.Pixels);
-            var bytes = selection.Image.Pixels;
-            int At(int x, int y, int channel) => bytes[(y * selection.Image.Width + x) * 4 + channel];
-            Assert.True(At(18, 90, 3) == 0 && At(130, 160, 3) == 0);
-            Assert.True(At(70, 90, 3) == 255 && At(70, 90, 0) == (dark ? 0 : 255));
-            Assert.True(At(135, 90, 3) == 255 && At(135, 90, 0) == (dark ? 255 : 0));
-            Assert.True(Enumerable.Range(25, 29).Count(y => Enumerable.Range(22, 32).Any(x => At(x, y, 3) >= 1 && At(x, y, 3) <= 254)) > 15);
-            Assert.Null(frame.ExportCutout(Badge(dark, extra: true)));
-            Assert.Null(new CaptureFrame().ExportCutout(source));
-        }
+            void Fill(Rect rect, double grey)
+            {
+                pen.FillColor = Pen.Plain(grey);
+                pen.Fill(rect);
+            }
+            Fill(new Rect(0, 0, 600, 300), Tone(1));
+            pen.FillColor = Pen.Plain(dark ? 0.1 : 0.9);
+            pen.FillRounded(bounds, 32, new Pen.Shadow(4, 12, Pen.Gray(Tone(0), 0.1)));
+            // The bottom of a blurred outline can fade over two extra rows.
+            Fill(new Rect(56, 154, 196, 1), Tone(0.92));
+            Fill(new Rect(56, 155, 196, 1), Tone(0.94));
+            pen.FillColor = Pen.Plain(Tone(1));
+            pen.FillRounded(bounds.Inset(2, 2), 30);
+            Fill(new Rect(130, 65, 12, 55), Tone(0));
+            if (extra) Fill(new Rect(5, 65, 6, 10), Tone(0));
+        }).Cropping(new Rect(0, 0, 306, 180))!;
+        var frame = new CaptureFrame(Backgrounds.Adaptive);
+        var cut = frame.ExportCutout(Badge(extra: false))!.Value;
+        Assert.Equal(bounds, cut.Rect);
+        Assert.Null(frame.ExportCutout(Badge(extra: true)));
+        var image = frame.SelectionCutout(Badge(extra: false))!.Value.Image;
+        Assert.Equal(cut.Image.Pixels, frame.ExportCutout(image)!.Value.Image.Pixels);
+        Assert.True(Alpha(image, 18, 90) == 0 && Alpha(image, 130, 160) == 0);
+        Assert.Equal((255, dark ? 0 : 255), (Alpha(image, 70, 90), Red(image, 70, 90)));
+        Assert.Equal((255, dark ? 255 : 0), (Alpha(image, 135, 90), Red(image, 135, 90)));
+        Assert.True(Enumerable.Range(25, 29).Count(y => Enumerable.Range(22, 32).Any(x => Alpha(image, x, y) is >= 1 and <= 254)) > 15);
     }
 
     [Fact]
@@ -359,10 +331,7 @@ public class CutoutTests
         Assert.Equal(new Rect(4, 0, 596, 300), edges.Rect);
         Assert.True(Math.Abs(edges.Radius - 24) <= 3);
         var cut = new CaptureFrame(Backgrounds.Adaptive).ExportCutout(image)!.Value.Image;
-        foreach (var x in new[] { 0, cut.Width - 1 })
-        {
-            foreach (var y in new[] { 0, cut.Height - 1 }) Assert.Equal(0, Alpha(cut, x, y));
-        }
+        Assert.All(Corners(cut), corner => Assert.Equal(0, Alpha(cut, corner.X, corner.Y)));
         Assert.True(Red(cut, 0, 150) < 200);
     }
 

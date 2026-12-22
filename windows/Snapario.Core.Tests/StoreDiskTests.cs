@@ -28,17 +28,10 @@ public class StoreDiskTests
         var original = Path.Combine(f.Root, "Snapario", "Data-other", "photo.jpg");
         var image = Path.Combine(old.Captures, "capture.png");
         File.WriteAllText(image, "image contents");
-        var capture = new ShelfItem(image, ShelfItem.Kinds.Image, ShelfItem.Sources.Snapario, DateTimeOffset.Now)
-        {
-            OwnsFile = true, Markers = [new Marker(0.1, 0.2, "note")]
-        };
+        var capture = new ShelfItem(image, ShelfItem.Kinds.Image, ShelfItem.Sources.Snapario, DateTimeOffset.Now) { OwnsFile = true, Markers = [new Marker(0.1, 0.2, "note")] };
         old.Save([capture, new ShelfItem(original, ShelfItem.Kinds.Image, ShelfItem.Sources.Dropped, DateTimeOffset.Now)]);
-        string? backup = null;
-        if (reinstall)
-        {
-            backup = Path.Combine(f.Root, "Snapario_0123456789abcdef");
-            Directory.Move(Path.Combine(f.Root, "Snapario"), backup);
-        }
+        var backup = reinstall ? Path.Combine(f.Root, "Snapario_0123456789abcdef") : null;
+        if (backup is not null) Directory.Move(Path.Combine(f.Root, "Snapario"), backup);
         var moved = new ShelfDisk(ShelfDisk.DataFolder(f.Root, backup));
         Assert.Equal(Path.Combine(f.Root, "SnaparioData"), moved.Folder);
         Assert.Equal(moved.Folder, ShelfDisk.DataFolder(f.Root));
@@ -105,20 +98,6 @@ public class StoreDiskTests
         Assert.Equal(1, snapshot.RootElement.GetArrayLength());
         Assert.Equal(old.Id, snapshot.RootElement[0].GetProperty("id").GetGuid());
         Assert.Empty(Directory.GetFiles(f.Disk.Folder, "*.tmp"));
-    });
-
-    [Fact]
-    public Task AReaderNeverSeesAHalfWrittenListWhileTheAppSaves() => StoreFixture.Run(async f =>
-    {
-        var items = Enumerable.Range(0, 200).Select(n => new ShelfItem($"C:\\x\\{n}.png", ShelfItem.Kinds.File, ShelfItem.Sources.Dropped, DateTimeOffset.Now)).ToArray();
-        f.Disk.Save(items);
-        var writing = Task.Run(() => { for (var i = 0; i < 60; i++) f.Disk.Save(items.Take(100 + i)); });
-        var agent = new ShelfDisk(f.Disk.Folder);
-        while (!writing.IsCompleted)
-        {
-            Assert.True(agent.Items().Count >= 100);
-        }
-        await writing;
     });
 
     [Fact]

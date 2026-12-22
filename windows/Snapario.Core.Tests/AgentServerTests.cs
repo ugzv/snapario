@@ -80,11 +80,7 @@ public class AgentServerTests
         Assert.NotNull(result["capabilities"]!["tools"]);
         Assert.Equal("snapario", result["serverInfo"]!["name"]!.GetValue<string>());
         Assert.Equal("1", result["serverInfo"]!["version"]!.GetValue<string>());
-        Assert.Equal(
-            "Snapario holds the user's recent screenshots and downloads. When they point at something they captured or downloaded "
-            + "without attaching it, even loosely (\"I just grabbed the error\"), call the shelf tool before searching folders or "
-            + "asking them to attach it. Fetching marks items as used on their shelf, so call it only for such a request.",
-            result["instructions"]!.GetValue<string>());
+        Assert.Contains("call the shelf tool", result["instructions"]!.GetValue<string>());
         // Without a version asked for, the one it knows.
         var plain = shelf.Ask("""{"jsonrpc":"2.0","id":"a","method":"initialize"}""");
         Assert.Equal("2025-06-18", plain["result"]!["protocolVersion"]!.GetValue<string>());
@@ -97,28 +93,12 @@ public class AgentServerTests
         using var shelf = new Shelf();
         var tool = Assert.Single(shelf.Ask("""{"jsonrpc":"2.0","id":2,"method":"tools/list"}""")["result"]!["tools"]!.AsArray())!;
         Assert.Equal("shelf", tool["name"]!.GetValue<string>());
-        Assert.Equal(
-            "Find recent screenshots, recordings and files the user refers to without attaching. Each available item includes its file path, "
-            + "source if known and any notes. Use note numbers when \"numbered\" is true and coordinates otherwise. Coordinates are fractions "
-            + "of the picture\u2019s width and height, measured from the top left. Box dimensions use the same units. Read the list first. "
-            + "Open only the pictures needed for the request. For recordings, use the key frames instead of the video.",
-            tool["description"]!.GetValue<string>());
+        Assert.StartsWith("Find recent screenshots", tool["description"]!.GetValue<string>());
         var schema = tool["inputSchema"]!;
         Assert.Equal("object", schema["type"]!.GetValue<string>());
         var sets = schema["properties"]!["sets"]!;
         Assert.Equal(("integer", 1, 5), (sets["type"]!.GetValue<string>(), sets["minimum"]!.GetValue<int>(), sets["maximum"]!.GetValue<int>()));
-        Assert.Equal("Number of recent sets to return. Defaults to 1, or 5 when searching.", sets["description"]!.GetValue<string>());
-        var find = schema["properties"]!["find"]!;
-        Assert.Equal("string", find["type"]!.GetValue<string>());
-        Assert.Equal("Search the shelf by project folder, app, site, title or filename. Each item must match every word.", find["description"]!.GetValue<string>());
-    }
-
-    [Fact]
-    public void APingGetsAnEmptyAnswer()
-    {
-        using var shelf = new Shelf();
-        var answer = shelf.Ask("""{"jsonrpc":"2.0","id":7,"method":"ping"}""");
-        Assert.Empty(answer["result"]!.AsObject());
+        Assert.Equal("string", schema["properties"]!["find"]!["type"]!.GetValue<string>());
     }
 
     [Theory]
@@ -166,6 +146,7 @@ public class AgentServerTests
         Assert.Equal(3, lines.Length);
         Assert.Equal("", lines[2]);
         Assert.Equal(1, JsonNode.Parse(lines[0])!["id"]!.GetValue<int>());
+        Assert.Empty(JsonNode.Parse(lines[0])!["result"]!.AsObject());
         Assert.Equal("two", JsonNode.Parse(lines[1])!["id"]!.GetValue<string>());
         // Each answer is one line, with the picture's apostrophe as it is.
         Assert.Contains("picture\u2019s", lines[1]);

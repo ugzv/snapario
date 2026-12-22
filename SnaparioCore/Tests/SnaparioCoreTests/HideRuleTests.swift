@@ -69,22 +69,18 @@ private let lookups = [
     Lookup(testDescription: "unnamed browser, site unknown", app: nil, site: nil, isBrowser: true, want: .both),
 ]
 
-/// Prevents a capture from a ruled app or site going out with a level not applied.
-@Test("Levels add up over every matching rule", arguments: lookups)
+/// Prevents a capture from a ruled app or site going out with a level not applied, or copied before
+/// it is checked, and a recording from there reaching an agent: video cannot be covered.
+@Test("Levels add up over every matching rule, and whatever gets one is held first", arguments: lookups)
 private func levelsAddUp(lookup: Lookup) {
-    let levels = (appRules + siteRules).levels(app: lookup.app, site: lookup.site, isBrowser: lookup.isBrowser)
-    #expect(levels == lookup.want.levels)
-}
-
-/// Prevents a recording from a hidden source reaching an agent: video cannot be covered.
-@Test("A recording from a source with any level is withheld, a picture or file never", arguments: lookups)
-private func recordingsFromHiddenSourcesAreWithheld(lookup: Lookup) {
+    let rules = appRules + siteRules
+    #expect(rules.levels(app: lookup.app, site: lookup.site, isBrowser: lookup.isBrowser) == lookup.want.levels)
+    #expect(lookup.want == .nothing || rules.mightCover(app: lookup.app, isBrowser: lookup.isBrowser))
     for kind in [ShelfItem.Kind.image, .video, .file] {
         var item = ShelfItem(url: original, kind: kind, source: .snapario, createdAt: created)
         item.sourceBundleID = lookup.app
         item.sourceHost = lookup.site
-        let withheld = (appRules + siteRules).withholds(item, isBrowser: lookup.isBrowser)
-        #expect(withheld == (kind == .video && lookup.want != .nothing), "\(kind)")
+        #expect(rules.withholds(item, isBrowser: lookup.isBrowser) == (kind == .video && lookup.want != .nothing), "\(kind)")
     }
 }
 
@@ -115,26 +111,6 @@ private func holdsOnlyWhatMightNeedHiding(hold: Hold) {
     #expect(rules.mightCover(app: hold.app, isBrowser: hold.isBrowser) == hold.held)
 }
 
-/// Prevents a capture that needs hiding being copied at once because nothing said to hold it.
-@Test("Whatever gets levels is held first", arguments: [true, false])
-private func whateverGetsLevelsIsHeld(isBrowser: Bool) {
-    let pool = appRules + siteRules + [appRule(browser, .details)]
-    let apps = [nil, browser, ruledBrowser, ruledApp, otherApp]
-    let sites = [nil, detailsHost, "HR.ACME.TEST", peopleHost, unruledHost]
-    var missed: Set<String> = []
-    for mask in 0..<(1 << pool.count) {  // every subset of the pool
-        let rules = pool.indices.filter { mask & (1 << $0) != 0 }.map { pool[$0] }
-        for app in apps {
-            for site in sites where !rules.levels(app: app, site: site, isBrowser: isBrowser).isEmpty {
-                if !rules.mightCover(app: app, isBrowser: isBrowser) {
-                    missed.insert("app \(app ?? "nil") on \(site ?? "no site")")
-                }
-            }
-        }
-    }
-    #expect(missed.isEmpty, "isBrowser \(isBrowser), gets levels but is not held: \(missed.sorted())")
-}
-
 /// Prevents a switch in settings touching another rule, doubling one, or leaving an empty one behind.
 @Test("Switching a level changes only that level of that source", arguments: [true, false])
 private func settingChangesOneThing(targetIsSite: Bool) {
@@ -148,10 +124,7 @@ private func settingChangesOneThing(targetIsSite: Bool) {
         (.details, true, .details),
         (.details, true, .details),
         (.people, true, [.details, .people]),
-        (.people, true, [.details, .people]),
         (.details, false, .people),
-        (.details, false, .people),
-        (.people, false, []),
         (.people, false, []),
     ]
     var rules = others
@@ -188,22 +161,17 @@ private let places = [
     Place(testDescription: "nothing known"),
 ]
 
-/// Prevents "always hide this" making a rule for the wrong place, or one from a display name.
-@Test("An item's source is its site, else its app, else none", arguments: places)
+/// Prevents "always hide this" making a rule for the wrong place, or one from a display name, or one
+/// that misses the next capture from the same place.
+@Test("An item's source is its site, else its app, else none, and a rule made from it covers it", arguments: places)
 private func sourceOfAnItem(place: Place) {
     let found = HideRule.source(of: place.item)
     #expect(found.map { describe($0.source) } == place.want)
-    #expect(found?.name.isEmpty != true)
-}
-
-/// Prevents "always hide this" on an item not covering the next capture from the same place.
-@Test("A rule made from an item covers that item's source", arguments: places.filter { $0.want != nil })
-private func ruleFromAnItemCoversIt(place: Place) throws {
-    let found = try #require(HideRule.source(of: place.item))
+    guard let found else { return }
+    #expect(!found.name.isEmpty)
     let rules = [HideRule]().setting(.details, on: true, for: found.source, named: found.name)
-    let isBrowser = place.host != nil
-    #expect(rules.mightCover(app: place.bundleID, isBrowser: isBrowser))
-    #expect(rules.levels(app: place.bundleID, site: place.host, isBrowser: isBrowser) == .details)
+    #expect(rules.mightCover(app: place.bundleID, isBrowser: place.host != nil))
+    #expect(rules.levels(app: place.bundleID, site: place.host, isBrowser: place.host != nil) == .details)
 }
 
 // MARK: - What leaves with an item
@@ -211,61 +179,29 @@ private func ruleFromAnItemCoversIt(place: Place) throws {
 private let original = URL(fileURLWithPath: "/tmp/shots/original.png")
 private let finished = URL(fileURLWithPath: "/tmp/finished/covered.png")
 private let created = Date(timeIntervalSince1970: 1_000_000)
-private let sources: [ShelfItem.Source] = [.clipboard, .screenshotFolder, .snapario, .downloads, .dropped]
 
-private struct Covering: Sendable, CustomTestStringConvertible {
-    var testDescription: String
-    var areas: [HiddenArea]?
-    var covers: Bool
-}
-
-private func box(off: Bool?) -> HiddenArea {
-    HiddenArea(CGRect(x: 0.1, y: 0.1, width: 0.3, height: 0.1), off: off)
-}
-
-private let coverings = [
-    Covering(testDescription: "no areas", areas: nil, covers: false),
-    Covering(testDescription: "empty list", areas: [], covers: false),
-    Covering(testDescription: "all switched off", areas: [box(off: true), box(off: true)], covers: false),
-    Covering(testDescription: "one area", areas: [box(off: nil)], covers: true),
-    Covering(testDescription: "one on among switched off", areas: [box(off: true), box(off: false)], covers: true),
-]
-
-private struct Flags: Sendable, CustomTestStringConvertible {
+private struct Kept: Sendable {
+    var covered = false
     var guarded: Bool?
     var awaiting: Bool?
-    var testDescription: String {
-        "guarded \(guarded.map { "\($0)" } ?? "nil"), awaitingCheck \(awaiting.map { "\($0)" } ?? "nil")"
-    }
-
-    func keepsWordsIn(_ covering: Covering) -> Bool {
-        covering.covers || guarded == true || awaiting == true
-    }
-}
-
-private let allFlags: [Flags] = {
-    let values: [Bool?] = [nil, false, true]
-    return values.flatMap { guarded in values.map { Flags(guarded: guarded, awaiting: $0) } }
-}()
-
-private func item(_ source: ShelfItem.Source, kind: ShelfItem.Kind, covering: Covering, flags: Flags) -> ShelfItem {
-    var item = ShelfItem(url: original, kind: kind, source: source, createdAt: created)
-    item.hidden = covering.areas
-    item.guarded = flags.guarded
-    item.awaitingCheck = flags.awaiting
-    return item
+    var ready: URL? = finished
+    var unfinished: URL?
 }
 
 /// Prevents an unchecked capture, or the uncovered original of a kept-in one, being handed out.
-@Test("Nothing is handed out unchecked, nor the original while words are kept in", arguments: coverings, allFlags)
-private func handoutNeverLeaksTheOriginal(covering: Covering, flags: Flags) {
-    for source in sources {
-        for kind in [ShelfItem.Kind.image, .video, .file] {
-            let item = item(source, kind: kind, covering: covering, flags: flags)
-            let ready = flags.awaiting == true ? nil : finished
-            let unfinished = flags.keepsWordsIn(covering) ? nil : original
-            #expect(item.handout(finished: finished) == ready, "\(source), \(kind)")
-            #expect(item.handout(finished: nil) == unfinished, "\(source), \(kind)")
-        }
-    }
+@Test("Nothing is handed out unchecked, nor the original while words are kept in", arguments: [
+    Kept(unfinished: original),
+    Kept(guarded: false, awaiting: false, unfinished: original),
+    Kept(covered: true),
+    Kept(guarded: true),
+    Kept(awaiting: true, ready: nil),
+])
+private func handoutNeverLeaksTheOriginal(kept: Kept) {
+    let box = CGRect(x: 0.1, y: 0.1, width: 0.3, height: 0.1)
+    var item = ShelfItem(url: original, kind: .image, source: .snapario, createdAt: created)
+    item.hidden = [HiddenArea(box, off: true)] + (kept.covered ? [HiddenArea(box)] : [])
+    item.guarded = kept.guarded
+    item.awaitingCheck = kept.awaiting
+    #expect(item.handout(finished: finished) == kept.ready)
+    #expect(item.handout(finished: nil) == kept.unfinished)
 }

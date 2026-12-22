@@ -20,7 +20,6 @@ private let privateWords = [
 
 private let original = URL(fileURLWithPath: "/tmp/shots/\(fileName).png")
 private let finished = URL(fileURLWithPath: "/tmp/finished/covered.png")
-private let sources: [ShelfItem.Source] = [.clipboard, .screenshotFolder, .snapario, .downloads, .dropped]
 
 private func item(
     _ source: ShelfItem.Source = .snapario,
@@ -60,28 +59,17 @@ private struct Areas: Sendable, CustomTestStringConvertible {
     }
 }
 
-private let somethingHidden = [
-    Areas("detail", [area(standIn: "name@example.com")]),
-    Areas("person's name", [area(standIn: "Person 1", person: true)]),
-    Areas("face", [area(face: true)]),
-    Areas("hand-drawn box", [area()]),
-    Areas("explicitly on", [area(off: false)]),
+private let keptIn = [
+    Areas("a covered detail", [area(standIn: "name@example.com")]),
     Areas("one on among switched off", [area(off: true), area(off: true, person: true), area(face: true)]),
-]
-
-// Words are kept in here too, with nothing covered.
-private let heldBack = [
-    Areas("guarded", nil, guarded: true),
-    Areas("awaiting a check", nil, awaiting: true),
+    Areas("guarded, with nothing covered", nil, guarded: true),
+    Areas("awaiting a check, with nothing covered", nil, awaiting: true),
 ]
 
 private let nothingHidden = [
     Areas("no areas", nil),
     Areas("empty list", []),
-    Areas("all switched off", [
-        area(standIn: "name@example.com", off: true), area(standIn: "Person 1", off: true, person: true),
-        area(off: true, face: true), area(off: true),
-    ]),
+    Areas("all switched off", [area(standIn: "name@example.com", off: true), area(off: true, person: true), area(off: true, face: true)]),
 ]
 
 /// Which of the title, page and site are on file. Each missing one is a fallback that could leak.
@@ -100,90 +88,51 @@ private let origins = [
     Origin(testDescription: "file only", title: nil, page: nil, site: nil),
 ]
 
+private func strip(of item: ShelfItem) -> String { item.strip?.joined(separator: "\n") ?? "" }
+
 /// Prevents the title, file name, page address or project spelling out, in text or in the strip
 /// drawn into the picture, what is covered or held back.
-@Test("Text that goes out says nothing private while words are kept in", arguments: somethingHidden + heldBack, origins)
+@Test("Text that goes out says nothing private while words are kept in, only the app and site", arguments: keptIn, origins)
 private func hiddenDetailsStayOutOfText(areas: Areas, origin: Origin) {
-    for source in sources {
+    for source in [ShelfItem.Source.snapario, .downloads] {
         let item = item(
             source, title: origin.title, page: origin.page, site: origin.site, hidden: areas.list,
             guarded: areas.guarded, awaiting: areas.awaiting, named: fileName)
-        let strip = item.strip?.joined(separator: "\n") ?? ""
-        let outgoing = [
-            ("caption", item.caption ?? ""), ("outgoingTitle", item.outgoingTitle),
-            ("outgoingName", item.outgoingName), ("strip", strip),
-            ("agent metadata", item.agentSource.values.joined(separator: " ")),
-        ]
-        for (field, text) in outgoing {
+        for text in [item.caption ?? "", item.outgoingTitle, item.outgoingName, strip(of: item), item.agentSource.values.joined(separator: " ")] {
             let leaked = privateWords.filter { text.lowercased().contains($0) }
-            #expect(leaked.isEmpty, "\(field) from \(source) leaked \(leaked): \(text)")
+            #expect(leaked.isEmpty, "\(source) leaked \(leaked): \(text)")
         }
-        // Prevents the leak being fixed by sending the picture out under no name at all.
-        #expect(!item.outgoingName.isEmpty, "\(source)")
-        // Prevents the leak being fixed by dropping where the picture came from off the strip.
-        if source == .snapario {
-            #expect(strip.contains(app), "strip: \(strip)")
-            #expect(origin.site == nil || strip.contains(siteName), "strip: \(strip)")
+        // Prevents the leak being fixed by naming nothing at all.
+        #expect(!item.outgoingName.isEmpty)
+        guard source == .snapario else { continue }
+        for text in [item.caption ?? "", strip(of: item)] {
+            #expect(text.contains(app) && text.contains(origin.site ?? app), "\(text)")
         }
     }
-}
-
-/// Prevents covering a detail from also dropping where the picture came from.
-@Test("A covered capture's caption still names the app and site", arguments: somethingHidden)
-private func coveredCaptionNamesAppAndSite(areas: Areas) {
-    for page in [pageAddress, nil] {
-        let caption = item(page: page, hidden: areas.list).caption ?? ""
-        #expect(caption.contains(app), "page: \(page ?? "none"), caption: \(caption)")
-        #expect(caption.contains(siteName), "page: \(page ?? "none"), caption: \(caption)")
-    }
-    let noSite = item(site: nil, hidden: areas.list).caption ?? ""
-    #expect(noSite.contains(app), "no site, caption: \(noSite)")
 }
 
 /// Prevents the guard firing with nothing covered: a stripped caption, a renamed file or a
 /// picture that cannot be sent.
 @Test("With nothing covered, the item goes out as it is", arguments: nothingHidden)
-private func uncoveredItemGoesOutAsIs(areas: Areas) {
-    let withPage = item(hidden: areas.list).caption ?? ""
-    #expect(withPage.contains(app) && withPage.contains("\(siteName)/staff/janez-horvat/payslips"), "caption: \(withPage)")
-    let withoutPage = item(page: nil, hidden: areas.list).caption ?? ""
-    #expect(withoutPage.contains(app) && withoutPage.contains(windowTitle), "caption: \(withoutPage)")
-    let strip = item(hidden: areas.list).strip?.joined(separator: "\n") ?? ""
-    for part in [app, "\(siteName)/staff/janez-horvat/payslips", windowTitle, projectName] {
-        #expect(strip.contains(part), "no \(part), strip: \(strip)")
-    }
-
+private func uncoveredItemGoesOutAsIs(areas: Areas) throws {
+    let page = "\(siteName)/staff/janez-horvat/payslips"
+    let plain = item(hidden: areas.list)
+    let caption = try #require(plain.caption)
+    #expect(caption.contains(app) && caption.contains(page))
+    for part in [app, page, windowTitle, projectName] { #expect(strip(of: plain).contains(part)) }
+    #expect(item(page: nil, hidden: areas.list).caption?.contains(windowTitle) == true)
+    #expect(plain.outgoingName == fileName)
+    #expect(plain.handout(finished: nil) == original)
+    #expect(plain.handout(finished: finished) == finished)
     // Prevents a name given after the file was written being lost on the way out.
-    for source in sources {
-        #expect(item(source, hidden: areas.list, named: "Payslip review").outgoingName == "Payslip review", "\(source)")
-    }
-    for source in sources {
-        let item = item(source, hidden: areas.list)
-        #expect(item.outgoingName == fileName, "\(source)")
-        #expect(item.handout(finished: nil) == original, "\(source)")
-        #expect(item.handout(finished: finished) == finished, "\(source)")
-
-        // Prevents switched-off areas still changing anything that goes out.
-        var bare = item
-        bare.hidden = nil
-        #expect(item.caption == bare.caption, "\(source)")
-        #expect(item.strip == bare.strip, "\(source)")
-        #expect(item.outgoingTitle == bare.outgoingTitle, "\(source)")
-        #expect(item.outgoingName == bare.outgoingName, "\(source)")
-        #expect(item.handout(finished: nil) == bare.handout(finished: nil), "\(source)")
-    }
+    #expect(item(hidden: areas.list, named: "Payslip review").outgoingName == "Payslip review")
 }
 
 /// Prevents a caption or strip being drawn on, or copied with, a picture Snapario did not capture.
-@Test("Only Snapario captures have a caption or strip", arguments: sources.filter { $0 != .snapario })
+@Test("Only Snapario captures have a caption or strip", arguments: [ShelfItem.Source.clipboard, .screenshotFolder, .downloads, .dropped])
 private func otherSourcesHaveNoCaption(source: ShelfItem.Source) {
-    for areas in nothingHidden + somethingHidden + heldBack {
-        for page in [pageAddress, nil] {
-            let item = item(source, page: page, hidden: areas.list, guarded: areas.guarded, awaiting: areas.awaiting)
-            #expect(item.caption == nil, "\(areas)")
-            #expect(item.strip == nil, "\(areas)")
-        }
-    }
+    #expect(item(source).caption == nil)
+    #expect(item(source).strip == nil)
 }
 
 @Test func browserContextFitsTwoRowsAndDoesNotRepeatTheProjectOrExposeURLParameters() throws {

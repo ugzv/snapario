@@ -36,12 +36,12 @@ public class PictureStripTests : IDisposable
     /// <summary>A 32 pixel icon, magenta with single black dots, as the Mac check draws it.</summary>
     static readonly int[] DotPositions = [6, 8, 10, 12, 14, 16, 18, 20, 22, 24];
 
-    static PixelImage Favicon() => PictureDrawing.Canvas(_ => { }) is var _ ? PixelImage.Draw(32, 32, c =>
+    static PixelImage Favicon() => PixelImage.Draw(32, 32, c =>
     {
         c.Clear(new SKColor(255, 0, 255));
         using var paint = new SKPaint { Color = SKColors.Black, IsAntialias = false };
         foreach (var n in DotPositions) c.DrawRect(n, n, 1, 1, paint);
-    }) : null!;
+    });
 
     ShelfItem Item(string? host = "example.test")
     {
@@ -233,25 +233,15 @@ public class PictureStripTests : IDisposable
         var signed = Annotator.Render(item, Options() with { Branding = true })!.Value.Image;
         var plain = Annotator.Render(item, Options())!.Value.Image;
         Assert.Equal((plain.Width, plain.Height), (signed.Width, signed.Height));
-        int minX = int.MaxValue, maxX = -1, minY = int.MaxValue, maxY = -1;
-        int textEnd = -1, textTop = int.MaxValue, textBottom = -1;
         // The footer starts under the picture, wherever the canvas puts it.
-        var below = Enumerable.Range(300, 300).FirstOrDefault(y => Pictures.At(plain, 480, y) == Pictures.At(plain, 0, 0), 510);
-        for (var y = below; y < plain.Height; y++)
-        {
-            for (var x = 0; x < plain.Width; x++)
-            {
-                if (Pictures.At(signed, x, y) != Pictures.At(plain, x, y)) { minX = Math.Min(minX, x); maxX = Math.Max(maxX, x); minY = Math.Min(minY, y); maxY = Math.Max(maxY, y); }
-                if (Pictures.At(plain, x, y) != Pictures.At(plain, 0, y)) { textTop = Math.Min(textTop, y); textBottom = Math.Max(textBottom, y); }
-            }
-        }
-        Assert.True(maxX >= 0, "a credit was drawn");
+        var below = Enumerable.Range(300, 300).First(y => Pictures.At(plain, 480, y) == Pictures.At(plain, 0, 0));
+        var footer = Enumerable.Range(below, plain.Height - below).SelectMany(y => Enumerable.Range(0, plain.Width).Select(x => (X: x, Y: y))).ToList();
+        var text = footer.Where(p => Pictures.At(plain, p.X, p.Y) != Pictures.At(plain, 0, p.Y)).ToList();
+        var credit = footer.Where(p => Pictures.At(signed, p.X, p.Y) != Pictures.At(plain, p.X, p.Y)).ToList();
+        Assert.NotEmpty(credit);
         // On the second line, after the details, and nothing else moved.
-        var middle = (textTop + textBottom) / 2.0;
-        Assert.True((minY + maxY) / 2.0 > middle && (minY + maxY) / 2.0 <= textBottom);
-        for (var y = Math.Max(textTop, (int)middle); y <= textBottom; y++)
-            for (var x = 0; x < plain.Width; x++)
-                if (Pictures.At(plain, x, y) != Pictures.At(plain, 0, y)) textEnd = Math.Max(textEnd, x);
-        Assert.True(minX > textEnd && minX - textEnd <= maxY - minY + 1);
+        double middle = (text.Min(p => p.Y) + text.Max(p => p.Y)) / 2.0, height = credit.Max(p => p.Y) - credit.Min(p => p.Y) + 1;
+        Assert.InRange((credit.Min(p => p.Y) + credit.Max(p => p.Y)) / 2.0, middle + 0.5, text.Max(p => p.Y));
+        Assert.InRange(credit.Min(p => p.X) - text.Where(p => p.Y >= middle).Max(p => p.X), 1, height);
     }
 }

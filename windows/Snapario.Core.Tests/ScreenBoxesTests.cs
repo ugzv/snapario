@@ -27,6 +27,17 @@ public class ScreenBoxesTests
 
     static List<ScreenBox> Seen(PixelImage image) => ScreenBoxes.Find(image, new Size(600, 300));
 
+    /// <summary>What a click at this spot takes, and all it could be widened to.</summary>
+    static (ScreenBox Pick, List<ScreenBox> Levels) Click(double x, double y, List<ScreenBox> boxes)
+    {
+        var levels = SmartSelect.Levels(new Point(x, y), boxes, null);
+        Assert.NotEmpty(levels);
+        return (levels[SmartSelect.Likely(levels)], levels);
+    }
+
+    static void IsAt(Rect wanted, ScreenBox found, double within) =>
+        Assert.True(found.Rect.IsClose(wanted, within), $"{found.Rect} but wanted {wanted}");
+
     /// <summary>
     /// A circular button used to be lost among the details of its icon. Its empty
     /// corners belong to the card behind it.
@@ -44,11 +55,10 @@ public class ScreenBoxesTests
             pen.Fill(142, 94, 4, 20);
         });
         var boxes = Seen(image);
-        var centre = SmartSelect.Levels(new Point(144, 104), boxes, null);
-        var pick = centre.First(b => b.Kind == Kinds.Surface && b.Rect.IsClose(button, 2));
-        Assert.Equal(pick, centre[SmartSelect.Likely(centre)]);
-        var corner = SmartSelect.Levels(new Point(122, 82), boxes, null);
-        Assert.DoesNotContain(pick, corner);
+        var pick = Click(144, 104, boxes).Pick;
+        Assert.Equal(Kinds.Surface, pick.Kind);
+        IsAt(button, pick, 2);
+        Assert.DoesNotContain(pick, SmartSelect.Levels(new Point(122, 82), boxes, null));
     }
 
     /// <summary>A short pill with an icon has too little straight border to look rectangular.</summary>
@@ -57,47 +67,14 @@ public class ScreenBoxesTests
     {
         var image = Canvas(pen =>
         {
-            var pill = new Rect(80, 80, 84, 64);
             pen.FillColor = Pen.Gray(0.9);
-            pen.FillRounded(pill, 32);
+            pen.FillRounded(new Rect(80, 80, 84, 64), 32);
             pen.FillColor = Pen.Gray(0.1);
             pen.Fill(110, 100, 24, 24);
         });
-        var boxes = ScreenBoxes.Find(image, new Size(300, 150));
-        var levels = SmartSelect.Levels(new Point(60, 56), boxes, null);
-        var pick = levels.First(b => b.Kind == Kinds.Surface && b.Rect.Width == 42);
+        var pick = Click(60, 56, ScreenBoxes.Find(image, new Size(300, 150))).Pick;
+        Assert.Equal((Kinds.Surface, 42.0), (pick.Kind, pick.Rect.Width));
         Assert.Equal(16, pick.CornerRadius);
-        Assert.Equal(pick, levels[SmartSelect.Likely(levels)]);
-    }
-
-    /// <summary>
-    /// A fixed highlight radius would round off a square card and cut across the ends
-    /// of a pill. Moving the result into screen coordinates must keep the same curve.
-    /// </summary>
-    [Fact]
-    public void CornerRadiusFollowsTheOutline()
-    {
-        var boxes = ScreenBoxes.Find(Screen(), new Size(400, 300));
-        foreach (var (rect, radius) in new[]
-        {
-            (new Rect(39, 29, 322, 162), 0.0), (new Rect(260, 140, 80, 30), 8.0), (new Rect(40, 220, 160, 44), 22.0),
-        })
-        {
-            var box = boxes.First(b => b.Rect.IsClose(rect, 2));
-            var measured = box.Offset(30, 40).CornerRadius!.Value;
-            Assert.True(Math.Abs(measured - radius) <= 2);
-        }
-    }
-
-    /// <summary>Each case: what should be seen, and where.</summary>
-    public static IEnumerable<object[]> SeenCases()
-    {
-        yield return ["the card, with its border", new Rect(39, 29, 322, 162), Kinds.Surface];
-        yield return ["the button", new Rect(260, 140, 80, 30), Kinds.Surface];
-        // Prevents: a faint pill running into the page and never being found.
-        yield return ["the faint capsule", new Rect(40, 220, 160, 44), Kinds.Surface];
-        // Prevents: letters seen one by one instead of as a line.
-        yield return ["the line of text", new Rect(60, 60, 105, 12), Kinds.Content];
     }
 
     /// <summary>
@@ -116,12 +93,29 @@ public class ScreenBoxesTests
         Assert.Equal([front, covered], parts[1].Front);
     }
 
+    /// <summary>Each case: what should be seen, where, and how round its corners are.</summary>
+    public static IEnumerable<object?[]> SeenCases()
+    {
+        yield return ["the card, with its border", new Rect(39, 29, 322, 162), Kinds.Surface, 0.0];
+        yield return ["the button", new Rect(260, 140, 80, 30), Kinds.Surface, 8.0];
+        // Prevents: a faint pill running into the page and never being found.
+        yield return ["the faint capsule", new Rect(40, 220, 160, 44), Kinds.Surface, 22.0];
+        // Prevents: letters seen one by one instead of as a line.
+        yield return ["the line of text", new Rect(60, 60, 105, 12), Kinds.Content, null];
+    }
+
+    /// <summary>
+    /// A fixed highlight radius would round off a square card and cut across the ends
+    /// of a pill. Moving the result into screen coordinates must keep the same curve.
+    /// </summary>
     [Theory]
     [MemberData(nameof(SeenCases))]
-    public void ThingsOnScreen(string name, Rect rect, Kinds kind)
+    public void ThingsOnScreen(string name, Rect rect, Kinds kind, double? radius)
     {
         var found = ScreenBoxes.Find(Screen(), new Size(400, 300));
-        Assert.True(found.Any(b => b.Kind == kind && b.Rect.IsClose(rect, 2)), $"{name}: {string.Join(", ", found.Select(b => b.Rect))}");
+        var box = found.Where(b => b.Kind == kind && b.Rect.IsClose(rect, 2)).Take(1).ToList();
+        Assert.True(box.Count == 1, $"{name}: {string.Join(", ", found.Select(b => b.Rect))}");
+        if (radius is { } round) Assert.InRange(box[0].Offset(30, 40).CornerRadius!.Value, round - 2, round + 2);
     }
 
     // MARK: Photos and rows
@@ -166,14 +160,9 @@ public class ScreenBoxesTests
             pen.Fill(button);
         });
         var boxes = Seen(image);
-        foreach (var (point, expected) in new[]
-        {
-            (new Point(100, 90), photo), (new Point(100, 165), photo), (new Point(button.MidX, button.MidY), button),
-        })
-        {
-            var levels = SmartSelect.Levels(point, boxes, null);
-            Assert.True(levels[SmartSelect.Likely(levels)].Rect.IsClose(expected, 2), string.Join(", ", levels.Select(l => l.Rect)));
-        }
+        IsAt(photo, Click(100, 90, boxes).Pick, 2);
+        IsAt(photo, Click(100, 165, boxes).Pick, 2);
+        IsAt(button, Click(button.MidX, button.MidY, boxes).Pick, 2);
     }
 
     /// <summary>
@@ -201,10 +190,9 @@ public class ScreenBoxesTests
         Assert.DoesNotContain(boxes, b => b.Rect.IsClose(new Rect(75, 30, 130, 130), 2));
         foreach (var y in new[] { 30, 146 })
         {
-            var levels = SmartSelect.Levels(new Point(300, y + 50), boxes, null);
-            var post = new Rect(50, y, 320, 114);
-            Assert.Equal(Kinds.Picture, levels[SmartSelect.Likely(levels)].Kind);
-            Assert.True(levels.Count > 1 && levels[1].Rect.IsClose(post, 2));
+            var (pick, levels) = Click(300, y + 50, boxes);
+            Assert.Equal(Kinds.Picture, pick.Kind);
+            IsAt(new Rect(50, y, 320, 114), levels[1], 2);
         }
     }
 
@@ -223,11 +211,10 @@ public class ScreenBoxesTests
             for (var i = 0; i < 14; i++) pen.Fill(124 + i * 9, 98, 6, 12);
         });
         var boxes = Seen(image);
-        var levels = SmartSelect.Levels(new Point(92, 105), boxes, null);
-        Assert.Equal(Kinds.Picture, levels[SmartSelect.Likely(levels)].Kind);
+        var (icon, levels) = Click(92, 105, boxes);
+        Assert.Equal(Kinds.Picture, icon.Kind);
         Assert.Contains(levels, l => l.Rect.IsClose(pill, 2));
-        var text = SmartSelect.Levels(new Point(155, 105), boxes, null);
-        Assert.True(text[SmartSelect.Likely(text)].Rect.IsClose(pill, 2));
+        IsAt(pill, Click(155, 105, boxes).Pick, 2);
     }
 
     /// <summary>A tilted print should keep the whole frame even when its photo fills only the middle.</summary>
@@ -244,10 +231,7 @@ public class ScreenBoxesTests
             pen.Canvas.Restore();
             pen.Grain(new Rect(140, 90, 120, 120));
         });
-        var boxes = Seen(image);
-        var levels = SmartSelect.Levels(new Point(200, 150), boxes, null);
-        var frame = new Rect(107, 57, 186, 186);
-        Assert.True(levels[SmartSelect.Likely(levels)].Rect.IsClose(frame, 3), string.Join(", ", levels.Select(l => l.Rect)));
+        IsAt(new Rect(107, 57, 186, 186), Click(200, 150, Seen(image)).Pick, 3);
     }
 
     /// <summary>Prevents: a row of photos taken as one thing.</summary>
@@ -284,7 +268,6 @@ public class ScreenBoxesTests
     [Fact]
     public void GrainOnAPageDoesNotHideItsHeading()
     {
-        var title = new Rect(180, 120, 220, 32);
         var image = Canvas(pen =>
         {
             var page = new Rect(0, 0, 600, 300);
@@ -294,7 +277,7 @@ public class ScreenBoxesTests
             pen.FillColor = Pen.Gray(0.1);
             for (var i = 0; i < 10; i++) pen.Fill(180 + i * 22, 120, 20, 32);
         });
-        Assert.Contains(Seen(image), b => b.Kind == Kinds.Content && b.Rect.IsClose(title, 3));
+        Assert.Contains(Seen(image), b => b.Kind == Kinds.Content && b.Rect.IsClose(new Rect(180, 120, 220, 32), 3));
     }
 
     /// <summary>Prevents: a bar of separate links taken as one line, because one button on it is taller.</summary>
@@ -307,9 +290,7 @@ public class ScreenBoxesTests
             for (var link = 0; link < 5; link++) pen.Fill(40 + link * 90, 50, 50, 11);
             pen.Fill(500, 42, 60, 28);
         });
-        var contents = Seen(image).Where(b => b.Kind == Kinds.Content).Select(b => b.Rect.Width).ToList();
-        var widest = contents.Count > 0 ? contents.Max() : 0;
-        Assert.True(widest < 120, $"widest {widest}");
+        Assert.All(Seen(image).Where(b => b.Kind == Kinds.Content), b => Assert.True(b.Rect.Width < 120, $"{b.Rect}"));
     }
 
     /// <summary>Strokes the size of letters. Every word has one letter more than the last, from two to seven.</summary>
@@ -340,7 +321,7 @@ public class ScreenBoxesTests
                 Write(pen, x, 152, 3);
             }
         });
-        var levels = SmartSelect.Levels(new Point(300, 90), Seen(image), null);
+        var levels = Click(300, 90, Seen(image)).Levels;
         Assert.Equal(Kinds.Picture, levels[0].Kind);
         Assert.True(levels.Any(l => l.Rect.IsClose(new Rect(230, 40, 140, 123), 3)), string.Join(", ", levels));
     }
@@ -366,8 +347,7 @@ public class ScreenBoxesTests
                 pen.FillPolygon(corners);
             }
         });
-        var levels = SmartSelect.Levels(new Point(160, 140), Seen(image), null);
-        Assert.True(levels[SmartSelect.Likely(levels)].Rect.IsClose(tile, 2), string.Join(", ", levels));
+        IsAt(tile, Click(160, 140, Seen(image)).Pick, 2);
     }
 
     /// <summary>
@@ -387,11 +367,7 @@ public class ScreenBoxesTests
             }
         });
         var boxes = Seen(image);
-        for (var row = 0; row < rows.Length; row++)
-        {
-            var levels = SmartSelect.Levels(new Point(70, 45 + row * 20), boxes, null);
-            Assert.True(levels[SmartSelect.Likely(levels)].Rect.Height <= 16, $"row {row}: {string.Join(", ", levels)}");
-        }
+        Assert.All(Enumerable.Range(0, rows.Length), row => Assert.True(Click(70, 45 + row * 20, boxes).Pick.Rect.Height <= 16));
     }
 
     /// <summary>
@@ -406,11 +382,7 @@ public class ScreenBoxesTests
             for (var line = 0; line < 8; line++) Write(pen, 24 + line % 3 * 8, 20 + line * 34, 10 - line % 2, letter: 8, space: 8);
         });
         var boxes = Seen(image);
-        foreach (var x in new[] { 40, 120, 300 })
-        {
-            var levels = SmartSelect.Levels(new Point(x, 25), boxes, null);
-            Assert.True(levels[SmartSelect.Likely(levels)].Rect.Width > 380, $"{x}: {string.Join(", ", levels)}");
-        }
+        Assert.All([40, 120, 300], x => Assert.True(Click(x, 25, boxes).Pick.Rect.Width > 380));
     }
 
     /// <summary>
@@ -441,9 +413,8 @@ public class ScreenBoxesTests
         var boxes = Seen(image);
         foreach (var (x, y, width) in new[] { (108, 40, 61), (40, 90, 109), (156, 90, 69), (40, 140, 53) })
         {
-            var rect = new Rect(x, y, width, 12);
-            var levels = SmartSelect.Levels(new Point(rect.MidX, rect.MidY), boxes, null);
-            Assert.True(levels[SmartSelect.Likely(levels)].Rect.IsClose(rect, 2), string.Join(", ", levels));
+            var label = new Rect(x, y, width, 12);
+            IsAt(label, Click(label.MidX, label.MidY, boxes).Pick, 2);
         }
     }
 
@@ -460,9 +431,7 @@ public class ScreenBoxesTests
                 row += 1;
             }
         });
-        var levels = SmartSelect.Levels(new Point(150, 70), Seen(image), null);
-        Assert.NotEmpty(levels);
-        Assert.True(levels[SmartSelect.Likely(levels)].Rect.IsClose(new Rect(80, 40, 285, 84), 3));
+        IsAt(new Rect(80, 40, 285, 84), Click(150, 70, Seen(image)).Pick, 3);
     }
 
     [Fact]
@@ -493,12 +462,7 @@ public class ScreenBoxesTests
             pen.Fill(195, 88, 210, 15);
         });
         var boxes = Seen(image);
-        foreach (var y in new[] { 90, 145, 190 })
-        {
-            var levels = SmartSelect.Levels(new Point(300, y), boxes, null);
-            Assert.NotEmpty(levels);
-            Assert.True(levels[SmartSelect.Likely(levels)].Rect.IsClose(new Rect(195, 55, 210, 180), 4), $"{y}: {string.Join(", ", levels)}");
-        }
+        foreach (var y in new[] { 90, 145, 190 }) IsAt(new Rect(195, 55, 210, 180), Click(300, y, boxes).Pick, 4);
     }
 
     [Fact]
@@ -519,9 +483,7 @@ public class ScreenBoxesTests
         var boxes = Seen(image);
         foreach (var y in new[] { 67, 93 })
         {
-            var levels = SmartSelect.Levels(new Point(180, y), boxes, null);
-            Assert.NotEmpty(levels);
-            var pick = levels[SmartSelect.Likely(levels)];
+            var (pick, levels) = Click(180, y, boxes);
             Assert.True(pick.Rect.Height < 37 && pick.Rect.Width >= 155);
             Assert.Contains(levels, l => l.Rect.Height >= 57 && l.Rect.Width < 175);
         }
@@ -543,12 +505,10 @@ public class ScreenBoxesTests
             }
         });
         var boxes = Seen(image);
-        var levels = SmartSelect.Levels(new Point(110, 220), boxes, null);
-        Assert.NotEmpty(levels);
-        Assert.True(levels[SmartSelect.Likely(levels)].Rect.Width < 220);
+        var (caption, levels) = Click(110, 220, boxes);
+        Assert.True(caption.Rect.Width < 220);
         Assert.Contains(levels, l => l.Kind == Kinds.Picture && l.Rect.IsClose(photo, 3));
-        var above = SmartSelect.Levels(new Point(90, 100), boxes, null);
-        Assert.Equal(Kinds.Picture, above[SmartSelect.Likely(above)].Kind);
+        Assert.Equal(Kinds.Picture, Click(90, 100, boxes).Pick.Kind);
     }
 
     [Fact]
@@ -564,10 +524,8 @@ public class ScreenBoxesTests
             pen.Fill(60, 82, 170, 20);
         });
         var boxes = Seen(image);
-        var header = SmartSelect.Levels(new Point(12, 6), boxes, null);
-        Assert.Contains(header, l => l.Rect.Width == 600 && l.Rect.Height >= 50 && l.Rect.Height <= 60);
-        var link = SmartSelect.Levels(new Point(208, 23), boxes, null);
-        Assert.True(link.Count > 0 && link[0].Rect.Width < 80);
+        Assert.Contains(Click(12, 6, boxes).Levels, l => l.Rect.Width == 600 && l.Rect.Height >= 50 && l.Rect.Height <= 60);
+        Assert.True(Click(208, 23, boxes).Levels[0].Rect.Width < 80);
     }
 
     [Fact]
@@ -583,8 +541,7 @@ public class ScreenBoxesTests
             pen.FillColor = Pen.Gray(1);
             pen.Fill(60, 80, 84, 26);
         });
-        var boxes = Seen(image);
-        Assert.Contains(boxes, b => b.Rect.IsClose(new Rect(30, 40, 150, 114), 3));
+        Assert.Contains(Seen(image), b => b.Rect.IsClose(new Rect(30, 40, 150, 114), 3));
     }
 
     [Fact]
@@ -618,10 +575,7 @@ public class ScreenBoxesTests
                 for (var i = 0; i < 28; i++) pen.Fill(55 + i * 9, y, 6, 15);
             }
         });
-        var boxes = Seen(image);
-        var levels = SmartSelect.Levels(new Point(150, 102), boxes, null);
-        Assert.NotEmpty(levels);
-        var row = levels[SmartSelect.Likely(levels)].Rect;
+        var row = Click(150, 102, Seen(image)).Pick.Rect;
         Assert.True(row.Contains(new Point(34, 103)));
         Assert.True(row.MaxY < 122 && row.MinY > 85);
     }
@@ -644,10 +598,7 @@ public class ScreenBoxesTests
                 }
             }
         });
-        var boxes = Seen(image);
-        var levels = SmartSelect.Levels(new Point(218, 80), boxes, null);
-        Assert.NotEmpty(levels);
-        Assert.True(levels[SmartSelect.Likely(levels)].Rect.IsClose(new Rect(46, 58, 346, 55), 3), string.Join(", ", boxes));
+        IsAt(new Rect(46, 58, 346, 55), Click(218, 80, Seen(image)).Pick, 3);
     }
 
     [Fact]
@@ -660,8 +611,6 @@ public class ScreenBoxesTests
             pen.FillColor = Pen.Gray(0.9);
             pen.Fill(button);
         });
-        var levels = SmartSelect.Levels(new Point(210, 200), Seen(image), null);
-        Assert.NotEmpty(levels);
-        Assert.True(levels[SmartSelect.Likely(levels)].Rect.IsClose(button, 3));
+        IsAt(button, Click(210, 200, Seen(image)).Pick, 3);
     }
 }

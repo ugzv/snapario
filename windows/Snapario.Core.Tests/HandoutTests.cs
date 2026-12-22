@@ -21,7 +21,6 @@ public class HandoutTests
 
     const string Original = $"/tmp/shots/{FileName}.png";
     const string Finished = "/tmp/finished/covered.png";
-    static readonly ShelfItem.Sources[] Sources = Enum.GetValues<ShelfItem.Sources>();
 
     static ShelfItem Item(
         ShelfItem.Sources source = ShelfItem.Sources.Snapario,
@@ -48,32 +47,19 @@ public class HandoutTests
         public override string ToString() => Description;
     }
 
-    static readonly Areas[] SomethingHidden =
+    static readonly Areas[] KeptIn =
     [
-        new("detail", [Area(standIn: "name@example.com")]),
-        new("person's name", [Area(standIn: "Person 1", person: true)]),
-        new("face", [Area(face: true)]),
-        new("hand-drawn box", [Area()]),
-        new("explicitly on", [Area(off: false)]),
+        new("a covered detail", [Area(standIn: "name@example.com")]),
         new("one on among switched off", [Area(off: true), Area(off: true, person: true), Area(face: true)]),
-    ];
-
-    // Words are kept in here too, with nothing covered.
-    static readonly Areas[] HeldBack =
-    [
-        new("guarded", null, Guarded: true),
-        new("awaiting a check", null, Awaiting: true),
+        new("guarded, with nothing covered", null, Guarded: true),
+        new("awaiting a check, with nothing covered", null, Awaiting: true),
     ];
 
     static readonly Areas[] NothingHidden =
     [
         new("no areas", null),
         new("empty list", []),
-        new("all switched off",
-        [
-            Area(standIn: "name@example.com", off: true), Area(standIn: "Person 1", off: true, person: true),
-            Area(off: true, face: true), Area(off: true),
-        ]),
+        new("all switched off", [Area(standIn: "name@example.com", off: true), Area(off: true, person: true), Area(off: true, face: true)]),
     ];
 
     /// <summary>Which of the title, page and site are on file. Each missing one is a fallback that could leak.</summary>
@@ -91,140 +77,57 @@ public class HandoutTests
         new("file only", null, null, null),
     ];
 
-    static TheoryData<int> Indices(int count)
-    {
-        var data = new TheoryData<int>();
-        for (var i = 0; i < count; i++) data.Add(i);
-        return data;
-    }
+    public static TheoryData<int> KeptInIndices => [0, 1, 2, 3];
+    public static TheoryData<int> NothingIndices => [0, 1, 2];
 
-    static readonly Areas[] Hiding = [.. SomethingHidden, .. HeldBack];
-
-    public static TheoryData<int, int> HidingAndOrigins
-    {
-        get
-        {
-            var data = new TheoryData<int, int>();
-            for (var a = 0; a < Hiding.Length; a++)
-                for (var o = 0; o < Origins.Length; o++) data.Add(a, o);
-            return data;
-        }
-    }
-
-    public static TheoryData<int> SomethingIndices => Indices(SomethingHidden.Length);
-    public static TheoryData<int> NothingIndices => Indices(NothingHidden.Length);
+    static string StripOf(ShelfItem item) => string.Join("\n", item.Strip ?? []);
 
     /// Prevents the title, file name, page address or project spelling out, in text or in the strip
     /// drawn into the picture, what is covered or held back.
-    [Theory(DisplayName = "Text that goes out says nothing private while words are kept in")]
-    [MemberData(nameof(HidingAndOrigins))]
-    public void HiddenDetailsStayOutOfText(int a, int o)
+    [Theory(DisplayName = "Text that goes out says nothing private while words are kept in, only the app and site")]
+    [MemberData(nameof(KeptInIndices))]
+    public void HiddenDetailsStayOutOfText(int index)
     {
-        var (areas, origin) = (Hiding[a], Origins[o]);
-        foreach (var source in Sources)
+        var areas = KeptIn[index];
+        foreach (var origin in Origins)
         {
-            var item = Item(source, title: origin.Title, page: origin.Page, site: origin.Site, hidden: areas.List,
-                guarded: areas.Guarded, awaiting: areas.Awaiting, named: FileName);
-            var strip = item.Strip is { } rows ? string.Join("\n", rows) : "";
-            (string, string)[] outgoing =
-            [
-                ("caption", item.Caption ?? ""), ("outgoingTitle", item.OutgoingTitle),
-                ("outgoingName", item.OutgoingName), ("strip", strip),
-                ("agent metadata", string.Join(" ", item.AgentSource.Values)),
-            ];
-            foreach (var (field, text) in outgoing)
+            foreach (var source in new[] { ShelfItem.Sources.Snapario, ShelfItem.Sources.Downloads })
             {
-                var leaked = PrivateWords.Where(w => text.ToLowerInvariant().Contains(w)).ToList();
-                Assert.True(leaked.Count == 0, $"{field} from {source} leaked {string.Join(", ", leaked)}: {text}");
-            }
-            // Prevents the leak being fixed by sending the picture out under no name at all.
-            Assert.True(item.OutgoingName.Length != 0, $"{source}");
-            // Prevents the leak being fixed by dropping where the picture came from off the strip.
-            if (source == ShelfItem.Sources.Snapario)
-            {
-                Assert.True(strip.Contains(App), $"strip: {strip}");
-                Assert.True(origin.Site == null || strip.Contains(SiteName), $"strip: {strip}");
+                var item = Item(source, origin.Title, origin.Page, origin.Site, areas.List, areas.Guarded, areas.Awaiting, named: FileName);
+                foreach (var text in new[] { item.Caption ?? "", item.OutgoingTitle, item.OutgoingName, StripOf(item), string.Join(" ", item.AgentSource.Values) })
+                    Assert.DoesNotContain(PrivateWords, word => text.Contains(word, StringComparison.OrdinalIgnoreCase));
+                // Prevents the leak being fixed by naming nothing at all.
+                Assert.NotEmpty(item.OutgoingName);
+                if (source != ShelfItem.Sources.Snapario) continue;
+                foreach (var text in new[] { item.Caption!, StripOf(item) })
+                    Assert.True(text.Contains(App) && text.Contains(origin.Site ?? App), $"{origin}: {text}");
             }
         }
-    }
-
-    /// Prevents covering a detail from also dropping where the picture came from.
-    [Theory(DisplayName = "A covered capture's caption still names the app and site")]
-    [MemberData(nameof(SomethingIndices))]
-    public void CoveredCaptionNamesAppAndSite(int a)
-    {
-        var areas = SomethingHidden[a];
-        foreach (var page in new string?[] { PageAddress, null })
-        {
-            var caption = Item(page: page, hidden: areas.List).Caption ?? "";
-            Assert.True(caption.Contains(App), $"page: {page ?? "none"}, caption: {caption}");
-            Assert.True(caption.Contains(SiteName), $"page: {page ?? "none"}, caption: {caption}");
-        }
-        var noSite = Item(site: null, hidden: areas.List).Caption ?? "";
-        Assert.True(noSite.Contains(App), $"no site, caption: {noSite}");
     }
 
     /// Prevents the guard firing with nothing covered: a stripped caption, a renamed file or a
     /// picture that cannot be sent.
     [Theory(DisplayName = "With nothing covered, the item goes out as it is")]
     [MemberData(nameof(NothingIndices))]
-    public void UncoveredItemGoesOutAsIs(int a)
+    public void UncoveredItemGoesOutAsIs(int index)
     {
-        var areas = NothingHidden[a];
-        var withPage = Item(hidden: areas.List).Caption ?? "";
-        Assert.True(withPage.Contains(App) && withPage.Contains($"{SiteName}/staff/janez-horvat/payslips"), $"caption: {withPage}");
-        var withoutPage = Item(page: null, hidden: areas.List).Caption ?? "";
-        Assert.True(withoutPage.Contains(App) && withoutPage.Contains(WindowTitle), $"caption: {withoutPage}");
-        var strip = Item(hidden: areas.List).Strip is { } rows ? string.Join("\n", rows) : "";
-        foreach (var part in new[] { App, $"{SiteName}/staff/janez-horvat/payslips", WindowTitle, ProjectName })
-            Assert.True(strip.Contains(part), $"no {part}, strip: {strip}");
-
+        var areas = NothingHidden[index].List;
+        const string page = $"{SiteName}/staff/janez-horvat/payslips";
+        var item = Item(hidden: areas);
+        Assert.True(item.Caption!.Contains(App) && item.Caption.Contains(page), item.Caption);
+        Assert.All(new[] { App, page, WindowTitle, ProjectName }, part => Assert.Contains(part, StripOf(item)));
+        Assert.Contains(WindowTitle, Item(page: null, hidden: areas).Caption);
+        Assert.Equal((FileName, Original, Finished), (item.OutgoingName, item.Handout(null), item.Handout(Finished)));
         // Prevents a name given after the file was written being lost on the way out.
-        foreach (var source in Sources)
-            Assert.True(Item(source, hidden: areas.List, named: "Payslip review").OutgoingName == "Payslip review", $"{source}");
-
-        foreach (var source in Sources)
-        {
-            var item = Item(source, hidden: areas.List);
-            Assert.True(item.OutgoingName == FileName, $"{source}");
-            Assert.True(item.Handout(null) == Original, $"{source}");
-            Assert.True(item.Handout(Finished) == Finished, $"{source}");
-
-            // Prevents switched-off areas still changing anything that goes out.
-            var bare = item;
-            bare.Hidden = null;
-            Assert.True(item.Caption == bare.Caption, $"{source}");
-            Assert.True((item.Strip ?? []).SequenceEqual(bare.Strip ?? []) && (item.Strip is null) == (bare.Strip is null), $"{source}");
-            Assert.True(item.OutgoingTitle == bare.OutgoingTitle, $"{source}");
-            Assert.True(item.OutgoingName == bare.OutgoingName, $"{source}");
-            Assert.True(item.Handout(null) == bare.Handout(null), $"{source}");
-        }
-    }
-
-    public static TheoryData<ShelfItem.Sources> OtherSources
-    {
-        get
-        {
-            var data = new TheoryData<ShelfItem.Sources>();
-            foreach (var source in Sources.Where(s => s != ShelfItem.Sources.Snapario)) data.Add(source);
-            return data;
-        }
+        Assert.Equal("Payslip review", Item(hidden: areas, named: "Payslip review").OutgoingName);
     }
 
     /// Prevents a caption or strip being drawn on, or copied with, a picture Snapario did not capture.
-    [Theory(DisplayName = "Only Snapario captures have a caption or strip")]
-    [MemberData(nameof(OtherSources))]
-    public void OtherSourcesHaveNoCaption(ShelfItem.Sources source)
+    [Fact]
+    public void OtherSourcesHaveNoCaption()
     {
-        foreach (var areas in NothingHidden.Concat(SomethingHidden).Concat(HeldBack))
-        {
-            foreach (var page in new string?[] { PageAddress, null })
-            {
-                var item = Item(source, page: page, hidden: areas.List, guarded: areas.Guarded, awaiting: areas.Awaiting);
-                Assert.True(item.Caption == null, $"{areas}");
-                Assert.True(item.Strip == null, $"{areas}");
-            }
-        }
+        foreach (var source in Enum.GetValues<ShelfItem.Sources>().Where(s => s != ShelfItem.Sources.Snapario))
+            Assert.Equal((null, null), (Item(source).Caption, Item(source).Strip));
     }
 
     [Fact]

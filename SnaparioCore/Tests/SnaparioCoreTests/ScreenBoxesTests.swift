@@ -37,11 +37,9 @@ private func screen() -> CGImage {
         context.fill(CGRect(x: 142, y: 94, width: 4, height: 20))
     }
     let boxes = seen(image)
-    let centre = SmartSelect.levels(at: CGPoint(x: 144, y: 104), in: boxes, window: nil)
-    let pick = try #require(centre.first { $0.kind == .surface && $0.rect.isClose(to: button, within: 2) })
-    #expect(centre[SmartSelect.likely(centre)] == pick)
-    let corner = SmartSelect.levels(at: CGPoint(x: 122, y: 82), in: boxes, window: nil)
-    #expect(!corner.contains(pick))
+    let pick = try click(144, 104, in: boxes).pick
+    #expect(pick.kind == .surface && pick.rect.isClose(to: button, within: 2), "\(pick)")
+    #expect(!SmartSelect.levels(at: CGPoint(x: 122, y: 82), in: boxes, window: nil).contains(pick))
 }
 
 /// A short pill with an icon has too little straight border to look rectangular.
@@ -54,35 +52,9 @@ private func screen() -> CGImage {
         context.setFillColor(CGColor(gray: 0.1, alpha: 1))
         context.fill(CGRect(x: 110, y: 100, width: 24, height: 24))
     }
-    let boxes = ScreenBoxes.find(in: image, size: CGSize(width: 300, height: 150))
-    let levels = SmartSelect.levels(at: CGPoint(x: 60, y: 56), in: boxes, window: nil)
-    let pick = try #require(levels.first { $0.kind == .surface && $0.rect.width == 42 })
-    #expect(pick.cornerRadius == 16)
-    #expect(levels[SmartSelect.likely(levels)] == pick)
+    let pick = try click(60, 56, in: ScreenBoxes.find(in: image, size: CGSize(width: 300, height: 150))).pick
+    #expect(pick.kind == .surface && pick.rect.width == 42 && pick.cornerRadius == 16, "\(pick)")
 }
-
-/// A fixed highlight radius would round off a square card and cut across the ends
-/// of a pill. Moving the result into screen coordinates must keep the same curve.
-@Test func cornerRadiusFollowsTheOutline() throws {
-    let boxes = ScreenBoxes.find(in: screen(), size: CGSize(width: 400, height: 300))
-    for (rect, radius) in [(CGRect(x: 39, y: 29, width: 322, height: 162), 0.0),
-                           (CGRect(x: 260, y: 140, width: 80, height: 30), 8.0),
-                           (CGRect(x: 40, y: 220, width: 160, height: 44), 22.0)] {
-        let box = try #require(boxes.first { $0.rect.isClose(to: rect, within: 2) })
-        let measured = try #require(box.offsetBy(dx: 30, dy: 40).cornerRadius)
-        #expect(abs(measured - radius) <= 2)
-    }
-}
-
-/// Each case: what should be seen, and where.
-private let seenCases: [(String, CGRect, ScreenBox.Kind)] = [
-    ("the card, with its border", CGRect(x: 39, y: 29, width: 322, height: 162), .surface),
-    ("the button", CGRect(x: 260, y: 140, width: 80, height: 30), .surface),
-    // Prevents: a faint pill running into the page and never being found.
-    ("the faint capsule", CGRect(x: 40, y: 220, width: 160, height: 44), .surface),
-    // Prevents: letters seen one by one instead of as a line.
-    ("the line of text", CGRect(x: 60, y: 60, width: 105, height: 12), .content),
-]
 
 /// Prevents: a window behind lending its things to the one in front, or being read at all
 /// when none of it shows.
@@ -96,10 +68,26 @@ private let seenCases: [(String, CGRect, ScreenBox.Kind)] = [
     #expect(parts[1].front == [front, covered])
 }
 
+/// Each case: what should be seen, where, and how round its corners are.
+private let seenCases: [(String, CGRect, ScreenBox.Kind, CGFloat?)] = [
+    ("the card, with its border", CGRect(x: 39, y: 29, width: 322, height: 162), .surface, 0),
+    ("the button", CGRect(x: 260, y: 140, width: 80, height: 30), .surface, 8),
+    // Prevents: a faint pill running into the page and never being found.
+    ("the faint capsule", CGRect(x: 40, y: 220, width: 160, height: 44), .surface, 22),
+    // Prevents: letters seen one by one instead of as a line.
+    ("the line of text", CGRect(x: 60, y: 60, width: 105, height: 12), .content, nil),
+]
+
+/// A fixed highlight radius would round off a square card and cut across the ends
+/// of a pill. Moving the result into screen coordinates must keep the same curve.
 @Test(arguments: seenCases)
-func thingsOnScreen(name: String, rect: CGRect, kind: ScreenBox.Kind) {
+func thingsOnScreen(name: String, rect: CGRect, kind: ScreenBox.Kind, radius: CGFloat?) throws {
     let found = ScreenBoxes.find(in: screen(), size: CGSize(width: 400, height: 300))
-    #expect(found.contains { $0.kind == kind && $0.rect.isClose(to: rect, within: 2) }, "\(name): \(found.map(\.rect))")
+    let box = try #require(found.first { $0.kind == kind && $0.rect.isClose(to: rect, within: 2) }, "\(name): \(found.map(\.rect))")
+    if let radius {
+        let measured = try #require(box.offsetBy(dx: 30, dy: 40).cornerRadius)
+        #expect(abs(measured - radius) <= 2)
+    }
 }
 
 // MARK: Photos and rows
@@ -132,6 +120,13 @@ func canvas(_ draw: (CGContext) -> Void) -> CGImage {
 
 private func seen(_ image: CGImage) -> [ScreenBox] {
     ScreenBoxes.find(in: image, size: CGSize(width: 600, height: 300))
+}
+
+/// What a click at this spot takes, and all it could be widened to.
+private func click(_ x: CGFloat, _ y: CGFloat, in boxes: [ScreenBox]) throws -> (pick: ScreenBox, levels: [ScreenBox]) {
+    let levels = SmartSelect.levels(at: CGPoint(x: x, y: y), in: boxes, window: nil)
+    try #require(!levels.isEmpty)
+    return (levels[SmartSelect.likely(levels)], levels)
 }
 
 /// Prevents: a photo cut in two by the soft margin beside it, which gave a capture of half a face.
@@ -174,7 +169,7 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
 
 /// A thumbnail with smooth sky and ground used to give two different crops depending
 /// on which half the pointer was over. Only the small button has edges of its own.
-@Test func thumbnailBandsAreNotButtons() {
+@Test func thumbnailBandsAreNotButtons() throws {
     let photo = CGRect(x: 80, y: 80, width: 128, height: 96)
     let button = CGRect(x: 130, y: 118, width: 28, height: 20)
     let image = canvas { context in
@@ -187,16 +182,14 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
         context.fill(button)
     }
     let boxes = seen(image)
-    for (point, expected) in [(CGPoint(x: 100, y: 90), photo), (CGPoint(x: 100, y: 165), photo),
-                              (CGPoint(x: button.midX, y: button.midY), button)] {
-        let levels = SmartSelect.levels(at: point, in: boxes, window: nil)
-        #expect(levels[SmartSelect.likely(levels)].rect.isClose(to: expected, within: 2), "\(levels)")
-    }
+    #expect(try click(100, 90, in: boxes).pick.rect.isClose(to: photo, within: 2))
+    #expect(try click(100, 165, in: boxes).pick.rect.isClose(to: photo, within: 2))
+    #expect(try click(button.midX, button.midY, in: boxes).pick.rect.isClose(to: button, within: 2))
 }
 
 /// Without a hover background, scrolling up from a thumbnail used to skip the post
 /// and go straight to the page. A divider in the other column must not cut the post.
-@Test func feedPostsBetweenDividersAreReachable() {
+@Test func feedPostsBetweenDividersAreReachable() throws {
     let image = canvas { context in
         context.setFillColor(CGColor(gray: 0.75, alpha: 1))
         context.fill(CGRect(x: 0, y: 29, width: 600, height: 1))
@@ -215,16 +208,15 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
     }
     let boxes = seen(image)
     #expect(!boxes.contains { $0.rect.isClose(to: CGRect(x: 75, y: 30, width: 130, height: 130), within: 2) })
-    for y in [30, 146] {
-        let levels = SmartSelect.levels(at: CGPoint(x: 300, y: y + 50), in: boxes, window: nil)
-        let post = CGRect(x: 50, y: y, width: 320, height: 114)
-        #expect(levels[SmartSelect.likely(levels)].kind == .picture)
-        #expect(levels.dropFirst().first?.rect.isClose(to: post, within: 2) == true)
+    for y: CGFloat in [30, 146] {
+        let (pick, levels) = try click(300, y + 50, in: boxes)
+        #expect(pick.kind == .picture)
+        #expect(levels.dropFirst().first?.rect.isClose(to: CGRect(x: 50, y: y, width: 320, height: 114), within: 2) == true)
     }
 }
 
 /// A product image next to a label used to select the entire pill or its curved end.
-@Test func largeIconInAPillIsSelectable() {
+@Test func largeIconInAPillIsSelectable() throws {
     let pill = CGRect(x: 60, y: 80, width: 220, height: 48)
     let image = canvas { context in
         context.setFillColor(CGColor(gray: 0.9, alpha: 1))
@@ -236,15 +228,14 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
         for i in 0..<14 { context.fill(CGRect(x: 124 + i * 9, y: 98, width: 6, height: 12)) }
     }
     let boxes = seen(image)
-    let levels = SmartSelect.levels(at: CGPoint(x: 92, y: 105), in: boxes, window: nil)
-    #expect(levels[SmartSelect.likely(levels)].kind == .picture)
+    let (icon, levels) = try click(92, 105, in: boxes)
+    #expect(icon.kind == .picture)
     #expect(levels.contains { $0.rect.isClose(to: pill, within: 2) })
-    let text = SmartSelect.levels(at: CGPoint(x: 155, y: 105), in: boxes, window: nil)
-    #expect(text[SmartSelect.likely(text)].rect.isClose(to: pill, within: 2))
+    #expect(try click(155, 105, in: boxes).pick.rect.isClose(to: pill, within: 2))
 }
 
 /// A tilted print should keep the whole frame even when its photo fills only the middle.
-@Test func photoKeepsItsTiltedBorder() {
+@Test func photoKeepsItsTiltedBorder() throws {
     let image = canvas { context in
         context.saveGState()
         context.translateBy(x: 200, y: 150)
@@ -254,10 +245,8 @@ private func seen(_ image: CGImage) -> [ScreenBox] {
         context.restoreGState()
         grain(context, CGRect(x: 140, y: 90, width: 120, height: 120))
     }
-    let boxes = seen(image)
-    let levels = SmartSelect.levels(at: CGPoint(x: 200, y: 150), in: boxes, window: nil)
     let frame = CGRect(x: 107, y: 57, width: 186, height: 186)
-    #expect(levels[SmartSelect.likely(levels)].rect.isClose(to: frame, within: 3), "\(levels)")
+    #expect(try click(200, 150, in: seen(image)).pick.rect.isClose(to: frame, within: 3))
 }
 
 /// Prevents: a row of photos taken as one thing.
@@ -322,20 +311,20 @@ private func write(_ context: CGContext, _ x: Int, _ y: Int, words: Int, letter:
 }
 
 /// Prevents: a photo and its caption on a plain page only being reachable as the whole page.
-@Test func photoWithItsCaptionIsReachable() {
+@Test func photoWithItsCaptionIsReachable() throws {
     let image = canvas { context in
         for x in [40, 230, 420] {
             grain(context, CGRect(x: x, y: 40, width: 140, height: 100))
             write(context, x, 152, words: 3)
         }
     }
-    let levels = SmartSelect.levels(at: CGPoint(x: 300, y: 90), in: seen(image), window: nil)
+    let levels = try click(300, 90, in: seen(image)).levels
     #expect(levels.first?.kind == .picture)
     #expect(levels.contains { $0.rect.isClose(to: CGRect(x: 230, y: 40, width: 140, height: 123), within: 3) }, "\(levels)")
 }
 
 /// Prevents: a product on a plain tile picked as one piece of the product.
-@Test func productOnAPlainTileIsThePicture() {
+@Test func productOnAPlainTileIsThePicture() throws {
     let tile = CGRect(x: 60, y: 40, width: 200, height: 200)
     let image = canvas { context in
         context.setFillColor(CGColor(gray: 0.95, alpha: 1))
@@ -349,13 +338,12 @@ private func write(_ context: CGContext, _ x: Int, _ y: Int, words: Int, letter:
             context.fillPath()
         }
     }
-    let levels = SmartSelect.levels(at: CGPoint(x: 160, y: 140), in: seen(image), window: nil)
-    #expect(levels[SmartSelect.likely(levels)].rect.isClose(to: tile, within: 2), "\(levels)")
+    #expect(try click(160, 140, in: seen(image)).pick.rect.isClose(to: tile, within: 2))
 }
 
 /// Prevents: two neighbouring rows of a list, or the whole list, picked for one of them. Rows
 /// with no capitals or no descenders leave uneven blanks between evenly set lines.
-@Test func rowsOfAListAreApart() {
+@Test func rowsOfAListAreApart() throws {
     let rows = [3, 6, 2, 4, 3, 6]
     let image = canvas { context in
         for (row, words) in rows.enumerated() {
@@ -364,28 +352,22 @@ private func write(_ context: CGContext, _ x: Int, _ y: Int, words: Int, letter:
         }
     }
     let boxes = seen(image)
-    for row in rows.indices {
-        let levels = SmartSelect.levels(at: CGPoint(x: 70, y: 45 + row * 20), in: boxes, window: nil)
-        #expect(levels[SmartSelect.likely(levels)].rect.height <= 16, "row \(row): \(levels)")
-    }
+    for row in rows.indices { #expect(try click(70, CGFloat(45 + row * 20), in: boxes).pick.rect.height <= 16) }
 }
 
 /// Prevents: a line in a terminal picked one word at a time. Its spaces are as wide as a
 /// letter, which on a page is enough to part two links.
-@Test func terminalLineIsWhole() {
+@Test func terminalLineIsWhole() throws {
     let image = canvas { context in
         for line in 0..<8 { write(context, 24 + line % 3 * 8, 20 + line * 34, words: 10 - line % 2, letter: 8, space: 8) }
     }
     let boxes = seen(image)
-    for x in [40, 120, 300] {
-        let levels = SmartSelect.levels(at: CGPoint(x: x, y: 25), in: boxes, window: nil)
-        #expect(levels[SmartSelect.likely(levels)].rect.width > 380, "\(x): \(levels)")
-    }
+    for x: CGFloat in [40, 120, 300] { #expect(try click(x, 25, in: boxes).pick.rect.width > 380) }
 }
 
 /// A link in prose, a title beside a muted source, and a time beside a separator
 /// should each be selectable without the rest of the line.
-@Test func inlineLabelsKeepTheirOwnBoundaries() {
+@Test func inlineLabelsKeepTheirOwnBoundaries() throws {
     let image = canvas { context in
         func words(_ x: Int, _ y: Int, _ count: Int, _ colour: CGColor) {
             context.setFillColor(colour)
@@ -404,8 +386,7 @@ private func write(_ context: CGContext, _ x: Int, _ y: Int, words: Int, letter:
     let boxes = seen(image)
     for (x, y, width) in [(108, 40, 61), (40, 90, 109), (156, 90, 69), (40, 140, 53)] {
         let rect = CGRect(x: x, y: y, width: width, height: 12)
-        let levels = SmartSelect.levels(at: CGPoint(x: rect.midX, y: rect.midY), in: boxes, window: nil)
-        #expect(levels[SmartSelect.likely(levels)].rect.isClose(to: rect, within: 2), "\(levels)")
+        #expect(try click(rect.midX, rect.midY, in: boxes).pick.rect.isClose(to: rect, within: 2))
     }
 }
 
@@ -416,9 +397,8 @@ private func write(_ context: CGContext, _ x: Int, _ y: Int, words: Int, letter:
             for i in 0..<length { context.fill(CGRect(x: 80 + i * 8, y: 40 + row * 24, width: 5, height: 12)) }
         }
     }
-    let levels = SmartSelect.levels(at: CGPoint(x: 150, y: 70), in: seen(image), window: nil)
-    try #require(!levels.isEmpty)
-    #expect(levels[SmartSelect.likely(levels)].rect.isClose(to: CGRect(x: 80, y: 40, width: 285, height: 84), within: 3))
+    let whole = CGRect(x: 80, y: 40, width: 285, height: 84)
+    #expect(try click(150, 70, in: seen(image)).pick.rect.isClose(to: whole, within: 3))
 }
 
 @Test func slantedPanelEdgeDoesNotSwallowItsLabel() {
@@ -447,11 +427,8 @@ private func write(_ context: CGContext, _ x: Int, _ y: Int, words: Int, letter:
         context.fill(CGRect(x: 195, y: 88, width: 210, height: 15))
     }
     let boxes = seen(image)
-    for y in [90, 145, 190] {
-        let levels = SmartSelect.levels(at: CGPoint(x: 300, y: y), in: boxes, window: nil)
-        try #require(!levels.isEmpty)
-        #expect(levels[SmartSelect.likely(levels)].rect.isClose(to: CGRect(x: 195, y: 55, width: 210, height: 180), within: 4))
-    }
+    let whole = CGRect(x: 195, y: 55, width: 210, height: 180)
+    for y: CGFloat in [90, 145, 190] { #expect(try click(300, y, in: boxes).pick.rect.isClose(to: whole, within: 4)) }
 }
 
 @Test func pairedLinkAndSubtitleRemainSeparateInsideACompactPanel() throws {
@@ -464,10 +441,8 @@ private func write(_ context: CGContext, _ x: Int, _ y: Int, words: Int, letter:
         }
     }
     let boxes = seen(image)
-    for y in [67, 93] {
-        let levels = SmartSelect.levels(at: CGPoint(x: 180, y: y), in: boxes, window: nil)
-        try #require(!levels.isEmpty)
-        let pick = levels[SmartSelect.likely(levels)]
+    for y: CGFloat in [67, 93] {
+        let (pick, levels) = try click(180, y, in: boxes)
         #expect(pick.rect.height < 37 && pick.rect.width >= 155)
         #expect(levels.contains { $0.rect.height >= 57 && $0.rect.width < 175 })
     }
@@ -483,15 +458,13 @@ private func write(_ context: CGContext, _ x: Int, _ y: Int, words: Int, letter:
         }
     }
     let boxes = seen(image)
-    let levels = SmartSelect.levels(at: CGPoint(x: 110, y: 220), in: boxes, window: nil)
-    try #require(!levels.isEmpty)
-    #expect(levels[SmartSelect.likely(levels)].rect.width < 220)
+    let (caption, levels) = try click(110, 220, in: boxes)
+    #expect(caption.rect.width < 220)
     #expect(levels.contains { $0.kind == .picture && $0.rect.isClose(to: photo, within: 3) })
-    let above = SmartSelect.levels(at: CGPoint(x: 90, y: 100), in: boxes, window: nil)
-    #expect(above[SmartSelect.likely(above)].kind == .picture)
+    #expect(try click(90, 100, in: boxes).pick.kind == .picture)
 }
 
-@Test func borderlessHeaderStaysSeparateFromPageAndKeepsItsControls() {
+@Test func borderlessHeaderStaysSeparateFromPageAndKeepsItsControls() throws {
     let image = canvas { context in
         context.setFillColor(CGColor(gray: 0.3, alpha: 1))
         for x in [20, 200, 470, 520] {
@@ -500,10 +473,8 @@ private func write(_ context: CGContext, _ x: Int, _ y: Int, words: Int, letter:
         context.fill(CGRect(x: 60, y: 82, width: 170, height: 20))
     }
     let boxes = seen(image)
-    let header = SmartSelect.levels(at: CGPoint(x: 12, y: 6), in: boxes, window: nil)
-    #expect(header.contains { $0.rect.width == 600 && (50...60).contains($0.rect.height) })
-    let link = SmartSelect.levels(at: CGPoint(x: 208, y: 23), in: boxes, window: nil)
-    #expect(link.first.map { $0.rect.width < 80 } == true)
+    #expect(try click(12, 6, in: boxes).levels.contains { $0.rect.width == 600 && (50...60).contains($0.rect.height) })
+    #expect(try click(208, 23, in: boxes).levels[0].rect.width < 80)
 }
 
 @Test func panelConnectedToHeaderCanBePickedByItsEmptyMargin() {
@@ -516,8 +487,7 @@ private func write(_ context: CGContext, _ x: Int, _ y: Int, words: Int, letter:
         context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.fill(CGRect(x: 60, y: 80, width: 84, height: 26))
     }
-    let boxes = seen(image)
-    #expect(boxes.contains { $0.rect.isClose(to: CGRect(x: 30, y: 40, width: 150, height: 114), within: 3) })
+    #expect(seen(image).contains { $0.rect.isClose(to: CGRect(x: 30, y: 40, width: 150, height: 114), within: 3) })
 }
 
 @Test func clippedCardsEndAtFloatingFooterEvenWithOpenBottomEdges() {
@@ -543,10 +513,7 @@ private func write(_ context: CGContext, _ x: Int, _ y: Int, words: Int, letter:
             for i in 0..<28 { context.fill(CGRect(x: 55 + i * 9, y: y, width: 6, height: 15)) }
         }
     }
-    let boxes = seen(image)
-    let levels = SmartSelect.levels(at: CGPoint(x: 150, y: 102), in: boxes, window: nil)
-    try #require(!levels.isEmpty)
-    let row = levels[SmartSelect.likely(levels)].rect
+    let row = try click(150, 102, in: seen(image)).pick.rect
     #expect(row.contains(CGPoint(x: 34, y: 103)))
     #expect(row.maxY < 122 && row.minY > 85)
 }
@@ -564,10 +531,8 @@ private func write(_ context: CGContext, _ x: Int, _ y: Int, words: Int, letter:
             }
         }
     }
-    let boxes = seen(image)
-    let levels = SmartSelect.levels(at: CGPoint(x: 218, y: 80), in: boxes, window: nil)
-    try #require(!levels.isEmpty)
-    #expect(levels[SmartSelect.likely(levels)].rect.isClose(to: CGRect(x: 46, y: 58, width: 346, height: 55), within: 3), "\(boxes)")
+    let heading = CGRect(x: 46, y: 58, width: 346, height: 55)
+    #expect(try click(218, 80, in: seen(image)).pick.rect.isClose(to: heading, within: 3))
 }
 
 @Test func wideButtonOnLargePhotoIsNotMistakenForAStripOfBackground() throws {
@@ -577,7 +542,5 @@ private func write(_ context: CGContext, _ x: Int, _ y: Int, words: Int, letter:
         context.setFillColor(CGColor(gray: 0.9, alpha: 1))
         context.fill(button)
     }
-    let levels = SmartSelect.levels(at: CGPoint(x: 210, y: 200), in: seen(image), window: nil)
-    try #require(!levels.isEmpty)
-    #expect(levels[SmartSelect.likely(levels)].rect.isClose(to: button, within: 3))
+    #expect(try click(210, 200, in: seen(image)).pick.rect.isClose(to: button, within: 3))
 }

@@ -2,12 +2,36 @@ import CoreGraphics
 import Testing
 @testable import SnaparioCore
 
+private extension CGContext {
+    func fill(_ rect: CGRect, gray: CGFloat, radius: CGFloat = 0) {
+        setFillColor(CGColor(gray: gray, alpha: 1))
+        addPath(CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil))
+        fillPath()
+    }
+}
+
+/// A picture's pixels, copied, since a crop can share the whole picture's memory.
+private struct Drawn {
+    let width: Int
+    let height: Int
+    let bytes: [UInt8]
+
+    init(_ image: CGImage) throws {
+        width = image.width
+        height = image.height
+        bytes = try #require(image.rgbaBytes(width: image.width, height: image.height, space: image.colorSpace))
+    }
+
+    func red(_ x: Int, _ y: Int) -> Int { Int(bytes[(y * width + x) * 4]) }
+    func alpha(_ x: Int, _ y: Int) -> Int { Int(bytes[(y * width + x) * 4 + 3]) }
+    func colour(_ x: Int, _ y: Int) -> [UInt8] { Array(bytes[(y * width + x) * 4..<(y * width + x) * 4 + 4]) }
+    var cornersAreClear: Bool { [0, width - 1].allSatisfy { x in [0, height - 1].allSatisfy { alpha(x, $0) == 0 } } }
+}
+
 @Test func everyBackgroundRemovesOnlyThePageOutsideMatchingRoundedCorners() throws {
     func card(_ bounds: CGRect, radius: CGFloat, extra: Bool = false) -> CGImage {
         canvas { context in
-            context.setFillColor(CGColor(gray: 0.3, alpha: 1))
-            context.addPath(CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil))
-            context.fillPath()
+            context.fill(bounds, gray: 0.3, radius: radius)
             if extra { context.fill(CGRect(x: 2, y: 80, width: 4, height: 6)) }
         }
     }
@@ -33,14 +57,10 @@ import Testing
     let bounds = CGRect(x: 24, y: 16, width: 564, height: 272)
     func photo(radius: CGFloat, mark: Bool = false) -> CGImage {
         canvas { context in
-            context.setFillColor(CGColor(gray: 0.9, alpha: 1))
-            context.fill(CGRect(x: 24, y: 0, width: 576, height: 2))
-            context.setFillColor(CGColor(gray: 0.3, alpha: 1))
-            context.addPath(CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil))
-            context.fillPath()
+            context.fill(CGRect(x: 24, y: 0, width: 576, height: 2), gray: 0.9)
+            context.fill(bounds, gray: 0.3, radius: radius)
             if mark { context.fill(CGRect(x: 4, y: 80, width: 6, height: 6)) }
-            context.setFillColor(CGColor(gray: 1, alpha: 1))
-            context.fill(CGRect(x: 120, y: 108, width: 36, height: 20))
+            context.fill(CGRect(x: 120, y: 108, width: 36, height: 20), gray: 1)
         }
     }
     for style in [CaptureFrame.Background.adaptive, .transparent] {
@@ -49,11 +69,9 @@ import Testing
             let image = photo(radius: radius)
             let cut = try #require(frame.exportCutout(in: image))
             #expect(cut.rect == bounds)
-            let data = try #require(cut.image.dataProvider?.data)
-            let pixels = try #require(CFDataGetBytePtr(data))
-            #expect(pixels[3] == (radius > 0 ? 0 : 255))
-            let white = 100 * cut.image.bytesPerRow + 100 * 4
-            #expect((0..<4).allSatisfy { pixels[white + $0] == 255 })
+            let drawn = try Drawn(cut.image)
+            #expect(drawn.alpha(0, 0) == (radius > 0 ? 0 : 255))
+            #expect(drawn.colour(100, 100) == [255, 255, 255, 255])
             #expect(frame.exportCutout(in: photo(radius: radius, mark: true)) == nil)
             #expect(frame.selectionCutout(in: image) == nil)
         }
@@ -63,103 +81,80 @@ import Testing
 }
 
 @Test func clippedBottomAndRightEdgesDoNotLeaveSquarePageCornersOnDrop() throws {
-    let image = canvas { context in
-        context.setFillColor(CGColor(gray: 0.9, alpha: 1))
-        context.addPath(CGPath(roundedRect: CGRect(x: 0, y: 0, width: 601, height: 302),
-                               cornerWidth: 12, cornerHeight: 12, transform: nil))
-        context.fillPath()
-    }
+    let image = canvas { $0.fill(CGRect(x: 0, y: 0, width: 601, height: 302), gray: 0.9, radius: 12) }
     let cut = try #require(CaptureFrame(.adaptive).exportCutout(in: image))
-    let data = try #require(cut.image.dataProvider?.data)
-    let pixels = try #require(CFDataGetBytePtr(data))
-    for x in [0, image.width - 1] {
-        for y in [0, image.height - 1] {
-            #expect(pixels[y * cut.image.bytesPerRow + x * 4 + 3] == 0)
-        }
+    let drawn = try Drawn(cut.image)
+    for x in [0, image.width - 1] { for y in [0, image.height - 1] { #expect(drawn.alpha(x, y) == 0) } }
+}
+
+/// A photo with a thin line round it and round corners, filling a page of 600 by 300.
+private func lined(page: CGFloat = 1, line: CGColor = CGColor(gray: 0.9, alpha: 1), width: CGFloat = 2,
+                   inside: CGFloat = 0, sky: CGFloat = 0) -> CGImage {
+    canvas { context in
+        let bounds = CGRect(x: 0, y: 0, width: 600, height: 300)
+        context.fill(bounds, gray: page)
+        context.setFillColor(line)
+        context.addPath(CGPath(roundedRect: bounds, cornerWidth: 12, cornerHeight: 12, transform: nil))
+        context.fillPath()
+        let photo = bounds.insetBy(dx: width, dy: width)
+        context.addPath(CGPath(roundedRect: photo, cornerWidth: 12 - width, cornerHeight: 12 - width, transform: nil))
+        context.clip()
+        context.fill(photo, gray: inside)
+        // A pale sky the colour of the line, touching it along the top.
+        context.setFillColor(line)
+        context.fill(CGRect(x: 0, y: 0, width: 600, height: sky))
     }
 }
 
 /// A page sets a photo off with a thin grey line. On a backdrop of its own that line, and the white
 /// page round its corners, looked like a bad cut (a photo on 24ur.com, December 2026).
-@Test func photoLosesThePagesHairlineButCardsAndFramesKeepTheirLines() throws {
-    let bounds = CGRect(x: 0, y: 0, width: 600, height: 300)
-    func picture(page: CGFloat = 1, line: CGColor = CGColor(gray: 0.9, alpha: 1), width: CGFloat = 2,
-                 inside: CGFloat = 0, sky: CGFloat = 0) -> CGImage {
-        canvas { context in
-            context.setFillColor(CGColor(gray: page, alpha: 1))
-            context.fill(bounds)
-            context.setFillColor(line)
-            context.addPath(CGPath(roundedRect: bounds, cornerWidth: 12, cornerHeight: 12, transform: nil))
-            context.fillPath()
-            let photo = bounds.insetBy(dx: width, dy: width)
-            context.addPath(CGPath(roundedRect: photo, cornerWidth: 12 - width, cornerHeight: 12 - width, transform: nil))
-            context.clip()
-            context.setFillColor(CGColor(gray: inside, alpha: 1))
-            context.fill(photo)
-            // A pale sky the colour of the line, touching it along the top.
-            context.setFillColor(line)
-            context.fill(CGRect(x: 0, y: 0, width: 600, height: sky))
-        }
-    }
-    // A crop can share the whole picture's memory, so read a copy.
-    func bytes(_ image: CGImage) throws -> (UnsafePointer<UInt8>, Int, CGContext) {
-        let copy = try #require(image.canvas())
-        return (UnsafePointer(try #require(copy.data).assumingMemoryBound(to: UInt8.self)), copy.bytesPerRow, copy)
-    }
+@Test func photoLosesThePagesHairline() throws {
     let frame = CaptureFrame(.studio)
-
+    let inner = CGRect(x: 2, y: 2, width: 596, height: 296)
     // Light line on white and dark line on black: it goes, with the page in the corners.
-    for image in [picture(), picture(page: 0.1, line: CGColor(gray: 0.2, alpha: 1), inside: 0.8)] {
+    for image in [lined(), lined(page: 0.1, line: CGColor(gray: 0.2, alpha: 1), inside: 0.8)] {
         let cut = try #require(frame.exportCutout(in: image))
-        #expect(cut.rect == bounds.insetBy(dx: 2, dy: 2))
-        let (pixels, row, data) = try bytes(cut.image)
-        let source = try bytes(image)
-        let photo = Int(source.0[150 * source.1 + 300 * 4])
-        #expect(pixels[3] == 0 && pixels[row - 1] == 0)
-        #expect(Int(pixels[300 * 4]) == photo && pixels[300 * 4 + 3] == 255)
+        #expect(cut.rect == inner)
+        let drawn = try Drawn(cut.image)
+        let photo = try Drawn(image).red(300, 150)
+        #expect(drawn.alpha(0, 0) == 0 && drawn.alpha(drawn.width - 1, 0) == 0)
+        #expect(drawn.red(300, 0) == photo && drawn.alpha(300, 0) == 255)
         // No pixel of the line is left, also where the corners blend.
-        for y in 0..<cut.image.height {
-            for x in 0..<cut.image.width where pixels[y * row + x * 4 + 3] > 0 {
-                let alpha = Int(pixels[y * row + x * 4 + 3]), red = Int(pixels[y * row + x * 4])
-                #expect(abs(red - photo * alpha / 255) <= 3, "\(x), \(y)")
-            }
+        let left = stride(from: 0, to: drawn.bytes.count, by: 4).filter {
+            abs(Int(drawn.bytes[$0]) - photo * Int(drawn.bytes[$0 + 3]) / 255) > 3
         }
-        _ = data
+        #expect(left.isEmpty)
     }
-
+    // A pale sky touching the line stays; only the line comes off.
+    #expect(frame.exportCutout(in: lined(sky: 40))?.rect == inner)
     // A selection keeps the coordinates and makes the line see-through.
-    let selection = try #require(frame.selectionCutout(in: picture()))
+    let selection = try #require(frame.selectionCutout(in: lined()))
     #expect(selection.image.width == 600 && abs(selection.radius - 10) < 1)
-    let (picked, stride, held) = try bytes(selection.image)
-    #expect(picked[300 * 4 + 3] == 0 && picked[stride + 300 * 4 + 3] == 0)
-    #expect(picked[2 * stride + 300 * 4 + 3] == 255 && picked[2 * stride + 300 * 4] == 0)
-    _ = held
+    let picked = try Drawn(selection.image)
+    #expect([0, 1, 2].map { picked.alpha(300, $0) } == [0, 0, 255] && picked.red(300, 2) == 0)
+}
 
-    // A drag that ended one pixel early on the right and cut the bottom line off gives the same
-    // photo, with corners as round, though only the top left one is whole.
-    let whole = try #require(frame.exportCutout(in: picture()))
-    let tight = try #require(picture().cropping(to: CGRect(x: 0, y: 0, width: 599, height: 298)))
+/// A drag that ended one pixel early on the right and cut the bottom line off gives the same
+/// photo, with corners as round, though only the top left one is whole.
+@Test func hairlineComesOffAPhotoDraggedShort() throws {
+    let frame = CaptureFrame(.studio)
+    let whole = try #require(frame.exportCutout(in: lined()))
+    let tight = try #require(lined().cropping(to: CGRect(x: 0, y: 0, width: 599, height: 298)))
     let early = try #require(frame.exportCutout(in: tight))
     #expect(early.rect == whole.rect)
-    let (a, rowA, dataA) = try bytes(whole.image), (b, rowB, dataB) = try bytes(early.image)
-    for y in 0..<whole.image.height {
-        #expect((0..<whole.image.width * 4).allSatisfy { abs(Int(a[y * rowA + $0]) - Int(b[y * rowB + $0])) <= 1 }, "row \(y)")
-    }
-    _ = (dataA, dataB)
+    let expected = try Drawn(whole.image).bytes
+    let found = try Drawn(early.image).bytes
+    let same = found.count == expected.count && zip(found, expected).allSatisfy { abs(Int($0) - Int($1)) <= 1 }
+    #expect(same)
+}
 
-    // A pale sky touching the line stays; only the line comes off.
-    let sky = try #require(frame.exportCutout(in: picture(sky: 40)))
-    #expect(sky.rect == bounds.insetBy(dx: 2, dy: 2))
-
-    // A pale card, a focus ring and a wide frame keep their lines.
-    for kept in [picture(inside: 0.98), picture(line: CGColor(srgbRed: 0, green: 0.48, blue: 1, alpha: 1)),
-                 picture(width: 8)] {
-        let cut = try #require(frame.exportCutout(in: kept))
-        #expect(cut.rect == bounds)
-        let (pixels, row, data) = try bytes(cut.image)
-        #expect(pixels[300 * 4 + 3] == 255)
-        #expect((0..<3).contains { pixels[300 * 4 + $0] != pixels[150 * row + 300 * 4 + $0] })
-        _ = data
+@Test func cardsFocusRingsAndWideFramesKeepTheirLines() throws {
+    let ring = CGColor(srgbRed: 0, green: 0.48, blue: 1, alpha: 1)
+    for kept in [lined(inside: 0.98), lined(line: ring), lined(width: 8)] {
+        let cut = try #require(CaptureFrame(.studio).exportCutout(in: kept))
+        #expect(cut.rect == CGRect(x: 0, y: 0, width: 600, height: 300))
+        let drawn = try Drawn(cut.image)
+        #expect(drawn.alpha(300, 0) == 255 && drawn.colour(300, 0) != drawn.colour(300, 150))
     }
 }
 
@@ -167,13 +162,8 @@ import Testing
     let bounds = CGRect(x: 21, y: 20, width: 553, height: 254)
     func screen(radius: CGFloat = 12, extra: Bool = false) -> CGImage {
         canvas { context in
-            context.setFillColor(CGColor(gray: 0.9, alpha: 1))
-            context.addPath(CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil))
-            context.fillPath()
-            context.setFillColor(CGColor(gray: 0.25, alpha: 1))
-            context.addPath(CGPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), cornerWidth: radius - 2,
-                                   cornerHeight: radius - 2, transform: nil))
-            context.fillPath()
+            context.fill(bounds, gray: 0.9, radius: radius)
+            context.fill(bounds.insetBy(dx: 2, dy: 2), gray: 0.25, radius: radius - 2)
             if extra { context.fill(CGRect(x: 16, y: 80, width: 3, height: 4)) }
         }
     }
@@ -195,54 +185,38 @@ import Testing
 @Test func missingOppositeBordersMatchTheWholeCardEvenWithPageOnTheOtherSides() throws {
     let bounds = CGRect(x: 12, y: 12, width: 576, height: 276)
     let page = canvas { context in
-        context.setFillColor(CGColor(gray: 0.9, alpha: 1))
-        context.addPath(CGPath(roundedRect: bounds, cornerWidth: 12, cornerHeight: 12, transform: nil))
-        context.fillPath()
+        context.fill(bounds, gray: 0.9, radius: 12)
         // Pale photo pixels can look exactly like a blend of the rim and page.
-        context.setFillColor(CGColor(gray: 0.97, alpha: 1))
-        context.addPath(CGPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), cornerWidth: 10, cornerHeight: 10, transform: nil))
-        context.fillPath()
+        context.fill(bounds.insetBy(dx: 2, dy: 2), gray: 0.97, radius: 10)
     }
     let frame = CaptureFrame(.adaptive)
-    let whole = try #require(frame.exportCutout(in: page))
-    let expected = try #require(whole.image.dataProvider?.data)
-    let bytes = try #require(CFDataGetBytePtr(expected))
+    let expected = try #require(frame.exportCutout(in: page))
+    let whole = try Drawn(expected.image)
     for crop in [bounds.insetBy(dx: -1, dy: 2), bounds.insetBy(dx: 2, dy: -1)] {
         let tight = try #require(page.cropping(to: crop))
         let cut = try #require(frame.exportCutout(in: tight))
-        try #require(cut.image.width == whole.image.width && cut.image.height == whole.image.height)
-        let data = try #require(cut.image.dataProvider?.data)
-        let pixels = try #require(CFDataGetBytePtr(data))
-        for y in 0..<cut.image.height {
-            let row = UnsafeBufferPointer(start: pixels + y * cut.image.bytesPerRow, count: cut.image.width * 4)
-            let reference = UnsafeBufferPointer(start: bytes + y * whole.image.bytesPerRow, count: row.count)
-            #expect(row.elementsEqual(reference))
-        }
+        let drawn = try Drawn(cut.image)
+        let same = drawn.width == whole.width && drawn.bytes == whole.bytes
+        #expect(same)
     }
 }
 
 @Test func adaptiveGridClearsOnlyThePageBetweenCardsAndKeepsWhiteText() throws {
     func grid(mark: Bool) -> CGImage {
         canvas { context in
-            context.setFillColor(CGColor(gray: 0.25, alpha: 1))
-            for rect in [CGRect(x: 12, y: 12, width: 280, height: 276),
-                         CGRect(x: 304, y: 12, width: 284, height: 132),
-                         CGRect(x: 304, y: 156, width: 136, height: 130),
-                         CGRect(x: 452, y: 156, width: 136, height: 130)] {
-                context.addPath(CGPath(roundedRect: rect, cornerWidth: 12, cornerHeight: 12, transform: nil))
-                context.fillPath()
+            for rect in [CGRect(x: 12, y: 12, width: 280, height: 276), CGRect(x: 304, y: 12, width: 284, height: 132),
+                         CGRect(x: 304, y: 156, width: 136, height: 130), CGRect(x: 452, y: 156, width: 136, height: 130)] {
+                context.fill(rect, gray: 0.25, radius: 12)
             }
             if mark { context.fill(CGRect(x: 296, y: 100, width: 3, height: 5)) }
-            context.setFillColor(CGColor(gray: 1, alpha: 1))
-            context.fill(CGRect(x: 60, y: 36, width: 40, height: 8))
+            context.fill(CGRect(x: 60, y: 36, width: 40, height: 8), gray: 1)
         }
     }
     let frame = CaptureFrame(.adaptive)
     let cut = try #require(frame.exportCutout(in: grid(mark: false)))
     #expect(cut.rect == CGRect(x: 12, y: 12, width: 576, height: 276))
-    let data = try #require(cut.image.dataProvider?.data)
-    let pixels = try #require(CFDataGetBytePtr(data))
-    func alpha(_ x: Int, _ y: Int) -> UInt8 { pixels[(y - 12) * cut.image.bytesPerRow + (x - 12) * 4 + 3] }
+    let drawn = try Drawn(cut.image)
+    func alpha(_ x: Int, _ y: Int) -> Int { drawn.alpha(x - 12, y - 12) }
     #expect(alpha(298, 70) == 0 && alpha(410, 150) == 0 && alpha(446, 200) == 0)
     #expect(alpha(70, 40) == 255 && alpha(310, 80) == 255 && alpha(490, 260) == 255)
     #expect(frame.exportCutout(in: grid(mark: true)) == nil)
@@ -253,27 +227,20 @@ import Testing
     let frame = CaptureFrame.selection(ScreenBox(bounds, .surface))
     func pick(radius: CGFloat, badge: Bool = false) -> CGImage {
         canvas { context in
-            context.setFillColor(CGColor(gray: 0.2, alpha: 1))
-            context.addPath(CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil))
-            context.fillPath()
+            context.fill(bounds, gray: 0.2, radius: radius)
             if badge { context.fill(CGRect(x: bounds.minX, y: bounds.minY, width: 6, height: 6)) }
-            context.setFillColor(CGColor(gray: 1, alpha: 1))
-            context.fill(CGRect(x: bounds.midX, y: bounds.midY, width: 8, height: 8))
+            context.fill(CGRect(x: bounds.midX, y: bounds.midY, width: 8, height: 8), gray: 1)
         }.cropping(to: bounds)!
     }
     let (cut, radius) = try #require(frame.selectionCutout(in: pick(radius: 24)))
     #expect(abs(radius - 24) <= 2)
-    let data = try #require(cut.dataProvider?.data)
-    let pixels = try #require(CFDataGetBytePtr(data))
-    func alpha(_ x: Int, _ y: Int) -> UInt8 { pixels[y * cut.bytesPerRow + x * 4 + 3] }
-    #expect(alpha(0, 0) == 0 && alpha(239, 95) == 0)
-    #expect(alpha(124, 52) == 255)
-    let edge = try #require((0..<24).first { (1...254).contains(alpha($0, 6)) })
-    #expect(pixels[6 * cut.bytesPerRow + edge * 4] < alpha(edge, 6) / 2)
+    let drawn = try Drawn(cut)
+    #expect(drawn.alpha(0, 0) == 0 && drawn.alpha(239, 95) == 0)
+    #expect(drawn.alpha(124, 52) == 255)
+    let edge = try #require((0..<24).first { (1...254).contains(drawn.alpha($0, 6)) })
+    #expect(drawn.red(edge, 6) < drawn.alpha(edge, 6) / 2)
     // Along a near-horizontal arc, one row can contain many blended pixels.
-    for x in 0..<24 where alpha(x, 0) > 10 {
-        #expect(pixels[x * 4] < alpha(x, 0) / 2)
-    }
+    for x in 0..<24 where drawn.alpha(x, 0) > 10 { #expect(drawn.red(x, 0) < drawn.alpha(x, 0) / 2) }
     #expect(frame.selectionCutout(in: pick(radius: 0)) == nil)
     #expect(frame.selectionCutout(in: pick(radius: 24, badge: true)) == nil)
 }
@@ -285,11 +252,7 @@ import Testing
     #expect(radius(plain) > 0)
     for x in [0, plain.width - 1] {
         for y in [0, plain.height - 1] {
-            let marked = canvas { context in
-                context.setFillColor(CGColor(gray: 0, alpha: 1))
-                context.fill(CGRect(x: x, y: y, width: 1, height: 1))
-            }
-            #expect(radius(marked) == 0)
+            #expect(radius(canvas { $0.fill(CGRect(x: x, y: y, width: 1, height: 1), gray: 0) }) == 0)
         }
     }
     let cutout = canvas { $0.clear(CGRect(x: 0, y: 0, width: 12, height: 12)) }
@@ -305,52 +268,43 @@ import Testing
     }
 }
 
-@Test func softShadowDoesNotBecomeAnOpaqueHaloAroundAPaleControl() throws {
+@Test(arguments: [false, true])
+func softShadowDoesNotBecomeAnOpaqueHaloAroundAPaleControl(dark: Bool) throws {
     let bounds = CGRect(x: 24, y: 26, width: 260, height: 128)
-    func badge(dark: Bool, extra: Bool = false) -> CGImage {
+    func tone(_ gray: CGFloat) -> CGFloat { dark ? 1 - gray : gray }
+    func badge(extra: Bool) -> CGImage {
         canvas { context in
-            let paper: CGFloat = dark ? 0 : 1
-            context.setFillColor(gray: paper, alpha: 1)
-            context.fill(CGRect(x: 0, y: 0, width: 600, height: 300))
+            func fill(_ rect: CGRect, _ gray: CGFloat, radius: CGFloat = 0) {
+                context.setFillColor(gray: gray, alpha: 1)
+                context.addPath(CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil))
+                context.fillPath()
+            }
+            fill(CGRect(x: 0, y: 0, width: 600, height: 300), tone(1))
             context.saveGState()
-            context.setShadow(offset: CGSize(width: 0, height: 4), blur: 12, color: CGColor(gray: 1 - paper, alpha: 0.1))
-            context.setFillColor(gray: dark ? 0.1 : 0.9, alpha: 1)
-            context.addPath(CGPath(roundedRect: bounds, cornerWidth: 32, cornerHeight: 32, transform: nil))
-            context.fillPath()
+            context.setShadow(offset: CGSize(width: 0, height: 4), blur: 12, color: CGColor(gray: tone(0), alpha: 0.1))
+            fill(bounds, dark ? 0.1 : 0.9, radius: 32)
             context.restoreGState()
             // The bottom of a blurred outline can fade over two extra rows.
-            for (row, shade) in [0.92, 0.94].enumerated() {
-                context.setFillColor(gray: dark ? 1 - shade : shade, alpha: 1)
-                context.fill(CGRect(x: 56, y: 154 + row, width: 196, height: 1))
-            }
-            context.setFillColor(gray: paper, alpha: 1)
-            context.addPath(CGPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), cornerWidth: 30, cornerHeight: 30, transform: nil))
-            context.fillPath()
-            context.setFillColor(gray: 1 - paper, alpha: 1)
-            context.fill(CGRect(x: 130, y: 65, width: 12, height: 55))
-            if extra { context.fill(CGRect(x: 5, y: 65, width: 6, height: 10)) }
+            fill(CGRect(x: 56, y: 154, width: 196, height: 1), tone(0.92))
+            fill(CGRect(x: 56, y: 155, width: 196, height: 1), tone(0.94))
+            fill(bounds.insetBy(dx: 2, dy: 2), tone(1), radius: 30)
+            fill(CGRect(x: 130, y: 65, width: 12, height: 55), tone(0))
+            if extra { fill(CGRect(x: 5, y: 65, width: 6, height: 10), tone(0)) }
         }.cropping(to: CGRect(x: 0, y: 0, width: 306, height: 180))!
     }
-    for dark in [false, true] {
-        let frame = CaptureFrame(.adaptive)
-        let source = badge(dark: dark)
-        let cut = try #require(frame.exportCutout(in: source))
-        #expect(cut.rect == bounds)
-        let selection = try #require(frame.selectionCutout(in: source))
-        let saved = try #require(frame.exportCutout(in: selection.image))
-        #expect(saved.rect == cut.rect)
-        #expect(CFEqual(saved.image.dataProvider?.data, cut.image.dataProvider?.data))
-        let data = try #require(selection.image.dataProvider?.data)
-        let bytes = try #require(CFDataGetBytePtr(data))
-        func pixel(_ x: Int, _ y: Int) -> UnsafePointer<UInt8> {
-            bytes + y * selection.image.bytesPerRow + x * 4
-        }
-        #expect(pixel(18, 90)[3] == 0 && pixel(130, 160)[3] == 0)
-        #expect(pixel(70, 90)[3] == 255 && pixel(70, 90)[0] == (dark ? 0 : 255))
-        #expect(pixel(135, 90)[3] == 255 && pixel(135, 90)[0] == (dark ? 255 : 0))
-        #expect((25..<54).count { y in (22..<54).contains { x in (1...254).contains(pixel(x, y)[3]) } } > 15)
-        #expect(frame.exportCutout(in: badge(dark: dark, extra: true)) == nil)
-    }
+    let frame = CaptureFrame(.adaptive)
+    let cut = try #require(frame.exportCutout(in: badge(extra: false)))
+    #expect(cut.rect == bounds)
+    #expect(frame.exportCutout(in: badge(extra: true)) == nil)
+    let selection = try #require(frame.selectionCutout(in: badge(extra: false))).image
+    let saved = try #require(frame.exportCutout(in: selection)).image
+    let same = try Drawn(saved).bytes == Drawn(cut.image).bytes
+    #expect(same)
+    let drawn = try Drawn(selection)
+    #expect(drawn.alpha(18, 90) == 0 && drawn.alpha(130, 160) == 0)
+    #expect(drawn.alpha(70, 90) == 255 && drawn.red(70, 90) == (dark ? 0 : 255))
+    #expect(drawn.alpha(135, 90) == 255 && drawn.red(135, 90) == (dark ? 255 : 0))
+    #expect((25..<54).count { y in (22..<54).contains { x in (1...254).contains(drawn.alpha(x, y)) } } > 15)
 }
 
 @Test func softShadowFollowsARecessInsteadOfCoveringItWithPagePixels() throws {
@@ -362,12 +316,10 @@ import Testing
         context.fillPath()
     }.cropping(to: CGRect(x: 0, y: 0, width: 306, height: 180))!
     let selection = try #require(CaptureFrame(.adaptive).selectionCutout(in: image))
-    let data = try #require(selection.image.dataProvider?.data)
-    let bytes = try #require(CFDataGetBytePtr(data))
-    func alpha(_ x: Int, _ y: Int) -> UInt8 { bytes[y * selection.image.bytesPerRow + x * 4 + 3] }
-    #expect(alpha(240, 60) == 255)
-    #expect(alpha(240, 110) == 0)
-    #expect((1...254).contains(alpha(204, 110)))
+    let drawn = try Drawn(selection.image)
+    #expect(drawn.alpha(240, 60) == 255)
+    #expect(drawn.alpha(240, 110) == 0)
+    #expect((1...254).contains(drawn.alpha(204, 110)))
 }
 
 @Test func avatarCutoutKeepsTheBadgeAndEnclosedPageColors() throws {
@@ -386,17 +338,12 @@ import Testing
         return image.cropping(to: CGRect(x: 0, y: 0, width: 84, height: 84))!
     }
     let cut = try #require(frame.avatarCutout(in: avatar(square: false)))
-    let mask = try #require(CGContext(data: nil, width: cut.width, height: cut.height, bitsPerComponent: 8,
-                                      bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
-                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-    mask.draw(cut, in: CGRect(x: 0, y: 0, width: cut.width, height: cut.height))
-    let bytes = try #require(mask.data).assumingMemoryBound(to: UInt8.self)
-    func alpha(_ x: Int, _ y: Int) -> UInt8 { bytes[y * mask.bytesPerRow + x * 4 + 3] }
-    #expect(alpha(0, 0) == 0)
-    #expect(alpha(54, 16) == 0)
-    #expect(alpha(68, 16) == 255)
-    #expect((56..<80).contains { (1...254).contains(alpha($0, 5)) })
-    #expect(alpha(40, 44) == 255)
+    let drawn = try Drawn(cut)
+    #expect(drawn.alpha(0, 0) == 0)
+    #expect(drawn.alpha(54, 16) == 0)
+    #expect(drawn.alpha(68, 16) == 255)
+    #expect((56..<80).contains { (1...254).contains(drawn.alpha($0, 5)) })
+    #expect(drawn.alpha(40, 44) == 255)
     #expect(frame.avatarCutout(in: avatar(square: true)) == nil)
 }
 
@@ -414,25 +361,19 @@ import Testing
     #expect(edges.rect == CGRect(x: 4, y: 0, width: 596, height: 300))
     #expect(abs(edges.radius - 24) <= 3)
     let cut = try #require(CaptureFrame(.adaptive).exportCutout(in: image)).image
-    let data = try #require(cut.dataProvider?.data)
-    let pixels = try #require(CFDataGetBytePtr(data))
-    for x in [0, cut.width - 1] { for y in [0, cut.height - 1] { #expect(pixels[y * cut.bytesPerRow + x * 4 + 3] == 0) } }
-    #expect(pixels[150 * cut.bytesPerRow] < 200)
+    let drawn = try Drawn(cut)
+    #expect(drawn.cornersAreClear)
+    #expect(drawn.red(0, 150) < 200)
 }
 
 @Test func drawingOrWritingKeepsItsMargin() {
     let drawing = canvas { context in
-        context.setFillColor(CGColor(gray: 0.95, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: 600, height: 300))
-        context.setFillColor(CGColor(gray: 0.3, alpha: 1))
-        context.fill(CGRect(x: 60, y: 60, width: 534, height: 150))
+        context.fill(CGRect(x: 0, y: 0, width: 600, height: 300), gray: 0.95)
+        context.fill(CGRect(x: 60, y: 60, width: 534, height: 150), gray: 0.3)
     }
     #expect(PhotoEdges.find(in: drawing) == nil)
     let writing = canvas { context in
-        context.setFillColor(CGColor(gray: 1, alpha: 1))
-        context.fill(CGRect(x: 0, y: 0, width: 600, height: 300))
-        context.setFillColor(CGColor(gray: 0.1, alpha: 1))
-        for x in stride(from: 5, to: 590, by: 14) { context.fill(CGRect(x: x, y: 5, width: 5, height: 290)) }
+        for x in stride(from: 5, to: 590, by: 14) { context.fill(CGRect(x: x, y: 5, width: 5, height: 290), gray: 0.1) }
     }
     #expect(PhotoEdges.find(in: writing) == nil)
 }

@@ -116,11 +116,14 @@ public class StorePrivacyTests
         f.Find = (_, _) => Task.FromResult<List<HiddenArea>?>([found]);
         var store = f.Open();
         store.SetRule(PrivacyLevel.Details, on: true, new HideRule.Sources.App("slack.exe"), "Slack");
+        f.Board.SetText("something copied before");
         var id = (await store.AddCaptureAsync(StoreFixture.Shot(), new ShelfWindow("Slack", "slack.exe", "general"), hold: true))!.Value;
-        Assert.True(store.Item(id)!.Value.AwaitingCheck);
-        // Nothing of it is on the clipboard while it waits, and what was there is gone.
-        Assert.Null(f.Board.PictureFile);
+        // Nothing of it goes out while it waits, and what was on the clipboard is gone, so it is not pasted instead.
+        Assert.Null(f.Board.Text);
         await store.Idle();
+        Assert.True(store.Item(id)!.Value.AwaitingCheck);
+        Assert.Null(store.FileFor(store.Item(id)!.Value));
+        Assert.Null(f.Board.PictureFile);
         store.Release(id);
         await store.Idle();
         var released = store.Item(id)!.Value;

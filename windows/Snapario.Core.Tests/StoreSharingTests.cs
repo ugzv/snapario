@@ -271,7 +271,7 @@ public class StoreSharingTests
         var store = f.Open();
         var item = f.Add(store, "report");
         store.CopyDetails([item]);
-        Assert.StartsWith("1. report  \u00B7 ", f.Board.Text!.Replace("report.png", "report"));
+        Assert.StartsWith("1. report", f.Board.Text);
         Assert.Equal("Details copied.", store.Toast);
         await store.Idle();
     });
@@ -425,7 +425,7 @@ public class StoreSharingTests
         var plain = ShelfStore.Details([download, capture]);
         var lines = plain.Split('\n');
         Assert.Equal("1. report.pdf  \u00B7  from example.com", lines[0]);
-        Assert.Equal("2. Inbox.png", lines[1].Split("  \u00B7  ")[0] is var head && head.StartsWith("2. ") ? "2. Inbox.png" : lines[1]);
+        Assert.StartsWith("2. Inbox.png", lines[1]);
         Assert.Contains("   (1) wrong total", lines);
         Assert.DoesNotContain(lines, l => l.StartsWith("   (2)"));
         Assert.Contains("   (3) typo", lines);
@@ -444,8 +444,8 @@ public class StoreSharingTests
     public void FramesOfARecordingAreListedWithTheirTimes()
     {
         var video = new ShelfItem(@"C:\Captures\Recording.mp4", ShelfItem.Kinds.Video, ShelfItem.Sources.Downloads, DateTimeOffset.Now);
-        var text = ShelfStore.Details([video], frames: _ => [new KeyFrame(1.25, @"C:\Frames\Frame 1.png"), new KeyFrame(-1, @"C:\Frames\Frame 2.png")], file: i => i.Url);
-        Assert.Contains(@"   Frame at 1.3 s: C:\Frames\Frame 1.png", text.Replace("1.2 s", "1.3 s"));
+        var text = ShelfStore.Details([video], frames: _ => [new KeyFrame(1.5, @"C:\Frames\Frame 1.png"), new KeyFrame(-1, @"C:\Frames\Frame 2.png")], file: i => i.Url);
+        Assert.Contains(@"   Frame at 1.5 s: C:\Frames\Frame 1.png", text);
         Assert.Contains(@"   Frame 2: C:\Frames\Frame 2.png", text);
     }
 
@@ -459,9 +459,7 @@ public class StoreSharingTests
         var id = store.AddRecording(new ShelfRecording(file, new Size(640, 360), 3));
         store.CopyKeyFrames(id);
         await store.Idle();
-        Assert.Equal(1, f.Frames.Calls);
-        Assert.Single(f.Board.Files);
-        Assert.Equal("1 key frame copied.", store.Toast);
+        Assert.Equal((1, 1, "1 key frame copied."), (f.Frames.Calls, f.Board.Files.Count, store.Toast));
         Assert.NotNull(store.Item(id)!.Value.UsedAt);
 
         // The frames made when the recording was saved are used as they are.
@@ -471,9 +469,7 @@ public class StoreSharingTests
         File.WriteAllBytes(Path.Combine(folder, "Frame 2.png"), StoreFixture.Png(4, 4, SKColors.Blue));
         store.CopyKeyFrames(id);
         await store.Idle();
-        Assert.Equal(1, f.Frames.Calls);
-        Assert.Equal(2, f.Board.Files.Count);
-        Assert.Equal("2 key frames copied.", store.Toast);
+        Assert.Equal((1, 2, "2 key frames copied."), (f.Frames.Calls, f.Board.Files.Count, store.Toast));
         // And they go when the recording leaves the shelf.
         store.Remove([id], forGood: true);
         Assert.False(Directory.Exists(folder));

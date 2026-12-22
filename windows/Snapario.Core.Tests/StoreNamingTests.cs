@@ -48,56 +48,55 @@ public class StoreNamingTests
         await store.Idle();
     });
 
-    /// Prevents the model naming what already has a name, a download or a dropped file, or
-    /// being asked again and again for a picture it cannot name.
-    [Fact]
-    public Task TheModelNamesOnlyACaptureWhoseTitleSaysLittleAndIsNotAskedTwiceForOneItCannotName() => StoreFixture.Run(async f =>
+    static List<string> Asked(StoreFixture f, string? answer)
     {
         var asked = new List<string>();
-        var answer = "Orders table";
         f.NamerReady = true;
         f.NameOf = item =>
         {
             asked.Add($"{item.SourceApp}|{item.Title}");
-            return Task.FromResult<string?>(answer);
+            return Task.FromResult(answer);
         };
-        var store = f.Open();
+        return asked;
+    }
 
-        // A fresh capture waits until its page has been read.
-        var id = (await store.AddCaptureAsync(StoreFixture.Shot(batch: Guid.NewGuid()), new ShelfWindow("Contoso", "contoso.exe", "Contoso"), hold: false))!.Value;
+    /// Prevents the model naming a capture before its page is known, or what already has a name.
+    [Fact]
+    public Task TheModelNamesOnlyACaptureWhoseTitleSaysLittleOnceItsPageIsRead() => StoreFixture.Run(async f =>
+    {
+        var asked = Asked(f, "Orders table");
+        var store = f.Open();
+        async Task<ShelfItem> Capture(string title) =>
+            store.Item((await store.AddCaptureAsync(StoreFixture.Shot(batch: Guid.NewGuid()), new ShelfWindow("Contoso", "contoso.exe", title), hold: false))!.Value)!.Value;
+        var capture = await Capture("Contoso");
         await store.Idle();
         Assert.Empty(asked);
-        var written = store.Item(id)!.Value.Url;
-        await store.PlaceCaptured(id, null, []);
-        await store.Idle();
-        var named = store.Item(id)!.Value;
-        Assert.Equal(["Contoso|Contoso"], asked);
-        // The title and the name it goes out under change. The file does not.
-        Assert.Equal(("Orders table", "Orders table", written), (named.Title, named.FileName, named.Url));
-        Assert.True(File.Exists(written));
-
-        // A title that says what the window shows, a download and a file dropped in are not asked about.
-        var inbox = (await store.AddCaptureAsync(StoreFixture.Shot(batch: Guid.NewGuid()), new ShelfWindow("Contoso", "contoso.exe", "Inbox"), hold: false))!.Value;
-        await store.PlaceCaptured(inbox, null, []);
+        await store.PlaceCaptured(capture.Id, null, []);
+        await store.PlaceCaptured((await Capture("Inbox")).Id, null, []);
         f.Add(store, "download", ShelfItem.Sources.Downloads, tweak: (ref ShelfItem i) => i.Title = null);
         f.Add(store, "dropped", ShelfItem.Sources.Dropped, tweak: (ref ShelfItem i) => i.Title = null);
         await store.Idle();
-        Assert.Single(asked);
+        Assert.Equal(["Contoso|Contoso"], asked);
+        // The title and the name it goes out under change. The file does not.
+        var named = store.Item(capture.Id)!.Value;
+        Assert.Equal(("Orders table", "Orders table", capture.Url), (named.Title, named.FileName, named.Url));
+        Assert.True(File.Exists(capture.Url));
+    });
 
-        // A picture the model has no name for is asked about once.
-        answer = null!;
-        var other = f.Add(store, "other", ShelfItem.Sources.Clipboard, tweak: (ref ShelfItem i) => (i.Title, i.SourceApp) = (null, "Contoso"));
+    /// Prevents the model being asked again and again for a picture it cannot name.
+    [Fact]
+    public Task APictureTheModelCannotNameIsAskedAboutOnceAndNoneIsWhenTurnedOff() => StoreFixture.Run(async f =>
+    {
+        var asked = Asked(f, null);
+        var store = f.Open();
+        f.Add(store, "other", ShelfItem.Sources.Clipboard, tweak: (ref ShelfItem i) => i.Title = null);
         await store.Idle();
-        Assert.Equal(2, asked.Count);
         store.NameUnnamed();
         await store.Idle();
-        Assert.Equal(2, asked.Count);
-        Assert.Null(store.Item(other.Id)!.Value.Title);
-
-        // Turned off, nothing is named.
+        Assert.Single(asked);
         f.Settings.SetOn(SettingKeys.NameImages, false);
         f.Add(store, "quiet", ShelfItem.Sources.Clipboard, tweak: (ref ShelfItem i) => i.Title = null);
         await store.Idle();
-        Assert.Equal(2, asked.Count);
+        Assert.Single(asked);
     });
 }
