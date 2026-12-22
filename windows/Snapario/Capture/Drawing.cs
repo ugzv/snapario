@@ -202,6 +202,9 @@ static class Glyphs
                 canvas.DrawPath(path, stroke);
                 break;
             }
+            case "back":
+                Lines((0.14, -0.38), (-0.24, 0), (0.14, 0.38));
+                break;
             case "check":
                 Lines((-0.4, 0.04), (-0.12, 0.32), (0.42, -0.3));
                 break;
