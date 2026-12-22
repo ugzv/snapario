@@ -10,7 +10,9 @@ const sky = $("[data-sky]");
 const shelfRoot = $("[data-shelf]");
 const chatRoot = $("[data-chat]");
 const shelfLink = $("[data-shelf-link]");
-const wide = matchMedia("(min-width: 1081px)");
+const wide = matchMedia("(min-width: 721px)");
+const roomy = matchMedia("(min-width: 1081px)"); // Under this the shelf takes the smaller of the app's two sizes.
+const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
 const windows = () => /^(x64|arm64)$/.test(document.body.dataset.device ?? "");
 
 /* ---------- The edge of the screen: open where the page talks about it, or when something lands ---------- */
@@ -33,7 +35,7 @@ const edge = {
     shelfRoot.classList.toggle("away", !shelfOpen || (!wide.matches && !shelf.items.length && !this.pinned));
     chatRoot.classList.toggle("away", !chatOpen);
     shelfLink.setAttribute("aria-expanded", String(!shelfRoot.classList.contains("away")));
-    shelfLink.classList.toggle("waiting", shelf.items.some((item) => !item.used));
+    shelfLink.classList.toggle("waiting", shelf.items.some((item) => !item.used && !item.when));
     $("[data-count]", shelfLink).textContent = shelf.items.length;
     this.beside &&= shelfOpen;
     $(".edit").classList.toggle("sending", this.beside);
@@ -127,7 +129,7 @@ const chat = {
 
   /** Lays the picture into the conversation, `carried` there by the hand or flying there by itself. */
   async receive(item, from, carried, atOnce = still) {
-    const most = wide.matches ? { w: 200, h: Math.min(150, log.clientHeight * 0.5) } : { w: 190, h: Math.min(92, log.clientHeight - 44) };
+    const most = wide.matches ? { w: Math.min(200, log.clientWidth * 0.76), h: Math.min(150, Math.max(log.clientHeight - 156, 80)) } : { w: 190, h: Math.min(92, log.clientHeight - 44) };
     const k = Math.min(most.w / item.w, most.h / item.h, 1);
     const held = place(el("span", "held", item.node()), { display: "block", width: item.w * k, height: item.h * k });
     cover(held.firstChild, item.w, item.h, item.w * k, item.h * k);
@@ -160,7 +162,6 @@ function ghostOf(item, r) {
 
 const shelf = new Shelf(shelfRoot, {
   strip: !wide.matches,
-  video: windows,
   on: {
     hide: () => {
       Object.assign(edge, { shut: true, pinned: false, until: { shelf: 0, chat: 0 } });
@@ -173,11 +174,21 @@ const shelf = new Shelf(shelfRoot, {
     send: (item) => send(item),
   },
 });
-wide.addEventListener("change", () => {
-  shelf.strip = !wide.matches;
-  shelf.render();
-  edge.settle();
-});
+for (const query of [wide, roomy]) {
+  query.addEventListener("change", () => {
+    shelf.strip = !wide.matches;
+    shelf.render();
+    edge.settle();
+  });
+}
+
+const photo = (src, w, h) => () => place(Object.assign(el("img"), { src, alt: "" }), { width: w, height: h, "max-width": "none" });
+// What was taken earlier: a shelf in use is never empty.
+for (const [title, src, h, ...says] of [
+  ["The sea", "/assets/photos/sea-small.webp", 360, "Go swimming.", "Then buy the goose."],
+  ["Sunset from the viewpoint", "/assets/photos/viewpoint-small.webp", 360, "Romantic.", "Now add a goose."],
+  ["The yellow tram", "/assets/photos/tram-small.webp", 304, "I’d take that to work."],
+]) shelf.add(newItem({ origin: "youtube.com", icon: "youtube", when: "40m", title, says, w: 540, h, node: photo(src, 540, h) }));
 
 async function send(item, carried) {
   hurry();
@@ -370,7 +381,7 @@ async function show() {
     await rest(130);
     pointer.classList.remove("down");
   };
-  const mouse = wide.matches;
+  const mouse = wide.matches && !touch;
 
   // There is nothing to take before the photo is there.
   await $(".hero-pic img").decode().catch(() => {});
@@ -387,8 +398,10 @@ async function show() {
   // On a narrower screen the chat stands closer: none of it belongs in the picture.
   const frame = (whole) => {
     const box = boxOf(her);
-    const x = Math.max(box.x, 0);
-    return { x, y: box.y, w: Math.min(box.x + box.w, mouse ? innerWidth - chatRoot.offsetWidth - 22 : innerWidth) - x, h: whole ? box.h : Math.min(box.y + box.h, innerHeight) - box.y };
+    // In a small window the words reach her: the picture starts after them.
+    const words = $$(".hero .actions a").map(boxOf).filter((r) => r.w && r.y + r.h > box.y);
+    const x = Math.max(box.x, 0, ...words.map((r) => r.x + r.w + 4));
+    return { x, y: box.y, w: Math.min(box.x + box.w, wide.matches ? innerWidth - chatRoot.offsetWidth - 22 : innerWidth) - x, h: whole ? box.h : Math.min(box.y + box.h, innerHeight) - box.y };
   };
   const target = aimAt();
   if (!hurry.done) {
@@ -425,7 +438,7 @@ async function show() {
     pointer.classList.add("down");
     cell.classList.add("gone");
     ghost = ghostOf(item, from);
-    const grip = middle(from), drop = boxOf(chatRoot);
+    const drop = boxOf(chatRoot);
     chatRoot.classList.add("over");
     const goal = { x: drop.x + drop.w * 0.58, y: drop.y + drop.h * 0.55 };
     const k = Math.min(1, 170 / Math.max(from.w, from.h));
@@ -448,7 +461,7 @@ async function show() {
   bubble("mine", "Me, looking for the screenshot.");
   setTimeout(() => pointer.classList.remove("on"), 500);
   await chat.answer(["Take your time."], rest);
-  if (!mouse && !hurry.done) edge.until.chat = performance.now() + 1800;
+  if (!wide.matches && !hurry.done) edge.until.chat = performance.now() + 1800;
   edge.settle();
   pointer.remove();
   keycast.remove();
@@ -477,7 +490,7 @@ function gooseOnShelf() {
   if (taken) return taken;
   const item = newItem({
     origin: "snapario.com", icon: "home-page", title: "Gerald", w: 400, h: 400, says: ["That is a goose.", "How much is the goose?"],
-    node: () => place(Object.assign(el("img"), { src: "/assets/photos/goose.webp", alt: "" }), { width: 400, height: 400, "max-width": "none" }),
+    node: photo("/assets/photos/goose.webp", 400, 400),
   });
   shelf.add(item);
   return item;

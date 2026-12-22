@@ -94,9 +94,9 @@ export const newItem = (item) => ({ id: ++ids, used: false, ...item });
 const stripHeight = 66;
 
 export class Shelf {
-  /** `video` says whether to show the button for it, as the Windows app does. `on` answers the buttons: `hide`, `capture`, `record`, `more`, `press` (a pointer goes down on a picture) and `send`. */
-  constructor(root, { width = 300, tallest = 176, strip = false, video, on = {} } = {}) {
-    Object.assign(this, { root, width, tallest, strip, video, on, sets: [] });
+  /** `on` answers the buttons: `hide`, `capture`, `record`, `more`, `press` (a pointer goes down on a picture) and `send`. */
+  constructor(root, { tallest = 176, strip = false, on = {} } = {}) {
+    Object.assign(this, { root, tallest, strip, on, sets: [] });
     this.render();
   }
 
@@ -108,7 +108,7 @@ export class Shelf {
   add(item) {
     let set = this.sets.find((other) => other.origin === item.origin);
     if (set) this.sets.splice(this.sets.indexOf(set), 1);
-    else set = { origin: item.origin, icon: item.icon, items: [] };
+    else set = { origin: item.origin, icon: item.icon, items: [], when: item.when ?? "now" };
     set.items.unshift(item);
     this.sets.unshift(set);
     this.render();
@@ -146,10 +146,10 @@ export class Shelf {
     return button;
   }
 
-  /** As tall as pictures get here: less in a short window, so none is cut off. */
+  /** As tall as pictures get here: less in a short window, so none is cut off and the next set shows. */
   get room() {
     const most = parseFloat(getComputedStyle(this.root.querySelector(".shelf-list") ?? this.root).maxHeight);
-    return Math.min(this.tallest, Math.max(most - 44, 90) || this.tallest);
+    return Math.min(this.tallest, Math.max(most - 44 - 104 * (this.sets.length - 1), 90) || this.tallest);
   }
 
   /** One thumbnail, with the controls the app draws on it while pointed at. */
@@ -190,9 +190,9 @@ export class Shelf {
     const { items } = set;
     const row = el("div", "set",
       el("div", "set-head", el("i", "src " + set.icon), el("b", "", items.length > 1 ? `${items.length} screenshots` : items[0].title),
-        el("span", "", `· ${set.origin}`), el("span", "", "· now")));
+        el("span", "origin", `· ${set.origin}`), el("span", "", `· ${set.when}`)));
     // The list less its padding, less the row's.
-    const { frames, height } = justify(items, this.width - 32, this.room, 5);
+    const { frames, height } = justify(items, (this.root.offsetWidth || 300) - 32, this.room, 5);
     const cells = el("div", "cells", ...items.map((item, i) => this.thumbnail(item, frames[i])));
     place(cells, { height });
     row.append(cells);
@@ -218,9 +218,11 @@ export class Shelf {
     this.root.replaceChildren(
       el("div", "shelf-head", this.button("Hide Shelf", "x", () => this.on.hide?.()), el("span", "spacer"),
         this.button("Screenshot", "camera", () => this.on.capture?.()),
-        this.video?.() ? this.button("Record", "video", () => this.on.record?.()) : null, this.button("More", "more", () => this.on.more?.())),
+        this.button("Record Video", "video", () => this.on.record?.()), this.button("More", "more", () => this.on.more?.())),
       list,
       this.toast ? el("p", "shelf-toast", this.toast) : el("div", "shelf-pad"),
     );
+    // As in the app: the site is named only when that leaves the title whole.
+    for (const title of this.root.querySelectorAll(".set-head b")) if (title.scrollWidth > title.clientWidth) $(".origin", title.parentNode).remove();
   }
 }

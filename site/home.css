@@ -85,6 +85,7 @@
 .set-head b { overflow: hidden; font-weight: 560; text-overflow: ellipsis; }
 .src { flex: none; width: 16px; height: 16px; border-radius: 4px; background: center / contain no-repeat; }
 .src.home-page { background-image: url("/assets/favicon.svg"); }
+.src.youtube { background-image: url("/assets/icons/youtube.png"); }
 .cells { position: relative; }
 .cell { position: absolute; border-radius: 7px; cursor: grab; touch-action: pan-x pan-y; transition: left 0.22s, top 0.22s, width 0.22s, height 0.22s, scale 0.12s; }
 .cell:hover, .cell:focus-visible { z-index: 2; scale: 1.04; }
@@ -230,7 +231,7 @@
 .before .keep b { font-weight: 750; }
 
 /* ---------- The editor ---------- */
-.edit > * { transition: translate 0.55s cubic-bezier(0.3, 0, 0.1, 1), opacity 0.35s; }
+.edit > * { transition: translate 0.55s cubic-bezier(0.3, 0, 0.1, 1), scale 0.55s cubic-bezier(0.3, 0, 0.1, 1), opacity 0.35s; }
 .edit { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7.2fr); align-items: center; gap: clamp(28px, 3vw, 60px); padding: clamp(72px, 7vw, 120px) var(--pad); background: var(--sky); color: #06121a; }
 .edit h2 { font-size: clamp(64px, 9.4vw, 172px); }
 .edit .lead { max-width: 15em; margin-top: clamp(20px, 2.2vw, 36px); }
@@ -486,7 +487,7 @@
 .end .note { max-width: 27em; margin-top: 14px; color: rgb(255 255 255 / 0.86); font-size: 15px; font-weight: 520; line-height: 1.4; }
 
 /* ---------- Where the shelf stands, the words make room ---------- */
-@media (min-width: 1081px) {
+@media (min-width: 721px) {
   .how .beside { margin-right: calc(var(--dock) + 24px); }
   /* The headline is 6.2 letters wide for each of its height, and stops short of the shelf. */
   .home { --beside: calc((100vw - 2 * var(--pad) - var(--dock) - 14px) / 6.2); }
@@ -512,23 +513,38 @@
   .hero .actions { width: auto; }
 }
 
-/* ---------- Narrower than that, it is a strip along the bottom ---------- */
+/* The smaller of the shelf's two sizes in the app. The photos move left, so she and the goose stand clear of it. */
 @media (max-width: 1080px) {
+  .hero-row { flex-direction: column; width: min(46vw, 440px); }
+  .hero .sub { flex: none; }
+  .hero .actions { width: auto; }
+  .edit .sam-says { left: var(--pad); bottom: 60px; }
+}
+@media (721px <= width <= 1080px) {
+  .home { --dock: 236px; }
+  .shelf-head::after { left: 88px; }
+  .chat { font-size: 13px; }
+  .bubble { max-width: 92%; }
+  .hero { height: max(800px, 100svh); }
+  .hero-pic { --w: max(1150px, 100cqh * var(--shape)); left: clamp(100cqw - var(--w), 100cqw - var(--dock) - 22px - 0.775 * var(--w), (100cqw - var(--w)) / 2); }
+  .end-pic { left: clamp(100cqw - var(--w), 100cqw - var(--dock) - 22px - 0.64 * var(--w), (100cqw - var(--w)) / 2); }
+}
+
+/* ---------- On a phone, it is a strip along the bottom ---------- */
+@media (max-width: 720px) {
   .home { --chat: min(230px, 36svh); }
   .shelf { left: 10px; right: 10px; top: auto; max-width: min(620px, 100vw - 20px); margin-inline: auto; bottom: calc(10px + env(safe-area-inset-bottom)); width: fit-content; border-radius: 18px; }
   .chat { left: 10px; right: 10px; bottom: calc(100px + env(safe-area-inset-bottom)); width: auto; max-width: 420px; margin-left: auto; }
   .shelf.away, .chat.away { translate: 0 calc(100% + 140px); }
   .shelf-strip { display: flex; align-items: center; gap: 4px; height: 82px; padding: 0 4px 0 8px; }
   .shelf-strip .cells { flex: 0 1 auto; height: 66px; overflow: auto hidden; scrollbar-width: none; }
-  .hero-row { flex-direction: column; width: min(74vw, 640px); }
-  .hero .sub { flex: none; }
-  .edit .sam-says { left: var(--pad); bottom: 60px; }
 }
 @media (max-width: 860px) {
   .edit { grid-template-columns: minmax(0, 1fr); padding-top: 110px; }
   .edit .lead { max-width: 26em; }
   .edit .sam-says { position: static; justify-self: end; margin-top: -8px; }
   .agents { grid-template-columns: minmax(0, 1fr); }
+  .edit.sending .editor { translate: 0; scale: 0.64; transform-origin: 0 50%; }
   .private-row { grid-template-columns: 1fr; }
   .shortcuts, .faq { grid-template-columns: minmax(0, 1fr); }
   .faq h2 { position: static; }
@@ -609,7 +625,9 @@
 [data-device="mobile"] .end .get:not(.phone-send) small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 [data-device="mobile"] .shortcuts, [data-device="mobile"] .command { display: none; }
 @media (hover: none) and (pointer: coarse) {
-  .shelf-btn { width: 44px; height: 44px; font-size: 15px; background: none; }
+  .shelf-btn { width: 44px; height: 44px; font-size: 13px; background: radial-gradient(circle, rgb(0 0 0 / 0.07) 14px, transparent 14.5px); }
+  .shelf-head { gap: 0; padding: 0; }
+  .shelf-head::after { display: none; }
   .switches button { min-height: 44px; }
   .foot nav a { padding-block: 10px; }
 }
