@@ -56,6 +56,8 @@ public class StoreTaskTests
         f.Text = path => path.Contains("terminal") ? "error E1042 in orders" : "ignored";
         var store = f.Open();
         var (earlier, latest) = TwoSets(f, store);
+        // A search for private details that ends while the model answers changes the pictures, and drops the offer.
+        await store.Idle();
         store.SuggestTask();
         await store.Idle();
         Assert.Equal(new[] { earlier.Id, latest.Id }, store.RelatedPicks);
