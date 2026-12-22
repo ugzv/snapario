@@ -29,10 +29,10 @@ const shelf = new Shelf($("[data-hero-shelf]", hero), {
     { id: "mail", origin: "Mail", age: "2h", icon: "mail", items: [shot("ticket", 490, 200, "Vienna to Lisbon")] },
   ],
   on: {
-    hide: () => shelf.say("In the Mac app, this hides the shelf."),
+    hide: () => shelf.say("In the app, this hides the shelf."),
     capture: () => shelf.say("Try it on the Mac further down."),
-    record: () => shelf.say("In the Mac app, this starts a recording."),
-    more: () => shelf.say("In the Mac app, this opens the settings."),
+    record: () => shelf.say("In the app, this starts a recording."),
+    more: () => shelf.say("In the app, this opens the settings."),
     send: (item) => drop(item),
   },
 });

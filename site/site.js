@@ -82,10 +82,17 @@ if (!still) {
 suggestedBuild(navigator).then((build) => {
   if (!build) return;
   document.body.dataset.device = build;
-  if (build === "mobile") return;
-  if (build !== "mac" && !pickedKeys) {
-    windowsKeys.checked = true;
-    light(activeShortcut);
+  if (build === "mobile") {
+    // No installer runs on a phone, so sharing the link leads and they step back.
+    for (const button of $$("#download [data-build]")) button.classList.remove("btn-accent");
+    return;
+  }
+  if (build !== "mac") {
+    for (const node of $$("[data-on]")) node.hidden = node.dataset.on !== "windows";
+    if (!pickedKeys) {
+      windowsKeys.checked = true;
+      light(activeShortcut);
+    }
   }
 
   const selected = $(`#download [data-build="${build}"]`);
@@ -210,13 +217,13 @@ const shelf = new Shelf(shelfRoot, {
   ...sampleShelf({ youtube: true }),
   width: widthFor(),
   on: {
-    hide: () => shelf.say("In the Mac app, this hides the shelf."),
+    hide: () => shelf.say("In the app, this hides the shelf."),
     capture: () => shelf.say("Try the screenshot demo at the top of the page."),
-    record: () => shelf.say("In the Mac app, this starts a recording."),
-    more: () => shelf.say("Open capture controls and settings in the Mac app."),
-    send: () => shelf.say("In the Mac app, drag this into a message."),
+    record: () => shelf.say("In the app, this starts a recording."),
+    more: () => shelf.say("In the app, this opens capture controls and settings."),
+    send: () => shelf.say("In the app, drag this into a message."),
     combine: () => $(".compare").scrollIntoView(),
-    copy: (items) => shelf.say(items.length > 1 ? `In the Mac app, one paste now drops ${items.length > 2 ? "all " + items.length : "both"}.` : "In the Mac app, this is ready to paste."),
+    copy: (items) => shelf.say(items.length > 1 ? `In the app, one paste now drops ${items.length > 2 ? "all " + items.length : "both"}.` : "In the app, this is ready to paste."),
   },
 });
 place(shelfRoot, { width: shelf.width });
@@ -326,21 +333,22 @@ else {
 addEventListener("resize", fitFound);
 
 const copyButton = $("[data-copy]");
-const command = document.getElementById(copyButton.dataset.copy);
 const copyStatus = $("[data-copy-status]");
 if (navigator.clipboard) {
   let reset;
   copyButton.hidden = false;
   copyButton.addEventListener("click", async () => {
+    const command = $(".command code:not([hidden])");
+    const keys = command.dataset.on === "windows" ? ["Ctrl+C", "Control C"] : ["⌘C", "Command C"];
     let label = "Copied";
     try {
       await navigator.clipboard.writeText(command.textContent.trim());
     } catch {
-      label = "Press ⌘C";
+      label = `Press ${keys[0]}`;
       window.getSelection().selectAllChildren(command);
     }
     copyButton.textContent = label;
-    copyStatus.textContent = label === "Copied" ? "Command copied" : "Select the command and press Command C";
+    copyStatus.textContent = label === "Copied" ? "Command copied" : `Select the command and press ${keys[1]}`;
     clearTimeout(reset);
     reset = setTimeout(() => {
       copyButton.textContent = "Copy";

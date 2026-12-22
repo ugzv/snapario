@@ -154,14 +154,19 @@ export class Shelf {
     if (!still) $(".shelf-list", this.root).animate([{ opacity: 0, translate: "0 8px" }, { opacity: 1, translate: "0 0" }], { duration: 260, easing: "ease-out" });
   }
 
-  /** Puts a fresh capture first, in the set from the same place. */
-  add(item, origin, sourceIcon) {
-    let set = this.sets.find((candidate) => candidate.origin === origin && candidate.age === "now");
+  /**
+   * Puts a fresh capture first, in the set from the same place. Captures picked together share
+   * a `batch`: they get a set of their own, in the order picked.
+   */
+  add(item, origin, sourceIcon, batch) {
+    let set = this.sets.find((candidate) => candidate.batch === batch && (batch || (candidate.origin === origin && candidate.age === "now")));
     if (!set) {
-      set = { id: "set" + ++ids, origin, age: "now", icon: sourceIcon, items: [] };
+      set = { id: "set" + ++ids, origin, age: "now", icon: sourceIcon, batch, items: [] };
       this.sets.unshift(set);
     }
-    set.items.unshift(item);
+    if (batch) set.items.push(item);
+    else set.items.unshift(item);
+    if (batch && set.origin !== origin) Object.assign(set, { origin: null, icon: "stack" });
     this.project = null;
     this.render();
   }

@@ -11,12 +11,13 @@
   --bg: #fff;
   --ink: #0d0d0f;
   --muted: #55555e;
-  --faint: #8c8c95;
+  --faint: #6c6c75;
   --soft: #f4f4f6;
   --line: #e7e7eb;
   --accent: #ff5424;
   --on-accent: #fff;
   --key: #fff;
+  --raised: #fff;
   /* The made-up Mac keeps its own colours in both themes: it is a picture of a screen. */
   --sys: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
   --rounded: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
@@ -32,10 +33,11 @@
     --bg: #0a0a0b;
     --ink: #f4f4f5;
     --muted: #a4a4ae;
-    --faint: #72727c;
+    --faint: #85858f;
     --soft: #151517;
     --line: #252529;
     --key: #222226;
+    --raised: #3d3d45;
   }
 }
 
@@ -124,10 +126,18 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .btn .ico { transition: translate 0.25s var(--spring); }
 .btn:hover .ico { translate: 0 1.5px; }
 .phone-send { display: none; }
+.end .phone-send { height: 60px; }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 28px; }
 .note { margin-top: 14px; color: var(--faint); font-size: 14px; }
 .note a { text-underline-offset: 3px; }
 .note a:hover { color: white; }
+
+/* ---------- Switches: one choice out of a few, raised off its track ---------- */
+.switch { display: flex; gap: 4px; width: fit-content; padding: 4px; border-radius: 99px; background: var(--line); }
+.switch button, .switch label span { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; padding: 4px 18px; border-radius: 99px; font-size: 15px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.switch button:hover, .switch label span:hover { color: var(--ink); }
+.switch [aria-pressed="true"], .switch :checked + span { background: var(--raised); color: var(--ink); box-shadow: 0 1px 4px rgb(0 0 0 / 0.14); }
+.switch :focus-visible + span { outline: 3px solid var(--accent); outline-offset: 3px; }
 
 /* ---------- Hero ---------- */
 .hero { position: relative; container-type: size; height: clamp(600px, 100svh, 1040px); overflow: hidden; background: #14161c; color: #fff; }
@@ -481,12 +491,16 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .mark-input { z-index: 5; padding: 0; }
 .mark-input input { width: 150px; height: 22px; padding: 0 10px; border: 0; border-radius: inherit; background: none; color: #fff; font: inherit; outline: 0; -webkit-user-select: text; user-select: text; }
 .mark-input input::placeholder { color: rgb(255 255 255 / 0.72); }
+/* Several picked at once: each outlined and numbered in the order picked. */
+.pick-box { position: absolute; border: 2px solid var(--accent); background: rgb(255 84 36 / 0.13); }
+.pick-box b { position: absolute; left: -2px; top: -2px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; font: 700 11px/1 var(--rounded); box-shadow: 0 1px 3px rgb(0 0 0 / 0.35); }
 .mark-num { position: absolute; display: grid; place-items: center; width: 22px; height: 22px; margin: -11px; border-radius: 50%; border: 2px solid #fff; background: var(--mark); color: #fff; font: 700 12px/1 var(--rounded); box-shadow: 0 1px 3px rgb(0 0 0 / 0.35); }
 
 .bar { display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 20px; background: rgb(30 30 34 / 0.95); box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.22), 0 14px 30px rgb(0 0 0 / 0.36); color: #fff; font-family: var(--rounded); cursor: default; }
 .screen > .bar { position: absolute; left: 50%; bottom: 36px; translate: -50% 0; z-index: 25; }
 .bar button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 66px; height: 54px; border-radius: 14px; font: 400 11px/1.3 var(--rounded); }
 .bar button:hover { background: rgb(255 255 255 / 0.1); }
+.bar button:disabled { opacity: 0.35; background: none; cursor: default; }
 .bar button.on { background: rgb(255 255 255 / 0.2); font-weight: 650; }
 .bar button.main { background: var(--accent); font-weight: 650; }
 .bar button.main:hover { background: color-mix(in srgb, var(--accent) 90%, #fff); }
@@ -634,11 +648,13 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .tile-head { text-align: center; margin-bottom: clamp(24px, 3vw, 40px); }
 .tile-head h3 { padding: 0 0 8px; font-size: clamp(28px, 3.2vw, 42px); letter-spacing: -0.035em; }
 .tile-head p { color: var(--muted); }
-.tile-art { position: relative; height: 220px; overflow: hidden; border-radius: 20px; background: #17151a; color: #fff; font: 400 13px/1.4 var(--sys); -webkit-user-select: none; user-select: none; }
+.tile-art { position: relative; height: 220px; overflow: hidden; border-radius: 20px; background: var(--panel); color: #fff; font: 400 13px/1.4 var(--sys); -webkit-user-select: none; user-select: none; --panel: #17151a; --chip: #2a2730; }
+/* Lighter in the dark, to stand off the card. */
+@media (prefers-color-scheme: dark) { .tile-art { --panel: #24212a; --chip: #38343f; } }
 
 .habits { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 18px; align-items: center; padding: 20px; }
 .habits ul { display: flex; flex-direction: column; gap: 9px; }
-.habits li { display: flex; align-items: center; gap: 8px; padding: 7px 14px 7px 11px; border-radius: 99px; background: #2a2730; font-weight: 550; white-space: nowrap; }
+.habits li { display: flex; align-items: center; gap: 8px; padding: 7px 14px 7px 11px; border-radius: 99px; background: var(--chip); font-weight: 550; white-space: nowrap; }
 .habits li::before { content: ""; width: 8px; height: 8px; border-radius: 2.5px; rotate: 9deg; background: var(--accent); }
 .habits > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; justify-self: end; width: min(100%, 250px); padding: 10px; border-radius: 18px; background: #e9edf5; }
 .habits img { width: 100%; aspect-ratio: 16 / 11; height: auto; object-fit: cover; border-radius: 8px; }
@@ -651,7 +667,7 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .in .names ins { animation: pop 0.55s 0.9s var(--spring) backwards; }
 
 .ages { display: flex; flex-direction: column; justify-content: center; gap: 9px; padding: 18px; }
-.ages p { display: flex; flex-direction: column; padding: 9px 14px; border-radius: 12px; background: #2a2730; line-height: 1.35; }
+.ages p { display: flex; flex-direction: column; padding: 9px 14px; border-radius: 12px; background: var(--chip); line-height: 1.35; }
 .ages b { font-weight: 650; }
 .ages span { color: #b9b5c1; font-size: 12.5px; }
 
@@ -748,9 +764,7 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .versus.row i, .versus.row label { display: none; }
 .versus-chat { position: absolute; right: -14px; bottom: 96px; display: grid; gap: 8px; pointer-events: none; font: 400 18px/1.4 var(--sys); color: #1d1d1f; }
 .versus-chat .bubble { max-width: none; padding: 10px 18px; border-radius: 22px; box-shadow: 0 10px 26px -8px rgb(0 0 0 / 0.5); }
-.modes { display: flex; gap: 4px; width: fit-content; margin: 20px auto 0; padding: 5px; border-radius: 99px; background: var(--soft); }
-.modes button { padding: 9px 20px; border-radius: 99px; font-size: 15.5px; font-weight: 600; color: var(--muted); }
-.modes [aria-pressed="true"] { background: var(--bg); color: var(--ink); box-shadow: 0 1px 4px rgb(0 0 0 / 0.14); }
+.modes, .key-platform { margin: 20px auto 0; }
 
 /* ---------- Dad ---------- */
 .dad { padding-top: clamp(120px, 14vw, 200px); }
@@ -765,7 +779,7 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .agents h2 + p { margin-top: 22px; }
 .agents p { color: #a9a6b0; font-size: clamp(17px, 1.5vw, 20px); }
 .agents h2 + p ~ p { margin-top: 14px; }
-.agents .kicker { font-size: 15px; color: #7d7a86; }
+.agents .kicker { font-size: 15px; color: #8d8a95; }
 .command { margin-top: 32px; padding: 14px 16px; border-radius: 18px; background: #1a191d; display: grid; grid-template-columns: 1fr auto; gap: 8px 14px; align-items: start; }
 .command > span:first-child { grid-column: 1 / -1; font-size: 13.5px; color: #8d8a95; }
 .command code { min-width: 0; overflow-wrap: anywhere; font-size: 13.5px; }
@@ -813,11 +827,7 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .facts b { display: block; color: var(--ink); font-size: 22px; font-weight: 700; letter-spacing: -0.025em; margin-bottom: 4px; }
 
 /* ---------- Keyboard ---------- */
-.key-platform { display: inline-flex; gap: 4px; background: var(--bg); margin-top: 20px; padding: 4px; border-radius: 30px; }
-.key-platform span { display: block; min-width: 100px; padding: 8px 18px; border-radius: 24px; cursor: pointer; font-size: 15px; font-weight: 600; color: var(--muted); }
-.key-platform span:hover { color: var(--ink); }
-.key-platform :checked + span { background: var(--ink); color: var(--bg); }
-.key-platform :focus-visible + span { outline: 3px solid var(--accent); outline-offset: 3px; }
+.key-platform span { min-width: 100px; }
 [data-keys]:has([value="mac"]:checked) .win-keys,
 [data-keys]:has([value="windows"]:checked) .mac-keys { display: none; }
 .keys-grid { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: clamp(28px, 4vw, 64px); align-items: center; }
@@ -931,7 +941,8 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
   .hero { container-type: inline-size; height: auto; padding-bottom: 44px; }
   .hero-pic { --w: 200cqw; position: relative; left: -52cqw; top: 0; }
   .hero-pic::after { background: linear-gradient(transparent 70%, #14161c 98%); }
-  .hero-row { width: calc(100% - 40px); height: auto; margin-top: -22cqw; padding-top: 0; }
+  .home { --hero: calc(100% - 40px); }
+  .hero-row { height: auto; margin-top: -22cqw; padding-top: 0; }
   .hero h1 { font-size: clamp(44px, 13vw, 76px); }
   .start-row img, .dad figure > img:first-child, .versus-pair, .keep-scene { border-radius: 22px; }
   .editor { padding: 10px 10px 14px; border-radius: 18px; }
@@ -980,7 +991,7 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 [data-device="mobile"] .phone-send { display: inline-flex; }
 @media (max-width: 720px) and (hover: none) and (pointer: coarse) {
   body:not([data-device]) .hero .get, body:not([data-device]) .other-windows { display: none; }
-  body:not([data-device]) .phone-send { display: inline-flex; }
+  body:not([data-device]) .hero .phone-send { display: inline-flex; }
 }
 @media (hover: none) and (pointer: coarse) {
   .freeze { touch-action: auto; }

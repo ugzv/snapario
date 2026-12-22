@@ -45,6 +45,7 @@
   <symbol id="i-screen" viewBox="0 0 24 24"><rect x="2.5" y="4.5" width="19" height="15" rx="3"/><rect class="solid" x="5.8" y="7.8" width="12.4" height="8.4" rx="1.2"/></symbol>
   <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20l1-4.2L16 4.8a2 2 0 0 1 2.8 0l.4.4a2 2 0 0 1 0 2.8L8.2 19Z"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-2" transform="translate(0 -1.5)"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5 10-11"/></symbol>
   <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M4 4l16 16M9.9 5.4A9 9 0 0 1 12 5.2c5 0 8.5 4.4 9.5 6.8a13 13 0 0 1-2.7 3.9M6.4 7.2A13 13 0 0 0 2.5 12c1 2.4 4.5 6.8 9.5 6.8a9 9 0 0 0 4-.9M10 10a2.9 2.9 0 0 0 4 4"/></symbol>
   <symbol id="i-again" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19 3.5v4h-4"/></symbol>
@@ -199,7 +200,17 @@
           <button type="button" data-act="area" class="on"><svg class="ico"><use href="#i-area"/></svg><span>Area</span><kbd>click or drag</kbd></button>
           <button type="button" data-act="window"><svg class="ico"><use href="#i-window"/></svg><span>Window</span><kbd>hold Space</kbd></button>
           <button type="button" data-act="screen"><svg class="ico"><use href="#i-screen"/></svg><span>Screen</span><kbd>⇧⌘3</kbd></button>
+          <button type="button" data-act="multiple"><svg class="ico"><use href="#i-stack"/></svg><span>Multiple</span><kbd>⇧ click</kbd></button>
           <button type="button" data-act="mark"><svg class="ico"><use href="#i-pencil"/></svg><span>Mark</span><kbd>⌥</kbd></button>
+          <i></i>
+          <button type="button" data-act="cancel"><svg class="ico"><use href="#i-x"/></svg><span>Cancel</span><kbd>esc</kbd></button>
+        </div>
+
+        <div class="bar" data-bar="many" hidden>
+          <p>Click or drag to add. Click again to remove.</p>
+          <button type="button" data-act="undo"><svg class="ico"><use href="#i-undo"/></svg><span>Undo</span><kbd>⌫</kbd></button>
+          <button type="button" data-act="back"><svg class="ico"><use href="#i-back"/></svg><span>Back</span></button>
+          <button type="button" data-act="save" class="main"><svg class="ico"><use href="#i-check"/></svg><span>Save</span><kbd>↩</kbd></button>
           <i></i>
           <button type="button" data-act="cancel"><svg class="ico"><use href="#i-x"/></svg><span>Cancel</span><kbd>esc</kbd></button>
         </div>
@@ -444,7 +455,7 @@
         <div class="tile-head">
           <h3>Keyboard shortcuts</h3>
           <p>Pick an action to see the keys. To change a shortcut, open <strong>Settings → Shortcuts</strong> in Snapario.</p>
-          <div class="key-platform" role="group" aria-label="Keyboard layout">
+          <div class="switch key-platform" role="group" aria-label="Keyboard layout">
             <label><input class="sr-only" type="radio" name="platform" value="mac" checked><span>Mac</span></label>
             <label><input class="sr-only" type="radio" name="platform" value="windows"><span>Windows</span></label>
           </div>
@@ -588,10 +599,10 @@
         <label><span class="sr-only">Show more white or more green</span><input type="range" min="0" max="100" value="50" data-versus-at></label>
       </div>
       <div class="versus-chat" aria-hidden="true"><p class="bubble theirs">Green. Don’t even ask.</p><p class="bubble theirs">Green!!</p></div>
-      <div class="modes" role="group" aria-label="Layout"><button type="button" data-mode="slider" aria-pressed="true">Slider</button><button type="button" data-mode="changes">Changes</button><button type="button" data-mode="row">Side by Side</button></div>
+      <div class="switch modes" role="group" aria-label="Layout"><button type="button" data-mode="slider" aria-pressed="true">Slider</button><button type="button" data-mode="changes">Changes</button><button type="button" data-mode="row">Side by Side</button></div>
     </div>
     <ul class="ways wrap">
-      <li data-reveal><h3>The same spot, twice.</h3><p>Press ⌥⌘3 on Mac or Ctrl+Shift+2 on Windows to capture the same area again. The shelf calls the two Before &amp; After and offers to compare them.</p></li>
+      <li data-reveal><h3>The same spot, twice.</h3><p>Press <span class="combo"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>3</kbd></span> on Mac or <span class="combo"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>2</kbd></span> on Windows to capture the same area again. The shelf calls the two Before &amp; After and offers to compare them.</p></li>
       <li data-reveal><h3>Spot the difference.</h3><p>Choose Changes, and whatever isn’t the same in both pictures turns orange.</p></li>
       <li data-reveal><h3>Room for more than two.</h3><p>Stack them, line them up or lay them out in a grid, then save it all as one picture.</p></li>
     </ul>
@@ -605,7 +616,7 @@
     <div data-reveal>
       <h2 id="dad-title">“I can see your screen!”</h2>
       <p>Number the buttons in the order Dad needs them. No more “which blue one?”, and you both get your Sunday back.</p>
-      <p>Some things need to be shown moving. Press ⌘4 on Mac or Ctrl+Shift+4 on Windows to record a window, an area or the whole screen.</p>
+      <p>Some things need to be shown moving. Press <span class="combo"><kbd>⌘</kbd><kbd>4</kbd></span> on Mac or <span class="combo"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>4</kbd></span> on Windows to record a window, an area or the whole screen.</p>
       <ul class="points">
         <li>Silent MP4 videos that play anywhere</li>
         <li>It stops by itself at the limit you set, so you never send an hour</li>
@@ -657,9 +668,10 @@
         <p>Snapario matches terminal tabs to their folders, local pages to their servers and GitHub pages to cloned repositories. So your agent can find captures by project, and one click on the shelf shows you only that project.</p>
         <p>Rather paste it? Copy for Agent puts one screenshot on the clipboard with your notes on it and the background left off.</p>
         <div class="command">
-          <span>Connect Claude Code on Mac</span>
-          <code id="mcp">claude mcp add --scope user snapario -- <wbr>/Applications/<wbr>Snapario.app/<wbr>Contents/<wbr>MacOS/<wbr>Snapario mcp</code>
-          <button type="button" data-copy="mcp" hidden>Copy</button>
+          <span>Connect Claude Code on <span data-on="mac">Mac</span><span data-on="windows" hidden>Windows, in PowerShell</span></span>
+          <code data-on="windows" hidden>claude mcp add --scope user snapario -- <wbr>"$env:LOCALAPPDATA\<wbr>Snapario\<wbr>current\<wbr>snapario-mcp.exe"</code>
+          <code data-on="mac">claude mcp add --scope user snapario -- <wbr>/Applications/<wbr>Snapario.app/<wbr>Contents/<wbr>MacOS/<wbr>Snapario mcp</code>
+          <button type="button" data-copy hidden>Copy</button>
           <span class="sr-only" role="status" data-copy-status></span>
         </div>
         <p>On Mac or Windows, open <strong>Settings → Advanced → Coding agents</strong> and choose <strong>Copy Command</strong>. Run it once in a terminal to connect Claude Code.</p>
@@ -706,6 +718,7 @@
       <h2>Every screenshot has somewhere to be<span class="stop" aria-hidden="true"></span><span class="sr-only">.</span></h2>
       <p class="sub">Yours might be a tram in Lisbon. It might be Dad’s laptop. Either way, it starts with one screenshot.</p>
       <div class="actions">
+        <!--email_off--><a class="btn btn-accent phone-send" href="mailto:?subject=Snapario&amp;body=https%3A%2F%2Fsnapario.com%2F" data-send><svg class="ico" aria-hidden="true"><use href="#i-send"/></svg>Share the link</a><!--/email_off-->
         <a class="btn btn-accent get" data-build="mac" href="https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg"><svg class="ico" aria-hidden="true"><use href="#i-apple"/></svg><span><small>Download for</small> Mac</span></a>
         <a class="btn btn-accent get" data-build="x64" href="https://github.com/ugzv/snapario/releases/latest/download/Snapario-win-x64-Setup.exe"><svg class="ico" aria-hidden="true"><use href="#i-windows"/></svg><span><small>Download for</small> Windows x64</span></a>
         <a class="btn btn-accent get" data-build="arm64" href="https://github.com/ugzv/snapario/releases/latest/download/Snapario-win-arm64-Setup.exe"><svg class="ico" aria-hidden="true"><use href="#i-windows"/></svg><span><small>Download for</small> Windows ARM64</span></a>

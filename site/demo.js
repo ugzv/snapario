@@ -32,6 +32,7 @@ const noteField = el("label", "mark-input", noteInput);
 noteField.hidden = true;
 freeze.append(noteField);
 const pickBar = $('[data-bar="pick"]');
+const manyBar = $('[data-bar="many"]');
 const markBar = $('[data-bar="mark"]');
 const flight = $("[data-flight]");
 const keycast = $("[data-keycast]");
@@ -170,7 +171,7 @@ const shelf = new Shelf(shelfRoot, {
       takeOver();
       showRecording();
     },
-    more: () => shelf.say("Open capture controls and settings in the Mac app."),
+    more: () => shelf.say("In the app, this opens capture controls and settings."),
     hide: () => {
       takeOver();
       shelfRoot.classList.add("away");
@@ -223,14 +224,24 @@ function describe(rect) {
   return { ...about, origin: "Desktop", icon: "desk", strip: ["Screenshot", "", when] };
 }
 
-async function take(rect, marks = []) {
+/** The picture of `rect`, and what it shows on its way, both read off the page before the freeze goes. */
+function capture(rect, marks = []) {
   const about = describe(rect);
-  // What it shows on the way is read off the page before the freeze goes.
   const beat = still ? null : beatOf(rect);
   const item = newItem({
     w: rect.w, h: rect.h, node: shotOf(rect, marks), area: rect, marks: marks.length, kind: "capture",
     about, icon: about.icon, strip: about.strip, title: about.strip[0], label: "Your capture from " + about.origin,
   });
+  return { item, rect, about, beat };
+}
+
+const take = (rect, marks) => land([capture(rect, marks)]).then(([item]) => item);
+
+/** Lets the screen go and brings what was captured to the shelf, one after another. */
+async function land(shots) {
+  const { rect } = shots[0];
+  const batch = shots.length > 1 ? {} : undefined; // What was picked together stays together.
+  const flown = epoch;
   const veil = still ? null : picked.cloneNode();
   endPicking();
   if (veil) {
@@ -240,13 +251,18 @@ async function take(rect, marks = []) {
     veil.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: "forwards" }).finished.then(() => veil.remove());
   }
   chapter(2, 2100);
-  const wasAway = shelfRoot.classList.contains("away");
+  let shelfComing = shelfRoot.classList.contains("away");
   shelfRoot.classList.remove("away");
   const visitor = !playing;
-  if (still) shelf.add(item, about.origin, about.icon);
-  else await fly(item, rect, about, wasAway, beat, visitor ? calmNext() : "full");
-  if (visitor) say(lastPointer === "touch" ? "Tap the screenshot on the shelf to send it to Slack." : "Drag the screenshot into Slack or click it to send.");
-  return item;
+  for (const shot of shots) {
+    if (flown !== epoch) break;
+    if (still) shelf.add(shot.item, shot.about.origin, shot.about.icon, batch);
+    else await fly(shot, shelfComing, visitor ? calmNext() : "full", batch);
+    shelfComing = false;
+  }
+  const one = batch ? "a" : "the";
+  if (visitor) say(lastPointer === "touch" ? `Tap ${one} screenshot on the shelf to send it to Slack.` : `Drag ${one} screenshot into Slack or click it to send.`);
+  return shots.map((shot) => shot.item);
 }
 
 /* ---------- The flight ---------- */
@@ -343,7 +359,7 @@ const straight = bezier(0.3, 0, 0.2, 1);
 const weighty = bezier(0.55, 0, 0.2, 1);
 
 /** The app's flight: off the page, over in an arc, and set down into its cell. */
-async function fly(item, rect, about, shelfComing, { beat, lines, subject }, calm) {
+async function fly({ item, rect, about, beat: { beat, lines, subject } }, shelfComing, calm, batch) {
   const flown = epoch;
   const weight = weightOf(rect);
   const face = item.node();
@@ -432,7 +448,7 @@ async function fly(item, rect, about, shelfComing, { beat, lines, subject }, cal
   if (flown !== epoch) return done();
 
   item.arriving = true;
-  shelf.add(item, about.origin, about.icon);
+  shelf.add(item, about.origin, about.icon, batch);
   $(".shelf-list", shelfRoot).scrollTop = 0;
   const target = rectOf(shelf.cell(item.id));
   const landed = { ...target, corner: 7, edge: 0.5, drop: 0.5, blur: 1.5, shade: 0.14, glow: 0, ring: 0 };
@@ -495,7 +511,7 @@ async function fly(item, rect, about, shelfComing, { beat, lines, subject }, cal
 
 /* ---------- Freezing, picking and marking ---------- */
 
-let picking = null; // The frozen screen: `{ window, mark, rect, marks, levels, level, dragging, editing, edit }`.
+let picking = null; // The frozen screen: `{ window, mark, rect, marks, picks, levels, level, dragging, editing, edit }`.
 const touch = matchMedia("(pointer: coarse)").matches;
 let lastPointer = touch ? "touch" : "mouse";
 
@@ -516,23 +532,25 @@ function levelsAt(p, within) {
 const thingAt = (p) => levelsAt(p, picking.rect).find((thing) => !thing.window && area(thing.rect) < area(picking.rect) * 0.8);
 const boxOf = (thing) => ({ ...grow(thing.rect, 4), note: "" });
 
+const pickHint = "Scroll or press ↑ or ↓ to adjust the selection. Click to capture.";
+
 function startPicking(from) {
   endPicking();
   loadSubject();
   // A button that began this keeps the keys: ↑ and ↓ are for the pick.
   if (screen.contains(document.activeElement)) document.activeElement.blur();
   chapter(0, 4800);
-  picking = { window: false, mark: false, marks: null, levels: [], level: 0, dragging: false, editing: null };
+  picking = { window: false, mark: false, marks: null, picks: null, levels: [], level: 0, dragging: false, editing: null };
   freeze.hidden = false;
   pickBar.hidden = false;
   syncBar();
   setPick(null, from);
-  say("Scroll or press ↑ or ↓ to adjust the selection. Click to capture.");
+  say(pickHint);
 }
 
 function endPicking() {
   picking = null;
-  for (const node of [freeze, pickBar, markBar, hoverBox, sizeBadge, noteField]) node.hidden = true;
+  for (const node of [freeze, pickBar, manyBar, markBar, hoverBox, sizeBadge, noteField]) node.hidden = true;
   noteInput.value = "";
   marksLayer.replaceChildren();
   picked.classList.remove("on", "glide");
@@ -629,10 +647,51 @@ function bump(dir) {
   return true;
 }
 
+/** Several from one frozen screen: until they are saved, each click or drag adds one or takes it out again. */
+function setCollecting(on) {
+  if (!picking || picking.marks || picking.picks?.length) return;
+  picking.picks = on ? [] : null;
+  picking.mark = false;
+  setWindowMode(false);
+  pickBar.hidden = on;
+  manyBar.hidden = !on;
+  renderPicks();
+  say(on ? "Pick as many as you like, then save them together." : pickHint);
+}
+
+function renderPicks() {
+  const picks = picking.picks ?? [];
+  marksLayer.replaceChildren(...picks.map(({ rect, corner }, i) =>
+    place(el("div", "pick-box", el("b", "", String(i + 1))), { left: rect.x, top: rect.y, width: rect.w, height: rect.h, "border-radius": corner })));
+  $('[data-act="undo"]', manyBar).disabled = !picks.length;
+  $('[data-act="back"]', manyBar).hidden = picks.length > 0;
+  const save = $('[data-act="save"]', manyBar);
+  save.hidden = !picks.length;
+  $("span", save).textContent = `Save ${picks.length}`;
+}
+
+function togglePick(rect, corner = 0) {
+  const same = picking.picks.findIndex((pick) => ["x", "y", "w", "h"].every((side) => Math.abs(pick.rect[side] - rect[side]) < 1));
+  if (same < 0) picking.picks.push({ rect, corner });
+  else picking.picks.splice(same, 1);
+  renderPicks();
+}
+
+function undoPick() {
+  picking.picks.pop();
+  renderPicks();
+}
+
+function savePicks() {
+  if (picking?.picks?.length) land(picking.picks.map(({ rect }) => capture(rect)));
+}
+
 /** A click without a drag takes what is lit. With ⌥ or Mark it points at it instead. */
 function click(event) {
   const target = picking.levels[picking.level];
-  if (!target) {
+  if (picking.picks) {
+    if (target) togglePick(target.rect, target.window ? 12 : 7);
+  } else if (!target) {
     endPicking();
     say("Click the video or a message.");
   } else if (picking.mark || event.altKey) startMarking(target.rect);
@@ -748,9 +807,13 @@ function dragArea(start) {
         say("Canceled. Click to try again.");
       } else if (!dragged) click(event);
       else {
-        const raw = span(start, p), area = (!event.metaKey && fitted(raw)) || raw;
-        if (picking.mark || event.altKey) startMarking(area);
-        else take(area);
+        const raw = span(start, p), box = (!event.metaKey && fitted(raw)) || raw;
+        if (picking.picks) {
+          if (box.w > 4 && box.h > 4) togglePick(box);
+          setPick(null);
+          aim(p);
+        } else if (picking.mark || event.altKey) startMarking(box);
+        else take(box);
       }
     },
   );
@@ -767,6 +830,7 @@ freeze.addEventListener("pointerdown", (event) => {
     takeOver();
     startPicking(p);
   }
+  if (event.shiftKey) setCollecting(true);
   if (picking.marks) {
     if (!inside(p, picking.rect)) return;
     finishNote();
@@ -792,7 +856,8 @@ freeze.addEventListener("pointerdown", (event) => {
   } else if (picking.window) {
     const target = windowAt(p);
     if (!target) return;
-    if (picking.mark || event.altKey) startMarking(rectOf(target));
+    if (picking.picks) togglePick(rectOf(target), 12);
+    else if (picking.mark || event.altKey) startMarking(rectOf(target));
     else take(rectOf(target));
   } else {
     aim(p);
@@ -828,6 +893,7 @@ screen.addEventListener("pointerdown", (event) => {
   const p = pointOf(event);
   takeOver();
   startPicking(p);
+  if (event.shiftKey) setCollecting(true);
   aim(p);
   dragArea(p);
 });
@@ -844,7 +910,9 @@ screen.addEventListener("click", (event) => {
     takeOver(true);
     if (!picking) return;
     if (act === "copy") copyMarked();
-    else if (act === "undo") undoMark();
+    else if (act === "undo") picking.picks ? undoPick() : undoMark();
+    else if (act === "multiple" || act === "back") setCollecting(act === "multiple");
+    else if (act === "save") savePicks();
     else if (act === "area" || act === "window") setWindowMode(act === "window");
     else if (act === "mark") {
       picking.mark = !picking.mark;
@@ -876,7 +944,11 @@ addEventListener("keydown", (event) => {
       if (typing) finishNote();
       if (!typing || event.metaKey) copyMarked();
     } else if (event.key === "Backspace" && !typing) undoMark();
-  } else if (event.code === "Space") {
+  } else if (picking.picks && event.key === "Enter") {
+    event.preventDefault();
+    savePicks();
+  } else if (picking.picks && event.key === "Backspace") undoPick();
+  else if (event.code === "Space") {
     event.preventDefault();
     setWindowMode(true);
   } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
