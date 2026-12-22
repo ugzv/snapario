@@ -12,11 +12,14 @@ struct Shot {
     /// A window shot may come from a different display density. Never
     /// stretch a changed window to fit an old selection.
     func portion(_ area: CGRect, of window: CGRect) -> Shot? {
-        guard window.contains(area),
-              abs(window.width * scale - CGFloat(image.width)) <= 1,
-              abs(window.height * scale - CGFloat(image.height)) <= 1 else { return nil }
+        guard window.contains(area), fits(window) else { return nil }
         let rect = CGRect(x: area.minX - window.minX, y: window.maxY - area.maxY, width: area.width, height: area.height)
         return cut(rect, height: window.height)
+    }
+
+    /// Whether it is as large as a window with these bounds.
+    func fits(_ window: CGRect) -> Bool {
+        abs(window.width * scale - CGFloat(image.width)) <= 1 && abs(window.height * scale - CGFloat(image.height)) <= 1
     }
 
     func isolated(_ frame: CaptureFrame?) -> Shot {

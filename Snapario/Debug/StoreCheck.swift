@@ -230,6 +230,51 @@ extension SelfCheck {
         capture.repeatCapture(of: half, window: id, frame: nil)
         _ = await wait { taken.count == 3 }
         expect(taken.count == 3 && taken.last?.area == bounds && taken.last?.windowID == id, "a window captured before is followed")
+        await checkGlass(over: card)
+    }
+
+    /// Glass pictured alone is grey, so a menu has to keep the colours it had over the card,
+    /// except where another window lay on it. Nothing here shows, as in `checkFreeze`.
+    private func checkGlass(over card: NSWindow) async {
+        let glass = NSGlassEffectView(frame: NSRect(x: 0, y: 0, width: 160, height: 60))
+        glass.cornerRadius = 14
+        glass.contentView = NSView(frame: glass.frame)
+        let menu = NSWindow(contentRect: card.frame.insetBy(dx: 20, dy: 20), styleMask: .borderless, backing: .buffered, defer: false)
+        menu.isReleasedWhenClosed = false
+        menu.level = card.level
+        menu.isOpaque = false
+        menu.backgroundColor = .clear
+        menu.contentView = glass
+        menu.order(.above, relativeTo: card.windowNumber)
+        defer { menu.orderOut(nil) }
+        await pause(0.6)
+        let bounds = menu.frame.flippedOnMainScreen
+        var window = WindowProbe.AppWindow(id: CGWindowID(menu.windowNumber), bounds: bounds, pid: 0, isOrdinary: false)
+        // Covers its right half.
+        let cover = WindowProbe.AppWindow(id: 0, bounds: bounds.offsetBy(dx: 80, dy: 0), pid: 0)
+        /// How far from grey the left half and the right half are, and how solid the corner is.
+        func look(_ windows: [WindowProbe.AppWindow]) async -> (left: Int, right: Int, corner: UInt8)? {
+            let shooter = ScreenShooter()
+            shooter.onlyWindow = window
+            shooter.testOverlap = CGWindowID(card.windowNumber)
+            shooter.lookUp()
+            let frozen = await FrozenScreens.take(windows, shooter: shooter)
+            guard let screen = NSScreen.main, let shot = await frozen.resolve(.window(window.id, bounds), on: screen),
+                  let pixels = shot.image.rgbaBytes(width: 160, height: 60) else { return nil }
+            func tint(_ x: Int) -> Int {
+                let pixel = pixels[(30 * 160 + x) * 4..<(30 * 160 + x) * 4 + 3]
+                return Int(pixel.max() ?? 0) - Int(pixel.min() ?? 0)
+            }
+            return (tint(40), tint(130), pixels[3])
+        }
+        let whole = await look([window]), covered = await look([cover, window])
+        expect(whole.map { $0.left > 40 && $0.right > 40 && $0.corner < 40 } ?? false,
+               "a glass menu keeps the colours it had on screen, and its round corners (\(String(describing: whole)))")
+        expect(covered.map { $0.left > 40 && $0.right < 10 } ?? false,
+               "a window over a menu stays out of its picture (\(String(describing: covered)))")
+        window.isOrdinary = true
+        let ordinary = await look([window])
+        expect(ordinary.map { $0.left < 10 && $0.right < 10 } ?? false, "an ordinary window is still pictured alone (\(String(describing: ordinary)))")
     }
 
     func checkBoard() {

@@ -343,6 +343,11 @@ final class AreaCapture {
         case .area(let rect, let frame, _):
             return await shooter.shot(of: rect, on: screen).map { Capture($0.isolated(frame), area: place, frame: frame) }
         case .window(let id, _):
+            let windows = windowsOnScreen()
+            if windows.contains(where: { $0.id == id && !$0.isOrdinary }) {
+                // A menu or a panel takes its colours from the screen, see `FrozenScreens`.
+                return await FrozenScreens.take(windows, shooter: shooter).resolve(pick, on: screen)
+            }
             return await shooter.shot(ofWindow: id).map { Capture($0, area: place, windowID: id) }
         }
     }

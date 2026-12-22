@@ -436,3 +436,40 @@ import Testing
     }
     #expect(PhotoEdges.find(in: writing) == nil)
 }
+
+/// A glass menu pictured alone is grey. It must get the screen's colours inside its own outline
+/// only, the right way up, and never show the window lying over it.
+@Test func aMenuTakesItsColoursFromTheScreenButKeepsItsOutline() throws {
+    let context = try #require(CGContext.rgba(40, 20, space: CGColorSpace(name: CGColorSpace.sRGB)))
+    func paint(alpha: CGFloat, _ rect: CGRect) {
+        context.clear(rect)
+        context.setFillColor(CGColor(srgbRed: 0.5, green: 0.5, blue: 0.5, alpha: alpha))
+        context.fill(rect)
+    }
+    paint(alpha: 1, CGRect(x: 0, y: 0, width: 40, height: 20))
+    paint(alpha: 0, CGRect(x: 0, y: 16, width: 4, height: 4))
+    paint(alpha: 0.5, CGRect(x: 36, y: 16, width: 4, height: 4))
+    let menu = try #require(context.makeImage())
+    // The menu lies across the screen's right edge: red above, blue below.
+    let screen = canvas { context in
+        context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 600, height: 110))
+        context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 110, width: 600, height: 190))
+    }
+    func pixels(at x: CGFloat, except covers: [CGRect]) throws -> (Int, Int) -> [UInt8] {
+        let image = try #require(menu.coloured(from: screen, at: CGPoint(x: x, y: 100), except: covers))
+        let bytes = try #require(image.rgbaBytes(width: 40, height: 20, space: menu.colorSpace))
+        return { x, y in Array(bytes[(y * 40 + x) * 4..<(y * 40 + x) * 4 + 4]) }
+    }
+    let grey = [UInt8](repeating: 128, count: 3) + [255]
+    let whole = try pixels(at: 300, except: [])
+    #expect(whole(20, 2) == [255, 0, 0, 255] && whole(20, 17) == [0, 0, 255, 255])
+    #expect(whole(1, 1) == [0, 0, 0, 0])
+    #expect(whole(38, 1)[3] == 128 && whole(38, 1)[1] == 0)
+    let covered = try pixels(at: 300, except: [CGRect(x: 290, y: 90, width: 20, height: 15), CGRect(x: 305, y: 95, width: 10, height: 10)])
+    #expect(covered(7, 4) == grey && covered(12, 4) == grey)
+    #expect(covered(20, 4) == [255, 0, 0, 255] && covered(7, 6) == [255, 0, 0, 255])
+    let across = try pixels(at: 580, except: [])
+    #expect(across(10, 2) == [255, 0, 0, 255] && across(30, 2) == grey)
+}

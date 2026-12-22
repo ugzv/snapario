@@ -6,6 +6,8 @@ import SnaparioCore
 /// is still there when the pick is made. What was not taken then is taken after the pick.
 final class FrozenScreens {
     let sources: [CGWindowID: WindowProbe.AppWindow]
+    /// The same windows, front to back.
+    private let stack: [WindowProbe.AppWindow]
     private let shooter: ScreenShooter
     private var screens: [CGDirectDisplayID: Shot] = [:]
     /// Windows picked whole: at first the one under the pointer and the front one, which are the
@@ -16,6 +18,7 @@ final class FrozenScreens {
     /// With nothing taken yet.
     init(of windows: [WindowProbe.AppWindow] = [], shooter: ScreenShooter) {
         sources = Dictionary(windows.map { ($0.id, $0) }) { _, last in last }
+        stack = windows
         self.shooter = shooter
     }
 
@@ -31,7 +34,7 @@ final class FrozenScreens {
         }
         let picked = likely.map { id in (id: id, shot: Task { await shooter.shot(ofWindow: id) }) }
         for screen in screens { frozen.screens[screen.id] = await screen.shot.value }
-        for window in picked { frozen.windows[window.id] = await window.shot.value }
+        for window in picked { frozen.windows[window.id] = await window.shot.value.map { frozen.asSeen($0, of: window.id) } }
         Logger.snapario("capture").notice("Froze \(frozen.screens.count) screens and \(frozen.windows.count) windows in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
         return frozen
     }
@@ -51,10 +54,28 @@ final class FrozenScreens {
         let task = Task<Shot?, Never> {
             // A popup may have closed, or an app moved, since the freeze.
             guard WindowProbe.bounds(of: id) == source.bounds else { return nil }
-            return await shooter.shot(ofWindow: id)
+            return await shooter.shot(ofWindow: id).map { asSeen($0, of: id) }
         }
         pending[id] = task
         return await task.value
+    }
+
+    /// A menu, a popover or a floating panel in the colours it had on screen. They are made of
+    /// glass, which is grey in a picture without what is behind it.
+    private func asSeen(_ shot: Shot, of id: CGWindowID) -> Shot {
+        guard let window = sources[id], !window.isOrdinary else { return shot }
+        let center = CGPoint(x: window.bounds.midX, y: window.bounds.midY).flippedOnMainScreen
+        guard let display = NSScreen.screens.first(where: { $0.frame.contains(center) }),
+              let screen = screens[display.displayID], screen.scale == shot.scale,
+              shot.fits(window.bounds) else { return shot }
+        let corner = display.global(display.whole).origin
+        func pixels(_ rect: CGRect) -> CGRect {
+            CGRect(x: ((rect.minX - corner.x) * shot.scale).rounded(), y: ((rect.minY - corner.y) * shot.scale).rounded(),
+                   width: (rect.width * shot.scale).rounded(), height: (rect.height * shot.scale).rounded())
+        }
+        let covers = stack.prefix { $0.id != id }.map { pixels($0.bounds) }
+        guard let image = shot.image.coloured(from: screen.image, at: pixels(window.bounds).origin, except: covers) else { return shot }
+        return Shot(image: image, scale: shot.scale, cornerRadius: shot.cornerRadius)
     }
 
     /// The picture a pick stands for, or nil when it was not on screen.
