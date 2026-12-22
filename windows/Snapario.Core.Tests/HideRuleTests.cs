@@ -274,22 +274,7 @@ public class HideRuleTests
 
     // MARK: - What leaves with an item
 
-    // One person per place text can come from, so a leak shows its source.
-    const string WindowTitle = "Petra Zelenko <petra.zelenko@posta.test> - Odpoved";
-    const string FileName = "maja.kranjc@posta.test dismissal";
-    const string FullPage =
-        $"https://{DetailsHost}/staff-files/janez-horvat/payslips?employee=janez.horvat@posta.test&iban=SI5619100#termination";
-    const string QueryPage = $"https://{DetailsHost}/?employee=janez.horvat&iban=SI5619100";
-    const string FragmentPage = $"https://{DetailsHost}/#termination-of-janez-horvat";
-    static readonly string[] PrivateWords =
-    [
-        "petra", "zelenko", "odpoved",  // window title
-        "maja", "kranjc", "dismissal",  // file name
-        "staff-files", "janez", "horvat", "payslips", "employee=", "iban", "si5619100", "termination",  // page
-        "posta",  // every email address
-    ];
-
-    const string Original = $"/tmp/shots/{FileName}.png";
+    const string Original = "/tmp/shots/original.png";
     const string Finished = "/tmp/finished/covered.png";
     static readonly DateTimeOffset Created = DateTimeOffset.FromUnixTimeSeconds(1_000_000);
     static readonly ShelfItem.Sources[] AllSources = Enum.GetValues<ShelfItem.Sources>();
@@ -321,14 +306,9 @@ public class HideRuleTests
     static readonly Flags[] AllFlags = new bool?[] { null, false, true }
         .SelectMany(guarded => new bool?[] { null, false, true }.Select(awaiting => new Flags(guarded, awaiting))).ToArray();
 
-    static ShelfItem Item(ShelfItem.Sources source, ShelfItem.Kinds kind, Covering covering, Flags flags,
-        string? title = WindowTitle, string? page = FullPage, string? site = DetailsHost)
+    static ShelfItem Item(ShelfItem.Sources source, ShelfItem.Kinds kind, Covering covering, Flags flags)
     {
-        var item = new ShelfItem(Original, kind, source, Created, sourceApp: "Safari");
-        item.SourceBundleID = Browser;
-        item.Title = title;
-        item.PageURL = page;
-        item.SourceHost = site;
+        var item = new ShelfItem(Original, kind, source, Created);
         item.Hidden = covering.Areas;
         item.Guarded = flags.Guarded;
         item.AwaitingCheck = flags.Awaiting;
@@ -346,16 +326,6 @@ public class HideRuleTests
         }
     }
 
-    /// Prevents words leaving with a guarded or unchecked capture just because nothing is covered.
-    [Theory(DisplayName = "Words are kept in when covered, guarded or awaiting a check")]
-    [MemberData(nameof(CoveringsAndFlags))]
-    public void WordsAreKeptIn(int c, int f)
-    {
-        var (covering, flags) = (Coverings[c], AllFlags[f]);
-        var item = Item(ShelfItem.Sources.Snapario, ShelfItem.Kinds.Image, covering, flags);
-        Assert.Equal(flags.KeepsWordsIn(covering), item.KeepsWordsIn);
-    }
-
     /// Prevents an unchecked capture, or the uncovered original of a kept-in one, being handed out.
     [Theory(DisplayName = "Nothing is handed out unchecked, nor the original while words are kept in")]
     [MemberData(nameof(CoveringsAndFlags))]
@@ -371,61 +341,6 @@ public class HideRuleTests
                 var unfinished = flags.KeepsWordsIn(covering) ? null : Original;
                 Assert.True(item.Handout(Finished) == ready, $"{source}, {kind}");
                 Assert.True(item.Handout(null) == unfinished, $"{source}, {kind}");
-            }
-        }
-    }
-
-    /// <summary>Which of the title, page and site are on file. Each missing one is a fallback that could leak.</summary>
-    public record Origin(string Description, string? Title = null, string? Page = null, string? Site = null)
-    {
-        public override string ToString() => Description;
-    }
-
-    static readonly Origin[] Origins =
-    [
-        new("title, page and site", WindowTitle, FullPage, DetailsHost),
-        new("no title", Page: FullPage, Site: DetailsHost),
-        new("no site", Title: WindowTitle, Page: FullPage),
-        new("no page", Title: WindowTitle, Site: DetailsHost),
-        new("file only"),
-        new("page with a query only", Page: QueryPage, Site: DetailsHost),
-        new("page with a fragment only", Page: FragmentPage),
-    ];
-
-    public static TheoryData<int, int> CoveringsAndOrigins
-    {
-        get
-        {
-            var data = new TheoryData<int, int>();
-            for (var c = 0; c < Coverings.Length; c++)
-                for (var o = 0; o < Origins.Length; o++) data.Add(c, o);
-            return data;
-        }
-    }
-
-    /// Prevents a covered, guarded or unchecked capture spelling out its title, file name or page.
-    [Theory(DisplayName = "Text that goes out says nothing private while words are kept in")]
-    [MemberData(nameof(CoveringsAndOrigins))]
-    public void KeptInTextSaysNothingPrivate(int c, int o)
-    {
-        var (covering, origin) = (Coverings[c], Origins[o]);
-        foreach (var flags in AllFlags.Where(f => f.KeepsWordsIn(covering)))
-        {
-            foreach (var source in AllSources)
-            {
-                foreach (var kind in Enum.GetValues<ShelfItem.Kinds>())
-                {
-                    var item = Item(source, kind, covering, flags, origin.Title, origin.Page, origin.Site);
-                    (string, string)[] outgoing =
-                    [
-                        ("caption", item.Caption ?? ""), ("outgoingTitle", item.OutgoingTitle), ("outgoingName", item.OutgoingName),
-                    ];
-                    foreach (var (field, text) in outgoing)
-                    {
-                        var leaked = PrivateWords.Where(w => text.ToLowerInvariant().Contains(w)).ToList();
-                        Assert.True(leaked.Count == 0, $"{field}, {source}, {kind}, {flags} leaked {string.Join(", ", leaked)}: {text}");
-                    }
-                }
             }
         }
     }

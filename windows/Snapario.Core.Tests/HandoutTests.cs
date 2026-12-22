@@ -24,11 +24,11 @@ public class HandoutTests
     static readonly ShelfItem.Sources[] Sources = Enum.GetValues<ShelfItem.Sources>();
 
     static ShelfItem Item(
-        ShelfItem.Sources source = ShelfItem.Sources.Snapario, ShelfItem.Kinds kind = ShelfItem.Kinds.Image,
+        ShelfItem.Sources source = ShelfItem.Sources.Snapario,
         string? title = WindowTitle, string? page = PageAddress, string? site = SiteName,
         HiddenArea[]? hidden = null, bool? guarded = null, bool? awaiting = null, string? named = null)
     {
-        var item = new ShelfItem(Original, kind, source, DateTimeOffset.FromUnixTimeSeconds(1_000_000), sourceApp: App);
+        var item = new ShelfItem(Original, ShelfItem.Kinds.Image, source, DateTimeOffset.FromUnixTimeSeconds(1_000_000), sourceApp: App);
         item.Title = title;
         item.PageURL = page;
         item.SourceHost = site;
@@ -223,23 +223,6 @@ public class HandoutTests
                 var item = Item(source, page: page, hidden: areas.List, guarded: areas.Guarded, awaiting: areas.Awaiting);
                 Assert.True(item.Caption == null, $"{areas}");
                 Assert.True(item.Strip == null, $"{areas}");
-            }
-        }
-    }
-
-    /// Prevents the uncovered original being sent while the covered copy is not ready.
-    [Theory(DisplayName = "A covered item hands out the finished copy or nothing")]
-    [MemberData(nameof(SomethingIndices))]
-    public void UncoveredOriginalIsNeverHandedOut(int a)
-    {
-        var areas = SomethingHidden[a];
-        foreach (var source in Sources)
-        {
-            foreach (var kind in Enum.GetValues<ShelfItem.Kinds>())
-            {
-                var item = Item(source, kind, hidden: areas.List);
-                Assert.True(item.Handout(null) == null, $"{source}, {kind}");
-                Assert.True(item.Handout(Finished) == Finished, $"{source}, {kind}");
             }
         }
     }

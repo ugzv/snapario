@@ -23,12 +23,12 @@ private let finished = URL(fileURLWithPath: "/tmp/finished/covered.png")
 private let sources: [ShelfItem.Source] = [.clipboard, .screenshotFolder, .snapario, .downloads, .dropped]
 
 private func item(
-    _ source: ShelfItem.Source = .snapario, kind: ShelfItem.Kind = .image,
+    _ source: ShelfItem.Source = .snapario,
     title: String? = windowTitle, page: String? = pageAddress, site: String? = siteName,
     hidden: [HiddenArea]? = nil, guarded: Bool? = nil, awaiting: Bool? = nil, named: String? = nil
 ) -> ShelfItem {
     var item = ShelfItem(
-        url: original, kind: kind, source: source, createdAt: Date(timeIntervalSince1970: 1_000_000),
+        url: original, kind: .image, source: source, createdAt: Date(timeIntervalSince1970: 1_000_000),
         sourceApp: app)
     item.title = title
     item.pageURL = page
@@ -182,18 +182,6 @@ private func otherSourcesHaveNoCaption(source: ShelfItem.Source) {
             let item = item(source, page: page, hidden: areas.list, guarded: areas.guarded, awaiting: areas.awaiting)
             #expect(item.caption == nil, "\(areas)")
             #expect(item.strip == nil, "\(areas)")
-        }
-    }
-}
-
-/// Prevents the uncovered original being sent while the covered copy is not ready.
-@Test("A covered item hands out the finished copy or nothing", arguments: somethingHidden)
-private func uncoveredOriginalIsNeverHandedOut(areas: Areas) {
-    for source in sources {
-        for kind in [ShelfItem.Kind.image, .video, .file] {
-            let item = item(source, kind: kind, hidden: areas.list)
-            #expect(item.handout(finished: nil) == nil, "\(source), \(kind)")
-            #expect(item.handout(finished: finished) == finished, "\(source), \(kind)")
         }
     }
 }

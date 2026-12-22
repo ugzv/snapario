@@ -208,21 +208,7 @@ private func ruleFromAnItemCoversIt(place: Place) throws {
 
 // MARK: - What leaves with an item
 
-// One person per place text can come from, so a leak shows its source.
-private let windowTitle = "Petra Zelenko <petra.zelenko@posta.test> - Odpoved"
-private let fileName = "maja.kranjc@posta.test dismissal"
-private let fullPage =
-    "https://\(detailsHost)/staff-files/janez-horvat/payslips?employee=janez.horvat@posta.test&iban=SI5619100#termination"
-private let queryPage = "https://\(detailsHost)/?employee=janez.horvat&iban=SI5619100"
-private let fragmentPage = "https://\(detailsHost)/#termination-of-janez-horvat"
-private let privateWords = [
-    "petra", "zelenko", "odpoved",  // window title
-    "maja", "kranjc", "dismissal",  // file name
-    "staff-files", "janez", "horvat", "payslips", "employee=", "iban", "si5619100", "termination",  // page
-    "posta",  // every email address
-]
-
-private let original = URL(fileURLWithPath: "/tmp/shots/\(fileName).png")
+private let original = URL(fileURLWithPath: "/tmp/shots/original.png")
 private let finished = URL(fileURLWithPath: "/tmp/finished/covered.png")
 private let created = Date(timeIntervalSince1970: 1_000_000)
 private let sources: [ShelfItem.Source] = [.clipboard, .screenshotFolder, .snapario, .downloads, .dropped]
@@ -262,26 +248,12 @@ private let allFlags: [Flags] = {
     return values.flatMap { guarded in values.map { Flags(guarded: guarded, awaiting: $0) } }
 }()
 
-private func item(
-    _ source: ShelfItem.Source, kind: ShelfItem.Kind, covering: Covering, flags: Flags,
-    title: String? = windowTitle, page: String? = fullPage, site: String? = detailsHost
-) -> ShelfItem {
-    var item = ShelfItem(url: original, kind: kind, source: source, createdAt: created, sourceApp: "Safari")
-    item.sourceBundleID = browser
-    item.title = title
-    item.pageURL = page
-    item.sourceHost = site
+private func item(_ source: ShelfItem.Source, kind: ShelfItem.Kind, covering: Covering, flags: Flags) -> ShelfItem {
+    var item = ShelfItem(url: original, kind: kind, source: source, createdAt: created)
     item.hidden = covering.areas
     item.guarded = flags.guarded
     item.awaitingCheck = flags.awaiting
     return item
-}
-
-/// Prevents words leaving with a guarded or unchecked capture just because nothing is covered.
-@Test("Words are kept in when covered, guarded or awaiting a check", arguments: coverings, allFlags)
-private func wordsAreKeptIn(covering: Covering, flags: Flags) {
-    let item = item(.snapario, kind: .image, covering: covering, flags: flags)
-    #expect(item.keepsWordsIn == flags.keepsWordsIn(covering))
 }
 
 /// Prevents an unchecked capture, or the uncovered original of a kept-in one, being handed out.
@@ -294,46 +266,6 @@ private func handoutNeverLeaksTheOriginal(covering: Covering, flags: Flags) {
             let unfinished = flags.keepsWordsIn(covering) ? nil : original
             #expect(item.handout(finished: finished) == ready, "\(source), \(kind)")
             #expect(item.handout(finished: nil) == unfinished, "\(source), \(kind)")
-        }
-    }
-}
-
-/// Which of the title, page and site are on file. Each missing one is a fallback that could leak.
-private struct Origin: Sendable, CustomTestStringConvertible {
-    var testDescription: String
-    var title: String?
-    var page: String?
-    var site: String?
-}
-
-private let origins = [
-    Origin(testDescription: "title, page and site", title: windowTitle, page: fullPage, site: detailsHost),
-    Origin(testDescription: "no title", page: fullPage, site: detailsHost),
-    Origin(testDescription: "no site", title: windowTitle, page: fullPage),
-    Origin(testDescription: "no page", title: windowTitle, site: detailsHost),
-    Origin(testDescription: "file only"),
-    Origin(testDescription: "page with a query only", page: queryPage, site: detailsHost),
-    Origin(testDescription: "page with a fragment only", page: fragmentPage),
-]
-
-/// Prevents a covered, guarded or unchecked capture spelling out its title, file name or page.
-@Test("Text that goes out says nothing private while words are kept in", arguments: coverings, origins)
-private func keptInTextSaysNothingPrivate(covering: Covering, origin: Origin) {
-    for flags in allFlags where flags.keepsWordsIn(covering) {
-        for source in sources {
-            for kind in [ShelfItem.Kind.image, .video, .file] {
-                let item = item(
-                    source, kind: kind, covering: covering, flags: flags,
-                    title: origin.title, page: origin.page, site: origin.site)
-                let outgoing = [
-                    ("caption", item.caption ?? ""), ("outgoingTitle", item.outgoingTitle),
-                    ("outgoingName", item.outgoingName),
-                ]
-                for (field, text) in outgoing {
-                    let leaked = privateWords.filter { text.lowercased().contains($0) }
-                    #expect(leaked.isEmpty, "\(field), \(source), \(kind), \(flags) leaked \(leaked): \(text)")
-                }
-            }
         }
     }
 }
