@@ -272,6 +272,12 @@ extension SelfCheck {
                "a glass menu keeps the colours it had on screen, and its round corners (\(String(describing: whole)))")
         expect(covered.map { $0.left > 40 && $0.right < 10 } ?? false,
                "a window over a menu stays out of its picture (\(String(describing: covered)))")
+        // Control Center shows the Wi-Fi menu, and has no window of its own under it.
+        if let center = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.controlcenter").first {
+            window.pid = center.processIdentifier
+            expect(WindowProbe.window(of: window, at: bounds).bundleID == "com.apple.controlcenter",
+                   "a menu is named after the app that shows it, not the window under it")
+        }
         window.isOrdinary = true
         let ordinary = await look([window])
         expect(ordinary.map { $0.left < 10 && $0.right < 10 } ?? false, "an ordinary window is still pictured alone (\(String(describing: ordinary)))")

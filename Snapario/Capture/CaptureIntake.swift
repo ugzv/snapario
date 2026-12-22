@@ -9,7 +9,9 @@ struct CaptureIntake {
     let panel: ShelfPanel
 
     func keep(_ taken: Capture) {
-        var window = taken.windowID.flatMap(WindowProbe.window(id:)) ?? WindowProbe.window(under: taken.area)
+        var window = taken.windowID.flatMap(WindowProbe.window(id:))
+            ?? taken.source.map { WindowProbe.window(of: $0, at: taken.area) }
+            ?? WindowProbe.window(under: taken.area)
         #if DEBUG
         // The check keeps your windows' names off its shelf.
         if SelfCheck.isOn { window = nil }

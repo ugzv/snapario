@@ -85,23 +85,22 @@ final class FrozenScreens {
         let source: CGWindowID?
         switch pick {
         case .window(let id, let bounds):
-            if let shot = await picture(id) { return Capture(shot, area: bounds, windowID: id) }
+            if let shot = await picture(id) { return Capture(shot, area: bounds, windowID: id, source: sources[id]) }
             // A vanished menu can still be recovered from the frozen display.
             guard sources[id]?.isOrdinary == false else { return nil }
             rect = screen.local(bounds).intersection(screen.whole)
             frame = CaptureFrame(.adaptive)
-            source = nil
+            source = id
         case .area(let area, let style, let id):
             rect = area
             frame = style
             source = id
         }
         let area = screen.global(rect)
+        let window = source.flatMap { sources[$0] }
         var shot: Shot?
-        if let source, let window = sources[source] {
-            shot = await picture(source)?.portion(area, of: window.bounds)
-        }
+        if let window { shot = await picture(window.id)?.portion(area, of: window.bounds) }
         if shot == nil { shot = screens[screen.displayID]?.cut(rect, height: screen.frame.height) }
-        return shot.map { Capture($0.isolated(frame), area: area, frame: frame) }
+        return shot.map { Capture($0.isolated(frame), area: area, source: window, frame: frame) }
     }
 }

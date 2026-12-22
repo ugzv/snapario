@@ -64,7 +64,10 @@ enum WindowProbe {
     /// The window a captured area belongs to: the frontmost one covering at least half of it,
     /// or else the one covering the most. `area` is in global top-left-origin points.
     static func window(under area: CGRect) -> CapturedWindow? {
-        let windows = appWindows()
+        window(under: area, among: appWindows())
+    }
+
+    private static func window(under area: CGRect, among windows: [AppWindow]) -> CapturedWindow? {
         func overlap(_ window: AppWindow) -> CGFloat {
             let shared = window.bounds.intersection(area)
             return shared.isNull ? 0 : shared.width * shared.height
@@ -91,6 +94,15 @@ enum WindowProbe {
     static func window(id: CGWindowID) -> CapturedWindow? {
         let windows = appWindows(popups: true)
         return windows.first { $0.id == id }.map { describe($0, among: windows) }
+    }
+
+    /// The window a pick was made in. A menu or a panel says little itself, so its app's own
+    /// window under it is named, which has the title and the page. A menu with none, like Wi-Fi's,
+    /// is named after the app that shows it.
+    static func window(of source: AppWindow, at area: CGRect) -> CapturedWindow {
+        let windows = appWindows()
+        let under = source.isOrdinary ? nil : window(under: area, among: windows.filter { $0.pid == source.pid })
+        return under ?? describe(source, among: windows)
     }
 
     private static func describe(_ window: AppWindow, among windows: [AppWindow]) -> CapturedWindow {

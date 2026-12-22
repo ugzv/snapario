@@ -12,6 +12,8 @@ struct Capture {
     /// The window that was picked, if one was: with the area, what it takes to capture the
     /// same place again.
     var windowID: CGWindowID?
+    /// The window it was picked in, when the pick says: for a menu, not the window under it.
+    var source: WindowProbe.AppWindow?
     /// The boxes drawn while capturing.
     var marks: [Marker] = []
     var frame: CaptureFrame?
@@ -24,7 +26,7 @@ struct Capture {
 }
 
 extension Capture {
-    init(_ shot: Shot, area: CGRect, windowID: CGWindowID? = nil, frame: CaptureFrame? = nil) {
-        self.init(image: shot.image, scale: shot.scale, area: area, windowID: windowID, frame: frame)
+    init(_ shot: Shot, area: CGRect, windowID: CGWindowID? = nil, source: WindowProbe.AppWindow? = nil, frame: CaptureFrame? = nil) {
+        self.init(image: shot.image, scale: shot.scale, area: area, windowID: windowID, source: source, frame: frame)
     }
 }
