@@ -334,6 +334,8 @@ async function show() {
   };
   const mouse = wide.matches;
 
+  // There is nothing to take before the photo is there.
+  await $(".hero-pic img").decode().catch(() => {});
   await rest(1000);
   if (!hurry.done) {
     if (mouse) pointer.classList.add("on");

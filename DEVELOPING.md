@@ -85,7 +85,7 @@ The agent server is a separate process that reads the saved shelf.
 - The rules in `Selection/` were tuned on real pages. The same picture must give the same boxes after a clean-up. Page scores hide faults in terminals, so look at the picks on a terminal window too.
 - The macOS text reader hangs when Swift tasks wait for it. Call `ScreenBoxes.read`, which has a queue of its own, and never `Reading.refine`.
 - `clicks` finds controls by `.checkpoint("name")`. Keep the names when you move a view.
-- The demo on the website copies how captures behave, in `site/demo.js` and `site/shelf.js`.
+- The demo on the website copies how captures behave, in `site/capture.js` (pointing and taking), `site/shelf.js` (the shelf) and `site/editor.js` (the editor).
 
 ## Release and website
 
