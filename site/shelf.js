@@ -94,9 +94,9 @@ export const newItem = (item) => ({ id: ++ids, used: false, ...item });
 const stripHeight = 66;
 
 export class Shelf {
-  /** `on` answers the buttons: `hide`, `capture`, `more`, `press` (a pointer goes down on a picture) and `send`. */
-  constructor(root, { width = 300, tallest = 176, strip = false, on = {} } = {}) {
-    Object.assign(this, { root, width, tallest, strip, on, sets: [] });
+  /** `video` says whether to show the button for it, as the Windows app does. `on` answers the buttons: `hide`, `capture`, `record`, `more`, `press` (a pointer goes down on a picture) and `send`. */
+  constructor(root, { width = 300, tallest = 176, strip = false, video, on = {} } = {}) {
+    Object.assign(this, { root, width, tallest, strip, video, on, sets: [] });
     this.render();
   }
 
@@ -146,6 +146,12 @@ export class Shelf {
     return button;
   }
 
+  /** As tall as pictures get here: less in a short window, so none is cut off. */
+  get room() {
+    const most = parseFloat(getComputedStyle(this.root.querySelector(".shelf-list") ?? this.root).maxHeight);
+    return Math.min(this.tallest, Math.max(most - 44, 90) || this.tallest);
+  }
+
   /** One thumbnail, with the controls the app draws on it while pointed at. */
   thumbnail(item, frame) {
     const cell = el("div", "cell" + (item.arriving ? " arriving" : ""));
@@ -186,7 +192,7 @@ export class Shelf {
       el("div", "set-head", el("i", "src " + set.icon), el("b", "", items.length > 1 ? `${items.length} screenshots` : items[0].title),
         el("span", "", `· ${set.origin}`), el("span", "", "· now")));
     // The list less its padding, less the row's.
-    const { frames, height } = justify(items, this.width - 32, this.tallest, 5);
+    const { frames, height } = justify(items, this.width - 32, this.room, 5);
     const cells = el("div", "cells", ...items.map((item, i) => this.thumbnail(item, frames[i])));
     place(cells, { height });
     row.append(cells);
@@ -202,7 +208,7 @@ export class Shelf {
       x += w + 8;
       return cell;
     });
-    this.root.replaceChildren(el("div", "shelf-strip", el("div", "cells", ...cells), this.button("Hide Shelf", "x", () => this.on.hide?.())));
+    this.root.replaceChildren(el("div", "shelf-strip", place(el("div", "cells", ...cells), { width: Math.max(x - 8, 0) }), this.button("Hide Shelf", "x", () => this.on.hide?.())));
   }
 
   render() {
@@ -211,7 +217,8 @@ export class Shelf {
     if (!this.sets.length) list.append(el("p", "shelf-toast", "Your next screenshot lands here."));
     this.root.replaceChildren(
       el("div", "shelf-head", this.button("Hide Shelf", "x", () => this.on.hide?.()), el("span", "spacer"),
-        this.button("Screenshot", "camera", () => this.on.capture?.()), this.button("More", "more", () => this.on.more?.())),
+        this.button("Screenshot", "camera", () => this.on.capture?.()),
+        this.video?.() ? this.button("Record", "video", () => this.on.record?.()) : null, this.button("More", "more", () => this.on.more?.())),
       list,
       this.toast ? el("p", "shelf-toast", this.toast) : el("div", "shelf-pad"),
     );

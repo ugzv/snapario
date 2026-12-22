@@ -64,7 +64,14 @@ $("[data-keys]").addEventListener("change", () => (pickedKeys = true));
 suggestedBuild(navigator).then((build) => {
   if (!build) return;
   document.body.dataset.device = build;
-  if (build === "mobile") return;
+  if (build === "mobile") {
+    // A phone has no use for an installer: its button sends the page to the computer.
+    const send = $(".btn", header);
+    send.href = $("[data-send]").href;
+    send.textContent = "Send to computer";
+    share(send);
+    return;
+  }
   if (build !== "mac" && !pickedKeys) windowsKeys.checked = true;
 
   const selected = $(`#download [data-build="${build}"]`);
@@ -91,7 +98,7 @@ fetch("/release").then(async (response) => {
   if (tag) $("[data-release]").textContent = `Release notes (${tag})`;
 }).catch(() => {});
 
-for (const link of $$("[data-send]")) {
+function share(link) {
   link.addEventListener("click", async (event) => {
     if (!navigator.share) return; // The link itself writes an email.
     event.preventDefault();
@@ -102,23 +109,33 @@ for (const link of $$("[data-send]")) {
     }
   });
 }
+for (const link of $$("[data-send]")) share(link);
 
 /* ---------- What it was like before ---------- */
 
 const before = $("[data-before]");
 if (!still && before.getBoundingClientRect().top > innerHeight) {
   before.classList.add("pre");
-  const steps = $$("s", before);
-  steps.forEach((step, i) => place(step, { "transition-delay": `${0.35 + i * 0.42}s` }));
-  place($(".new", before), { "transition-delay": `${0.5 + steps.length * 0.42}s` });
+  // The Mac's list and the PC's are as long as each other.
+  for (const list of $$(".old", before)) $$("s", list).forEach((step, i) => place(step, { "transition-delay": `${0.35 + i * 0.42}s` }));
+  place($(".new", before), { "transition-delay": "3.1s" });
   once(before, () => before.classList.replace("pre", "in"), 0.45);
+}
+
+/* ---------- Backgrounds: the colours pour out of each photo ---------- */
+
+const pour = $("[data-pour]");
+if (!still) {
+  pour.classList.add("pre");
+  once(pour, () => pour.classList.replace("pre", "in"), 0.6);
 }
 
 /* ---------- Compare ---------- */
 
 const versus = $("[data-versus]");
 const versusAt = $("[data-versus-at]", versus);
-const slideTo = (value) => place(versus, { "--at": `${value}%` });
+// The handle stays whole at either end.
+const slideTo = (value) => place(versus, { "--at": `clamp(32px, ${value}%, 100% - 32px)` });
 let slid = false;
 versusAt.addEventListener("input", () => {
   slid = true;
@@ -168,30 +185,72 @@ for (const toggle of toggles) {
     applyHiding();
   });
 }
-once($(".switches", demo), () => {
+once($(".order", demo), () => {
   toggles.forEach((toggle, i) => setTimeout(() => {
     if (hideTouched) return;
     toggle.setAttribute("aria-checked", "true");
     applyHiding();
-  }, 1200 + i * 1000));
-}, 1);
+  }, 1500 + i * 1300));
+}, 0.7);
+
+/* ---------- The rest of it: each line does what it says once, and again when pointed at ---------- */
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const extras = {
+  async name(act) {
+    const now = $("[data-now]", act);
+    const words = (now.dataset.words ??= now.textContent);
+    act.classList.add("fresh");
+    now.textContent = "";
+    await sleep(900);
+    act.classList.remove("fresh");
+    await sleep(350);
+    for (let i = 1; i <= words.length; i++) {
+      now.textContent = words.slice(0, i);
+      await sleep(45);
+    }
+  },
+  async film(act) {
+    const clock = $("[data-clock]", act);
+    for (let i = 0; i <= 7; i++) {
+      clock.textContent = `0:0${i}`;
+      if (i < 7) await sleep(1000);
+    }
+  },
+};
+if (!still) {
+  for (const line of $$("[data-act-out]")) {
+    const act = $(".act", line);
+    let busy = true; // Until it has played by itself.
+    const perform = async () => {
+      busy = true;
+      line.classList.remove("go", "wait");
+      void line.offsetWidth; // Start its motion again.
+      line.classList.add("go");
+      await Promise.all([sleep(2600), extras[line.dataset.actOut]?.(act)]);
+      busy = false;
+    };
+    line.classList.add("go", "wait");
+    once(act, perform, 0.9);
+    line.addEventListener("pointerenter", (event) => event.pointerType !== "touch" && !busy && perform());
+  }
+}
 
 /* ---------- For people who build ---------- */
 
 const session = $("[data-session]");
 if (!still) {
-  const ask = $("[data-session-ask]", session);
-  const after = $("[data-session-rest]", session);
-  const words = ask.textContent;
-  after.hidden = true;
-  ask.textContent = "";
-  once(session, async () => {
-    for (let i = 1; i <= words.length; i++) {
-      ask.textContent = words.slice(0, i);
-      await new Promise((done) => setTimeout(done, 30));
+  const answer = $("[data-session-answer]", session);
+  const words = answer.textContent;
+  place(answer, { "min-height": `${answer.offsetHeight}px` });
+  answer.textContent = "";
+  once(answer, async () => {
+    await sleep(500);
+    for (let i = 2; i <= words.length + 1; i += 2) {
+      answer.textContent = words.slice(0, i);
+      await sleep(26);
     }
-    setTimeout(() => (after.hidden = false), 450);
-  }, 0.5);
+  }, 1);
 }
 
 const copyButton = $("[data-copy]");

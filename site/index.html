@@ -43,10 +43,9 @@
   <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M4 4l16 16M9.9 5.4A9 9 0 0 1 12 5.2c5 0 8.5 4.4 9.5 6.8a13 13 0 0 1-2.7 3.9M6.4 7.2A13 13 0 0 0 2.5 12c1 2.4 4.5 6.8 9.5 6.8a9 9 0 0 0 4-.9M10 10a2.9 2.9 0 0 0 4 4"/></symbol>
   <symbol id="i-mark" viewBox="0 0 24 24"><path d="M19.5 11v5.5a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3H13M10 14l.6-2.8 7.6-7.6a1.6 1.6 0 0 1 2.2 2.2l-7.6 7.6Z"/></symbol>
   <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5.5 18.5 18 6M8.5 5.5h10v10"/></symbol>
-  <symbol id="i-save" viewBox="0 0 24 24"><path d="M8 9.5H6.5a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2H16M12 3v11m0 0-3.2-3.2M12 14l3.2-3.2"/></symbol>
   <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 15V3m0 0L7.5 7.5M12 3l4.5 4.5M5 12v6.5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V12"/></symbol>
-  <symbol id="i-glyph" viewBox="16.08 16.08 67.85 67.85"><path class="solid" d="M75.93 54.11l1.89-11.97c1.23-7.71-4.04-14.95-11.75-16.17l-23.93-3.79c-7.71-1.23-14.95 4.04-16.17 11.75l-3.79 23.93c-1.23 7.71 4.04 14.95 11.75 16.17l23.93 3.79c7.71 1.23 14.95-4.04 16.17-11.75Z"/></symbol>
   <symbol id="i-kind-button" viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="10" rx="4"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><rect x="2.5" y="6" width="13" height="12" rx="3"/><path d="m15.5 11 6-3.5v9l-6-3.5"/></symbol>
   <symbol id="i-pointer" viewBox="0 0 24 24"><path d="M5 3v16.2l4.3-4 2.7 6 2.9-1.3-2.7-5.8h6Z"/></symbol>
   <symbol id="i-kind-window" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3"/><path d="M3 9.5h18"/></symbol>
 </svg>
@@ -68,7 +67,7 @@
       <a href="/#faq">FAQ</a>
       <a href="/release-notes">Release notes</a>
     </nav>
-    <button class="icon-link shelf-link" type="button" aria-label="Show or hide the shelf" title="The shelf" aria-expanded="false" data-shelf-link hidden><svg class="ico"><use href="#i-glyph"/></svg></button>
+    <button class="shelf-link" type="button" aria-expanded="false" data-shelf-link hidden>Shelf<b data-count>0</b></button>
     <a class="icon-link" href="https://github.com/ugzv/snapario" aria-label="Snapario on GitHub"><svg class="ico"><use href="#i-github"/></svg></a>
     <a class="btn btn-accent btn-small" href="/#download">Download</a>
   </div>
@@ -85,14 +84,14 @@
       <i class="her" data-thing="image" data-title="Looking for it" data-says="Which one?" data-her></i>
     </div>
     <div class="hero-words">
-      <h1>Quick. Find your <br>last screenshot.</h1>
+      <h1>Quick<i class="hair">.</i> Find your <br>last screenshot<i class="hair">.</i></h1>
       <div class="hero-row">
-        <p class="sub">Snapario keeps every screenshot on a small shelf at the edge of your screen, ready to drag wherever you need it.</p>
+        <p class="sub">Snapario keeps every screenshot on a shelf at the edge of your screen, ready to drop anywhere.</p>
         <div class="actions">
           <a class="btn get" data-build="mac" href="https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg"><svg class="ico" aria-hidden="true"><use href="#i-apple"/></svg><span><small>Download for</small> Mac</span></a>
           <a class="btn get" data-build="x64" href="https://github.com/ugzv/snapario/releases/latest/download/Snapario-win-x64-Setup.exe"><svg class="ico" aria-hidden="true"><use href="#i-windows"/></svg><span><small>Download for</small> Windows x64</span></a>
-          <!--email_off--><a class="btn get phone-send" href="mailto:?subject=Snapario&amp;body=https%3A%2F%2Fsnapario.com%2F" data-send><svg class="ico"><use href="#i-send"/></svg>Send it to my computer</a><!--/email_off-->
-          <p class="note">Free and open source <span class="other-windows">· <a href="https://github.com/ugzv/snapario/releases/latest/download/Snapario-win-arm64-Setup.exe">Windows ARM64</a></span></p>
+          <!--email_off--><a class="btn get phone-send" href="mailto:?subject=Snapario&amp;body=Snapario%20keeps%20every%20screenshot%20on%20a%20small%20shelf%20at%20the%20edge%20of%20your%20screen.%20Free%20for%20Mac%20and%20Windows%3A%0A%0Ahttps%3A%2F%2Fsnapario.com%2F" data-send><svg class="ico"><use href="#i-send"/></svg>Send it to my computer</a><!--/email_off-->
+          <p class="note">Free. No account. Open source. <span class="other-windows">· <a href="https://github.com/ugzv/snapario/releases/latest/download/Snapario-win-arm64-Setup.exe">Windows ARM64</a></span></p>
         </div>
       </div>
     </div>
@@ -102,10 +101,10 @@
   <section class="how" id="how" data-scene data-dock>
     <div class="beside">
       <h2>See it. Take&nbsp;it. Drop&nbsp;it.</h2>
-      <p class="lead with-mouse">Sam still hasn’t seen the goose. Press
+      <p class="lead with-mouse">Sam is still waiting for the goose. Click
         <button class="keys" type="button" data-freeze-now aria-label="Take a screenshot of this page"><span class="mac-keys"><kbd>⌘</kbd><kbd>3</kbd></span><span class="win-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>3</kbd></span></button>
-        and click it, then drag it into the chat.</p>
-      <p class="lead with-touch">Sam still hasn’t seen the goose. Tap it, then tap it again on the shelf to send it.</p>
+        and then the goose. Drag it into the chat.</p>
+      <p class="lead with-touch">Sam is still waiting for the goose. Tap it, then tap it on the shelf to send it.</p>
       <ul class="lamps">
         <li data-thing="card" data-title="Gerald" data-says="That is a goose.|How much is the goose?"><button class="lamp" type="button" data-thing="image" data-cut="/assets/photos/goose-cut.webp" data-at=".3413 .1555 .6722 .8309" aria-label="Take a screenshot of Gerald"><img src="/assets/photos/goose.webp" width="1000" height="1000" alt="A lamp in the shape of a goose, lit from inside, on sky blue" loading="lazy" data-plain></button><p><b>Gerald</b> <span>€49</span></p></li>
         <li data-thing="card" data-title="Brenda" data-says="Is delivery fast at least?"><button class="lamp" type="button" data-thing="image" data-cut="/assets/photos/snail-cut.webp" data-at=".1419 .2297 1 .8174" aria-label="Take a screenshot of Brenda"><img src="/assets/photos/snail.webp" width="1000" height="1000" alt="A lamp in the shape of a snail with a glowing shell, on mint" loading="lazy" data-plain></button><p><b>Brenda</b> <span>€39</span></p></li>
@@ -114,13 +113,15 @@
         <li data-thing="card" data-title="Olga" data-says="My gran had this one.|She was right."><button class="lamp" type="button" data-thing="image" data-cut="/assets/photos/mushroom-cut.webp" data-at=".1595 .2026 1 .862" aria-label="Take a screenshot of Olga"><img src="/assets/photos/mushroom.webp" width="1000" height="1000" alt="A mushroom lamp with a warm glow under its cap, on butter yellow" loading="lazy" data-plain></button><p><b>Olga</b> <span>€59</span></p></li>
         <li data-thing="card" data-title="Lamp" data-says="Finally. A normal lamp.|I hate it."><button class="lamp" type="button" data-thing="image" data-cut="/assets/photos/plain-cut.webp" data-at=".2337 .1204 .7544 .9027" aria-label="Take a screenshot of Lamp"><img src="/assets/photos/plain.webp" width="1000" height="1000" alt="An ordinary table lamp with a white shade, on grey" loading="lazy" data-plain></button><p><b>Lamp</b> <span>€25</span></p></li>
       </ul>
-      <p class="aside" data-title="A whole sentence" data-says="Did you just send me a sentence?">You can take anything on this page. Even this sentence.</p>
+      <p class="aside" data-title="A whole sentence" data-says="Did you just send me a sentence?"><button type="button" data-thing="text" data-take>You can take anything on this page. Even this sentence.</button></p>
     </div>
   </section>
 
   <section class="before" data-scene data-before>
-    <p class="old"><s>Open the Desktop.</s> <s>Squint at forty files called Screenshot.</s> <s>Open the wrong one.</s> <s>Open another wrong one.</s> <s>Drag it over.</s> <s>Leave it there until spring.</s></p>
+    <p class="old on-mac"><s>Open the Desktop.</s> <s>Squint at forty files called Screenshot.</s> <s>Open the wrong one.</s> <s>Open another wrong one.</s> <s>Drag it over.</s> <s>Leave it there until spring.</s></p>
+    <p class="old on-win"><s>Press Win + Shift + S.</s> <s>Paste it.</s> <s>Copy something else.</s> <s>Need the first one again.</s> <s>Dig through Pictures.</s> <s>Give up and take it again.</s></p>
     <p class="new">Just drop it.</p>
+    <p class="lead keep"><b>Keep the keys you know.</b> <span class="on-mac">Everything you take with ⇧⌘4 or CleanShot lands on the shelf too.</span><span class="on-win">Everything you snip with Win + Shift + S lands on the shelf too.</span></p>
   </section>
 
   <section class="edit" id="edit" data-scene>
@@ -132,7 +133,10 @@
       <div class="editor-top"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><b>Gerald</b>
         <button type="button" data-undo aria-label="Undo" disabled><svg class="ico"><use href="#i-undo"/></svg></button><span class="spacer"></span><button type="button" class="done" data-done>Done</button></div>
       <div class="editor-stage" data-stage>
-        <img class="stage-look" src="/assets/made/look-goose-adaptive.webp" width="1416" height="984" alt="" data-stage-look>
+        <picture>
+          <source srcset="/assets/made/look-goose-tall-adaptive.webp" media="(max-width: 720px)" width="1000" height="1238">
+          <img class="stage-look" src="/assets/made/look-goose-adaptive.webp" width="1416" height="984" alt="" loading="lazy" data-stage-look>
+        </picture>
         <div class="paper" data-paper>
           <img src="/assets/photos/goose.webp" width="1000" height="1000" alt="Gerald, a lamp in the shape of a goose" loading="lazy" data-spot="Look at that face.">
           <div class="paper-words">
@@ -144,7 +148,7 @@
           </div>
         </div>
       </div>
-      <p class="editor-say" data-editor-say aria-live="polite">Click or drag over anything, and type what you want to say.</p>
+      <p class="editor-say" data-editor-say aria-live="polite">Click anything in the picture.</p>
       <div class="tools" role="group" aria-label="Tools">
         <button type="button" data-tool="mark" aria-pressed="true"><svg class="ico"><use href="#i-mark"/></svg>Mark</button>
         <button type="button" data-tool="arrow" aria-pressed="false"><svg class="ico"><use href="#i-arrow"/></svg>Arrow</button>
@@ -153,11 +157,11 @@
         <button type="button" data-tool="background" aria-pressed="false"><img src="/assets/made/look-goose-adaptive.webp" width="1416" height="984" alt="" loading="lazy" data-tool-look>Background</button>
       </div>
     </div>
-    <p class="bubble theirs sam-says">Please stop circling the goose.</p>
+    <p class="bubble theirs sam-says" data-circled>Please stop circling the goose.</p>
   </section>
 
   <section class="dressed" data-scene aria-label="Backgrounds">
-    <div class="dressed-row">
+    <div class="dressed-row" data-pour>
       <img src="/assets/made/on-goose.webp" width="640" height="640" alt="The goose lamp on a square blue and peach background" loading="lazy" data-title="Gerald, dressed up">
       <img src="/assets/made/on-snail.webp" width="1138" height="640" alt="The snail lamp on a wide red and green background" loading="lazy" data-title="Brenda, dressed up">
       <img src="/assets/made/on-banana.webp" width="512" height="640" alt="The banana lamp on an upright orange and lilac background" loading="lazy" data-title="Kevin, dressed up">
@@ -170,8 +174,12 @@
 
   <section class="versus" data-scene data-versus aria-labelledby="versus-title">
     <div class="versus-pair">
-      <img src="/assets/photos/lamp-plain.webp" width="2048" height="1365" alt="A living room corner with an ordinary table lamp" loading="lazy">
-      <img src="/assets/photos/lamp-goose.webp" width="2048" height="1365" alt="The same corner with the goose lamp" loading="lazy">
+      <img src="/assets/photos/lamp-plain.webp" width="2048" height="1595" alt="A living room corner with an ordinary table lamp" loading="lazy">
+      <p class="verdict" aria-hidden="true">Sensible.</p>
+      <div class="versus-other">
+        <img src="/assets/photos/lamp-goose.webp" width="2048" height="1595" alt="The same corner with the goose lamp" loading="lazy">
+        <p class="verdict" aria-hidden="true">Correct.</p>
+      </div>
       <i class="divider" aria-hidden="true"></i>
       <label class="sr-only" for="versus-at">Slide between the two pictures</label>
       <input type="range" id="versus-at" min="0" max="100" value="50" data-versus-at>
@@ -180,18 +188,18 @@
       <h2 id="versus-title">See both sides.</h2>
       <p class="lead">Pick two screenshots on the shelf and slide between them.</p>
     </div>
-    <p class="bubble theirs sam-says">Fine. The goose.</p>
   </section>
 
   <section class="private" id="private" data-scene data-private-demo>
     <h2>Say no more.</h2>
+    <p class="lead">Snapario finds names, emails, phone and card numbers, and covers them before you share.</p>
     <p class="order">One goose for <mark data-names data-hidden="Person 1">Jane Cooper</mark>, please. Write to <!--email_off--><mark data-details data-hidden="name@example.com">jane@cooper.studio</mark><!--/email_off-->, call <mark data-details data-hidden="+00 00 0000 0000">+44 20 7946 0813</mark> and charge <mark data-details data-hidden="0000 0000 0000 0000">4539 1488 0343 6467</mark>.</p>
     <div class="private-row">
       <div class="switches" role="group" aria-label="What to hide">
         <button type="button" role="switch" aria-checked="false" data-toggle="details"><i></i>Private details</button>
         <button type="button" role="switch" aria-checked="false" data-toggle="names"><i></i>Names</button>
       </div>
-      <p>Snapario finds private details on your computer and covers them before you share. Have a quick look before you send. Videos can’t be covered.</p>
+      <p>It all happens on your computer. Have a quick look before you send. Videos can’t be covered.</p>
       <p>No account. No tracking. No usage reports. <a href="/privacy">How privacy works</a></p>
     </div>
   </section>
@@ -199,13 +207,24 @@
   <section class="more" id="shelf" data-scene>
     <h2>And another thing.</h2>
     <ul class="things" data-things>
-      <li><h3>It holds still.</h3><p>The screen freezes the moment you press the keys. Menus stay open, and a video waits on the right frame.</p></li>
-      <li><h3>It keeps things together.</h3><p>Pictures from the same place make one set. Drag them all out at once, or copy them and paste once.</p></li>
-      <li><h3>It reads.</h3><p>Copy the text in a screenshot. That Wi-Fi password never has to be typed again.</p></li>
-      <li><h3>It names your files.</h3><p>Dad’s laptop.png. Not Screenshot 2026-12-21 at 21.14.08.png.</p></li>
-      <li><h3>It cleans up after itself.</h3><p>Used screenshots leave after a day, forgotten ones after a week. Pin the ones you love.</p></li>
-      <li><h3>It records too.</h3><p>Press <span class="combo mac-keys"><kbd>⌘</kbd><kbd>4</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>4</kbd></span> for a video of a window, an area or the whole screen. It lands on the shelf as well.</p></li>
-      <li><h3>It gets along with everyone.</h3><p>Keep the Snipping Tool, the Mac’s own keys or CleanShot. New screenshots land on the shelf all the same.</p></li>
+      <li data-act-out="still"><h3>It holds still.</h3>
+        <div class="act act-still" aria-hidden="true"><img src="/assets/photos/mushroom.webp" width="1000" height="1000" alt="" loading="lazy" data-plain></div>
+        <p>The screen freezes the moment you press the keys. Menus stay open, and a video waits on the right frame.</p></li>
+      <li data-act-out="set"><h3>It keeps things together.</h3>
+        <div class="act act-set" aria-hidden="true"><b>3 screenshots</b><img src="/assets/photos/snail.webp" width="1000" height="1000" alt="" loading="lazy" data-plain><img src="/assets/photos/croissant.webp" width="1000" height="1000" alt="" loading="lazy" data-plain><img src="/assets/photos/banana.webp" width="1000" height="1000" alt="" loading="lazy" data-plain></div>
+        <p>Pictures from the same place make one set. Drag them all out at once, or copy them and paste once.</p></li>
+      <li data-act-out="read"><h3>It reads.</h3>
+        <div class="act act-read" aria-hidden="true"><p><span>Guest Wi-Fi</span><br><span>honk-honk-1948</span></p><b>Copied</b></div>
+        <p>Copy the text in a screenshot. That Wi-Fi password never has to be typed again.</p></li>
+      <li data-act-out="name"><h3>It names your files.</h3>
+        <div class="act act-name" data-name><span class="on-mac" data-was>Screenshot 2026-12-21 at 21.14.08.png</span><span class="on-win" data-was>Screenshot 2026-12-21 211408.png</span><b data-now>Dad’s laptop.png</b></div>
+        <p>After what is in the picture, so you can find it by reading.</p></li>
+      <li data-act-out="clean"><h3>It cleans up after itself.</h3>
+        <div class="act act-clean" aria-hidden="true"><img src="/assets/photos/plain.webp" width="1000" height="1000" alt="" loading="lazy" data-plain><img src="/assets/photos/banana.webp" width="1000" height="1000" alt="" loading="lazy" data-plain><img src="/assets/photos/goose.webp" width="1000" height="1000" alt="" loading="lazy" data-plain><img src="/assets/photos/snail.webp" width="1000" height="1000" alt="" loading="lazy" data-plain></div>
+        <p>Used screenshots leave after a day, forgotten ones after a week. Pin the ones you love, or let it keep them all. Your own folders are left alone.</p></li>
+      <li data-act-out="film"><h3>It records too.</h3>
+        <div class="act act-film" aria-hidden="true"><img src="/assets/photos/snail.webp" width="1000" height="1000" alt="" loading="lazy" data-plain><b><i></i><span data-clock>0:07</span></b></div>
+        <p>Press <span class="combo mac-keys"><kbd>⌘</kbd><kbd>4</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>4</kbd></span> for a video of a window, an area or the whole screen. It lands on the shelf as well.</p></li>
     </ul>
   </section>
 
@@ -224,9 +243,9 @@
       </div>
     </div>
     <div class="command">
-      <span>Connect Claude Code on Mac</span>
-      <code id="mcp">claude mcp add --scope user snapario -- <wbr>/Applications/<wbr>Snapario.app/<wbr>Contents/<wbr>MacOS/<wbr>Snapario mcp</code>
-      <button type="button" data-copy="mcp" hidden>Copy</button>
+      <span>Connect Claude Code<span class="on-mac"> on Mac</span></span>
+      <code id="mcp" class="on-mac">claude mcp add --scope user snapario -- <wbr>/Applications/<wbr>Snapario.app/<wbr>Contents/<wbr>MacOS/<wbr>Snapario mcp</code>
+      <button type="button" class="on-mac" data-copy="mcp" hidden>Copy</button>
       <span class="sr-only" role="status" data-copy-status></span>
       <p>On Mac or Windows, open <strong>Settings → Advanced → Coding agents</strong> and choose <strong>Copy Command</strong>. Run it once in a terminal to connect Claude Code.</p>
     </div>
@@ -239,16 +258,16 @@
         <label><input class="sr-only" type="radio" name="platform" value="mac" checked><span>Mac</span></label>
         <label><input class="sr-only" type="radio" name="platform" value="windows"><span>Windows</span></label>
       </div>
-      <p>Change any of them in Settings → Shortcuts.</p>
+      <p>The orange ones work right here. Change any of them in Settings&nbsp;→&nbsp;Shortcuts.</p>
     </div>
     <ul>
-      <li><span>Capture an area or window</span><span class="combo mac-keys"><kbd>⌘</kbd><kbd>3</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>3</kbd></span></li>
-      <li><span>Capture the whole screen</span><span class="combo mac-keys"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>3</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>3</kbd></span></li>
-      <li><span>Capture the same area again</span><span class="combo mac-keys"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>3</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>2</kbd></span></li>
+      <li><button type="button" data-run="area">Capture an area or window<span class="combo mac-keys"><kbd>⌘</kbd><kbd>3</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>3</kbd></span></button></li>
+      <li><button type="button" data-run="screen">Capture the whole screen<span class="combo mac-keys"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>3</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>3</kbd></span></button></li>
+      <li><button type="button" data-run="again">Capture the same area again<span class="combo mac-keys"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>3</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>2</kbd></span></button></li>
       <li><span>Start or stop recording</span><span class="combo mac-keys"><kbd>⌘</kbd><kbd>4</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>4</kbd></span></li>
       <li><span>Record the whole screen</span><span class="combo mac-keys"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>4</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>4</kbd></span></li>
       <li><span>Add notes to the latest picture</span><span class="combo mac-keys"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>A</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>A</kbd></span></li>
-      <li><span>Show or hide the shelf</span><span class="combo mac-keys"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>S</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd></span></li>
+      <li><button type="button" data-run="shelf">Show or hide the shelf<span class="combo mac-keys"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>S</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd></span></button></li>
       <li><span>Copy the newest unused set</span><span class="combo mac-keys"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>C</kbd></span></li>
     </ul>
   </section>
@@ -257,37 +276,44 @@
     <h2>Any questions?</h2>
     <div>
       <details name="faq"><summary>What does Snapario cost?</summary><p>Snapario is free and open source under GPL-3.0. <a href="https://github.com/ugzv/snapario">View the source on GitHub</a>.</p></details>
-      <details name="faq"><summary>Is it only for developers?</summary><p>No. Anyone can take screenshots, add notes and share them. Projects and coding agents are optional.</p></details>
-      <details name="faq"><summary>Do I have to change how I take screenshots?</summary><p>Keep using the Windows Snipping Tool, the macOS screenshot tool or CleanShot. Snapario can pick up saved screenshots and copied images. Change what it collects in Settings → Shelf.</p></details>
-      <details name="faq"><summary>How does Snapario know what I’m pointing at?</summary><p>Snapario finds buttons, text and pictures in the frozen screen image on your computer. It works in terminals too.</p></details>
+      <details name="faq"><summary>Do I have to change how I take screenshots?</summary><p>No. Keep using the Mac’s own keys, the Windows Snipping Tool or CleanShot. New screenshots and copied images land on the shelf by themselves. Change what it collects in Settings → Shelf.</p></details>
+      <details name="faq"><summary>Does it delete my screenshots?</summary><p>Only the ones on its own shelf. Used ones are deleted a day after you last used them, and forgotten ones move to the <span class="on-mac">Trash</span><span class="on-win">Recycle Bin</span> after a week. Pin a set to keep it, or choose Never in Settings → Shelf → Automatic cleanup. Files in your own folders stay put.</p></details>
       <details name="faq"><summary>Which download do I need?</summary><p>On Mac, you need Apple silicon (M1 or newer) and macOS 26 or later. The Windows app targets Windows 10 version 2004 or later, including Windows 11. Choose x64 for an Intel or AMD PC, or ARM64 for an Arm PC such as a Snapdragon laptop. Check System type in Settings → System → About. The verified publisher for both Windows installers is Futuristica d.o.o.</p></details>
-      <details name="faq"><summary>How does it stay up to date?</summary><p>Snapario looks for a new version once a day and installs it when you lock your computer or quit the app. You can turn that off in Settings → General. Version 0.1.4 and older can’t do this yet, so download Snapario once more if you have one of those.</p></details>
-      <details name="faq"><summary>What does macOS ask me to allow?</summary><p>Screen Recording lets Snapario take screenshots and record video. macOS may also ask for access to screenshot and download folders, or permission to read the active browser tab’s address and title.</p></details>
+      <details name="faq" class="on-mac"><summary>What does macOS ask me to allow?</summary><p>Screen Recording lets Snapario take screenshots and record video. macOS may also ask for access to screenshot and download folders, or permission to read the active browser tab’s address and title.</p></details>
       <details name="faq"><summary>Does anything leave my computer?</summary><p>Snapario processes captures on your computer. Other apps can read the clipboard, and agents you connect can request shelf items. Snapario may contact websites to download their icons, and asks GitHub once a day for a new version. <a href="/privacy">How privacy works</a>.</p></details>
+      <details class="faq-more"><summary>More questions</summary>
+      <details name="faq"><summary>Is it only for developers?</summary><p>No. Anyone can take screenshots, add notes and share them. Projects and coding agents are optional.</p></details>
+      <details name="faq"><summary>How does Snapario know what I’m pointing at?</summary><p>Snapario finds buttons, text and pictures in the frozen screen image on your computer. It works in terminals too.</p></details>
+      <details name="faq"><summary>How does it stay up to date?</summary><p>Snapario looks for a new version once a day and installs it when you lock your computer or quit the app. You can turn that off in Settings → General. Version 0.1.4 and older can’t do this yet, so download Snapario once more if you have one of those.</p></details>
       <details name="faq"><summary>Does editing change my original?</summary><p>No. Notes, covers and backgrounds go on the copy you share, and a crop becomes a new picture. The original stays as it was, a full-size PNG.</p></details>
       <details name="faq"><summary>Can I leave out the details under a picture?</summary><p>Yes. Turn off the info strip under Background → Adjust for one picture, or in Settings → Sharing for all new ones. You can also keep the strip and hide only the Snapario logo.</p></details>
       <details name="faq"><summary>Which AI assistants can read the shelf?</summary><p>Claude Code, Codex and other assistants that support local MCP servers can run <code>Snapario mcp</code> on Mac or <code>snapario-mcp.exe</code> on Windows. You can also use Copy for Agent and paste a screenshot into a chat that accepts images.</p></details>
-      <details name="faq"><summary>Do ⌘3 and ⌘4 still work in my browser?</summary><p>Not while Snapario has them: they open its capture controls instead of switching tabs. To keep them for your browser, pick other keys in Settings → Shortcuts.</p></details>
-      <details name="faq"><summary>What happens to captures I remove?</summary><p>Removing a Snapario capture or clipboard image moves it to the Trash. Automatic cleanup deletes these files a day after use and moves unused ones to the Trash after a week. Pin a set to skip cleanup. Files in other folders stay put.</p></details>
+      <details name="faq" class="on-mac"><summary>Do ⌘3 and ⌘4 still work in my browser?</summary><p>Not while Snapario has them: they open its capture controls instead of switching tabs. To keep them for your browser, pick other keys in Settings → Shortcuts.</p></details>
+      </details>
     </div>
   </section>
 
   <!-- The same room and the same question. This time the answer is on the shelf. -->
   <section class="end" id="download" data-scene data-dock data-end aria-labelledby="end-title">
-    <div class="end-pic">
+    <div class="end-pic" data-room>
       <picture>
         <source srcset="/assets/photos/calm-tall.webp" media="(max-width: 720px)" width="1024" height="1736">
-        <img src="/assets/photos/calm-large.webp" srcset="/assets/photos/calm.webp 1536w, /assets/photos/calm-large.webp 2304w" sizes="100vw" width="2304" height="1836" alt="The same room in the evening, all the prints gone. The woman sits on the sofa and smiles at a glowing goose lamp." loading="lazy" data-title="Peace and quiet" data-says="Is that my goose?|Is that a sofa?">
+        <img src="/assets/photos/calm-large.webp" srcset="/assets/photos/calm.webp 1536w, /assets/photos/calm-large.webp 2304w" sizes="100vw" width="2304" height="1836" alt="The same room in the evening, all the prints gone. The woman sits on the sofa and smiles at a glowing goose lamp." loading="lazy" data-title="Peace and quiet" data-says="Is that my goose?">
       </picture>
+      <picture class="night">
+        <source srcset="/assets/photos/dark-tall.webp" media="(max-width: 720px)" width="1024" height="1736">
+        <img src="/assets/photos/dark-large.webp" srcset="/assets/photos/dark.webp 1536w, /assets/photos/dark-large.webp 2304w" sizes="100vw" width="2304" height="1836" alt="" loading="lazy" data-plain>
+      </picture>
+      <img class="standing" src="/assets/photos/goose-cut.webp" width="331" height="675" alt="" loading="lazy" data-standing data-plain>
     </div>
     <div class="end-words">
-      <h2 id="end-title">Quick. Find your <br>last screenshot.</h2>
+      <h2 id="end-title">Quick<i class="hair">.</i> Find your <br>last screenshot<i class="hair">.</i></h2>
       <p class="sub" data-found>From now on, it’s right there.</p>
       <div class="actions">
         <a class="btn get" data-build="mac" href="https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg"><svg class="ico" aria-hidden="true"><use href="#i-apple"/></svg><span><small>Download for</small> Mac</span></a>
         <a class="btn get" data-build="x64" href="https://github.com/ugzv/snapario/releases/latest/download/Snapario-win-x64-Setup.exe"><svg class="ico" aria-hidden="true"><use href="#i-windows"/></svg><span><small>Download for</small> Windows x64</span></a>
         <a class="btn get" data-build="arm64" href="https://github.com/ugzv/snapario/releases/latest/download/Snapario-win-arm64-Setup.exe"><svg class="ico" aria-hidden="true"><use href="#i-windows"/></svg><span><small>Download for</small> Windows ARM64</span></a>
-        <!--email_off--><a class="btn get phone-send" href="mailto:?subject=Snapario&amp;body=https%3A%2F%2Fsnapario.com%2F" data-send><svg class="ico"><use href="#i-send"/></svg>Send it to my computer</a><!--/email_off-->
+        <!--email_off--><a class="btn get phone-send" href="mailto:?subject=Snapario&amp;body=Snapario%20keeps%20every%20screenshot%20on%20a%20small%20shelf%20at%20the%20edge%20of%20your%20screen.%20Free%20for%20Mac%20and%20Windows%3A%0A%0Ahttps%3A%2F%2Fsnapario.com%2F" data-send><svg class="ico"><use href="#i-send"/></svg>Send it to my computer</a><!--/email_off-->
       </div>
       <p class="note">Mac needs Apple silicon and macOS 26 or later. On Windows, choose x64 for Intel or AMD and ARM64 for Arm PCs. Both installers are signed by Futuristica d.o.o.</p>
       <p class="note"><a data-release href="/release-notes">Release notes</a> · <a href="https://github.com/ugzv/snapario">View the source</a></p>
@@ -313,7 +339,7 @@
 <!-- The edge of the screen: the shelf, and the chat that everything ends up in. -->
 <div class="chat away" data-chat data-scene role="group" aria-label="A chat with Sam" hidden>
   <p class="chat-head" data-thing="card" data-title="Sam"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><img src="/assets/icons/whatsapp.png" width="144" height="144" alt="WhatsApp"><span><b>Sam</b><small data-status>online</small></span></p>
-  <div class="chat-log" data-log aria-live="polite"><p class="bubble theirs">Did you find it?</p></div>
+  <div class="chat-log" data-log aria-live="polite"><p class="bubble theirs">Did you find the goose lamp?</p></div>
 </div>
 <div class="shelf away" data-shelf role="group" aria-label="The Snapario shelf" hidden></div>
 <div class="freeze" data-freeze hidden>

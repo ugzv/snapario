@@ -30,7 +30,7 @@ function kindOf(node) {
 }
 
 /** Writing is as wide as its words, not as the block it stands in. */
-function rectOf(node, kind) {
+export function rectOf(node, kind) {
   if (kind !== "text") return clipped(boxOf(node));
   const range = document.createRange();
   range.selectNodeContents(node);
@@ -207,7 +207,7 @@ export class Picker {
   light(thing, from = this.at) {
     const r = thing?.rect ?? { ...from, w: 0, h: 0 };
     this.picked.className = "picked glide";
-    place(this.picked, { left: r.x, top: r.y, width: r.w, height: r.h, "border-radius": thing ? 7 : 0 });
+    place(this.picked, { translate: `${r.x}px ${r.y}px`, width: r.w, height: r.h, "border-radius": thing ? 7 : 0 });
     this.frame.hidden = this.badge.hidden = !thing;
     if (!thing) return;
     const edge = thing.kind === "window" ? -3 : 2; // Round the whole view the frame goes inside it.
@@ -219,7 +219,7 @@ export class Picker {
     this.badge.replaceChildren(...content.filter(Boolean));
     this.badge.hidden = false;
     // Below it, or above where the screen ends, or else inside. The bar along the bottom is in the way.
-    const top = r.y + r.h + 36 < innerHeight - 100 ? r.y + r.h + 11 : r.y - 38 > 4 ? r.y - 36 : r.y + 14;
+    const top = r.y + r.h + 36 < innerHeight - 100 ? r.y + r.h + 11 : r.y - 38 > 4 ? r.y - 36 : Math.max(r.y, 70) + 14;
     place(this.badge, { left: Math.min(Math.max(r.x + r.w / 2, 70), innerWidth - 70), top });
   }
 
@@ -229,7 +229,7 @@ export class Picker {
     const r = fit ?? raw;
     this.frame.hidden = true;
     this.picked.className = "picked on" + (fit ? " glide fit" : "");
-    place(this.picked, { left: r.x, top: r.y, width: r.w, height: r.h, "border-radius": 0 });
+    place(this.picked, { translate: `${r.x}px ${r.y}px`, width: r.w, height: r.h, "border-radius": 0 });
     this.label(r, `${Math.round(r.w)} × ${Math.round(r.h)}`);
     return r;
   }

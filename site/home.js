@@ -2,7 +2,7 @@
 // kept and dropped. It shows that once by itself, then the visitor does it.
 import { $, $$, el, icon, place, still, cover, newItem, Shelf } from "./shelf.js";
 import { boxOf, middle, mix, inside, sleep, tween, bezier, fly } from "./flight.js";
-import { Picker, levelsAt, subjectOf, shotOf, cutoutIn, linesIn } from "./capture.js";
+import { Picker, rectOf, levelsAt, subjectOf, shotOf, cutoutIn, linesIn } from "./capture.js";
 import { once } from "./page.js";
 import { startEditor } from "./editor.js";
 
@@ -15,21 +15,28 @@ const windows = () => /^(x64|arm64)$/.test(document.body.dataset.device ?? "");
 
 /* ---------- The edge of the screen: open where the page talks about it, or when something lands ---------- */
 
+// The stretches of the page that want it open. They end before the next headline comes up under it.
+const stretches = [[$("[data-hero]"), $("#how")], [$("[data-end]"), $("[data-end]")]];
+
 const edge = {
-  sections: new Set(), // The sections in view that want it open.
+  here: false, // One of those is being read.
+  beside: false, // The editor has stepped aside for it.
   until: { shelf: 0, chat: 0 },
   shut: false, // The visitor closed it, so it stays closed until they take something.
   pinned: false,
 
   settle() {
     const now = performance.now();
-    const here = this.sections.size > 0 && !this.shut;
+    const here = this.here && !this.shut;
     const shelfOpen = this.pinned || here || now < this.until.shelf;
     const chatOpen = (here && wide.matches) || now < this.until.chat;
     shelfRoot.classList.toggle("away", !shelfOpen || (!wide.matches && !shelf.items.length && !this.pinned));
     chatRoot.classList.toggle("away", !chatOpen);
     shelfLink.setAttribute("aria-expanded", String(!shelfRoot.classList.contains("away")));
     shelfLink.classList.toggle("waiting", shelf.items.some((item) => !item.used));
+    $("[data-count]", shelfLink).textContent = shelf.items.length;
+    this.beside &&= shelfOpen;
+    $(".edit").classList.toggle("sending", this.beside);
     clearTimeout(this.timer);
     const next = [this.until.shelf, this.until.chat].filter((t) => t > now);
     if (next.length) this.timer = setTimeout(() => this.settle(), Math.min(...next) - now + 20);
@@ -44,21 +51,27 @@ const edge = {
     this.settle();
     return was && !still ? 460 : 0;
   },
+
+  look() {
+    const here = stretches.some(([from, to]) => boxOf(from).y < innerHeight * 0.35 && to.getBoundingClientRect().bottom > innerHeight * 0.8);
+    if (here === this.here) return;
+    this.here = here;
+    // Leaving a stretch that is about it, it goes too.
+    if (!here) Object.assign(this, { shut: false, until: { shelf: 0, chat: 0 } });
+    this.settle();
+  },
 };
 
-const seen = new IntersectionObserver((entries) => {
-  for (const { target, isIntersecting } of entries) edge.sections[isIntersecting ? "add" : "delete"](target);
-  // Leaving a section that is about it, it goes too.
-  if (!edge.sections.size) Object.assign(edge, { shut: false, until: { shelf: 0, chat: 0 } });
-  edge.settle();
-}, { rootMargin: "-30% 0px -30% 0px" });
-
-// On a narrow screen the chat stands in front of the page, so reading on puts it away.
+// Away from where the page is about them, reading on puts them away. On a narrow screen the chat
+// stands in front of the page, so there it always does.
 let readAt = 0;
 addEventListener("scroll", () => {
-  if (wide.matches || !edge.until.chat || Math.abs(scrollY - readAt) < 120) return;
+  edge.look();
+  if (Math.abs(scrollY - readAt) < (wide.matches ? 260 : 120)) return;
   readAt = scrollY;
-  edge.until.chat = 0;
+  if (wide.matches && !edge.here) edge.until = { shelf: 0, chat: 0 };
+  else if (!wide.matches && edge.until.chat) edge.until.chat = 0;
+  else return;
   edge.settle();
 }, { passive: true });
 
@@ -114,7 +127,7 @@ const chat = {
 
   /** Lays the picture into the conversation, `carried` there by the hand or flying there by itself. */
   async receive(item, from, carried, atOnce = still) {
-    const most = { w: Math.min(214, chatRoot.clientWidth * 0.7), h: 168 };
+    const most = wide.matches ? { w: 200, h: Math.min(150, log.clientHeight * 0.5) } : { w: 190, h: Math.min(92, log.clientHeight - 44) };
     const k = Math.min(most.w / item.w, most.h / item.h, 1);
     const held = place(el("span", "held", item.node()), { display: "block", width: item.w * k, height: item.h * k });
     cover(held.firstChild, item.w, item.h, item.w * k, item.h * k);
@@ -147,12 +160,14 @@ function ghostOf(item, r) {
 
 const shelf = new Shelf(shelfRoot, {
   strip: !wide.matches,
+  video: windows,
   on: {
     hide: () => {
       Object.assign(edge, { shut: true, pinned: false, until: { shelf: 0, chat: 0 } });
       edge.settle();
     },
     capture: () => freeze(),
+    record: () => shelf.say("In the app, this starts a video."),
     more: () => shelf.say("In the app, settings are in here."),
     press: (item, cell, event) => carry(item, cell, event),
     send: (item) => send(item),
@@ -198,13 +213,16 @@ function carry(item, cell, event) {
     const k = Math.min(1, 170 / Math.max(from.w, from.h));
     setGhost(ghost, item, { x: p.x - (start.x - from.x) * k, y: p.y - (start.y - from.y) * k, w: from.w * k, h: from.h * k });
     chatRoot.classList.toggle("over", inside(p, boxOf(chatRoot)));
+    room.classList.add("wanted");
   };
   const ended = async (end) => {
     for (const [type, act] of [["pointermove", moved], ["pointerup", ended], ["pointercancel", ended]]) removeEventListener(type, act);
     chatRoot.classList.remove("over");
+    room.classList.remove("wanted");
     if (!ghost) return;
     edge.until = { shelf: performance.now() + 5000, chat: performance.now() + 5000 };
     if (end.type === "pointerup" && inside({ x: end.clientX, y: end.clientY }, boxOf(chatRoot))) return send(item, ghost);
+    if (end.type === "pointerup" && dark() && inside({ x: end.clientX, y: end.clientY }, boxOf(room))) return turnOn(item, ghost);
     const at = boxOf(ghost);
     await tween(260, (t) => setGhost(ghost, item, mix(at, from, t)), bezier(0.3, 0, 0.1, 1));
     ghost.remove();
@@ -229,13 +247,14 @@ function describe(rect, thing) {
 }
 
 let taken = 0;
+let last; // The area taken last, for taking it again.
 async function take(rect, thing, hand, { by = "visitor", about } = {}) {
   const item = newItem({ origin: "snapario.com", icon: "home-page", w: rect.w, h: rect.h, node: shotOf(rect), ...describe(rect, thing), ...about });
   const subject = still ? null : cutoutIn(rect);
   const lines = still || subject ? [] : linesIn(rect);
   if (by === "visitor") {
     taken++;
-    document.body.dispatchEvent(new CustomEvent("taken", { detail: taken }));
+    last = rect;
   }
   edge.shut = false;
   if (still) {
@@ -245,7 +264,7 @@ async function take(rect, thing, hand, { by = "visitor", about } = {}) {
     return item;
   }
   // The dark and the frame fade out under the picture that lifts off them.
-  const veil = place(el("div", "picked"), { left: rect.x, top: rect.y, width: rect.w, height: rect.h });
+  const veil = place(el("div", "picked"), { translate: `${rect.x}px ${rect.y}px`, width: rect.w, height: rect.h });
   sky.append(veil);
   veil.animate([{ opacity: picker.on ? 1 : 0.5 }, { opacity: 0 }], { duration: 320, fill: "forwards" }).finished.then(() => veil.remove());
   picker.close();
@@ -271,29 +290,48 @@ async function take(rect, thing, hand, { by = "visitor", about } = {}) {
 const picker = new Picker($("[data-freeze]"), { take: (rect, thing, hand) => take(rect, thing, hand) });
 function freeze() {
   hurry();
+  document.body.classList.add("used-keys");
   picker.open({ from: { x: innerWidth / 2, y: innerHeight / 2 } });
 }
 for (const button of $$("[data-freeze-now]")) button.addEventListener("click", freeze);
+// The real keys, where the browser lets a page have them.
+addEventListener("keydown", (event) => {
+  const { code, metaKey, ctrlKey, shiftKey, altKey } = event;
+  if (code !== "Digit3" || altKey || !(windows() ? ctrlKey && shiftKey : metaKey && !shiftKey)) return;
+  event.preventDefault();
+  freeze();
+});
 
-// A lamp can also be taken with a click, without the keys.
-for (const lamp of $$(".lamp")) {
-  lamp.addEventListener("click", (event) => {
+const flipShelf = () => {
+  const open = !shelfRoot.classList.contains("away");
+  Object.assign(edge, { pinned: !open, shut: open, until: { shelf: 0, chat: 0 } });
+  edge.settle();
+};
+const screen = () => ({ x: 0, y: 0, w: innerWidth, h: innerHeight });
+const run = {
+  area: freeze,
+  screen: (hand) => take(screen(), { kind: "window" }, hand),
+  again: (hand) => (last ? take(last, null, hand) : freeze()),
+  shelf: flipShelf,
+};
+for (const button of $$("[data-run]")) {
+  button.addEventListener("click", (event) => run[button.dataset.run](event.detail ? { x: event.clientX, y: event.clientY } : middle(boxOf(button))));
+}
+
+// A lamp and a sentence can also be taken with a click, without the keys.
+for (const node of $$(".lamp, [data-take]")) {
+  node.addEventListener("click", (event) => {
     hurry();
-    const photo = boxOf(lamp);
-    const rect = { x: photo.x, y: Math.max(photo.y, 0), w: photo.w, h: Math.min(photo.y + photo.h, innerHeight) - Math.max(photo.y, 0) };
-    const hand = event.detail ? { x: event.clientX, y: event.clientY } : middle(rect);
-    take(rect, { kind: "image", node: lamp }, hand);
+    const kind = node.dataset.thing;
+    const rect = rectOf(node, kind);
+    take(rect, { kind, node }, event.detail ? { x: event.clientX, y: event.clientY } : middle(rect));
   });
 }
 
 /* ---------- The menu bar icon ---------- */
 
 shelfLink.hidden = false;
-shelfLink.addEventListener("click", () => {
-  const open = !shelfRoot.classList.contains("away");
-  Object.assign(edge, { pinned: !open, shut: open, until: { shelf: 0, chat: 0 } });
-  edge.settle();
-});
+shelfLink.addEventListener("click", flipShelf);
 
 /* ---------- Once, by itself ---------- */
 
@@ -312,7 +350,7 @@ async function show() {
   // Where she stands in the frame round her, in the wide photo and in the tall one.
   Object.assign(her.dataset, matchMedia("(max-width: 720px)").matches
     ? { cut: "/assets/photos/her-tall-cut.webp", at: ".209 .086 .746 .93" }
-    : { cut: "/assets/photos/her-cut.webp", at: ".052 .095 .738 .928" });
+    : { cut: "/assets/photos/her-cut.webp", at: ".052 .055 .738 .925" });
   const pointer = el("div", "pointer", icon("pointer"));
   const keycast = el("div", "keycast");
   sky.append(pointer, keycast);
@@ -345,28 +383,32 @@ async function show() {
     await rest(420);
     picker.open({ show: true, from: at });
   }
-  const box = boxOf(her);
-  const target = { x: box.x + box.w * 0.6, y: box.y + box.h * 0.45 };
+  const aimAt = () => { const box = boxOf(her); return { x: box.x + box.w * 0.6, y: box.y + box.h * 0.45 }; };
+  // On a narrower screen the chat stands closer: none of it belongs in the picture.
+  const frame = (whole) => {
+    const box = boxOf(her);
+    const x = Math.max(box.x, 0);
+    return { x, y: box.y, w: Math.min(box.x + box.w, mouse ? innerWidth - chatRoot.offsetWidth - 22 : innerWidth) - x, h: whole ? box.h : Math.min(box.y + box.h, innerHeight) - box.y };
+  };
+  const target = aimAt();
   if (!hurry.done) {
     keycast.classList.add("out");
     // On its way the pointer crosses the headline's edge of the wall, then finds her.
     await to(target, mouse ? 760 : 300);
   }
   let item;
-  // On a narrower screen the chat stands closer: none of it belongs in the picture.
-  const end = Math.min(box.x + box.w, mouse ? boxOf(chatRoot).x - 8 : innerWidth);
-  const rect = { x: Math.max(box.x, 0), y: box.y, w: end - Math.max(box.x, 0), h: Math.min(box.y + box.h, innerHeight) - box.y };
   const about = { title: "Looking for it", says: [] };
   if (!hurry.done) {
     picker.levels = levelsAt(target);
-    picker.light({ rect, kind: "image", node: her });
+    picker.light({ rect: frame(), kind: "image", node: her });
     await rest(820);
   }
   if (!hurry.done) {
     await press();
-    item = await take(rect, null, target, { by: "show", about });
+    item = await take(frame(), null, target, { by: "show", about });
   } else {
     picker.close();
+    const rect = frame(true);
     item = newItem({ origin: "snapario.com", icon: "home-page", w: rect.w, h: rect.h, node: shotOf(rect), ...about });
     shelf.add(item);
     edge.settle();
@@ -403,12 +445,9 @@ async function show() {
   if (hurry.done) ghost?.remove();
   await chat.receive(item, boxOf(shelf.cell(item.id)), ghost, hurry.done || still);
   await rest(260);
-  bubble("mine", "Me, looking for that screenshot.");
+  bubble("mine", "Me, looking for the screenshot.");
   setTimeout(() => pointer.classList.remove("on"), 500);
-  await chat.answer(["Which one?"], rest);
-  await rest(700);
-  bubble("mine", "The goose.");
-  await chat.answer(["The what"], rest);
+  await chat.answer(["Take your time."], rest);
   if (!mouse && !hurry.done) edge.until.chat = performance.now() + 1800;
   edge.settle();
   pointer.remove();
@@ -416,21 +455,98 @@ async function show() {
 }
 
 for (const root of [shelfRoot, chatRoot]) root.hidden = false;
-for (const section of $$("[data-dock]")) seen.observe(section);
+edge.look();
+addEventListener("resize", () => edge.look());
 for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => hurry(), { capture: true });
 addEventListener("scroll", () => scrollY > 80 && hurry(), { passive: true });
 if (scrollY > 80 || still) hurry();
 const showing = show();
 
-/* ---------- The end: the same question ---------- */
+/* ---------- The end: the room is dark until the goose is put on its table ---------- */
 
-once($("[data-end]"), async () => {
-  await showing;
-  const count = shelf.items.length;
-  const line = $("[data-found]");
-  if (taken) line.textContent = `There it is. ${count === 1 ? "The one you took" : `All ${count} of them`}, right where you left ${count === 1 ? "it" : "them"}.`;
-  edge.shut = false;
+const end = $("[data-end]");
+const room = $("[data-room]");
+const standing = $("[data-standing]");
+const found = $("[data-found]");
+const dark = () => end.classList.contains("unlit") && !turning;
+let turning = false;
+
+/** The goose from the shelf. For somebody who never took it, it is there all the same. */
+function gooseOnShelf() {
+  const taken = shelf.items.find((item) => item.title === "Gerald");
+  if (taken) return taken;
+  const item = newItem({
+    origin: "snapario.com", icon: "home-page", title: "Gerald", w: 400, h: 400, says: ["That is a goose.", "How much is the goose?"],
+    node: () => place(Object.assign(el("img"), { src: "/assets/photos/goose.webp", alt: "" }), { width: 400, height: 400, "max-width": "none" }),
+  });
+  shelf.add(item);
+  return item;
+}
+
+async function turnOn(item, ghost) {
+  if (!dark()) return ghost?.remove();
+  turning = true;
+  const cell = shelf.cell(item.id);
+  const from = boxOf(ghost ?? cell), to = boxOf(standing);
+  ghost?.remove();
+  cell?.classList.remove("gone");
+  // It steps out of its picture, crosses the room and stands on the table.
+  const a = middle(from), b = middle(to), k = Math.min((from.h * 0.67) / to.h, 1.4);
+  const x = a.x - b.x, y = a.y - b.y;
+  standing.classList.add("here");
+  const off = "brightness(0.4) saturate(0.7)", warm = "sepia(0.3) saturate(1.7) brightness(1.04)";
+  await standing.animate([
+    { translate: `${x}px ${y}px`, scale: k, filter: "none" },
+    { translate: `${x * 0.45}px ${Math.min(y, 0) * 0.5 - 60}px`, scale: (k + 1) / 2, filter: "brightness(0.7)", offset: 0.55 },
+    { translate: "0 0", scale: 1, filter: off },
+  ], { duration: 900, easing: "cubic-bezier(0.45, 0, 0.3, 1)", fill: "forwards" }).finished;
+  await sleep(420);
+  end.classList.add("lit");
+  standing.animate([off, "brightness(1.25)", "brightness(0.55)", "brightness(1.15)", "brightness(0.8)", warm].map((filter) => ({ filter })), { duration: 520, fill: "forwards" });
+  found.textContent = taken ? "There it is, right where you left it." : "There it is. From now on, it always is.";
+  await sleep(480);
+  if (wide.matches) chat.answer(["OK. I want the goose."]);
+  standing.classList.add("done");
+  await sleep(1900);
+  end.classList.remove("unlit", "lit");
+  standing.classList.remove("here", "done");
+  // On a phone the strip has done its part, and the way to the computer is under it.
+  if (wide.matches) return;
+  edge.shut = true;
   edge.settle();
-}, 0.4);
+}
 
-startEditor({ take, hurry });
+if (!still) {
+  end.classList.add("unlit");
+  const lit = found.textContent;
+  found.textContent = "It’s dark. Where’s the goose?";
+  once(end, async () => {
+    await showing;
+    const item = gooseOnShelf();
+    edge.shut = false;
+    edge.settle();
+    await sleep(wide.matches ? 2600 : 1700);
+    // Not while the visitor is carrying it there.
+    while ($(".ghost", sky)) await sleep(200);
+    await turnOn(item).catch(() => {
+      end.classList.remove("unlit");
+      found.textContent = lit;
+    });
+  }, 0.4);
+}
+
+/** Done in the editor: it steps aside, and the picture waits next to the chat it is for. */
+let asked = false;
+async function done(rect, hand) {
+  const landing = take(rect, null, hand, { about: { title: "Gerald, with notes", says: ["You circled it again.", "I do like the feet."] } });
+  if (!wide.matches) return;
+  edge.beside = true;
+  edge.open("shelf", 14000);
+  edge.open("chat", 14000);
+  const item = await landing;
+  if (!asked) chat.answer(["Well? Show me."]);
+  asked = true;
+  shelf.cell(item.id)?.classList.add("nudge");
+}
+
+startEditor({ done, hurry });

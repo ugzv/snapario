@@ -1,20 +1,23 @@
 // The picture editor, live: click a detail and say what you mean, point an arrow, cover something,
-// change the background. It makes two notes by itself first, then it is the visitor's.
+// change the background. It makes a few notes by itself first, then it is the visitor's.
 import { $, $$, el, place, still } from "./shelf.js";
 import { boxOf, middle, grow, area, span, inside, sleep } from "./flight.js";
 import { once } from "./page.js";
 
+const touch = matchMedia("(hover: none) and (pointer: coarse)").matches;
+const click = touch ? "Tap" : "Click";
 const hints = {
-  mark: "Click or drag over anything, and type what you want to say.",
-  arrow: "Click where it should point, and type what you want to say.",
-  hide: "Click or drag over anything to hide it.",
+  mark: `${click} anything in the picture.`,
+  arrow: `${click} where it should point.`,
+  hide: `${click} anything to hide it.`,
 };
+// Each background round the wide picture, and round the upright one on a phone.
 const looks = {
-  Adaptive: "/assets/made/look-goose-adaptive.webp",
-  Studio: "/assets/made/look-goose-studio.webp",
-  Ember: "/assets/made/look-goose-ember.webp",
-  Tide: "/assets/made/look-goose-tide.webp",
-  Summit: "/assets/made/look-goose-summit.webp",
+  Adaptive: ["/assets/made/look-goose-adaptive.webp", "/assets/made/look-goose-tall-adaptive.webp"],
+  Studio: ["/assets/made/look-goose-studio.webp", "/assets/made/look-goose-tall-studio.webp"],
+  Ember: ["/assets/made/look-goose-ember.webp", "/assets/made/look-goose-tall-ember.webp"],
+  Tide: ["/assets/made/look-goose-tide.webp", "/assets/made/look-goose-tall-tide.webp"],
+  Summit: ["/assets/made/look-goose-summit.webp", "/assets/made/look-goose-tall-summit.webp"],
 };
 const percent = (share) => `${share * 100}%`;
 
@@ -27,7 +30,7 @@ function arrowPath(a, b) {
   return `M${at(0, 2)}L${at(length - head, 4.5)}L${at(length - head - 3, 12.5)}L${at(length, 0)}L${at(length - head - 3, -12.5)}L${at(length - head, -4.5)}L${at(0, -2)}Z`;
 }
 
-export function startEditor({ take, hurry }) {
+export function startEditor({ done, hurry }) {
   const editor = $("[data-editor]");
   const stage = $("[data-stage]", editor);
   const paper = $("[data-paper]", editor);
@@ -45,6 +48,7 @@ export function startEditor({ take, hurry }) {
   let editing = null; // The mark whose note is being typed.
   let past = [];
   let touched = false;
+  let shown = false; // What is there was put there by the page, not by the visitor.
 
   const size = () => ({ w: stage.clientWidth, h: stage.clientHeight });
   const shares = (r) => ({ x: r.x / size().w, y: r.y / size().h, w: r.w / size().w, h: r.h / size().h });
@@ -103,7 +107,7 @@ export function startEditor({ take, hurry }) {
       }
       if (mark.w) nodes.push(place(el("i", "mark-box"), { left: percent(mark.x), top: percent(mark.y), width: percent(mark.w), height: percent(mark.h) }));
       // The note stands beside its number, on the side with room for it.
-      const left = mark.x > 0.62;
+      const left = (mark.x * w) + 18 + 34 + Math.max(mark.note.length, i === editing ? 9 : 0) * 8.4 > w;
       nodes.push(number(mark.x, mark.y), noteOf(mark, i, { left: `calc(${percent(mark.x)} ${left ? "-" : "+"} 18px)`, top: `calc(${percent(mark.y)} - 21px)` }, left ? "left" : ""));
     });
     layer.replaceChildren(...nodes.filter(Boolean));
@@ -121,6 +125,9 @@ export function startEditor({ take, hurry }) {
   function add(rect, p) {
     finish();
     remember();
+    // The first mark of the visitor's own starts on a clean picture. Undo brings the page's back.
+    if (shown) marks = [];
+    shown = false;
     if (tool === "hide") covers.push(shares(rect ?? { x: p.x - 40, y: p.y - 16, w: 80, h: 32 }));
     else if (tool === "arrow") {
       const { w, h } = size();
@@ -146,10 +153,12 @@ export function startEditor({ take, hurry }) {
   }
 
   function useLook(name) {
-    $("[data-stage-look]", stage).src = $("[data-tool-look]", editor).src = looks[name];
+    const [wide, tall] = looks[name];
+    $("[data-stage-look]", stage).src = $("[data-tool-look]", editor).src = wide;
+    $("source", stage).srcset = tall;
     for (const button of $$("button", choice)) button.setAttribute("aria-pressed", String(button.dataset.look === name));
   }
-  for (const [name, src] of Object.entries(looks)) {
+  for (const [name, [src]] of Object.entries(looks)) {
     const image = el("img");
     Object.assign(image, { src, alt: "", loading: "lazy" });
     const button = el("button", "", image, name);
@@ -176,7 +185,7 @@ export function startEditor({ take, hurry }) {
     const box = boxOf(stage);
     const top = Math.max(box.y, 0);
     const rect = { ...box, y: top, h: Math.min(box.y + box.h, innerHeight) - top };
-    take(rect, null, { x: event.clientX || middle(rect).x, y: event.clientY || middle(rect).y }, { about: { title: "Gerald, with notes", says: ["Please stop circling the goose."] } });
+    done(rect, { x: event.clientX || middle(rect).x, y: event.clientY || middle(rect).y });
   });
 
   paper.addEventListener("pointermove", (event) => {
@@ -219,19 +228,38 @@ export function startEditor({ take, hurry }) {
   }
   new ResizeObserver(render).observe(stage);
 
-  /* Two notes and an arrow, once. The visitor's first touch leaves what is there and stops the rest. */
+  /* A few notes, once. The visitor's first touch leaves what is there and stops the rest. */
+  const photo = $("img", paper);
+  /** Shares of the square photo, which the paper may crop, as shares of the stage. */
+  const onPhoto = (r) => {
+    const box = onStage(boxOf(photo));
+    const side = Math.max(box.w, box.h);
+    const [px, py] = getComputedStyle(photo).objectPosition.split(" ").map((share) => parseFloat(share) / 100);
+    const x = box.x - (side - box.w) * px, y = box.y - (side - box.h) * py;
+    return shares({ x: x + r.x * side, y: y + r.y * side, w: (r.w ?? 0) * side, h: (r.h ?? 0) * side });
+  };
+  const onWords = (selector) => {
+    const range = document.createRange();
+    range.selectNodeContents($(selector, paper));
+    return shares(grow(onStage(boxOf(range)), 6));
+  };
+  const feet = () => {
+    const { x, y } = onPhoto({ x: 0.382, y: 0.782 }), from = onPhoto({ x: 0.2, y: 0.56 });
+    return { x, y, fx: from.x, fy: from.y };
+  };
   const script = [
-    { mark: { x: 0.236, y: 0.178, w: 0.098, h: 0.105 }, note: "Look at that face." },
-    { mark: null, spot: ".price", note: "Less than dinner." },
-    { mark: { x: 0.264, y: 0.705, fx: 0.19, fy: 0.53 }, note: "Look at these feet." },
+    { mark: () => onPhoto({ x: 0.333, y: 0.134, w: 0.173, h: 0.129 }), note: "Look at that face." },
+    { mark: () => onWords(".price"), note: "Less than dinner." },
+    // The upright picture on a phone has no room for a third.
+    ...(matchMedia("(max-width: 720px)").matches ? [] : [{ mark: feet, note: "Look at these feet." }]),
   ];
+  const circled = $("[data-circled]");
   const play = async () => {
-    for (const { mark, spot, note } of script) {
+    shown = true;
+    for (const { mark, note } of script) {
       if (touched) return;
       finish();
-      const range = document.createRange();
-      if (spot) range.selectNodeContents($(spot, paper));
-      marks.push({ ...(mark ?? shares(grow(onStage(boxOf(range)), 6))), note: "" });
+      marks.push({ ...mark(), note: "" });
       if (still) {
         marks.at(-1).note = note;
         continue;
@@ -249,7 +277,11 @@ export function startEditor({ take, hurry }) {
       await sleep(620);
     }
     render();
+    circled.classList.remove("unsaid");
   };
   if (still) play();
-  else once(stage, () => setTimeout(play, 500), 0.7);
+  else {
+    circled.classList.add("unsaid");
+    once(stage, () => setTimeout(play, 500), 0.6);
+  }
 }
