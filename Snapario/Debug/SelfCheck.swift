@@ -44,7 +44,7 @@ final class SelfCheck {
         case clicks, isolation, video
     }
 
-    static let isOn = ProcessInfo.processInfo.environment["SNAPARIO_CHECK"] != nil
+    nonisolated static let isOn = ProcessInfo.processInfo.environment["SNAPARIO_CHECK"] != nil
     private static let mode = ProcessInfo.processInfo.environment["SNAPARIO_CHECK"].flatMap(Mode.init)
     static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("snapario-check-\(UUID().uuidString)", isDirectory: true)
     /// The marked controls now in some window.

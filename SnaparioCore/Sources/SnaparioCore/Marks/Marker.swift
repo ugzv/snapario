@@ -2,14 +2,14 @@ import CoreGraphics
 import Foundation
 
 /// Whether the marks on a picture carry numbers. A number links a mark to what is said about it
-/// elsewhere ("1 is misaligned, 2 is fine"), so with a single mark it says nothing.
+/// elsewhere ("1 is misaligned, 2 is fine"). They are there only when asked for.
 public enum Numbering: String, Codable, CaseIterable, Sendable {
     /// Numbers only once there are several marks.
     case auto, always, never
 
     /// `mode` is a picture's own choice, nil for none.
     public static func shows(_ mode: Numbering?, markers: Int) -> Bool {
-        switch mode ?? .auto {
+        switch mode ?? .never {
         case .always: markers > 0
         case .never: false
         case .auto: markers > 1

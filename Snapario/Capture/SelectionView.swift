@@ -346,7 +346,7 @@ final class SelectionView: NSView {
         let defaults = UserDefaults.standard
         state.marking = SelectionState.Marking(
             rect: rect, scale: window?.backingScaleFactor ?? 2, style: defaults.string(forKey: Setting.markStyle).flatMap(Marker.Style.init) ?? .arrow,
-            numbers: defaults.bool(forKey: Setting.markNumbers), color: defaults.object(forKey: Setting.markColor) as? Int)
+            numbers: Setting.numbersMarks, color: defaults.object(forKey: Setting.markColor) as? Int)
         marking = SelectionMarking(
             state: state, view: self, boxes: boxes.filter { rect.insetBy(dx: -3, dy: -3).contains($0.rect) },
             onCopy: { [weak self] in self?.copyMarked() }, onOpen: { [weak self] in self?.keepBar(off: $0) })

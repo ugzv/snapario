@@ -442,7 +442,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
 
     func toggleNumbers() {
         state.marking?.numbers.toggle()
-        UserDefaults.standard.set(state.marking?.numbers == true, forKey: Setting.markNumbers)
+        Setting.numbersMarks = state.marking?.numbers == true
         moveField()
     }
 

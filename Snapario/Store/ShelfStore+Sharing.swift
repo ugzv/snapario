@@ -67,7 +67,7 @@ extension ShelfStore {
                 lines.append("   Frame at \(frame.seconds.formatted(.number.precision(.fractionLength(1)))) s: \(frame.file.path)")
             }
             for (number, marker) in (item.markers ?? []).enumerated() where !marker.note.trimmingCharacters(in: .whitespaces).isEmpty {
-                lines.append("   (\(number + 1)) \(marker.note)")
+                lines.append("   \(item.showsNumbers ? "(\(number + 1))" : "-") \(marker.note)")
             }
             return lines.joined(separator: "\n")
         }.joined(separator: "\n")

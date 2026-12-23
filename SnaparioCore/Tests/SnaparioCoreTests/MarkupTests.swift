@@ -133,12 +133,12 @@ private func privacyToggle(_ example: PrivacyCase) {
     }
 }
 
-/// A lone mark used to carry a "1" that pointed at nothing.
+/// Marks used to get numbers nobody asked for from the second one on.
 @Test(arguments: [
-    (nil as Numbering?, 0, false), (nil, 1, false), (nil, 2, true),
+    (nil as Numbering?, 0, false), (nil, 2, false),
     (.auto, 1, false), (.always, 1, true), (.always, 0, false), (.never, 3, false),
 ])
-func numbersShowWhenTheyHelp(mode: Numbering?, marks: Int, shown: Bool) {
+func numbersShowWhenAskedFor(mode: Numbering?, marks: Int, shown: Bool) {
     #expect(Numbering.shows(mode, markers: marks) == shown)
 }
 

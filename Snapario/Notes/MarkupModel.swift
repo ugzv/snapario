@@ -11,7 +11,7 @@ final class MarkupModel {
     let store: ShelfStore
     var markers: [Marker]
     var hidden: [HiddenArea]
-    /// The picture's own choice of whether marks carry numbers. Nil leaves it to the marks.
+    /// The picture's own choice of whether marks carry numbers. Nil for none.
     private(set) var numbering: Numbering?
     /// The mark whose note is open. A mark opens its own as it is placed, so there is nothing to
     /// click before saying what is off, and one left empty is simply no note.
@@ -154,12 +154,12 @@ final class MarkupModel {
     /// Whether the marks carry numbers in this picture right now.
     var showsNumbers: Bool { Numbering.shows(numbering, markers: markers.count) }
 
-    /// Shows or leaves out the numbers. A choice the marks would make themselves is not kept, so
-    /// the picture goes on deciding by how many there are.
+    /// Shows or leaves out the numbers, here and in the next picture that gets marked.
     func toggleNumbers() {
         let wanted = !showsNumbers
         history.append(.numbering(numbering))
-        numbering = Numbering.shows(nil, markers: markers.count) == wanted ? nil : wanted ? .always : .never
+        numbering = wanted ? .always : .never
+        Setting.numbersMarks = wanted
         store.update(item.id) { $0.numbering = self.numbering }
         changed = true
     }
@@ -171,6 +171,11 @@ final class MarkupModel {
         guard store.setMarkup(markers: markers, hidden: hidden, for: item.id) else { return }
         changed = true
         if let before { history.append(before) }
+        // The first mark on a picture goes by the last choice.
+        if numbering == nil, !markers.isEmpty, case .markup(let earlier, _) = before, earlier.isEmpty, Setting.numbersMarks {
+            numbering = .always
+            store.update(item.id) { $0.numbering = .always }
+        }
     }
 
     /// Take back only the edited layer. Undoing a style never changes privacy covers.

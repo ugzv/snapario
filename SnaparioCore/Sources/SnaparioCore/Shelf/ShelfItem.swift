@@ -43,7 +43,7 @@ public struct ShelfItem: Identifiable, Codable, Hashable, Sendable {
     public var pageURL: String?
     /// Numbered spots the user marked on the picture, each with a note.
     public var markers: [Marker]?
-    /// Whether the marks carry numbers. Nil leaves it to `Numbering.auto`.
+    /// Whether the marks carry numbers. Nil for no choice, which is without.
     public var numbering: Numbering?
     /// Parts of the picture covered up before it is handed out, such as an email or a key.
     /// Areas that are switched off stay on file, so showing them again and hiding them again
