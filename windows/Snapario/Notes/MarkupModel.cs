@@ -182,6 +182,7 @@ sealed class MarkupModel
     abstract record Step;
     sealed record MarkupStep(Marker[] Markers, HiddenArea[] Hidden) : Step;
     sealed record FrameStep(CaptureFrame? Frame) : Step;
+    sealed record NumberingStep(Numbering? Numbering) : Step;
 
     /// <summary>The notes and hidden parts as they were before each change, newest last.</summary>
     readonly List<Step> history = [];
@@ -216,6 +217,8 @@ sealed class MarkupModel
     public void ToggleNumbers()
     {
         var wanted = !ShowsNumbers;
+        history.Add(new NumberingStep(Numbering));
+        redo.Clear();
         Numbering = NumberingRules.Shows(null, Markers.Count) == wanted ? null : wanted ? Core.Numbering.Always : Core.Numbering.Never;
         var numbering = Numbering;
         Store.Update(Item.Id, (ref ShelfItem i) => i.Numbering = numbering);
@@ -275,6 +278,11 @@ sealed class MarkupModel
                 other.Add(new FrameStep(Store.Item(Item.Id)?.Frame));
                 Store.Update(Item.Id, (ref ShelfItem i) => i.Frame = f.Frame);
                 look = f.Frame ?? new CaptureFrame();
+                break;
+            case NumberingStep n:
+                other.Add(new NumberingStep(Numbering));
+                Numbering = n.Numbering;
+                Store.Update(Item.Id, (ref ShelfItem i) => i.Numbering = n.Numbering);
                 break;
             case MarkupStep m:
                 other.Add(new MarkupStep([.. Markers], [.. Hidden]));

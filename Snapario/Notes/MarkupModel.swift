@@ -136,6 +136,7 @@ final class MarkupModel {
     private enum Step {
         case markup(markers: [Marker], hidden: [HiddenArea])
         case frame(CaptureFrame?)
+        case numbering(Numbering?)
     }
 
     /// `uncrop` is given for a copy that was just cropped here, which is a change to copy on the way out.
@@ -157,6 +158,7 @@ final class MarkupModel {
     /// the picture goes on deciding by how many there are.
     func toggleNumbers() {
         let wanted = !showsNumbers
+        history.append(.numbering(numbering))
         numbering = Numbering.shows(nil, markers: markers.count) == wanted ? nil : wanted ? .always : .never
         store.update(item.id) { $0.numbering = self.numbering }
         changed = true
@@ -184,6 +186,9 @@ final class MarkupModel {
         case .frame(let frame):
             store.update(item.id) { $0.frame = frame }
             look = frame ?? CaptureFrame()
+        case .numbering(let before):
+            numbering = before
+            store.update(item.id) { $0.numbering = before }
         case .markup(let previous, let covers):
             (markers, hidden) = (previous, covers)
             store.setMarkup(markers: markers, hidden: hidden, for: item.id)

@@ -554,6 +554,11 @@ extension SelfCheck {
         model.undo()
         expect(model.markers.count == count + 1 && model.editing == nil, "Undo takes back an arrow just placed")
         model.tool = .hide
+        let numbered = model.showsNumbers, marks = model.markers
+        model.toggleNumbers()
+        model.undo()
+        expect(model.showsNumbers == numbered && model.markers == marks && store.item(model.item.id)?.numbering == model.numbering,
+               "Undo takes back Numbers, not the mark before it")
         model.click(at: point, in: size)
         expect(model.hidden.covered.count == hidden.covered.count + 1, "Clicking a thing with Hide covers it")
         model.hidden = hidden
