@@ -15,9 +15,10 @@ MODE=${1:-store}
 ROOT=${0:A:h:h}
 [[ "$MODE" == look ]] && export SNAPARIO_LOOK=${${2:-$ROOT/.build/look}:a}
 cd $ROOT
-# Following a page at 60 frames a second takes an optimised build.
+# Following a page at 60 frames a second takes an optimised build. So does the editor: without it
+# its picture takes seconds, and is photographed before it is there.
 BUILD=.build/xcode; SPEED=()
-[[ "$MODE" == scroll ]] && { BUILD=.build/fast; SPEED=(SWIFT_OPTIMIZATION_LEVEL=-O) }
+[[ "$MODE" == scroll || "$MODE" == look ]] && { BUILD=.build/fast; SPEED=(SWIFT_OPTIMIZATION_LEVEL=-O) }
 LOG=$(xcodebuild -project Snapario.xcodeproj -scheme Snapario -derivedDataPath $BUILD $SPEED build -quiet 2>&1) \
     || { echo "$LOG" | grep -E '^/.*(error|warning):' | sort -u; exit 1 }
 SNAPARIO_CHECK=$MODE $BUILD/Build/Products/Debug/Snapario.app/Contents/MacOS/Snapario 2>/dev/null
