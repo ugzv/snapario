@@ -98,16 +98,16 @@ final class ScreenShooter {
     }
 
     // Looked up anew for a recording: Snapario's own windows for it are up by then, and must
-    // be left out.
+    // be left out. `known` goes by the last look-up, where one was made with a window of its own up.
 
-    func recordingSource(of rect: NSRect, on screen: NSScreen) async -> RecordingSession.Source? {
-        lookUp()
+    func recordingSource(of rect: NSRect, on screen: NSScreen, known: Bool = false) async -> RecordingSession.Source? {
+        if !known { lookUp() }
         guard let (filter, config) = await source(of: rect, on: screen) else { return nil }
         return .init(filter: filter, config: config, points: rect.size, scale: screen.backingScaleFactor)
     }
 
-    func recordingSource(ofWindow id: CGWindowID) async -> RecordingSession.Source? {
-        lookUp()
+    func recordingSource(ofWindow id: CGWindowID, known: Bool = false) async -> RecordingSession.Source? {
+        if !known { lookUp() }
         guard let filter = await filter(ofWindow: id) else { return nil }
         return .init(filter: filter, config: SCStreamConfiguration(), points: filter.contentRect.size, scale: CGFloat(filter.pointPixelScale))
     }

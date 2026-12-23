@@ -69,7 +69,7 @@ final class AreaCapture {
     /// the look-up of what is on screen, so that is done by the time the capture needs it.
     private func ready() -> Bool {
         guard panels.isEmpty, freezing == nil else { return false }
-        long?.leaveOff()
+        long?.leaveOff(forAnother: true)
         guard CGPreflightScreenCaptureAccess() else {
             Self.log.error("No Screen Recording access")
             onNoAccess?()
@@ -168,6 +168,8 @@ final class AreaCapture {
         let underPointer = panels.first { $0.frame.contains(NSEvent.mouseLocation) }
         (underPointer ?? panels.first)?.makeKey()
         panels.forEach { $0.selectionView.placeBar() }
+        // So a page to scroll can be followed the moment it is picked, with the picker itself left out.
+        shooter.lookUp()
         // No mouse move has arrived yet, so tell that screen where the pointer already is.
         if let underPointer {
             let pointer = NSEvent.mouseLocation
@@ -428,8 +430,8 @@ final class AreaCapture {
         guard LongCapture.fits(capture, asked: asked), let last else { return false }
         long = LongCapture(after: capture, base: base, asked: asked, source: { [shooter] in
             switch last.pick {
-            case .area(let rect, _, _): await shooter.recordingSource(of: rect, on: last.screen)
-            case .window(let id, _): await shooter.recordingSource(ofWindow: id)
+            case .area(let rect, _, _): await shooter.recordingSource(of: rect, on: last.screen, known: asked)
+            case .window(let id, _): await shooter.recordingSource(ofWindow: id, known: asked)
             }
         }, onDone: { [onCapture] made in
             var longer = Capture(image: made.image, scale: capture.scale, area: capture.area, windowID: capture.windowID, source: capture.source)

@@ -190,6 +190,14 @@ extension SelfCheck {
                 $0.hasLevels = true
             })
         }
+        await shoot("selection-scroll", CGSize(width: 900, height: 700)) {
+            overlay(state {
+                $0.setScrolling(true)
+                $0.target = .init(rect: CGRect(x: 60, y: 20, width: 780, height: 420), cornerRadius: 12,
+                                  window: .init(id: 0, name: "Safari", pid: getpid()))
+                $0.bar = CGRect(x: 100, y: 610, width: 700, height: 80)
+            })
+        }
         await shoot("selection-drag", size) {
             overlay(state {
                 $0.pointer = CGPoint(x: 420, y: 300)
@@ -217,6 +225,8 @@ extension SelfCheck {
         let wide = CGSize(width: 850, height: 110)
         await shoot("bar-screenshot", wide) { bar(state { _ in }) }
         await shoot("bar-scroll", wide) { bar(state { $0.setScrolling(true) }) }
+        await shoot("scroll-steps", CGSize(width: 850, height: 90)) { ScrollSteps(itself: false) }
+        await shoot("scroll-steps-itself", CGSize(width: 850, height: 90)) { ScrollSteps(itself: true) }
         await shoot("bar-video", wide) { bar(state { $0.recording = true }) }
         await shoot("bar-multiple", wide) { bar(state { $0.batch.collecting = true }) }
         await shoot("bar-multiple-picked", wide) {
@@ -262,14 +272,18 @@ extension SelfCheck {
         let area = CGRect(x: 0, y: 0, width: screen.width / 2, height: screen.height / 2)
         if let long = LongCapture(after: Capture(image: screen, scale: 2, area: area), base: screen, source: { nil }, onDone: { _ in }) {
             func piece(_ share: CGFloat) -> CGImage { whole.cropping(to: CGRect(x: 0, y: 0, width: whole.width, height: Int(CGFloat(whole.height) * share)))!.scaled(by: 0.2)! }
-            for (name, phase, share) in [("waiting", LongCapture.Phase.waiting, 0.111), ("growing", LongCapture.Phase.growing, 0.12), ("longer", .growing, 0.6), ("lost", .lost, 0.2), ("saving", .saving, 0.6)] {
+            for (name, phase, share) in [("waiting", LongCapture.Phase.waiting, 0.111), ("growing", LongCapture.Phase.growing, 0.12), ("longer", .growing, 0.6), ("lost", .lost, 0.2), ("full", .full, 1), ("saving", .saving, 0.6)] {
                 long.pose(phase, showing: piece(share))
+                await shoot("long-strip-\(name)", CGSize(width: 148, height: 560)) { LongCaptureView(capture: long, height: 560) }
+            }
+            for (name, itself, held, asking) in [("itself", true, false, false), ("held", true, true, false), ("asking", false, false, true)] {
+                long.pose(.growing, showing: piece(0.3), itself: itself, held: held, asking: asking)
                 await shoot("long-strip-\(name)", CGSize(width: 148, height: 560)) { LongCaptureView(capture: long, height: 560) }
             }
             long.cancel()
         }
         await shoot("long-hint", CGSize(width: 340, height: 70)) { LongCaptureHintView() }
-        await shoot("long-hint-asked", CGSize(width: 340, height: 70)) { LongCaptureHintView(asked: true) }
+        await shoot("long-hint-asked", CGSize(width: 340, height: 70)) { LongCaptureHintView(words: .scrollNow) }
 
         var taken = Capture(image: whole, scale: 2, area: area)
         taken.longer = .init(png: png, replaces: nil, small: screen, place: area)

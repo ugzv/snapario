@@ -142,6 +142,8 @@ public final class LongPicture {
 
     /// The rows it has beyond what was on screen at first.
     public var grown: Int { lowest - highest }
+    /// How far down it is from where it began.
+    public var place: Int { offset }
     public var rows: Int { height + grown }
     /// It is at its top, having gone up from where it began.
     public var growsUp: Bool { highest < 0 && offset == highest }

@@ -11,6 +11,7 @@ import WebKit
 extension SelfCheck {
     func checkScrolling() async {
         if let address = ProcessInfo.processInfo.environment["SNAPARIO_SCROLL_PAGE"].flatMap(URL.init(string:)) {
+            guard ProcessInfo.processInfo.environment["SNAPARIO_SCROLL_ITSELF"] == nil else { return await scrollsItselfToTheEnd(of: address) }
             return await followsPage("own", at: address, through: "const p = t / 7, n = 6, i = Math.floor(Math.min(p, 0.9999) * n), f = Math.min(1, (p * n - i) * 1.6); return p >= 1 ? 1e6 : (i + f * f * (3 - 2 * f)) / n * Math.min(end, 9000)", size: CGSize(width: 1728, height: 1040), seconds: 7.5)
         }
         await followsPage("page", Self.page(sidebar: false), through: Self.down)
@@ -18,6 +19,34 @@ extension SelfCheck {
         await followsPage("chat", Self.chat, through: Self.up)
         await longTakesThePlaceOfShort()
         await askedForKeepsWhatThereIs()
+        await scrollsItselfToTheEnd()
+    }
+
+    /// Nobody touches it: the page scrolls to its end, and the whole of it is handed over.
+    private func scrollsItselfToTheEnd(of address: URL? = nil) async {
+        guard let page = await open(Self.page(sidebar: false), address: address, at: "scrollTo(0, 0)", size: CGSize(width: address == nil ? 820 : 1728, height: address == nil ? 640 : 1040)) else { return expect(false, "a page opens") }
+        defer { page.window.orderOut(nil) }
+        let web = page.web
+        AutoScroll.pushForTesting = { web.evaluateJavaScript("scrollBy({ top: \($0), behavior: 'instant' }); 0", completionHandler: nil) }
+        defer { AutoScroll.pushForTesting = nil }
+        let shooter = ScreenShooter(), id = CGWindowID(page.window.windowNumber)
+        shooter.lookUp()
+        guard let shot = await shooter.shot(ofWindow: id), let end = try? await web.evaluateJavaScript("document.documentElement.scrollHeight - innerHeight") as? Double
+        else { return expect(false, "the page can be captured") }
+        var tall = 0
+        let began = Date()
+        let long = LongCapture(after: Capture(shot, area: CGRect(origin: CGPoint(x: -9000, y: 0), size: page.window.frame.size)), base: shot.image, asked: true,
+                               source: { await shooter.recordingSource(ofWindow: id, known: true) }, onDone: {
+            tall = $0.image.height
+            if let folder = ProcessInfo.processInfo.environment["SNAPARIO_SCROLL_ITSELF"] { try? $0.png.write(to: URL(fileURLWithPath: folder).appending(path: "itself.png")) }
+        })
+        var isFull = false
+        for _ in 0..<80 where tall == 0 {
+            await pause(0.5)
+            if long?.phase == .full { (isFull, _) = (true, long?.done()) }
+        }
+        long?.cancel()
+        expect(CGFloat(tall - shot.image.height) / shot.scale == end || isFull, "it scrolls to \(isFull ? "the longest a picture gets" : "the end") by itself: \(CGFloat(tall - shot.image.height) / shot.scale) of \(end) points in \(String(format: "%.1f", Date().timeIntervalSince(began))) s")
     }
 
     /// A scrolling screenshot that was asked for: nothing is on the shelf before its end, and only

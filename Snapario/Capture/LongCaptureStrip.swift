@@ -57,8 +57,8 @@ struct LongCaptureView: View {
     let capture: LongCapture
     let height: CGFloat
 
-    /// What is above the picture: the window's margin, and the buttons.
-    static let top: CGFloat = 12 + 8 + 34 + 8
+    /// What is above the picture: the window's margin, and two rows of buttons.
+    static let top: CGFloat = 12 + 8 + 34 + 6 + 28 + 8
     private static let across: CGFloat = 100
     /// The margin, and the line of text under the picture.
     private static let bottom: CGFloat = 12 + 8 + 38
@@ -71,35 +71,38 @@ struct LongCaptureView: View {
     var body: some View {
         let size = Self.pictureSize(of: capture.preview, in: height)
         VStack(spacing: 8) {
-            HStack(spacing: 4) {
-                Button { capture.done() } label: {
-                    HStack(spacing: 4) {
-                        Text("Done")
-                        if capture.takesKeys { Image(systemName: "return").imageScale(.small).opacity(0.8) }
-                    }
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Brand.orange, in: .rect(cornerRadius: 10))
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .checkpoint("longDone")
-                Button { capture.cancel() } label: {
-                    Image(systemName: "xmark")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.8))
-                        .frame(width: 28)
-                        .frame(maxHeight: .infinity)
-                        .background(.white.opacity(0.12), in: .rect(cornerRadius: 10))
+            VStack(spacing: 6) {
+                HStack(spacing: 4) {
+                    Button { capture.done() } label: {
+                        HStack(spacing: 4) {
+                            Text("Done")
+                            if capture.takesKeys { Image(systemName: "return").imageScale(.small).opacity(0.8) }
+                        }
+                        .font(.callout.weight(.semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Brand.orange, in: .rect(cornerRadius: 10))
                         .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .checkpoint("longDone")
+                    Button { capture.cancel() } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.white.opacity(0.8))
+                            .frame(width: 28)
+                            .frame(maxHeight: .infinity)
+                            .background(.white.opacity(0.12), in: .rect(cornerRadius: 10))
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .help(capture.wasAsked ? "Cancel" : "Keep only the short screenshot")
+                    .accessibilityLabel(capture.wasAsked ? "Cancel" : "Keep only the short screenshot")
+                    .checkpoint("longCancel")
                 }
-                .buttonStyle(.plain)
-                .help(capture.wasAsked ? "Cancel" : "Keep only the short screenshot")
-                .accessibilityLabel(capture.wasAsked ? "Cancel" : "Keep only the short screenshot")
-                .checkpoint("longCancel")
+                .frame(width: 108, height: 34)
+                scrollButton
             }
-            .frame(width: 108, height: 34)
             .opacity(capture.phase == .saving ? 0 : 1)
             .overlay { if capture.phase == .saving { ProgressView().controlSize(.small) } }
 
@@ -136,13 +139,46 @@ struct LongCaptureView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
+    /// Starts and stops the page scrolling by itself, and says which it is doing.
+    private var scrollButton: some View {
+        let on = capture.scrollsItself
+        return Button { capture.toggleScrolling() } label: {
+            Label(on ? "Pause" : capture.isAsking ? "By hand" : "Auto-scroll", systemImage: on ? "pause.fill" : capture.isAsking ? "hand.point.up.left" : "play.fill")
+                .labelStyle(TightLabel())
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+                .frame(width: 108, height: 28)
+                .background(.white.opacity(0.14), in: .rect(cornerRadius: 9))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(capture.phase == .full)
+        .opacity(capture.phase == .full ? 0.35 : 1)
+        .help(on ? "Go on by hand" : "Snapario scrolls to the end of the page")
+        .checkpoint("longAuto")
+    }
+
     private var message: String? {
-        switch capture.phase {
+        if capture.isAsking { return "Turn on Snapario in Accessibility. Then it scrolls." }
+        if capture.isHeld { return "Point at the page to go on." }
+        if capture.scrollsItself, capture.phase == .waiting || capture.phase == .growing { return capture.takesKeys ? "Scrolling to the end. ↩ stops here." : "Scrolling to the end." }
+        if capture.cannotScroll, capture.phase != .lost, capture.phase != .saving { return "This page has to be scrolled by hand." }
+        return switch capture.phase {
         case .waiting: "Scroll down the page."
         case .growing: capture.takesKeys ? "Keep scrolling, then press ↩." : "Keep scrolling, then click Done."
         case .lost: "Too fast to follow. Scroll back a little."
-        case .full: "This is as long as it gets."
+        case .full: "One picture can’t get longer. \(capture.takesKeys ? "Press ↩" : "Click Done") to save it."
         case .saving: "Putting it together…"
+        }
+    }
+}
+
+/// An icon close to its word.
+private struct TightLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 5) {
+            configuration.icon.imageScale(.small)
+            configuration.title
         }
     }
 }
@@ -150,11 +186,11 @@ struct LongCaptureView: View {
 /// Says over the page that scrolling makes the picture longer: after the first few screenshots,
 /// and each time a scrolling one was asked for. It takes no clicks.
 final class LongCaptureHint: NSWindow {
-    init(in area: CGRect, asked: Bool = false) {
+    init(in area: CGRect, text: LongCaptureHintView.Words = .canScroll) {
         super.init(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
         makeOverlay()
         ignoresMouseEvents = true
-        let host = NSHostingView(rootView: LongCaptureHintView(asked: asked))
+        let host = NSHostingView(rootView: LongCaptureHintView(words: text))
         host.leaveWindowAlone()
         contentView = host
         let size = host.fittingSize
@@ -172,11 +208,17 @@ final class LongCaptureHint: NSWindow {
 }
 
 struct LongCaptureHintView: View {
-    var asked = false
+    enum Words: String {
+        case canScroll = "Scroll on for a longer picture"
+        case scrollNow = "Now scroll down the page"
+        case scrollsItself = "Scrolling for you. Press ↩ to stop."
+    }
+
+    var words = Words.canScroll
 
     var body: some View {
-        Label(asked ? "Now scroll down the page" : "Scroll on for a longer picture", systemImage: "arrow.down")
-            .symbolEffect(.wiggle.down, options: .repeat(.periodic(delay: 1.2)), isActive: asked && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        Label(words.rawValue, systemImage: "arrow.down")
+            .symbolEffect(.wiggle.down, options: .repeat(.periodic(delay: 1.2)), isActive: words != .canScroll && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
             .font(.callout.weight(.medium))
             .foregroundStyle(.white)
             .padding(.horizontal, 14)

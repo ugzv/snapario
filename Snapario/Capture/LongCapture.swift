@@ -27,8 +27,17 @@ import SwiftUI
     private(set) var preview: CGImage?
     /// It is growing at its top, as when scrolling up through a chat.
     private(set) var growsUp = false
-    /// The person asked for it, so it shows from the start and only they end it.
-    let wasAsked: Bool
+    /// Snapario scrolls the page itself.
+    private(set) var scrollsItself = false
+    /// It would, but the pointer is not on the page.
+    private(set) var isHeld = false
+    /// macOS is asking whether it may.
+    private(set) var isAsking = false
+    /// It tried, and the page did not go along.
+    private(set) var cannotScroll = false
+    /// The person asked for it, with the Scroll button or by having it scroll itself, so only they
+    /// or the page's end finish it.
+    private(set) var wasAsked: Bool
     /// Return and Escape belong to it, until something else is typed.
     var takesKeys: Bool { !keys.isEmpty }
 
@@ -53,7 +62,13 @@ import SwiftUI
     @ObservationIgnored private var scrolledAt: Date?
     @ObservationIgnored private var lostAt: Date?
     @ObservationIgnored private var grown = 0
+    @ObservationIgnored private var place = 0
+    @ObservationIgnored private var auto: AutoScroll?
+    @ObservationIgnored private var follows = false
     private var over = false
+
+    /// Whether what was asked for scrolls by itself.
+    static var startsItself: Bool { UserDefaults.standard.on(Setting.autoScroll) && AutoScroll.isAllowed }
 
     /// How long after a screenshot scrolling still belongs to it.
     private static let grace: TimeInterval = 2.5
@@ -127,7 +142,9 @@ import SwiftUI
 
     private func scrolled(_ event: NSEvent) {
         let pointer = NSEvent.mouseLocation.flippedOnMainScreen
-        guard !over, area.contains(pointer), event.scrollingDeltaY != 0 else { return }
+        guard !over, !AutoScroll.isOwn(event), area.contains(pointer), event.scrollingDeltaY != 0 else { return }
+        // The hand takes over.
+        if scrollsItself, event.momentumPhase.isEmpty { stopScrolling() }
         // What still runs on from a flick before the screenshot asks for nothing.
         if scrolledAt == nil, !wasAsked {
             guard event.momentumPhase.isEmpty, Date().timeIntervalSince(began) < Self.grace else { return }
@@ -141,7 +158,11 @@ import SwiftUI
         hint = nil
         Task {
             guard let source = await source.value, !over, let reader else { return leaveOff() }
-            do { try await reader.start(source) } catch {
+            do {
+                try await reader.start(source)
+                follows = true
+                if wasAsked, Self.startsItself { scrollItself() }
+            } catch {
                 Self.log.error("Could not follow the page: \(error.localizedDescription, privacy: .public)")
                 leaveOff()
             }
@@ -157,7 +178,12 @@ import SwiftUI
 
     private func look() {
         guard phase != .saving else { return }
+        if isAsking {
+            if AutoScroll.isAllowed { goOn(itself: true) }
+            return
+        }
         let now = Date()
+        if scrollsItself, !isHeld { scrolledAt = now }
         guard let scrolledAt = scrolledAt ?? (wasAsked ? began : nil) else {
             if now.timeIntervalSince(began) > Self.grace { return cancel() }
             if hint == nil, now.timeIntervalSince(began) > 0.4, Self.hintsLeft > 0 {
@@ -168,7 +194,7 @@ import SwiftUI
         }
         // A page that never moved has nothing to add.
         if now.timeIntervalSince(scrolledAt) > (wasAsked ? Self.askedIdle : phase == .waiting ? 2 : Self.idle) { return leaveOff() }
-        if !wasAsked, let lostAt, now.timeIntervalSince(lostAt) > 8 { return cancel() }
+        if !wasAsked, !scrollsItself, let lostAt, now.timeIntervalSince(lostAt) > 8 { return cancel() }
         if let window, WindowProbe.bounds(of: window.id) != window.bounds { return leaveOff() }
         // Typing means Return is wanted elsewhere: in a chat it sends the message. Where it was
         // asked for, keys scroll the page.
@@ -198,15 +224,21 @@ import SwiftUI
             show()
         }
         if let small = update.preview { preview = small }
-        (grown, growsUp) = (update.grown, update.growsUp)
+        (grown, place, growsUp) = (update.grown, update.place, update.growsUp)
         if phase == .waiting, grown == 0 { return }
-        hint?.leave()
-        hint = nil
+        // Scrolling by itself starts before there was time to read it.
+        if !scrollsItself || Date().timeIntervalSince(began) > 3.5 {
+            hint?.leave()
+            hint = nil
+        }
         switch update.progress {
         case .lost:
             phase = .lost
             if lostAt == nil { lostAt = Date() }
-        case .full: (phase, lostAt) = (.full, nil)
+        case .full:
+            (phase, lostAt) = (.full, nil)
+            // The page goes on, so the person gets to see that this is where it was cut.
+            stopScrolling()
         case .followed, .still: (phase, lostAt) = (.growing, nil)
         }
     }
@@ -219,13 +251,90 @@ import SwiftUI
         #endif
         let place = area.flippedOnMainScreen
         outline = PlaceOutline(around: place, line: RoundedRectangle(cornerRadius: 6).strokeBorder(Brand.orange, lineWidth: 2.5))
+        takeKeys()
+        strip = LongCaptureStrip(beside: place, capture: self)
+        if wasAsked { hint = LongCaptureHint(in: place, text: Self.startsItself ? .scrollsItself : .scrollNow) }
+    }
+
+    // MARK: Scrolling by itself
+
+    /// The button in the strip.
+    func toggleScrolling() {
+        wasAsked = true
+        if scrollsItself { return stopScrolling() }
+        if isAsking { return goOn(itself: false) }
+        guard !AutoScroll.isAllowed else { return scrollItself() }
+        // The page is covered while macOS asks, which is not for the picture, and the keys are
+        // needed there.
+        isAsking = true
+        reader?.isPaused = true
+        releaseKeys()
+        AutoScroll.askForAccess()
+    }
+
+    /// Back to the page, and on with it.
+    private func goOn(itself: Bool) {
+        isAsking = false
+        scrolledAt = Date()
+        takeKeys()
+        window.flatMap { NSRunningApplication(processIdentifier: $0.pid) }?.activate()
+        Task {
+            try? await Task.sleep(for: .seconds(0.7))
+            guard !over else { return }
+            reader?.isPaused = false
+            if itself { scrollItself() }
+        }
+    }
+
+    private func scrollItself() {
+        guard !over, follows, !scrollsItself, phase != .saving, phase != .full,
+              let screen = NSScreen.screens.first(where: { $0.frame.intersects(area.flippedOnMainScreen) }) ?? NSScreen.main else { return }
+        (scrollsItself, cannotScroll) = (true, false)
+        if !isOnPage(CGEvent(source: nil)?.location ?? .zero), !isChecking {
+            // Only what is under the pointer scrolls, and it was just on the strip's button.
+            CGWarpMouseCursorPosition(pageSpot)
+        }
+        auto = AutoScroll(height: area.height, on: screen, place: { [weak self] in
+            guard let self else { return (0, false) }
+            return (Int(CGFloat(place) / scale), phase == .lost)
+        }, isOnPage: { [weak self] in self?.isOnPage($0) == true }, onHold: { [weak self] in self?.isHeld = $0 }, onEnd: { [weak self] end in
+            guard let self else { return }
+            if end == .pageEnd { return done() }
+            stopScrolling()
+            cannotScroll = true
+        })
+    }
+
+    private func stopScrolling() {
+        auto?.stop()
+        (auto, scrollsItself, isHeld) = (nil, false, false)
+    }
+
+    private var isChecking: Bool {
+        #if DEBUG
+        SelfCheck.isOn
+        #else
+        false
+        #endif
+    }
+
+    /// Whether scrolling at `point` reaches the page, and not the strip or the shelf over it.
+    private func isOnPage(_ point: CGPoint) -> Bool {
+        area.contains(point) && !NSApp.windows.contains { $0.isVisible && !$0.ignoresMouseEvents && $0.frame.flippedOnMainScreen.contains(point) }
+    }
+
+    /// The middle of the page, or well to the left where the strip lies over that.
+    private var pageSpot: CGPoint {
+        let middle = CGPoint(x: area.midX, y: area.midY)
+        return isOnPage(middle) ? middle : CGPoint(x: area.minX + area.width / 4, y: area.midY)
+    }
+
+    private func takeKeys() {
         typed = Self.keysPressed
         keys = [
             HotKey(Shortcut(keyCode: kVK_Return, key: "\r", modifiers: [])) { [weak self] in self?.done() },
             HotKey(Shortcut(keyCode: kVK_Escape, key: "\u{1B}", modifiers: [])) { [weak self] in self?.cancel() },
         ]
-        strip = LongCaptureStrip(beside: place, capture: self)
-        if wasAsked { hint = LongCaptureHint(in: place, asked: true) }
     }
 
     private func releaseKeys() {
@@ -241,9 +350,9 @@ import SwiftUI
     }
 
     /// Stands still at one moment, for a picture of the strip.
-    func pose(_ phase: Phase, showing preview: CGImage) {
+    func pose(_ phase: Phase, showing preview: CGImage, itself: Bool = false, held: Bool = false, asking: Bool = false) {
         watch?.cancel()
-        (self.phase, self.preview) = (phase, preview)
+        (self.phase, self.preview, scrollsItself, isHeld, isAsking) = (phase, preview, itself, held, asking)
     }
     #endif
 
@@ -251,6 +360,7 @@ import SwiftUI
 
     func done() {
         guard !over, phase != .saving, let reader else { return }
+        stopScrolling()
         guard grown > 0 else {
             close()
             return onShort()
@@ -271,7 +381,9 @@ import SwiftUI
     }
 
     /// Something else is going on now. What was asked for is kept as far as it got.
-    func leaveOff() {
+    func leaveOff(forAnother: Bool = false) {
+        // macOS's own question comes to the front, and so does its list.
+        guard !isAsking || forAnother else { return }
         if wasAsked { done() } else { cancel() }
     }
 
@@ -283,6 +395,7 @@ import SwiftUI
 
     private func close() {
         over = true
+        stopScrolling()
         watch?.cancel()
         monitors.forEach(NSEvent.removeMonitor)
         observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
@@ -303,6 +416,8 @@ nonisolated final class ScrollReader: NSObject, SCStreamOutput, SCStreamDelegate
         var progress = LongPicture.Progress.still
         /// Rows beyond the first screenful.
         var grown = 0
+        /// How far down the page is from where it began, in rows.
+        var place = 0
         var growsUp = false
         var preview: CGImage?
         /// macOS or the person ended it from outside.
@@ -318,6 +433,18 @@ nonisolated final class ScrollReader: NSObject, SCStreamOutput, SCStreamDelegate
     private var latest: ScrollFrame?
     private var stream: SCStream?
     private var movedAt: TimeInterval = 0, shownAt: TimeInterval = 0
+    /// How many frames it has taken in, and the finished picture as it was after so many of them. It
+    /// is made each time the page comes to rest, so it is there by the time Done is pressed.
+    private var frames = 0
+    private var made: (frames: Int, picture: Task<Finished?, Never>)?
+    private var waitsForRest = false
+    typealias Finished = (image: CGImage, png: Data)
+    /// What comes in is not the page for now.
+    var isPaused: Bool {
+        get { queue.sync { paused } }
+        set { queue.sync { paused = newValue } }
+    }
+    private var paused = false
     /// One for every frame, whatever the screen: as wide as any Mac's screen shows.
     private static let space = CGColorSpace(name: CGColorSpace.displayP3)!
     /// Pixels across in the small picture.
@@ -353,22 +480,23 @@ nonisolated final class ScrollReader: NSObject, SCStreamOutput, SCStreamDelegate
         onUpdate = nil
         queue.async {
             self.stream?.stopCapture { _ in }
-            self.stream = nil
+            (self.stream, self.made) = (nil, nil)
         }
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sample: CMSampleBuffer, of type: SCStreamOutputType) {
         guard let info = (CMSampleBufferGetSampleAttachmentsArray(sample, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]])?.first,
               info[.status] as? Int == SCFrameStatus.complete.rawValue,
-              let buffer = sample.imageBuffer, let frame = ScrollFrame(buffer) else { return }
+              !paused, let buffer = sample.imageBuffer, let frame = ScrollFrame(buffer) else { return }
         let now = ProcessInfo.processInfo.systemUptime
         let progress = picture.add(frame, at: now, pointer: pointer)
-        latest = frame
+        (latest, frames) = (frame, frames + 1)
         if progress != .still { movedAt = now }
-        // Often enough to look alive.
-        guard now - shownAt >= 0.08 || progress == .still else { return }
+        if progress == .followed { prepareAtRest() }
+        // Often enough to look like it runs.
+        guard now - shownAt >= 0.03 || progress != .followed else { return }
         shownAt = now
-        onUpdate?(Update(progress: progress, grown: picture.grown, growsUp: picture.growsUp,
+        onUpdate?(Update(progress: progress, grown: picture.grown, place: picture.place, growsUp: picture.growsUp,
                          preview: picture.picture(every: max(1, size.width / Self.small), finished: false)))
     }
 
@@ -382,18 +510,39 @@ nonisolated final class ScrollReader: NSObject, SCStreamOutput, SCStreamDelegate
         return CGPoint(x: (place.x - area.minX) * scale, y: (place.y - area.minY) * scale)
     }
 
+    private var timeToRest: TimeInterval { Self.settled - (ProcessInfo.processInfo.systemUptime - movedAt) }
+
+    private func prepareAtRest() {
+        guard !waitsForRest else { return }
+        waitsForRest = true
+        made = nil
+        queue.asyncAfter(deadline: .now() + max(0, timeToRest) + 0.02) { [weak self] in
+            guard let self, stream != nil else { return }
+            waitsForRest = false
+            if timeToRest > 0 { prepareAtRest() } else { _ = finished() }
+        }
+    }
+
+    /// The picture as it is now, made only once.
+    private func finished() -> Task<Finished?, Never> {
+        if let made, made.frames == frames { return made.picture }
+        if let latest { _ = picture.add(latest, at: ProcessInfo.processInfo.systemUptime, pointer: pointer) }
+        let image = picture.picture(), scale = scale
+        let task = Task.detached(priority: .userInitiated) { () -> Finished? in
+            guard let image, let png = image.png(scale: scale) else { return nil }
+            return (image, png)
+        }
+        made = (frames, task)
+        return task
+    }
+
     /// The whole picture, once the page has come to rest.
-    @concurrent func finish() async -> (image: CGImage, png: Data)? {
+    @concurrent func finish() async -> Finished? {
         for _ in 0..<20 {
-            let rest = queue.sync { Self.settled - (ProcessInfo.processInfo.systemUptime - movedAt) }
+            let rest = queue.sync { timeToRest }
             guard rest > 0 else { break }
             try? await Task.sleep(for: .seconds(min(rest, 0.2)))
         }
-        let image: CGImage? = queue.sync {
-            if let latest { _ = picture.add(latest, at: ProcessInfo.processInfo.systemUptime, pointer: pointer) }
-            return picture.picture()
-        }
-        guard let image else { return nil }
-        return image.png(scale: scale).map { (image, $0) }
+        return await queue.sync { finished() }.value
     }
 }

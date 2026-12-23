@@ -23,7 +23,7 @@ Tools/check.sh scroll                           # follows web pages while they s
 Tools/check.sh clicks                           # clicks through the app
 ```
 
-`Tools/check.sh` and its `look` and `scroll` modes show nothing and leave the mouse, the keyboard and the clipboard alone. `clicks` takes the screen and the keyboard for half a minute. Two `look` folders from before and after a change differ only where the change shows, and in clock times. With `SNAPARIO_SCROLL_PAGE=<address>`, `scroll` follows that page instead, and keeps the picture in the folder `SNAPARIO_LOOK` names. With `SNAPARIO_LOOK_PICTURES=<folder>`, `look` also draws each of your own pictures on Adaptive and on Studio.
+`Tools/check.sh` and its `look` and `scroll` modes show nothing and leave the mouse, the keyboard and the clipboard alone. `clicks` takes the screen and the keyboard for half a minute. Two `look` folders from before and after a change differ only where the change shows, and in clock times. With `SNAPARIO_SCROLL_PAGE=<address>`, `scroll` follows that page instead, and keeps the picture in the folder `SNAPARIO_LOOK` names; with `SNAPARIO_SCROLL_ITSELF=<folder>` too, Snapario scrolls that page by itself and keeps the picture there. With `SNAPARIO_LOOK_PICTURES=<folder>`, `look` also draws each of your own pictures on Adaptive and on Studio.
 
 A debug build reads another shelf with `SNAPARIO_DATA=<folder>` and other projects with `SNAPARIO_PROJECTS=<folder>`. Add the `mcp` argument to get what an agent would be given.
 
@@ -67,7 +67,7 @@ The agent server is a separate process that reads the saved shelf.
 | How a thing is cut from its page | `Cutout` asks in turn: `SubjectMask` (a soft shadow) and `Card` on a page of one colour, `RoundedOutline` (round corners) and `FillOutline` (a tail, an odd shape) on a wallpaper or a photo |
 | The edges of a shared photo | `PhotoEdges`, after none of those found a thing in it |
 | Where a drag stops | `SmartSelect+Drag` |
-| How a screenshot grows with its page, asked for or by scrolling on | `LongCapture` decides when it starts and ends, `LongCaptureStrip` shows it, `LongPicture` puts the page together from `ScrollFrame`s |
+| How a screenshot grows with its page, asked for or by scrolling on | `LongCapture` decides when it starts and ends, `LongCaptureStrip` shows it, `LongPicture` puts the page together from `ScrollFrame`s. `ScrollPilot` decides how to scroll a page by itself, `AutoScroll` sends the scrolling |
 | What happens to a very tall picture | `TallPicture`, which reading, sharing, the editor and agents all ask |
 | A background | `CaptureFrame.Background`, and `looks` there for the ones on offer. `FramedPicture+Background` draws it |
 | The colours of Adaptive and Studio | `AdaptivePalette` reads them from the picture and the site's icon, `Backdrop` turns them into light, folds and shade |

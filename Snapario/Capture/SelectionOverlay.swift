@@ -91,6 +91,11 @@ struct SelectionOverlay: View {
                         .offset(x: pick.rect.minX, y: pick.rect.minY)
                 }
             }
+            if state.scrollChosen, state.area == nil, let bar = state.bar {
+                ScrollSteps()
+                    .position(x: bar.midX, y: bar.minY > bounds.midY ? bar.minY - 44 : bar.maxY + 44)
+                    .transition(.opacity.combined(with: .offset(y: calm ? 0 : 10)).animation(.smooth(duration: 0.22)))
+            }
             if let area = state.area, !area.isEmpty, let pointer = state.pointer {
                 callout(for: area, pointer: pointer, in: bounds)
             }
@@ -113,7 +118,7 @@ struct SelectionOverlay: View {
     private func highlight(_ target: SelectionState.Target, radius: CGFloat, in bounds: CGRect) -> some View {
         let rect = target.rect
         let frame = rect.insetBy(dx: -2, dy: -2).intersection(bounds)
-        let margin: CGFloat = (target.window == nil ? 62 : 90) + (state.recording ? 66 : 0)
+        let margin: CGFloat = (target.window == nil ? 62 : 90) + (state.recording ? 66 : state.scrollChosen ? 100 : 0)
 
         return ZStack(alignment: .topLeading) {
             FocusOutline(radius: radius + 2)
@@ -132,6 +137,7 @@ struct SelectionOverlay: View {
                     Text(state.thing.rawValue).fontWeight(.semibold)
                 }
                 if state.recording { Text("Click or ↩ to select") }
+                if state.scrollChosen { Text("Click to capture its whole page") }
                 if target.learned { Image(systemName: "scope").foregroundStyle(Brand.orange) }
                 if state.hasLevels {
                     Image(systemName: "chevron.up.chevron.down")
@@ -239,6 +245,44 @@ struct SelectionOverlay: View {
                 Text(state.recording ? "Drag an area" : "\(Int(pointer.x)), \(Int(pointer.y))").monospacedDigit()
                     .modifier(DarkLabel())
                     .offset(x: right ? pointer.x + 14 : pointer.x - 96, y: down ? pointer.y + 14 : pointer.y - 38)
+            }
+        }
+    }
+}
+
+/// What to do with the Scroll button on, from the pick to the finished picture.
+struct ScrollSteps: View {
+    var itself = LongCapture.startsItself
+
+    var body: some View {
+        HStack(spacing: 12) {
+            step(1, "Click a window", "or drag over just the page")
+            next
+            step(2, itself ? "Snapario scrolls it" : "Scroll down", itself ? "keep the pointer on the page" : "or press Auto-scroll")
+            next
+            step(3, itself ? "Saved at the end" : "Press ↩", itself ? "↩ stops sooner" : "when it has it all")
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 11)
+        .background(.black.opacity(0.6), in: .rect(cornerRadius: 18))
+        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+        .environment(\.colorScheme, .dark)
+        .fixedSize()
+        .accessibilityElement(children: .combine)
+    }
+
+    private var next: some View {
+        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.4))
+    }
+
+    private func step(_ number: Int, _ what: String, _ more: String) -> some View {
+        HStack(spacing: 9) {
+            Text("\(number)").font(.callout.weight(.bold))
+                .frame(width: 24, height: 24).background(Brand.orange, in: .circle)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(what).font(.callout.weight(.semibold))
+                Text(more).font(.caption).foregroundStyle(.white.opacity(0.65))
             }
         }
     }
