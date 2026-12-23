@@ -19,7 +19,7 @@ sealed class RawInput : IDisposable
     /// <summary>Two fingers or more moved on the touchpad.</summary>
     public event Action? Touch;
     public event Action? Button;
-    /// <summary>A key went down, by its virtual-key code.</summary>
+    /// <summary>A key went down, by its virtual-key code. One that stays held is told of once.</summary>
     public event Action<int>? Key;
 
     const ushort Generic = 1, Mouse = 2, Keyboard = 6, Digitizer = 0x0D, Touchpad = 5, ContactCount = 0x54;
@@ -40,9 +40,14 @@ sealed class RawInput : IDisposable
     /// <summary>Each touchpad's own description of its reports, read once.</summary>
     readonly Dictionary<IntPtr, IntPtr> layouts = [];
     bool closed;
+    /// <summary>The keys held, from those already down when the watching began.</summary>
+    readonly HashSet<int> down = [];
 
     public RawInput()
     {
+        // Space held to pick a window must not read as something typed afterwards.
+        for (var key = 0x08; key < 0xFF; key++)
+            if (Capture.CaptureNative.IsDown(key)) down.Add(key);
         MessageWindow.Shared.Input += Receive;
         if (!Register(InputSink, MessageWindow.Shared.Handle))
             Trail.Note($"[scroll] Raw input could not be asked for: {Marshal.GetLastWin32Error()}");
@@ -81,7 +86,10 @@ sealed class RawInput : IDisposable
                     break;
                 case TypeKeyboard:
                     // RAWKEYBOARD: flags at 2, where 1 is the key coming up, and the virtual key at 6.
-                    if ((Marshal.ReadInt16(body, 2) & 1) == 0) Key?.Invoke(Marshal.ReadInt16(body, 6));
+                    var key = (int)Marshal.ReadInt16(body, 6);
+                    if ((Marshal.ReadInt16(body, 2) & 1) != 0) down.Remove(key);
+                    // 0xFF is no key, only part of how some keys are sent.
+                    else if (key < 0xFF && down.Add(key)) Key?.Invoke(key);
                     break;
                 case TypeHid:
                     if (Fingers(header.Handle, body) >= 2) Touch?.Invoke();
