@@ -16,6 +16,9 @@ nonisolated enum Setting {
     static let flight = "captureFlight"
     static let snapEdges = "snapEdges"
     static let magnifier = "magnifier"
+    /// Whether scrolling right after a screenshot makes it longer, and how often that was said.
+    static let keepScrolling = "keepScrolling"
+    static let scrollHints = "scrollHints"
     static let haptics = "selectionHaptics"
     /// The shape and colour used last while marking a capture, and whether its marks carry
     /// numbers. No colour means the one that stands out from the picture.

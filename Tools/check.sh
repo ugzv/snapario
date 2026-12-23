@@ -3,6 +3,7 @@
 #
 #   Tools/check.sh                  all that needs no screen: picks, boards, editor, exports
 #   Tools/check.sh look [folder]    draws every window and export to pictures, out of sight
+#   Tools/check.sh scroll           follows web pages while they scroll, under the desktop picture
 #   Tools/check.sh clicks           clicks through the app. This takes the screen and the
 #                                   keyboard for half a minute, so leave both alone.
 #

@@ -19,10 +19,11 @@ Choose a check to run from the same folder.
 swift test --package-path SnaparioCore          # the logic, in a few seconds
 Tools/check.sh                                  # the app on a made-up shelf, in ten seconds
 Tools/check.sh look [folder]                    # draws every window and export to pictures
+Tools/check.sh scroll                           # follows web pages while they scroll
 Tools/check.sh clicks                           # clicks through the app
 ```
 
-`Tools/check.sh` and its `look` mode show nothing and leave the mouse, the keyboard and the clipboard alone. `clicks` takes the screen and the keyboard for half a minute. Two `look` folders from before and after a change differ only where the change shows, and in clock times. With `SNAPARIO_LOOK_PICTURES=<folder>`, `look` also draws each of your own pictures on Adaptive and on Studio.
+`Tools/check.sh` and its `look` and `scroll` modes show nothing and leave the mouse, the keyboard and the clipboard alone. `clicks` takes the screen and the keyboard for half a minute. Two `look` folders from before and after a change differ only where the change shows, and in clock times. With `SNAPARIO_LOOK_PICTURES=<folder>`, `look` also draws each of your own pictures on Adaptive and on Studio.
 
 A debug build reads another shelf with `SNAPARIO_DATA=<folder>` and other projects with `SNAPARIO_PROJECTS=<folder>`. Add the `mcp` argument to get what an agent would be given.
 
@@ -35,7 +36,7 @@ To install the latest local commit in `/Applications`, run `Tools/install.sh`. A
 | In the app | What it does | Its logic in the core |
 |---|---|---|
 | `App/` | Startup and the setup window, the menu bar, when the shelf leaves | |
-| `Capture/` | Freezing the screen, picking on it, marking before copying | `Selection/` |
+| `Capture/` | Freezing the screen, picking on it, marking before copying, following a page as it scrolls | `Selection/`, `Scrolling/` |
 | `Record/` | Video and its key frames | `Recording/` |
 | `Store/` | What is on the shelf, on disk, and handed to other apps | `Shelf/` |
 | `Shelf/` | The floating panel and everything on it | `Shelf/` |
@@ -66,6 +67,8 @@ The agent server is a separate process that reads the saved shelf.
 | How a thing is cut from its page | `Cutout` asks in turn: `SubjectMask` (a soft shadow) and `Card` on a page of one colour, `RoundedOutline` (round corners) and `FillOutline` (a tail, an odd shape) on a wallpaper or a photo |
 | The edges of a shared photo | `PhotoEdges`, after none of those found a thing in it |
 | Where a drag stops | `SmartSelect+Drag` |
+| How a screenshot grows when you scroll on | `LongCapture` decides when it starts and ends, `LongCaptureStrip` shows it, `LongPicture` puts the page together from `ScrollFrame`s |
+| What happens to a very tall picture | `TallPicture`, which reading, sharing, the editor and agents all ask |
 | A background | `CaptureFrame.Background`, and `looks` there for the ones on offer. `FramedPicture+Background` draws it |
 | The colours of Adaptive and Studio | `AdaptivePalette` reads them from the picture and the site's icon, `Backdrop` turns them into light, folds and shade |
 | How a taken picture lifts and flies | `FlightCard`, started by `CaptureFlight` |

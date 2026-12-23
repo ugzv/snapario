@@ -12,12 +12,9 @@ extension ShelfStore {
     /// captures for the same message may follow.
     func addCapture(_ capture: Capture, window: CapturedWindow?, hold: Bool, screenshotFolder: URL? = nil) -> UUID? {
         let (image, scale, area, marks) = (capture.image, capture.scale, capture.area, capture.marks)
-        let bitmap = NSBitmapImageRep(cgImage: image)
-        // Point size below pixel size marks the file as Retina, so it opens at true size.
-        bitmap.size = NSSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
         let title = ShelfItem.captureTitle(window: window?.title, tab: nil, app: window?.appName)
         guard var item = ShelfDisk.keep(
-            bitmap.representation(using: .png, properties: [:]), named: title.flatMap(Naming.fileName),
+            capture.longer?.png ?? image.png(scale: scale), named: title.flatMap(Naming.fileName),
             width: image.width, height: image.height) else { return nil }
         item.sourceApp = window?.appName
         item.sourceBundleID = window?.bundleID

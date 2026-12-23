@@ -8,6 +8,7 @@ struct CaptureSettings: View {
     @AppStorage(Setting.markFirst) private var markFirst = false
     @AppStorage(Setting.snapEdges) private var snap = true
     @AppStorage(Setting.magnifier) private var magnifier = true
+    @AppStorage(Setting.keepScrolling) private var keepScrolling = true
     @AppStorage(Setting.haptics) private var haptics = true
     @AppStorage(Setting.showCursor) private var cursor = true
     @AppStorage(Setting.recordingLimit) private var limit = Recorder.Limit.twoMinutes
@@ -86,6 +87,10 @@ struct CaptureSettings: View {
             Toggle(isOn: $magnifier) {
                 Text("Show a magnifier")
                 Text("See the corner up close while dragging a screenshot.")
+            }
+            Toggle(isOn: $keepScrolling) {
+                Text("Scroll on for a longer picture")
+                Text("Scroll right after a screenshot and it grows with the page. Press ↩ when it has it all.")
             }
             Toggle(isOn: $haptics) {
                 Text("Trackpad feedback")

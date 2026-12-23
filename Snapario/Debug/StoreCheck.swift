@@ -377,7 +377,7 @@ extension SelfCheck {
         expect(whole?.windowID == id && whole?.image.width == Int(200 * (whole?.scale ?? 0)), "a picked window is taken whole")
 
         var taken: [Capture] = []
-        let capture = AreaCapture { taken.append($0) }
+        let capture = AreaCapture { taken.append($0); return nil }
         capture.onlyWindow = window
         capture.repeatCapture(of: half, window: nil, frame: nil)
         _ = await wait { taken.count == 1 }

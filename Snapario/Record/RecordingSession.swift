@@ -23,7 +23,7 @@ struct Recording {
     }
 
     /// What to ask the system for to record the picked place.
-    struct Source {
+    nonisolated struct Source: @unchecked Sendable {
         var filter: SCContentFilter
         var config: SCStreamConfiguration
         var points: CGSize
@@ -43,7 +43,7 @@ struct Recording {
     @ObservationIgnored private let onEnd: (_ recording: Recording?, _ kept: Bool) -> Void
     @ObservationIgnored private let recorder = Recorder()
     @ObservationIgnored private var bar: RecordingBar?
-    @ObservationIgnored private var outline: RecordingOutline?
+    @ObservationIgnored private var outline: PlaceOutline?
     @ObservationIgnored private var limit: Task<Void, Never>?
     private(set) var starting = false
     private static let log = Logger.snapario("record")
@@ -63,7 +63,7 @@ struct Recording {
     /// Outlines the place and puts the bar beside it, ready to start.
     func present() {
         let onScreen = area.flippedOnMainScreen
-        outline = RecordingOutline(around: onScreen, session: self)
+        outline = PlaceOutline(around: onScreen, line: RecordingLine(session: self))
         bar = RecordingBar(beside: onScreen, session: self)
         onChange()
     }

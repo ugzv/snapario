@@ -8,7 +8,8 @@ struct CaptureIntake {
     let store: ShelfStore
     let panel: ShelfPanel
 
-    func keep(_ taken: Capture) {
+    /// Returns the new item, or nil when it could not be saved.
+    @discardableResult func keep(_ taken: Capture) -> UUID? {
         var window = taken.windowID.flatMap(WindowProbe.window(id:))
             ?? taken.source.map { WindowProbe.window(of: $0, at: taken.area) }
             ?? WindowProbe.window(under: taken.area)
@@ -23,7 +24,12 @@ struct CaptureIntake {
         let held = store.hideRules.mightCover(app: window?.bundleID, isBrowser: Browser.isOne(window?.bundleID))
         // Off the page before it is saved, which for a whole screen takes long enough to feel.
         let release = taken.release ?? Release(hand: CGPoint(x: taken.area.width, y: taken.area.height))
-        let flight = CaptureFlight.lift(taken.image, scale: taken.scale, area: taken.area, from: release)
+        let flight = if let longer = taken.longer {
+            // Off the strip that showed it grow: at its own size it is taller than the screen.
+            CaptureFlight.lift(longer.small, scale: CGFloat(longer.small.width) / longer.place.width, area: longer.place)
+        } else {
+            CaptureFlight.lift(taken.image, scale: taken.scale, area: taken.area, from: release)
+        }
         taken.selection?.leave(fading: flight != nil)
         if flight == nil { CaptureFlash.show(over: taken.area) }
         var folder = UserDefaults.standard.string(forKey: Setting.screenshotFolder)
@@ -33,7 +39,12 @@ struct CaptureIntake {
         let id = store.addCapture(taken, window: window, hold: held,
                                   screenshotFolder: folder.map { URL(fileURLWithPath: $0, isDirectory: true) })
         flight?.land(on: id, store: store, panel: panel)
-        guard let id else { return store.show(toast: "Couldn’t save the screenshot.") }
+        guard let id else {
+            store.show(toast: "Couldn’t save the screenshot.")
+            return nil
+        }
+        // Only now that the longer one is safe.
+        if let short = taken.longer?.replaces { store.remove([short], forGood: true) }
         let correction = taken.correction, automaticCopy = taken.batch == nil
         let folders = workingFolders(of: window)
         Task {
@@ -43,6 +54,7 @@ struct CaptureIntake {
             if let correction, let item = store.item(id) { SelectionLearning.learn(correction, from: item) }
             await store.placeCaptured(id, windowTitle: window?.title, folders: folders.value)
         }
+        return id
     }
 
     /// Adds a finished recording, its first picture flying into the shelf as a capture does.

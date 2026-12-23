@@ -101,6 +101,9 @@ final class FrozenScreens {
         var shot: Shot?
         if let window { shot = await picture(window.id)?.portion(area, of: window.bounds) }
         if shot == nil { shot = screens[screen.displayID]?.cut(rect, height: screen.frame.height) }
-        return shot.map { Capture($0.isolated(frame), area: area, source: window, frame: frame) }
+        guard let shot else { return nil }
+        var capture = Capture(shot.isolated(frame), area: area, source: window, frame: frame)
+        capture.ground = shot.image
+        return capture
     }
 }

@@ -38,6 +38,8 @@ final class SelfCheck {
         case store
         /// Draws the app's windows and exports to pictures, out of sight (`LookCheck`).
         case look
+        /// Follows made-up pages while they scroll, out of sight (`ScrollCheck`).
+        case scroll
         /// Clicks through the app, or only the part named (`ClickCheck`). Takes the screen.
         case clicks, isolation, video
     }
@@ -72,6 +74,7 @@ final class SelfCheck {
         switch mode {
         case .store: await checkStore()
         case .look: await drawLooks()
+        case .scroll: await checkScrolling()
         case .clicks, .isolation, .video: await checkByClicking(mode)
         }
         finish()

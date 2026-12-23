@@ -28,6 +28,7 @@ extension SelfCheck {
         drawDrag()
         await drawSelection()
         await drawEditor()
+        await drawLong()
         await drawWindows()
         await drawTitleBars()
         await drawEmptyShelf()
@@ -247,6 +248,43 @@ extension SelfCheck {
         await shoot("editor-adjust", CGSize(width: 322, height: 460)) {
             StyleControls(frame: .constant(looks)).padding(16).frame(width: 290).frame(maxWidth: .infinity, maxHeight: .infinity).background(.background)
         }
+    }
+
+    /// A long page: the strip while it grows, and what becomes of it.
+    private func drawLong() async {
+        guard ["long"].contains(where: { name in Self.only?.contains { $0.hasPrefix(name) } ?? true }),
+              let page = store.items.first(where: { $0.title == "Orders" }), let screen = Upright.image(at: page.url) else { return }
+        let times = 9
+        guard let canvas = CGContext.rgba(screen.width, screen.height * times, space: screen.colorSpace) else { return }
+        for index in 0..<times { canvas.draw(screen, in: CGRect(x: 0, y: screen.height * index, width: screen.width, height: screen.height)) }
+        guard let whole = canvas.makeImage(), let png = whole.png(scale: 2) else { return }
+        let area = CGRect(x: 0, y: 0, width: screen.width / 2, height: screen.height / 2)
+        if let long = LongCapture(after: Capture(image: screen, scale: 2, area: area), base: screen, source: { nil }, onDone: { _ in }) {
+            func piece(_ share: CGFloat) -> CGImage { whole.cropping(to: CGRect(x: 0, y: 0, width: whole.width, height: Int(CGFloat(whole.height) * share)))!.scaled(by: 0.2)! }
+            for (name, phase, share) in [("growing", LongCapture.Phase.growing, 0.12), ("longer", .growing, 0.6), ("lost", .lost, 0.2), ("saving", .saving, 0.6)] {
+                long.pose(phase, showing: piece(share))
+                await shoot("long-strip-\(name)", CGSize(width: 148, height: 560)) { LongCaptureView(capture: long, height: 560) }
+            }
+            long.cancel()
+        }
+        await shoot("long-hint", CGSize(width: 340, height: 70)) { LongCaptureHintView() }
+
+        var taken = Capture(image: whole, scale: 2, area: area)
+        taken.longer = .init(png: png, replaces: nil, small: screen, place: area)
+        guard let id = store.addCapture(taken, window: nil, hold: false), let item = store.item(id) else { return expect(false, "a long page goes on the shelf") }
+        await shoot("long-editor", CGSize(width: 1010, height: 720), wait: 5) { MarkerEditor(item: item, store: store, window: nil, tool: .mark) }
+        await shoot("long-shelf", CGSize(width: 380, height: 640), wait: 2) {
+            ShelfView(store: store, layout: ShelfLayout(), actions: ShelfActions(capture: {}, record: {}, more: {}), onClose: {}, onScrolling: { _ in })
+        }
+        for (name, options) in [("shared", ShelfExports.options), ("agent", .agent)] {
+            guard let made = Annotator.render(item, options)?.0 else { expect(false, "a long page is drawn"); continue }
+            print("long-\(name): \(made.width)x\(made.height)")
+            if wants("long-\(name)") { save(made, as: "long-\(name)") }
+        }
+        // Six to a screenful, all the way down.
+        let found = await PrivateDetails.find(.details, in: item.url)?.count ?? 0
+        expect(found == times * 6, "every address on a long page is found: \(found) of \(times * 6)")
+        store.remove([id], forGood: true)
     }
 
     private func drawWindows() async {

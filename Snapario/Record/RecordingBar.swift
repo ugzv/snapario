@@ -115,9 +115,9 @@ struct RecordingBarView: View {
     }
 }
 
-/// A red line round the picked place: dashed while it waits, solid while it records.
-final class RecordingOutline: NSWindow {
-    init(around area: CGRect, session: RecordingSession) {
+/// A line round a place on screen.
+final class PlaceOutline: NSWindow {
+    init(around area: CGRect, line: some View) {
         var frame = area.insetBy(dx: -3, dy: -3)
         // A whole screen's line is drawn just inside it, where it can be seen.
         if let screen = NSScreen.screens.first(where: { $0.frame.contains(CGPoint(x: area.midX, y: area.midY)) }) {
@@ -126,19 +126,20 @@ final class RecordingOutline: NSWindow {
         super.init(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
         makeOverlay()
         ignoresMouseEvents = true
-        let host = NSHostingView(rootView: OutlineView(session: session))
+        let host = NSHostingView(rootView: line)
         host.leaveWindowAlone()
         contentView = host
         setFrame(frame, display: false)
         orderFrontRegardless()
     }
+}
 
-    private struct OutlineView: View {
-        let session: RecordingSession
+/// The line round what is recorded: dashed while it waits, solid while it records.
+struct RecordingLine: View {
+    let session: RecordingSession
 
-        var body: some View {
-            RoundedRectangle(cornerRadius: 6)
-                .strokeBorder(.red, style: StrokeStyle(lineWidth: 2.5, dash: session.phase == .ready ? [8, 6] : []))
-        }
+    var body: some View {
+        RoundedRectangle(cornerRadius: 6)
+            .strokeBorder(.red, style: StrokeStyle(lineWidth: 2.5, dash: session.phase == .ready ? [8, 6] : []))
     }
 }

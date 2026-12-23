@@ -26,7 +26,7 @@ final class AreaCapture {
         }
     }
 
-    private let onCapture: (Capture) -> Void
+    private let onCapture: (Capture) -> UUID?
     private var frozen: FrozenScreens?
     /// The selection now waiting for the screens to be frozen, if one is.
     private var freezing: UUID?
@@ -46,8 +46,10 @@ final class AreaCapture {
     var onNoAccess: (() -> Void)?
     /// The recording being set up or made, if any.
     private(set) var session: RecordingSession?
+    /// What makes the last screenshot longer when its page is scrolled on.
+    private(set) var long: LongCapture?
     /// From the moment the screen freezes until the capture or recording is over.
-    var isBusy: Bool { session != nil || !panels.isEmpty || freezing != nil }
+    var isBusy: Bool { session != nil || !panels.isEmpty || freezing != nil || long?.isBusy == true }
     /// True while the selection being made is for a recording.
     private var selectingForRecording = false
     /// True when the selection being opened starts with the Mark button on.
@@ -57,7 +59,7 @@ final class AreaCapture {
 
     private static let log = Logger.snapario("capture")
 
-    init(onCapture: @escaping (Capture) -> Void) {
+    init(onCapture: @escaping (Capture) -> UUID?) {
         self.onCapture = onCapture
     }
 
@@ -65,6 +67,7 @@ final class AreaCapture {
     /// the look-up of what is on screen, so that is done by the time the capture needs it.
     private func ready() -> Bool {
         guard panels.isEmpty, freezing == nil else { return false }
+        long?.cancel()
         guard CGPreflightScreenCaptureAccess() else {
             Self.log.error("No Screen Recording access")
             onNoAccess?()
@@ -362,7 +365,11 @@ final class AreaCapture {
         let place = pick.place(on: screen)
         switch pick {
         case .area(let rect, let frame, _):
-            return await shooter.shot(of: rect, on: screen).map { Capture($0.isolated(frame), area: place, frame: frame) }
+            return await shooter.shot(of: rect, on: screen).map { {
+                var taken = Capture($0.isolated(frame), area: place, frame: frame)
+                taken.ground = $0.image
+                return taken
+            }($0) }
         case .window(let id, _):
             let windows = windowsOnScreen()
             if windows.contains(where: { $0.id == id && !$0.isOrdinary }) {
@@ -379,7 +386,25 @@ final class AreaCapture {
             last = (capture.windowID.map { .window($0, area) } ?? .area(screen.local(area), capture.frame), screen)
         }
         Self.log.notice("Captured \(capture.image.width)x\(capture.image.height)\(capture.windowID == nil ? "" : " (window)", privacy: .public) with \(capture.marks.count) marks")
-        onCapture(capture)
+        var shelved: UUID?
+        // Watching from here on, as saving the picture takes a moment and the hand may be quicker.
+        if let base = capture.windowID == nil ? capture.ground : capture.image { watch(capture, base: base) { shelved } }
+        shelved = onCapture(capture)
+    }
+
+    /// Lets the picture just taken grow if its page is scrolled on.
+    private func watch(_ capture: Capture, base: CGImage, shelved: @escaping () -> UUID?) {
+        guard LongCapture.fits(capture), let last else { return }
+        long = LongCapture(after: capture, base: base, source: { [shooter] in
+            switch last.pick {
+            case .area(let rect, _, _): await shooter.recordingSource(of: rect, on: last.screen)
+            case .window(let id, _): await shooter.recordingSource(ofWindow: id)
+            }
+        }, onDone: { [onCapture] made in
+            var longer = Capture(image: made.image, scale: capture.scale, area: capture.area, windowID: capture.windowID, source: capture.source)
+            longer.longer = .init(png: made.png, replaces: shelved(), small: made.small, place: made.place)
+            _ = onCapture(longer)
+        })
     }
 
     // MARK: Recording
