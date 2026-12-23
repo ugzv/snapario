@@ -46,9 +46,11 @@ struct CaptureIntake {
     }
 
     /// Adds a finished recording, its first picture flying into the shelf as a capture does.
-    func keep(_ recording: Recording) {
+    /// The task ends once it is on the shelf's list. Quitting before that would leave the file
+    /// without its app, and so without its privacy rules.
+    func keep(_ recording: Recording) -> Task<UUID, Never> {
         let folders = workingFolders(of: recording.window)
-        Task {
+        let added = Task {
             // Read before the item appears, so its cell never shows empty and then flies.
             let generator = AVAssetImageGenerator(asset: AVURLAsset(url: recording.file))
             let first = try? await generator.image(at: .zero).image
@@ -56,9 +58,14 @@ struct CaptureIntake {
             let flight = first.flatMap { CaptureFlight.lift($0, scale: CGFloat($0.width) / recording.area.width, area: recording.area) }
             let id = store.addRecording(recording)
             flight?.land(on: id, store: store, panel: panel)
+            return id
+        }
+        Task {
+            let id = await added.value
             await readPage(of: recording.window, into: id)
             await store.placeCaptured(id, windowTitle: recording.window?.title, folders: folders.value)
         }
+        return added
     }
 
     /// Asked at once, and off the main thread, where the picture is in flight.
@@ -66,10 +73,13 @@ struct CaptureIntake {
         Task.detached(priority: .userInitiated) { window.map(WorkingFolders.of) ?? [] }
     }
 
-    /// Fills in the page a browser's window showed. Only the front window's can be asked for.
+    /// Fills in the page a browser's window showed. Only the front window's can be asked for, and
+    /// only as it is now: after a switch to another tab or window the page stays unknown, which
+    /// has every site's privacy rule apply.
     private func readPage(of window: CapturedWindow?, into id: UUID) async {
         guard let window, window.isFrontWindow, let browser = window.bundleID,
-              let page = await Browser.page(bundleID: browser, includeTitle: true), let site = page.url.siteName
+              let page = await Browser.page(bundleID: browser, includeTitle: true), let site = page.url.siteName,
+              let now = WindowProbe.window(id: window.id), now.isFrontWindow, Naming.isSamePage(window.title, now.title)
         else { return }
         store.update(id) {
             $0.sourceHost = site

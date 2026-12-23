@@ -39,6 +39,16 @@ public enum Naming {
         return kept.isEmpty ? app.flatMap { $0.isEmpty ? nil : $0 } : kept
     }
 
+    /// True when a window's titles, read moments apart, are of one page. The same page may count
+    /// something in its title or add a word to it; another page has another one.
+    public static func isSamePage(_ before: String?, _ after: String?) -> Bool {
+        func words(_ title: String?) -> String {
+            " " + (title ?? "").lowercased().split { !$0.isLetter }.joined(separator: " ") + " "
+        }
+        let before = words(before), after = words(after), none = words(nil)
+        return before == after || before != none && after != none && (before.contains(after) || after.contains(before))
+    }
+
     /// True when a title gives no more than the app does: none, the app's name alone, or one
     /// cut short.
     public static func saysLittle(_ title: String?, app: String?) -> Bool {

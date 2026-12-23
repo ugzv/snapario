@@ -19,6 +19,7 @@ extension SelfCheck {
         await checkStyles()
         await checkTwins()
         await checkCovers()
+        await checkUnsaved()
         checkEditorTools()
         checkEditorLifetime()
         await checkProjects()
@@ -48,7 +49,7 @@ extension SelfCheck {
         guard let image = NSBitmapImageRep(data: Self.picture(wide: false))?.cgImage else {
             return expect(false, "naming fixture renders")
         }
-        let window = CapturedWindow(pid: 1, appName: "Warp", bundleID: "dev.warp.Warp-Stable", title: "✳ build-server", isFrontWindow: true)
+        let window = CapturedWindow(id: 1, pid: 1, appName: "Warp", bundleID: "dev.warp.Warp-Stable", title: "✳ build-server", isFrontWindow: true)
         func capture() -> ShelfItem? {
             let area = CGRect(x: 0, y: 0, width: image.width, height: image.height)
             // A batch leaves the clipboard alone.
@@ -553,12 +554,12 @@ extension SelfCheck {
         model.click(at: bare, in: size)
         model.undo()
         expect(model.markers.count == count + 1 && model.editing == nil, "Undo takes back an arrow just placed")
-        model.tool = .hide
         let numbered = model.showsNumbers, marks = model.markers
         model.toggleNumbers()
         model.undo()
         expect(model.showsNumbers == numbered && model.markers == marks && store.item(model.item.id)?.numbering == model.numbering,
                "Undo takes back Numbers, not the mark before it")
+        model.tool = .hide
         model.click(at: point, in: size)
         expect(model.hidden.covered.count == hidden.covered.count + 1, "Clicking a thing with Hide covers it")
         model.hidden = hidden
@@ -639,7 +640,6 @@ extension SelfCheck {
         expect(store.item(id)?.searched == .details && store.item(id)?.hidden == [drawn],
                "the next search makes up for it, and what it no longer finds goes")
         store.remove([id])
-    }
 
         // The picture as it was taken stayed on the clipboard after its covered copy failed.
         guard let bare = store.addCapture(Capture(image: image, scale: 1, area: .zero, windowID: nil, marks: []), window: nil, hold: false),
@@ -670,6 +670,7 @@ extension SelfCheck {
         expect(onDisk() != "Unsaved 2" && store.saveUnsaved() && onDisk() == "Unsaved 2", "it is saved once it can be")
         store.onUnsaved = onUnsaved
         store.record(id) { $0.project = project }
+    }
 
     func checkProjects() async {
         let files = FileManager.default

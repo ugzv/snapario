@@ -58,12 +58,14 @@ enum ShelfDisk {
         sitesFile.read().flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
     }
 
-    static func save(sites: [String: String]) { write(sites, to: &sitesFile) }
-    static func save(_ items: [ShelfItem]) { write(items, to: &itemsFile) }
-    static func save(_ rules: [HideRule]) { write(rules, to: &rulesFile) }
+    // Each is false when the list was not saved, such as on a full disk.
+    static func save(sites: [String: String]) -> Bool { write(sites, to: &sitesFile) }
+    static func save(_ items: [ShelfItem]) -> Bool { write(items, to: &itemsFile) }
+    static func save(_ rules: [HideRule]) -> Bool { write(rules, to: &rulesFile) }
 
-    private static func write(_ list: some Encodable, to file: inout SavedFile) {
-        if let data = try? JSONEncoder().encode(list) { file.write(data) }
+    private static func write(_ list: some Encodable, to file: inout SavedFile) -> Bool {
+        guard let data = try? JSONEncoder().encode(list) else { return false }
+        return file.write(data)
     }
 
     /// Returns true when part of a list could not be read. One that could not be opened cannot be

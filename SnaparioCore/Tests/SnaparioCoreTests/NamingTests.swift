@@ -81,3 +81,12 @@ func fileName(title: String, expected: String) {
     #expect(!Naming.isNumbered("Claude pricing", from: "Claude"))
     #expect(!Naming.isNumbered("Claude 3b", from: "Claude"))
 }
+
+/// A picture got the site of the tab switched to right after it was taken.
+@Test(arguments: [
+    ("(2) Inbox – Mail", "(3) Inbox – Mail", true), ("Song", "▶ Song – Player", true), (nil, nil, true),
+    ("Pricing – Acme", "Accounts – Bank", false), ("Pricing – Acme", nil, false), ("Fox news", "X", false),
+] as [(String?, String?, Bool)])
+func aTitleTellsASwitchedTab(before: String?, after: String?, same: Bool) {
+    #expect(Naming.isSamePage(before, after) == same && Naming.isSamePage(after, before) == same)
+}

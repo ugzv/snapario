@@ -63,6 +63,12 @@ final class ShelfStore {
     /// Called to capture once more the place a capture on the shelf shows.
     @ObservationIgnored var onCaptureAgain: ((ShelfItem) -> Void)?
 
+    /// Called when changes could not be saved, so the shelf can come up and say so.
+    @ObservationIgnored var onUnsaved: (() -> Void)?
+    /// The lists that are newer here than on disk, and the task that keeps trying to save them.
+    @ObservationIgnored private var unsaved: Set<SavedList> = []
+    @ObservationIgnored private var savingAgain: Task<Void, Never>?
+
     // Kept here for the extensions, which cannot hold state of their own.
     @ObservationIgnored let exports = ShelfExports()
     @ObservationIgnored let clipboard = OwnClipboard()
@@ -241,7 +247,7 @@ final class ShelfStore {
     /// item, that item is hidden right away.
     func setRule(_ level: PrivacyLevel, on: Bool, for source: HideRule.Source, named name: String, applyingTo id: UUID? = nil) {
         hideRules = hideRules.setting(level, on: on, for: source, named: name)
-        ShelfDisk.save(hideRules)
+        save(.rules)
         guard on, let id, let item = self.item(id) else { return }
         update(id) { $0.guarded = true }
         if item.privacyStep(level) != .show { togglePrivateDetails(in: id, level) }
@@ -251,7 +257,7 @@ final class ShelfStore {
     /// Items from the site that are in no project move there at once.
     func alwaysPlace(site host: String, in project: String?) {
         sites[host.lowercased()] = project
-        ShelfDisk.save(sites: sites)
+        save(.sites)
         guard let project else { return }
         let unplaced = items.filter { $0.sourceHost?.lowercased() == host.lowercased() && $0.project == nil && $0.projectFrom != .hand }
         move(unplaced.map(\.id), to: project)
@@ -325,5 +331,36 @@ final class ShelfStore {
         }
     }
 
-    private func save() { ShelfDisk.save(items) }
+    // MARK: Saving
+
+    enum SavedList { case items, rules, sites }
+
+    /// Saves a list. One that cannot be saved is told once, and tried again until it is.
+    private func save(_ list: SavedList = .items) {
+        guard !write(list) else { return }
+        guard savingAgain == nil else { return }
+        onUnsaved?()
+        show(toast: "Couldn’t save your changes. Check your disk space. Snapario keeps trying.")
+        savingAgain = Task {
+            while !saveUnsaved() { try? await Task.sleep(for: .seconds(10)) }
+            savingAgain = nil
+            show(toast: "Your changes are saved.")
+        }
+    }
+
+    private func write(_ list: SavedList) -> Bool {
+        let saved = switch list {
+        case .items: ShelfDisk.save(items)
+        case .rules: ShelfDisk.save(hideRules)
+        case .sites: ShelfDisk.save(sites: sites)
+        }
+        if saved { unsaved.remove(list) } else { unsaved.insert(list) }
+        return saved
+    }
+
+    /// Tries once more to save what could not be saved. False while something still cannot.
+    func saveUnsaved() -> Bool {
+        for list in unsaved { _ = write(list) }
+        return unsaved.isEmpty
+    }
 }

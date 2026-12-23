@@ -7,6 +7,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let store = ShelfStore()
     private(set) var panel: ShelfPanel?
     private(set) var capture: AreaCapture?
+    /// The last recording, on its way to the shelf's list.
+    private var addingRecording: Task<UUID, Never>?
     private(set) var timeout: ShelfTimeout?
     private var menuBarIcon: MenuBarIcon?
     private var clipboard: ClipboardWatcher?
@@ -64,7 +66,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let intake = CaptureIntake(store: store, panel: panel)
         let capture = AreaCapture { intake.keep($0) }
         capture.onRecordingChange = { [weak self] in self?.menuBarIcon?.recordingChanged() }
-        capture.onRecorded = { intake.keep($0) }
+        capture.onRecorded = { [weak self] in self?.addingRecording = intake.keep($0) }
+        store.onUnsaved = {
+            panel.show()
+            timeout.hide(after: ShelfTimeout.unused)
+        }
         capture.onRecordingFailed = { [store] in
             NSSound.beep()
             panel.show()
@@ -162,14 +168,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         store.stopWatchingPaste()
-        guard let capture, let session = capture.session, session.phase != .ready else { return .terminateNow }
+        let session = capture?.session.flatMap { $0.phase == .ready ? nil : $0 }
+        guard session != nil || addingRecording != nil || !store.saveUnsaved() else { return .terminateNow }
         // The file is only whole once the recording has been stopped and saved.
         Task {
-            await session.finish(keeping: true)
-            while capture.session != nil { try? await Task.sleep(for: .milliseconds(100)) }
-            NSApp.reply(toApplicationShouldTerminate: true)
+            if let session {
+                await session.finish(keeping: true)
+                while capture?.session != nil { try? await Task.sleep(for: .milliseconds(100)) }
+            }
+            _ = await addingRecording?.value
+            NSApp.reply(toApplicationShouldTerminate: store.saveUnsaved() || quitsUnsaved())
         }
         return .terminateLater
+    }
+
+    /// Asks before what could not be saved is lost.
+    private func quitsUnsaved() -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Your latest changes aren’t saved"
+        alert.informativeText = "Snapario can’t write to your disk. If you quit now, new captures, notes and hidden areas may be lost. Free up some space, then quit again."
+        alert.addButton(withTitle: "Keep Open")
+        alert.addButton(withTitle: "Quit Anyway").hasDestructiveAction = true
+        NSApp.activate()
+        return alert.runModal() == .alertSecondButtonReturn
     }
 
     // MARK: Commands

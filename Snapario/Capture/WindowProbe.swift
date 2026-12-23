@@ -2,6 +2,7 @@ import AppKit
 
 /// What sits under a captured area.
 nonisolated struct CapturedWindow: Sendable {
+    var id: CGWindowID
     var pid: pid_t
     var appName: String?
     var bundleID: String?
@@ -109,6 +110,7 @@ enum WindowProbe {
         let app = NSRunningApplication(processIdentifier: window.pid)
         let appName = app?.localizedName ?? window.ownerName
         return CapturedWindow(
+            id: window.id,
             pid: window.pid,
             appName: appName,
             bundleID: app?.bundleIdentifier,
