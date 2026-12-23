@@ -41,6 +41,11 @@ static class Setting
     public const string LastUpdateCheck = "lastUpdateCheck";
     /// <summary>The version to announce once it runs. See Updater.</summary>
     public const string UpdateNews = "updateNews";
+    // See UsageCount. The days are DailyCount's.
+    public const string CountCopies = "countCopies";
+    public const string CountTold = "countTold";
+    public const string CountFirstDay = "countFirstDay";
+    public const string CountLastDay = "countLastDay";
 
     static readonly SettingsFile file = new(Folders.Data);
     static JsonObject values => file.Values;

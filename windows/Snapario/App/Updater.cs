@@ -32,7 +32,9 @@ static class Updater
 
     /// <summary>This version, while it came in as an update and its notes were neither opened nor dismissed.</summary>
     public static string? News { get; private set; } =
-        Setting.Get<string>(Setting.UpdateNews) is string news && news == manager.CurrentVersion?.ToString() ? news : null;
+        Setting.Get<string>(Setting.UpdateNews) is string news && news == Version ? news : null;
+
+    public static string? Version => manager.CurrentVersion?.ToString();
 
     public static DateTimeOffset? LastCheck => Setting.Get<DateTimeOffset?>(Setting.LastUpdateCheck);
 
@@ -85,7 +87,7 @@ static class Updater
     public static void OpenNotes()
     {
         DismissNews();
-        Shelf.ItemMenu.Launch($"https://snapario.com/release-notes?platform=windows#v{manager.CurrentVersion}");
+        Shelf.ItemMenu.Launch($"https://snapario.com/release-notes?platform=windows#v{Version}");
     }
 
     public static void DismissNews()

@@ -146,6 +146,8 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .prose h2 { font-size: 26px; letter-spacing: -0.015em; line-height: 1.1; margin-top: 44px; }
 .prose p { margin-top: 14px; color: var(--muted); }
 .prose p.lead { font-size: 21px; color: var(--ink); margin-top: 22px; }
+.prose ul { list-style: disc; margin-top: 14px; padding-left: 22px; color: var(--muted); }
+.prose li { margin-top: 6px; }
 .prose code { background: var(--soft); padding: 2px 6px; border-radius: 6px; }
 .prose .fine { margin-top: 44px; }
 

@@ -385,6 +385,7 @@ sealed class ShelfPanel
         // One opened by hand keeps its long wait when it only changes displays.
         OpenedByHand = byHand || (IsShown && OpenedByHand);
         IsShown = true;
+        UsageCount.Shown();
         IsFading = false;
         handMoveFrom = null;
         motion?.Cancel();

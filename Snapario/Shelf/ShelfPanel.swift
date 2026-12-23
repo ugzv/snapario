@@ -184,6 +184,7 @@ final class ShelfPanel: NSPanel {
         // One opened by hand keeps its long wait when it only changes screens.
         openedByHand = asked || (isShown && openedByHand)
         isShown = true
+        UsageCount.shared.shown()
         isFading = false
         handMoveFrom = nil
         alphaValue = 0

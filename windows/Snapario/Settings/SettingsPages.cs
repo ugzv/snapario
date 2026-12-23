@@ -435,6 +435,12 @@ static class SettingsPages
         sites.Add(Form.SettingSwitch(Setting.SiteIcons, "Download website icons",
             "Snapario may contact sites you capture. Turn this off to use only icons already on your PC."));
         page.Add(sites.Root);
+
+        var usage = new Section("Usage");
+        usage.Add(Form.SettingSwitch(Setting.CountCopies, "Count this PC",
+            "Once a day Snapario tells snapario.com its version, your Windows version and chip, and roughly how long you’ve had it. No ID, and nothing about you or your captures."));
+        usage.AddNote("See what is counted at snapario.com/privacy.");
+        page.Add(usage.Root);
         return page;
     }
 

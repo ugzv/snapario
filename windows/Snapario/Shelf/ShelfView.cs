@@ -218,7 +218,8 @@ sealed class ShelfView
 
         var related = project is null && store.Selected.Count == 0 ? store.TaskSuggestion(now) : null;
         Slot(taskSlot, related is null ? "" : "task " + string.Join(",", related.Select(r => r.Id)), () => TaskBar(related!));
-        Slot(newsSlot, Updater.News is null ? "" : $"news {layout.Small}", () => NewsBar(Updater.News!));
+        if (UsageCount.Asks) Slot(newsSlot, $"count {layout.Small}", CountBar);
+        else Slot(newsSlot, Updater.News is null ? "" : $"news {layout.Small}", () => NewsBar(Updater.News!));
         Slot(projectSlot, projects.Count == 0 ? "" : "projects", () => projectBar);
         if (projects.Count != 0) projectBar.Update(projects, project, layout.Small);
 
@@ -377,6 +378,23 @@ sealed class ShelfView
             Updater.DismissNews();
             Invalidate();
         });
+    }
+
+    /// <summary>Said once to people who had Snapario before it counted its users.</summary>
+    Grid CountBar()
+    {
+        void Answer()
+        {
+            UsageCount.Answered();
+            Invalidate();
+        }
+        var open = Chrome.Pill(Ui.Labelled(ShelfGlyphs.Person, layout.Small ? "Users counted" : "Snapario now counts its users"), () =>
+        {
+            Answer();
+            Settings.SettingsWindow.ShowPrivacy();
+        });
+        ToolTipService.SetToolTip(open, "Without an ID, and nothing about your captures. See or turn it off in Settings › Privacy.");
+        return Offer(open, Answer);
     }
 
     /// <summary>Something to take up on the left, and the button that turns it down.</summary>

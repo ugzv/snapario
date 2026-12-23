@@ -41,6 +41,7 @@ static class SetupView
         startup.Add(SettingsPages.LoginRow());
         startup.AddNote("Snapario also adds Windows screenshots, copied images and downloads to your shelf. " +
             "Choose what to include in Settings › Shelf.");
+        startup.AddNote("Snapario counts how many PCs it runs on, without an ID. To leave yours out, go to Settings › Privacy.");
         body.Children.Add(startup.Root);
         root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
 

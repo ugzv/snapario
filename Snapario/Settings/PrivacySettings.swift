@@ -4,6 +4,7 @@ import SwiftUI
 struct PrivacySettings: View {
     let store: ShelfStore
     @AppStorage(Setting.siteIcons) private var siteIcons = true
+    @AppStorage(UsageCount.isOnKey) private var counted = true
     @State private var pendingRemoval: HideRule?
 
     var body: some View {
@@ -52,6 +53,13 @@ struct PrivacySettings: View {
                 Text("Snapario may contact sites you capture. Turn this off to use only icons already on your Mac.")
             }
             .onChange(of: siteIcons) { if !siteIcons { Favicons.shared.stopDownloads() } }
+        }
+
+        Section("Usage") {
+            Toggle(isOn: $counted) {
+                Text("Count this Mac")
+                Text("Once a day Snapario tells snapario.com its version, your macOS version and chip, and roughly how long you’ve had it. No ID, and nothing about you or your captures. [What is counted](https://snapario.com/privacy#count)")
+            }
         }
     }
 }

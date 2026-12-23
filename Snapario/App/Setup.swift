@@ -20,6 +20,8 @@ extension AppDelegate {
         if welcome { defaults.set("open", forKey: Setting.setup) }
         Windows.shared.show(title: "Set Up Snapario", showsTitle: false, size: SetupView.size, id: Windows.setupID, onClose: { [weak self] in
             UserDefaults.standard.set("done", forKey: Setting.setup)
+            // The window said so.
+            if welcome { UsageCount.shared.answered() }
             self?.updateSources()
         }) { window in
             SetupView(welcome: welcome) { [weak self] capture in
@@ -85,7 +87,7 @@ struct SetupView: View {
                 Section {
                     LoginToggle()
                 } footer: {
-                    Text("Your Mac’s screenshots and downloads join the shelf too, so macOS may ask about your Desktop and Downloads.")
+                    Text("Your Mac’s screenshots and downloads join the shelf too, so macOS may ask about your Desktop and Downloads.\n\nSnapario counts how many Macs it runs on, without an ID. To leave yours out, go to Settings → Privacy.")
                 }
             }
             .formStyle(.grouped)

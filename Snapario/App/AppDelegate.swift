@@ -27,7 +27,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self.panel?.hide()
                 capture.toggleRecording()
             },
-            more: { [weak self] in self?.menuFromShelf() })
+            more: { [weak self] in self?.menuFromShelf() },
+            privacy: { [weak self] in self?.showSettings(.privacy) })
         let view = ShelfView(store: store, layout: layout, actions: actions) { [weak self] in self?.panel?.hide() } onPointedAt: { [weak self] in
             self?.timeout?.restart()
         } onScrolling: { [weak self] in
@@ -112,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Not in the middle of a capture or an edit.
         Updater.start { [weak self] in self?.capture?.isBusy == true || Windows.shared.hasOpen }
+        UsageCount.shared.start()
 
         #if DEBUG
         if SelfCheck.isOn {

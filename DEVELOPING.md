@@ -98,8 +98,10 @@ Write the [release notes](site/release-notes.html) once, on the website. Add the
 
 `Tools/install.sh` gives the build a number that counts as newer than the released copy, so it isn't replaced by an update.
 
-Cloudflare Pages serves `site/`. The redirects in `functions/` send visitors to `snapario.com`. Deploy the committed website with `Tools/deploy-site.py`. It adds a content hash to each asset URL: deploying with Wrangler alone can leave returning visitors with old styles and scripts.
+Cloudflare Pages serves `site/`. The redirects in `functions/` send visitors to `snapario.com`. `wrangler.toml` holds the project’s settings. Deploy the committed website with `Tools/deploy-site.py`. It adds a content hash to each asset URL: deploying with Wrangler alone can leave returning visitors with old styles and scripts.
 
 The browser picks the installer in `site/downloads.js`. Run `node --test Tools/downloads.test.mjs` to check the choices. The version shown on the page comes from `functions/release.js`, which caches the latest GitHub tag for five minutes. Downloads always go straight to GitHub’s latest release.
+
+Copies in use are counted without an ID. Once a day `UsageCount` in each app posts what `DailyCount` works out to `functions/count.js`, which adds it to a total in the D1 database of `Tools/usage.sql`. `Tools/usage.py` shows the totals. A copy sends nothing before it has said so on screen. What is sent must match [the privacy page](site/privacy.html).
 
 `swift Tools/RenderIcon.swift` draws the app icon, menu bar glyph, logo and site artwork again, with Fredoka from `Tools/Fonts`.

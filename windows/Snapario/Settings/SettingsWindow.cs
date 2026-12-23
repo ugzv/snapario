@@ -54,11 +54,18 @@ static class SettingsWindow
     public static void CheckForUpdates()
     {
         _ = Updater.Check();
+        Show(Tab.General);
+    }
+
+    public static void ShowPrivacy() => Show(Tab.Privacy);
+
+    static void Show(Tab tab)
+    {
         Show();
         // A default being styled keeps its draft: the page is there after it.
         if (settings?.Content is not NavigationView { IsPaneVisible: true } nav) return;
-        nav.SelectedItem = nav.MenuItems[0];
-        nav.Content = Build(Tab.General);
+        nav.SelectedItem = nav.MenuItems.OfType<NavigationViewItem>().First(item => item.Tag is Tab own && own == tab);
+        nav.Content = Build(tab);
     }
 
     /// <summary>
@@ -104,6 +111,8 @@ static class SettingsWindow
             HotKeys.Shared.StopListening();
             setup = null;
             Setting.Set(Setting.Setup, "done");
+            // The window said so.
+            UsageCount.Answered();
             App.Current?.UpdateSources();
         };
         window.Activate();

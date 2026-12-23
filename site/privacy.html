@@ -52,7 +52,7 @@
 <main id="main" class="page">
   <article class="wrap prose">
     <h1>Privacy</h1>
-    <p class="lead">Snapario saves screenshots and recordings on your computer. You don’t need an account. Snapario sends no usage data or error reports.</p>
+    <p class="lead">Snapario saves screenshots and recordings on your computer. You don’t need an account. Snapario counts how many computers it runs on, without an ID. It sends no error reports and nothing about what you capture.</p>
 
     <h2>What’s on the shelf</h2>
     <p>Snapario keeps its captures, notes and shelf list in Application Support on Mac or <code>%LocalAppData%\Snapario\Data</code> on Windows. It also saves a PNG when you copy an image on its own. Downloads and other files you add stay in their original folders. Choose what to collect in <strong>Settings&nbsp;→&nbsp;Shelf</strong>.</p>
@@ -62,6 +62,17 @@
     <p>Snapario looks for a website’s icon on your computer first. If it can’t find one, it may request the icon, load the site’s home page and follow an icon link to another host. Each host can see your IP address. These requests don’t include your screenshot.</p>
     <p>To use only local and cached icons, turn off <strong>Download website icons</strong> in <strong>Settings&nbsp;→&nbsp;Privacy</strong>.</p>
     <p>Once a day Snapario asks GitHub whether there is a new version, and downloads it if there is. GitHub can see your IP address. The request says nothing else about you or your computer. To stop it, turn off <strong>Update automatically</strong> in <strong>Settings&nbsp;→&nbsp;General</strong>.</p>
+
+    <h2 id="count">How users are counted</h2>
+    <p>Once a day Snapario tells snapario.com that it is in use, so we know how many people have it and which versions to look after. It sends:</p>
+    <ul>
+      <li>its version, and whether it runs on Mac or Windows</li>
+      <li>the version of macOS or Windows, and the kind of chip</li>
+      <li>whether this is its first day in use this week or month</li>
+      <li>roughly how long it has been in use: new, under a week, a month or three months, or longer</li>
+    </ul>
+    <p>There is no ID, and nothing about you, your captures or what you do in Snapario. The server adds the country, which it takes from your IP address, and keeps only daily totals. It doesn’t store the address or the time of day.</p>
+    <p>Snapario tells you about this before the first count. To leave your computer out, turn off <strong>Count this Mac</strong> or <strong>Count this PC</strong> in <strong>Settings&nbsp;→&nbsp;Privacy</strong>. The code is public: <a href="https://github.com/ugzv/snapario/blob/main/functions/count.js">what the server keeps</a>.</p>
 
     <h2>What you share</h2>
     <p>Snapario normally copies a new screenshot or recording to the clipboard, where other apps can read it. Screenshots you drag from the shelf can include notes and an info strip with the title, page, project and time. Double-click a picture to see it as others will.</p>
@@ -77,7 +88,7 @@
     <p>snapario.com uses no cookies or analytics. The host receives your IP address and other request details to serve the page.</p>
     <p><a href="https://github.com/ugzv/snapario">Read the source on GitHub</a> or <a href="https://github.com/ugzv/snapario/issues">report a problem</a>.</p>
 
-    <p class="fine">Last updated 15 December 2026.</p>
+    <p class="fine">Last updated 23 December 2026.</p>
   </article>
 </main>
 

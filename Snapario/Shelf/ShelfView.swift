@@ -7,6 +7,8 @@ struct ShelfActions {
     var record: () -> Void
     /// Opens the menu bar icon's menu.
     var more: () -> Void
+    /// Opens the privacy settings.
+    var privacy: () -> Void = {}
 }
 
 struct ShelfView: View {
@@ -48,24 +50,15 @@ struct ShelfView: View {
                 header
                 if chosen == nil, store.selected.isEmpty,
                    let related = store.taskSuggestion(now: timeline.date) {
-                    HStack(spacing: 6) {
-                        Button {
-                            // Inspect the exact images before grouping or dragging them.
-                            store.selected = related.map(\.id)
-                            store.prepareExports(for: related)
-                            store.dismissTask()
-                        } label: {
-                            Label("Review \(related.count) related captures", systemImage: "square.stack")
-                                .minimumScaleFactor(0.82)
-                        }
-                        .buttonStyle(.pill)
-                        .help(related.compactMap { $0.sourceApp }.joined(separator: " · "))
-                        Spacer(minLength: 0)
-                        ShelfButton(title: "Dismiss", symbol: "xmark", action: store.dismissTask)
-                    }
-                    .padding(.horizontal, ShelfLayout.inset).padding(.bottom, 6)
+                    offer("Review \(related.count) related captures", symbol: "square.stack",
+                          help: related.compactMap { $0.sourceApp }.joined(separator: " · "), take: {
+                              // Inspect the exact images before grouping or dragging them.
+                              store.selected = related.map(\.id)
+                              store.prepareExports(for: related)
+                              store.dismissTask()
+                          }, turnDown: store.dismissTask)
                 }
-                if let version = Updater.state.news { news(of: version) }
+                if UsageCount.shared.asks { counting } else if let version = Updater.state.news { news(of: version) }
                 if !projects.isEmpty {
                     ProjectBar(projects: projects, chosen: $project, narrow: layout.small, joined: store.joined)
                 }
@@ -165,14 +158,28 @@ struct ShelfView: View {
 
     /// An update goes in where nobody sees it, so the shelf says so once, until it is answered.
     private func news(of version: String) -> some View {
+        offer(layout.small ? "What’s new" : "What’s new in \(version)", symbol: "sparkles",
+              help: "Snapario was updated to \(version). Open the release notes.", take: Updater.openNotes, turnDown: Updater.dismissNews)
+    }
+
+    /// Said once to people who had Snapario before it counted its users.
+    private var counting: some View {
+        offer(layout.small ? "Users counted" : "Snapario now counts its users", symbol: "person.2",
+              help: "Without an ID, and nothing about your captures. See or turn it off in Settings → Privacy.",
+              take: {
+                  UsageCount.shared.answered()
+                  actions.privacy()
+              }, turnDown: UsageCount.shared.answered)
+    }
+
+    /// Something to take up on the left, and the button that turns it down.
+    private func offer(_ title: String, symbol: String, help: String, take: @escaping () -> Void, turnDown: @escaping () -> Void) -> some View {
         HStack(spacing: 6) {
-            Button(action: Updater.openNotes) {
-                Label(layout.small ? "What’s new" : "What’s new in \(version)", systemImage: "sparkles")
-            }
-            .buttonStyle(.pill)
-            .help("Snapario was updated to \(version). Open the release notes.")
+            Button(action: take) { Label(title, systemImage: symbol).minimumScaleFactor(0.82) }
+                .buttonStyle(.pill)
+                .help(help)
             Spacer(minLength: 0)
-            ShelfButton(title: "Dismiss", symbol: "xmark", action: Updater.dismissNews)
+            ShelfButton(title: "Dismiss", symbol: "xmark", action: turnDown)
         }
         .padding(.horizontal, ShelfLayout.inset).padding(.bottom, 6)
     }

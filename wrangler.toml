@@ -1,0 +1,9 @@
+# The Cloudflare Pages project behind snapario.com. Deploy with Tools/deploy-site.py.
+name = "snapario"
+compatibility_date = "2026-12-11"
+pages_build_output_dir = "site"
+
+[[d1_databases]]
+binding = "COUNTS"
+database_name = "snapario-counts"
+database_id = "b50aa0c1-f064-44d1-b93c-f63c5d591085"

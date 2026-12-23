@@ -1,11 +1,9 @@
 import SwiftUI
 
 extension AppDelegate {
-    func showSettings() {
+    func showSettings(_ page: SettingsView.Page = .general) {
         Windows.shared.show(title: "Settings", size: CGSize(width: 764, height: 664), id: Windows.settingsID) { _ in
-            SettingsView(store: store) { [weak self] in
-                self?.updateSources()
-            }
+            SettingsView(store: store, updateSources: { [weak self] in self?.updateSources() }, page: page)
         }
     }
 }

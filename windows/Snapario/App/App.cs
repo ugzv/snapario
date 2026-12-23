@@ -156,6 +156,7 @@ public partial class App : Application, IXamlMetadataProvider
 
         // Not in the middle of a capture or an edit, nor while changes are not saved.
         Updater.Start(() => Capture.IsBusy || MarkerEditor.HasOpen || !Store.SaveUnsaved());
+        UsageCount.Start();
     }
 
     void CleanCopies()
