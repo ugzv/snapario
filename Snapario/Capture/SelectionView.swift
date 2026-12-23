@@ -438,6 +438,8 @@ final class SelectionView: NSView {
     override func mouseDown(with event: NSEvent) {
         state.optionHeld = event.modifierFlags.contains(.option)
         if state.marking != nil {
+            // A second box round the same thing is felt like the first.
+            feel.startAgain()
             marking?.pressed(at: place(of: event), time: event.timestamp, snapping: snaps(event))
             return
         }

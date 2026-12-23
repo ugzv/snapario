@@ -1,8 +1,14 @@
 import AppKit
 import SnaparioCore
 
-/// Taps the trackpad, when `Feel` says something picked is to be felt.
+/// Taps the trackpad. A tap says Snapario did something for the hand on it, never only that the
+/// hand moved. While something is picked `Feel` decides; after that, a capture is felt as it
+/// lands on the shelf, and a drag as it turns into the finished picture and as an app takes it.
 enum Trackpad {
+    private static var last = -TimeInterval.infinity
+    /// A landing this soon after another tap would blur into it.
+    private static let apart = 0.3
+
     #if DEBUG
     /// What a check would have felt. It presses and drags with nobody's hand on it, so its taps
     /// are written down and the trackpad stays still.
@@ -26,8 +32,23 @@ enum Trackpad {
         }
     }
 
+    /// A capture has come down into its place. Not felt once the next one is being picked, where
+    /// a tap means something was found.
+    static func landed() {
+        guard ProcessInfo.processInfo.systemUptime - last >= apart,
+              !NSApp.windows.contains(where: { $0 is SelectionPanel && $0.isVisible && !$0.ignoresMouseEvents }) else { return }
+        tap(.alignment)
+    }
+
+    /// The thumbnail being dragged has become the picture as it will be sent.
+    static func dressed() { tap(.levelChange) }
+
+    /// Another app has taken what was dropped on it.
+    static func delivered() { tap(.generic) }
+
     private static func tap(_ pattern: NSHapticFeedbackManager.FeedbackPattern) {
         guard isOn else { return }
+        last = ProcessInfo.processInfo.systemUptime
         #if DEBUG
         if SelfCheck.isOn { return felt.append(pattern) }
         #endif

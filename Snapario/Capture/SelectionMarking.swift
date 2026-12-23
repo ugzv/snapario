@@ -120,6 +120,11 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         let glides = box?.held != before && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         withAnimation(glides ? .snappy(duration: 0.16) : nil) { state.marking?.draft = drawn }
         state.marking?.hover = nil
+        feel(drawn, caught: before)
+    }
+
+    /// Says so when a box has just caught on something.
+    private func feel(_ drawn: SelectionState.Mark, caught before: CGRect?) {
         if let now = box?.held, now != before, drawn.style == .outline || drawn.style == .highlight { onFound?(now) }
     }
 
@@ -133,8 +138,10 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         self.held = nil
         if let held, held.moved { return settle(held.index, from: held.was) }
         // Quickly drawn boxes are let go before they have settled.
+        let caught = box?.held
         box?.rest(at: point, in: targets, window: marking.rect, snapping: snapping)
         if held == nil, let drawn = drawn(from: press, to: point, snapping: snapping) {
+            feel(drawn, caught: caught)
             add(drawn)
         } else if let index = mark(at: press) {
             edit(index)

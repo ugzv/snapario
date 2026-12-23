@@ -276,6 +276,22 @@ extension SelfCheck {
         press(moving, CGPoint(x: 600, y: 400), to: CGPoint(x: 700, y: 450))
         expect(moving.state.marking?.marks.last?.rect == CGRect(x: 500, y: 300, width: 200, height: 150), "a drag from a box's corner changes its size")
 
+        defaults.set(Marker.Style.outline.rawValue, forKey: Setting.markStyle)
+        let (boxing, _) = open()
+        boxing.state.markChosen = true
+        press(boxing, middle)
+        var taps: [Int] = []
+        for _ in 1...2 {
+            // Two taps closer than this are one.
+            try? await Task.sleep(for: .milliseconds(150))
+            Trackpad.felt = []
+            press(boxing, CGPoint(x: button.minX - 6, y: button.minY - 6), to: CGPoint(x: button.maxX + 6, y: button.maxY + 6))
+            taps.append(Trackpad.felt.count)
+            boxing.keyDown(with: key("z", 6, .command))
+        }
+        expect(taps == [1, 1], "a box that catches on a thing is felt once, and again when it is drawn again: \(taps)")
+        defaults.set(Marker.Style.arrow.rawValue, forKey: Setting.markStyle)
+
         let (quick, _) = open()
         press(quick, middle, .option)
         expect(quick.state.marking?.rect == bounds && quick.state.marking?.marks.map(\.rect) == [button], "Option-click still takes the window and marks the thing")

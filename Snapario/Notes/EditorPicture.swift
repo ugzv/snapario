@@ -27,6 +27,7 @@ struct EditorPicture: View {
     /// The box being drawn, and its wait for the hand to stop.
     @State private var box: SmartSelect.BoxDrag?
     @State private var resting: Task<Void, Never>?
+    @State private var feel = Feel()
     /// The mark taken hold of by its line, as it was, and by what.
     @State private var held: (marker: Marker, grip: Marker.Grip)?
     /// What a click would do where the pointer is.
@@ -179,6 +180,7 @@ struct EditorPicture: View {
     private func forget() {
         resting?.cancel()
         (draft, drawn, click, box, held) = (nil, nil, .nothing, nil, nil)
+        feel.startAgain()
     }
 
     /// The box under the hand, which goes to the thing it is drawn round once the hand slows
@@ -203,6 +205,10 @@ struct EditorPicture: View {
     }
 
     private func show(_ next: SmartSelect.BoxDrag) {
+        // One too thin to be a box is a click.
+        if let now = next.held, now != box?.held, next.rect.width > 4, next.rect.height > 4 {
+            Trackpad.tap(on: now, for: .found, by: &feel)
+        }
         withAnimation(calm || next.held == box?.held ? nil : .snappy(duration: 0.16)) { (box, draft) = (next, next.rect) }
     }
 

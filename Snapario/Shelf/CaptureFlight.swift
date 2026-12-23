@@ -135,6 +135,8 @@ struct CaptureFlight {
                 let flying = card.fly(into: screen.local(cell.flippedOnMainScreen), picture: Cells.frame(of: shape, in: cell.size), edgeColor: edge, calm: calm)
                 try? await Task.sleep(for: .seconds(flying))
                 card.setDown(ripple: NSColor(Brand.orange).cgColor, calm: calm)
+                // One late in a run only slides in, and is not felt either.
+                if calm != .slide { Trackpad.landed() }
                 try? await Task.sleep(for: .seconds(FlightCard.setDownTime))
                 // The cell comes back under the card before the card goes, so it never blinks.
                 store.arriving.remove(item.id)

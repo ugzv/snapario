@@ -238,6 +238,8 @@ final class DragSurfaceView: NSView, NSDraggingSource {
             item.setDraggingFrame(frame, contents: lift.image(at: eased))
         }
         if reached { drag.session.draggingFormation = .none }
+        // A picture that goes out as it is did not change in the hand.
+        if reached, progress >= 1, drag.lifts.values.contains(where: { $0.face != nil }) { Trackpad.dressed() }
         if !reached || progress >= 1 { gathering = nil }
     }
 
@@ -270,6 +272,7 @@ final class DragSurfaceView: NSView, NSDraggingSource {
         guard !operation.isEmpty else { return }
         // A drop back onto the shelf is not a use.
         if let window, window.frame.contains(screenPoint) { return }
+        Trackpad.delivered()
         store?.selected.removeAll { id in dragged.contains { $0.id == id } }
         store?.didDragOut(dragged, into: WindowProbe.app(at: screenPoint))
     }
