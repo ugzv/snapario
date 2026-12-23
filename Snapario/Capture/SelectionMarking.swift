@@ -348,7 +348,9 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         // Words that outgrew their side of the mark find a better one now that they are done.
         if let marking = state.marking, let index = marking.editing, case let mark = marking.marks[index], let side = mark.side, !mark.note.isEmpty,
            case let size = marking.bubble(mark.note), !marking.fits(size, on: side, of: mark) {
-            state.marking?.marks[index].side = plan(without: index)?.side(for: mark.marker(on: marking.rect), note: size)
+            // Worked out before it is stored: both use the marks, and may not at the same time.
+            let better = plan(without: index)?.side(for: mark.marker(on: marking.rect), note: size)
+            state.marking?.marks[index].side = better
         }
         state.marking?.editing = nil
         view.window?.makeFirstResponder(view)
