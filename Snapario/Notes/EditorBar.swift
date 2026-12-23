@@ -33,8 +33,8 @@ struct EditorActions: View {
             .fixedSize()
             .help("More actions")
             Spacer(minLength: 4)
-            if zoom.scale > 1 {
-                Button("\(Int((zoom.scale * 100).rounded()))%") { zoom.zoom(to: 1, animated: true) }
+            if zoom.scale != zoom.home {
+                Button("\(Int((zoom.scale / zoom.home * 100).rounded()))%") { zoom.zoom(to: zoom.home, animated: true) }
                     .monospacedDigit()
                     .help("Fit the whole picture (⌘0)")
             }

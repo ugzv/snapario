@@ -1,4 +1,5 @@
 import AppKit
+import SnaparioCore
 import SwiftUI
 
 /// How far the picture in the notes editor is zoomed and moved, and the wheel, pinch,
@@ -15,7 +16,13 @@ final class PictureZoom {
     /// How far the zoomed picture is moved off centre.
     private(set) var pan: CGSize = .zero
     /// The picture's own size, once it is read.
-    var picture: CGSize = .zero
+    var picture: CGSize = .zero { didSet { settle() } }
+    /// The zoom it opens at: all of it, or for a long page as wide as it is read, from its top.
+    private(set) var home: CGFloat = 1
+    private var isTall: Bool { TallPicture.isTall(picture) }
+    /// A long page is no wider than this many points at first.
+    private static let readingWidth: CGFloat = 900
+    private var limits: ClosedRange<CGFloat> { Self.range.lowerBound...max(Self.range.upperBound, home * 4) }
     /// The room the picture has in the window.
     private var room: CGSize = .zero
     /// Where the pointer is in that room, or nil when it is elsewhere. Zooming aims here.
@@ -29,7 +36,19 @@ final class PictureZoom {
 
     func fit(room: CGSize) {
         self.room = room
+        settle()
         pan = clamped(pan, scale: scale)
+    }
+
+    /// Works out where it opens, and goes there if it has not been zoomed since.
+    private func settle() {
+        let fit = fitSize(in: room), before = home
+        guard picture != .zero, room != .zero, fit.width > 0 else { return }
+        home = isTall ? max(1, min(room.width, Self.readingWidth) / fit.width) : 1
+        guard home != before, scale == before else { return }
+        let top = before == 1
+        scale = home
+        pan = clamped(top ? CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude) : pan, scale: home)
     }
 
     /// Round up in steps so a resize or pinch doesn't ask for a new image at every frame.
@@ -59,7 +78,7 @@ final class PictureZoom {
 
     /// Zooms so that the spot under `point` stays under it. With no point, the middle stays.
     func zoom(to wanted: CGFloat, at point: CGPoint? = nil, animated: Bool) {
-        let new = min(max(wanted, Self.range.lowerBound), Self.range.upperBound)
+        let new = min(max(wanted, limits.lowerBound), limits.upperBound)
         guard new != scale, room != .zero else { return }
         let middle = CGPoint(x: room.width / 2, y: room.height / 2)
         let point = point ?? middle
@@ -106,7 +125,7 @@ final class PictureZoom {
         // Matched by letter: these keys sit elsewhere on some keyboards.
         guard event.modifierFlags.contains(.command), let key = event.charactersIgnoringModifiers else { return false }
         switch key {
-        case "0": zoom(to: 1, animated: true)
+        case "0": zoom(to: home, animated: true)
         case "+", "=": zoom(to: scale * Self.step, at: pointer, animated: true)
         case "-": zoom(to: scale / Self.step, at: pointer, animated: true)
         default: return false
@@ -121,17 +140,20 @@ final class PictureZoom {
     }
 
     /// Wheel, pinch and two-finger scroll over the picture. A mouse wheel zooms, since a
-    /// mouse has no other way to. On a trackpad a pinch zooms and a scroll moves the picture.
+    /// mouse has no other way to. On a trackpad a pinch zooms and a scroll moves the picture. A long page is moved by either.
     func scrolled(_ event: NSEvent) -> Bool {
         guard let pointer, picture != .zero else { return false }
         switch event.type {
         case .magnify:
             zoom(to: scale * (1 + event.magnification), at: pointer, animated: false)
         case .smartMagnify:
-            zoom(to: scale > 1 ? 1 : 2.5, at: pointer, animated: true)
+            zoom(to: scale > home ? home : home * 2.5, at: pointer, animated: true)
         case .scrollWheel:
             let fromTrackpad = event.phase != [] || event.momentumPhase != []
-            if event.modifierFlags.contains(.command) || !fromTrackpad {
+            if isTall, scale > 1, !fromTrackpad, !event.modifierFlags.contains(.command) {
+                // A long page is read by turning the wheel, as anywhere else.
+                move(by: 0, event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 1 : 40))
+            } else if event.modifierFlags.contains(.command) || !fromTrackpad {
                 // A wheel that reports fine movement is followed as it turns. One that
                 // clicks moves a step at a time, eased so it does not jump.
                 if event.hasPreciseScrollingDeltas {

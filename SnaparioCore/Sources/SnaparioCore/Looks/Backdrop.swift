@@ -215,8 +215,9 @@ public struct Backdrop: Sendable {
     /// blends and plain arcs to 1.
     public func layers(side: Int, flow: Double) -> [Layer] {
         [Layer(outline: nil, pixels: pixels(side, flow, nil))] + sheets.indices.map { index in
-            let outline = (0..<360).map { degree in
-                let angle = Double(degree) / 180 * .pi
+            // Close enough together to stay round when a long page stretches them.
+            let outline = (0..<1440).map { step in
+                let angle = Double(step) / 720 * .pi
                 let away = edge(sheets[index], angle, flow)
                 return CGPoint(x: origin.x + away * cos(angle), y: origin.y + away * sin(angle))
             }

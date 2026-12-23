@@ -57,7 +57,7 @@ struct AdvancedSettings: View {
             }
             Toggle(isOn: $shrink) {
                 Text("Shrink large screenshots")
-                Text("Limit the longer side to \(Annotator.maxLongSide) pixels.")
+                Text("Limit the longer side to \(Annotator.maxLongSide) pixels, or the width to \(Annotator.maxTallWidth) for a long page.")
             }
         } header: {
             Text("Coding agents")

@@ -18,9 +18,9 @@ nonisolated enum PrivateDetails {
     /// The lines read from the newest pictures. Looking for private details, naming, placing
     /// and grouping each read the same picture, and reading is the slow part.
     private final class Read {
-        let lines: [VNRecognizedText]
+        let lines: [Line]
         let changed: Date?
-        init(_ lines: [VNRecognizedText], changed: Date?) { (self.lines, self.changed) = (lines, changed) }
+        init(_ lines: [Line], changed: Date?) { (self.lines, self.changed) = (lines, changed) }
     }
     private nonisolated(unsafe) static let read: NSCache<NSURL, Read> = {
         let cache = NSCache<NSURL, Read>()
@@ -28,16 +28,56 @@ nonisolated enum PrivateDetails {
         return cache
     }()
 
+    /// One line of text, read in the whole picture or in one stretch of it.
+    struct Line {
+        let text: VNRecognizedText
+        /// The stretch it was read in, as a share of the picture from its bottom left, as Vision counts.
+        var part = CGRect(x: 0, y: 0, width: 1, height: 1)
+        var string: String { text.string }
+
+        /// Where a piece of it is, or all of it, counted the same way.
+        func box(of range: Range<String.Index>? = nil) -> CGRect? {
+            guard let box = try? text.boundingBox(for: range ?? string.startIndex..<string.endIndex)?.boundingBox else { return nil }
+            return CGRect(x: box.minX, y: part.minY + box.minY * part.height, width: box.width, height: box.height * part.height)
+        }
+    }
+
+    /// Text recognition overlooks most of what a tall picture says: in a chat 7280 pixels high it
+    /// read 15 lines, and 75 when given these many rows at a time. So one taller than this is
+    /// read in stretches, which overlap by more than a line.
+    private static let tallest = 2400, stretch = 1500, overlap = 150
+
+    private static func linesOfTall(_ image: CGImage) -> [Line]? {
+        let height = CGFloat(image.height)
+        var lines: [Line] = []
+        for rows in TallPicture.stretches(height: image.height, each: stretch, overlap: overlap) {
+            guard let part = image.cropping(to: CGRect(x: 0, y: rows.lowerBound, width: image.width, height: rows.count)),
+                  let found = recognize(VNImageRequestHandler(cgImage: part)) else { return nil }
+            let place = CGRect(x: 0, y: 1 - CGFloat(rows.upperBound) / height, width: 1, height: CGFloat(rows.count) / height)
+            let edge = 4 / height
+            for line in found.map({ Line(text: $0.text, part: place) }) {
+                guard let box = line.box() else { continue }
+                // One cut by the edge is whole in the next stretch, and one in both counts once.
+                if rows.upperBound < image.height, box.minY < place.minY + edge { continue }
+                if rows.lowerBound > 0, box.maxY > place.maxY - edge { continue }
+                if lines.suffix(40).contains(where: { $0.box().map { $0.contains(CGPoint(x: box.midX, y: box.midY)) } == true && $0.string == line.string }) { continue }
+                lines.append(line)
+            }
+        }
+        return lines
+    }
+
     /// The lines of text in a picture, or nil when it cannot be read.
-    private static func lines(in url: URL) -> [VNRecognizedText]? {
+    private static func lines(in url: URL) -> [Line]? {
         let changed = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
         if let known = read.object(forKey: url as NSURL), known.changed == changed { return known.lines }
-        guard let lines = recognize(VNImageRequestHandler(url: url)) else { return nil }
+        let isTall = Upright.pixelSize(at: url).map { $0.height > tallest && $0.height > $0.width } == true
+        guard let lines = isTall ? Upright.image(at: url).flatMap(linesOfTall) : recognize(VNImageRequestHandler(url: url)) else { return nil }
         read.setObject(Read(lines, changed: changed), forKey: url as NSURL)
         return lines
     }
 
-    private static func recognize(_ handler: VNImageRequestHandler) -> [VNRecognizedText]? {
+    private static func recognize(_ handler: VNImageRequestHandler) -> [Line]? {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         // Keys and addresses are not words; correction would change them.
@@ -48,7 +88,7 @@ nonisolated enum PrivateDetails {
             log.error("Could not read text: \(error.localizedDescription, privacy: .public)")
             return nil
         }
-        return (request.results ?? []).compactMap { $0.topCandidates(1).first }
+        return (request.results ?? []).compactMap { $0.topCandidates(1).first }.map { Line(text: $0) }
     }
 
     /// The lines of a picture still in memory, and where its private details are, as Vision's
@@ -57,9 +97,9 @@ nonisolated enum PrivateDetails {
     static func glance(at image: CGImage) -> (lines: [CGRect], details: [CGRect])? {
         guard let lines = recognize(VNImageRequestHandler(cgImage: image)) else { return nil }
         let details = lines.flatMap { text in
-            PrivateText.matches(in: text.string, own: ownNames).compactMap { try? text.boundingBox(for: $0.range)?.boundingBox }
+            PrivateText.matches(in: text.string, own: ownNames).compactMap { text.box(of: $0.range) }
         }
-        return (lines.compactMap { try? $0.boundingBox(for: $0.string.startIndex..<$0.string.endIndex)?.boundingBox }, details)
+        return (lines.compactMap { $0.box() }, details)
     }
 
     /// The text in a picture, line by line, for telling which project it shows. Nil when it
@@ -95,9 +135,9 @@ nonisolated enum PrivateDetails {
 
     /// The box around one piece of a line, to be shown as `standIn`.
     private static func area(
-        around range: Range<String.Index>, in text: VNRecognizedText, of pixels: Pixels, standIn: String, person: Bool? = nil
+        around range: Range<String.Index>, in text: Line, of pixels: Pixels, standIn: String, person: Bool? = nil
     ) -> HiddenArea? {
-        guard let found = try? text.boundingBox(for: range)?.boundingBox else { return nil }
+        guard let found = text.box(of: range) else { return nil }
         var box = found.upsideDown
         // Text recognition gives the same word a box 29 pixels high in one place and 42 in
         // another, and the stand-in is sized from the box. So the height is measured from
@@ -134,7 +174,7 @@ nonisolated enum PrivateDetails {
         return areas
     }
 
-    private static func details(in lines: [VNRecognizedText], of pixels: Pixels) -> [HiddenArea] {
+    private static func details(in lines: [Line], of pixels: Pixels) -> [HiddenArea] {
         var areas: [HiddenArea] = []
         var names: [HiddenArea] = []
         for text in lines {
@@ -154,7 +194,7 @@ nonisolated enum PrivateDetails {
     /// Who is a person comes from two places. The line beside a profile photo is nearly
     /// always that person's name, and needs nothing but the picture. Names in running text
     /// take a model that reads the words, which is used when the Mac has it ready.
-    private static func people(in lines: [VNRecognizedText], of pixels: Pixels) async -> [HiddenArea] {
+    private static func people(in lines: [Line], of pixels: Pixels) async -> [HiddenArea] {
         // What the first level already hides, the user's own name included, is not a person.
         let people = (namesBesidePhotos(lines, in: pixels) + (await Namer.people(in: lines.map(\.string)) ?? []).map { [$0] })
             .map { names in names.filter { PrivateText.matches(in: $0, own: ownNames).isEmpty } }

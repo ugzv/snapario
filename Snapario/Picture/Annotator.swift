@@ -13,6 +13,15 @@ nonisolated enum Annotator {
     /// larger pictures themselves, so the extra pixels only cost upload time. A Retina
     /// capture of a full window stays easy to read at this size.
     static let maxLongSide = 2000
+    /// A long page is brought down by its width instead, or its words would be too small to read.
+    static let maxTallWidth = 1600
+
+    /// How much smaller a picture of this size is made, 1 for the same size.
+    private static func fitting(_ width: Int, _ height: Int) -> CGFloat {
+        guard width > 0, height > 0 else { return 1 }
+        return TallPicture.isTall(CGSize(width: width, height: height)) ? min(1, CGFloat(maxTallWidth) / CGFloat(width))
+            : min(1, CGFloat(maxLongSide) / CGFloat(max(width, height)))
+    }
 
     /// What to add to a picture on its way out.
     struct Options: Sendable {
@@ -51,12 +60,12 @@ nonisolated enum Annotator {
     /// How much smaller the finished picture is than the original, 1 for the same size.
     static func finishedScale(_ item: ShelfItem, _ options: Options) -> CGFloat {
         guard options.shrink, shrinks(item) else { return 1 }
-        return CGFloat(maxLongSide) / CGFloat(max(item.pixelWidth ?? maxLongSide, item.pixelHeight ?? maxLongSide))
+        return fitting(item.pixelWidth ?? 0, item.pixelHeight ?? 0)
     }
 
     /// The same for a capture of so many pixels that is not on the shelf yet.
     static func finishedScale(capture pixels: CGSize) -> CGFloat {
-        UserDefaults.standard.on(Setting.shrinkCaptures) ? min(1, CGFloat(maxLongSide) / max(pixels.width, pixels.height, 1)) : 1
+        UserDefaults.standard.on(Setting.shrinkCaptures) ? fitting(Int(pixels.width), Int(pixels.height)) : 1
     }
 
     /// The colour and side of each note, worked out from a `small` copy of the picture, for
@@ -68,7 +77,7 @@ nonisolated enum Annotator {
 
     /// Only captures are shrunk. A downloaded picture is a file to pass on as it is.
     private static func shrinks(_ item: ShelfItem) -> Bool {
-        item.source.isCapture && max(item.pixelWidth ?? 0, item.pixelHeight ?? 0) > maxLongSide
+        item.source.isCapture && fitting(item.pixelWidth ?? 0, item.pixelHeight ?? 0) < 1
     }
 
     /// Agent copies are always PNG, including a clean image with no additions.
@@ -162,9 +171,8 @@ nonisolated enum Annotator {
             (result, place) = (framed, placed)
         }
         var density: CGFloat = 1
-        let longSide = max(result.width, result.height)
-        if options.shrink, shrinks(item), longSide > maxLongSide {
-            density = CGFloat(maxLongSide) / CGFloat(longSide)
+        if options.shrink, shrinks(item), fitting(result.width, result.height) < 1 {
+            density = fitting(result.width, result.height)
             guard let shrunk = result.scaled(by: density) else { return nil }
             result = shrunk
         }

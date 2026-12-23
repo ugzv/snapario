@@ -11,7 +11,7 @@ nonisolated extension PrivateDetails {
 
     /// The names written beside the profile photos in a picture: for each photo, what its
     /// person goes by.
-    static func namesBesidePhotos(_ lines: [VNRecognizedText], in pixels: Pixels) -> [[String]] {
+    static func namesBesidePhotos(_ lines: [Line], in pixels: Pixels) -> [[String]] {
         guard let image = pixels.image else { return [] }
         let width = CGFloat(image.width), height = CGFloat(image.height)
         var photos: [CGRect] = []
@@ -28,7 +28,7 @@ nonisolated extension PrivateDetails {
         }
         // Each line with its box in the picture's pixels, from the top left.
         let placed = lines.compactMap { line -> (text: String, box: CGRect)? in
-            guard let box = try? line.boundingBox(for: line.string.startIndex..<line.string.endIndex)?.boundingBox else { return nil }
+            guard let box = line.box() else { return nil }
             return (line.string, box.upsideDown.scaled(to: CGSize(width: width, height: height)))
         }
         return photos.map { photo -> [String] in

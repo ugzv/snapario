@@ -49,11 +49,17 @@ extension ShelfStore {
     /// where it came from, and the notes on it. With `file`, each entry also names the file
     /// to read, for an agent that fetches the shelf itself.
     static func details(
-        for picked: [ShelfItem], frames: ((ShelfItem) -> [KeyFrames.Frame])? = nil, file: ((ShelfItem) -> URL?)? = nil
+        for picked: [ShelfItem], frames: ((ShelfItem) -> [KeyFrames.Frame])? = nil, parts: ((URL) -> [URL])? = nil, file: ((ShelfItem) -> URL?)? = nil
     ) -> String {
         picked.enumerated().map { index, item in
             var lines = ["\(index + 1). " + item.outgoingTitle]
-            if let file { lines.append("   File: " + (file(item)?.path ?? "unavailable for sharing")) }
+            if let file {
+                let made = file(item)
+                lines.append("   File: " + (made?.path ?? "unavailable for sharing"))
+                let parts = made.flatMap { parts?($0) } ?? []
+                if !parts.isEmpty { lines.append("   A long page, too tall to read in one look. From the top, in parts:") }
+                for (number, part) in parts.enumerated() { lines.append("   Part \(number + 1) of \(parts.count): \(part.path)") }
+            }
             // For the agent, which may be working in that very folder.
             if file != nil, let project = item.project, !item.keepsWordsIn,
                project.lowercased() != item.sourceHost?.lowercased() { lines.append("   Project: \(project)") }

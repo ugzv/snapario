@@ -212,7 +212,7 @@ private struct EditorCanvas: View {
             model.endCrop()
             return true
         }
-        if preview, event.keyCode == Key.escape || event.keyCode == Key.space && zoom.scale == 1 {
+        if preview, event.keyCode == Key.escape || event.keyCode == Key.space && zoom.scale == zoom.home {
             if !event.isARepeat { window?.close() }
             return true
         }

@@ -65,7 +65,8 @@ enum AgentServer {
                 Coordinates are fractions of the picture’s width and height, \
                 measured from the top left. Box dimensions use the same units. \
                 Read the list first. Open only the pictures needed for the request. \
-                For recordings, use the key frames instead of the video.
+                For recordings, use the key frames instead of the video. \
+                For a long page, open its parts instead of the whole picture.
                 """,
             "inputSchema": [
                 "type": "object",
@@ -106,7 +107,11 @@ enum AgentServer {
             let kept = set.items.count - shared.count
             let reason = rules == nil ? "because Snapario couldn’t read the privacy rules." : "by privacy rules. Snapario can’t hide details in video."
             let note = kept == 0 ? "" : "\n\(kept) recording\(kept == 1 ? "" : "s") withheld \(reason)"
-            return heading + note + "\n" + ShelfStore.details(for: shared, frames: { frames(of: $0) }) { item in
+            return heading + note + "\n" + ShelfStore.details(for: shared, frames: { frames(of: $0) }, parts: { file in
+                let made = parts(of: file)
+                if !made.isEmpty, !entries.isEmpty { entries[entries.count - 1]["parts"] = made.map(\.path) }
+                return made
+            }) { item in
                 let target = folder.appendingPathComponent(item.id.uuidString, isDirectory: true)
                 try? FileManager.default.removeItem(at: target)
                 let file = item.kind == .image && (item.source.isCapture || Annotator.hasAdditions(item, options))
@@ -140,6 +145,19 @@ enum AgentServer {
         let target = folder.appendingPathComponent(item.id.uuidString, isDirectory: true)
         try? FileManager.default.removeItem(at: target)
         return KeyFrames.waitFor(item.url, into: target)
+    }
+
+    /// Rows in one part of a long page. Models shrink anything much larger.
+    private static let partHeight = 1600
+
+    /// A long page in parts that can be read, written beside it. None for any other picture.
+    private static func parts(of file: URL) -> [URL] {
+        guard file.path.hasPrefix(folder.path), let size = Upright.pixelSize(at: file), size.height > Annotator.maxLongSide,
+              TallPicture.isTall(CGSize(width: size.width, height: size.height)), let image = Upright.image(at: file) else { return [] }
+        return TallPicture.parts(of: image, most: partHeight).enumerated().compactMap { number, rows in
+            let part = file.deletingLastPathComponent().appendingPathComponent("Part \(number + 1).png")
+            return image.cropping(to: CGRect(x: 0, y: rows.lowerBound, width: image.width, height: rows.count))?.writePNG(to: part) == true ? part : nil
+        }
     }
 
     /// Removes pictures made for items that have since left the shelf.
