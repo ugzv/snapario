@@ -175,7 +175,7 @@ public sealed class PixelImage
     }
 
     /// <summary>Use light lossless compression for a shot the person is waiting to paste.</summary>
-    internal byte[]? CapturePng()
+    public byte[]? CapturePng()
     {
         using var image = ToSkImage();
         using var pixels = image.PeekPixels();

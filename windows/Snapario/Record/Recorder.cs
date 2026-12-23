@@ -275,7 +275,7 @@ sealed class Recorder
     }
 
     /// <summary>Windows 11 can leave out the yellow line round what is captured. Where it cannot, the line stays.</summary>
-    static async Task HideBorder(GraphicsCaptureSession session)
+    internal static async Task HideBorder(GraphicsCaptureSession session)
     {
         try
         {

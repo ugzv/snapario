@@ -17,6 +17,8 @@ sealed class MessageWindow : IDisposable
     public event Action? ClipboardChanged;
     /// <summary>The screen was locked: a quiet moment to restart for an update.</summary>
     public event Action? Locked;
+    /// <summary>Raw input asked for elsewhere: what the mouse, keys and touchpad do in any app.</summary>
+    public event Action<IntPtr>? Input;
 
     // Kept alive here: Windows calls it for as long as the window lives.
     readonly WndProc proc;
@@ -42,6 +44,10 @@ sealed class MessageWindow : IDisposable
     {
         switch (msg)
         {
+            case WM_INPUT:
+                Input?.Invoke(lParam);
+                // Windows cleans up after it there.
+                break;
             case WM_HOTKEY:
                 HotKey?.Invoke(wParam.ToInt32());
                 return IntPtr.Zero;
@@ -55,7 +61,7 @@ sealed class MessageWindow : IDisposable
         return DefWindowProc(hwnd, msg, wParam, lParam);
     }
 
-    const uint WM_WTSSESSION_CHANGE = 0x02B1, WS_EX_TOOLWINDOW_U = 0x80;
+    const uint WM_INPUT = 0x00FF, WM_WTSSESSION_CHANGE = 0x02B1, WS_EX_TOOLWINDOW_U = 0x80;
     const int WTS_SESSION_LOCK = 7;
 
     [DllImport("wtsapi32.dll")] static extern bool WTSRegisterSessionNotification(IntPtr hwnd, uint flags);

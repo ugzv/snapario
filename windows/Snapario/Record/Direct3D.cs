@@ -22,6 +22,7 @@ sealed unsafe class Direct3D : IDisposable
     static readonly Guid DxgiInterfaceAccess = new("a9b3d012-3df2-4ee3-b8d1-8695f457d3c1");
 
     const uint DriverHardware = 1, DriverWarp = 5, BgraSupport = 0x20, SdkVersion = 7;
+    const uint UsageStaging = 3, CpuRead = 0x20000, MapRead = 1;
     const uint FormatBgra = 87, BindShaderResource = 0x8, BindRenderTarget = 0x20;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -32,6 +33,9 @@ sealed unsafe class Direct3D : IDisposable
 
     [StructLayout(LayoutKind.Sequential)]
     struct Box { public uint Left, Top, Front, Right, Bottom, Back; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct Mapped { public IntPtr Data; public uint RowPitch, DepthPitch; }
 
     [DllImport("d3d11.dll")]
     static extern int D3D11CreateDevice(IntPtr adapter, uint driverType, IntPtr software, uint flags, IntPtr levels, uint count,
@@ -88,6 +92,33 @@ sealed unsafe class Direct3D : IDisposable
         var hr = ((delegate* unmanaged<IntPtr, TextureDescription*, IntPtr, IntPtr*, int>)Slot(device, 5))(device, &description, IntPtr.Zero, &texture);
         Marshal.ThrowExceptionForHR(hr);
         return texture;
+    }
+
+    /// <summary>A picture the program can read back, filled with <see cref="Copy"/>. The caller releases it.</summary>
+    public IntPtr CreateStaging(int width, int height)
+    {
+        var description = new TextureDescription
+        {
+            Width = (uint)width, Height = (uint)height, MipLevels = 1, ArraySize = 1, Format = FormatBgra, SampleCount = 1,
+            Usage = UsageStaging, CpuAccess = CpuRead,
+        };
+        IntPtr texture;
+        Marshal.ThrowExceptionForHR(((delegate* unmanaged<IntPtr, TextureDescription*, IntPtr, IntPtr*, int>)Slot(device, 5))(device, &description, IntPtr.Zero, &texture));
+        return texture;
+    }
+
+    /// <summary>
+    /// Hands the pixels of a staging picture to <paramref name="read"/>, with the bytes from one row to the
+    /// next. Call with <see cref="Gate"/> held.
+    /// </summary>
+    public void Read(IntPtr staging, Action<IntPtr, int> read)
+    {
+        if (disposed) return;
+        Mapped mapped;
+        // ID3D11DeviceContext::Map and Unmap
+        Marshal.ThrowExceptionForHR(((delegate* unmanaged<IntPtr, IntPtr, uint, uint, uint, Mapped*, int>)Slot(context, 14))(context, staging, 0, MapRead, 0, &mapped));
+        try { read(mapped.Data, (int)mapped.RowPitch); }
+        finally { ((delegate* unmanaged<IntPtr, IntPtr, uint, void>)Slot(context, 15))(context, staging, 0); }
     }
 
     /// <summary>

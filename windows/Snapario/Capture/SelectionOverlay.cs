@@ -126,6 +126,58 @@ sealed class SelectionOverlay
             Drawing.Badge(canvas, index + 1, new Point(pick.Rect.MinX + 11, pick.Rect.MinY + 11), 11, Drawing.Orange);
         }
         if (state.Area is Rect sized && !sized.IsEmpty && state.Pointer is Point hand) Callout(canvas, sized, hand, bounds);
+        if (state.ScrollChosen && state.Area is null && state.Bar is Rect bar) ScrollSteps(canvas, bar, bounds);
+    }
+
+    /// <summary>What to do with the Scroll button on, from the pick to the finished picture.</summary>
+    static void ScrollSteps(SKCanvas canvas, Rect bar, Rect bounds)
+    {
+        var itself = LongCapture.StartsItself;
+        (string What, string More)[] steps =
+        [
+            ("Click a window", "or drag over just the page"),
+            itself ? ("Snapario scrolls it", "keep the pointer on the page") : ("Scroll down", "at an easy pace"),
+            itself ? ("Saved at the end", "Enter stops sooner") : ("Press Enter", "when it has it all"),
+        ];
+        var head = Drawing.Font(13, SKFontStyleWeight.SemiBold);
+        var small = Drawing.Font(11);
+        var number = Drawing.Font(13, SKFontStyleWeight.Bold);
+        const double circle = 24, inside = 9, between = 34, side = 16, height = 54;
+        var widths = steps.Select(s => circle + inside + Math.Max(Drawing.Width(s.What, head), Drawing.Width(s.More, small))).ToList();
+        var width = widths.Sum() + between * (steps.Length - 1) + 2 * side;
+        var scale = Math.Min(1, (bounds.Width - 16) / width);
+        var middle = bar.MinY > bounds.MidY ? bar.MinY - height / 2 : bar.MaxY + height / 2;
+
+        canvas.Save();
+        canvas.Translate((float)bar.MidX, (float)middle);
+        canvas.Scale((float)scale);
+        var card = new Rect(-width / 2, -height / 2, width, height);
+        Drawing.Shadowed(canvas, card, 18, Drawing.Black(0.32), 14, 4);
+        using (var fill = Drawing.Fill(new SKColor(26, 27, 31, 237)))
+            canvas.DrawRoundRect(Drawing.R(card), 18, 18, fill);
+        using (var edge = Drawing.Stroke(Drawing.White.Fade(0.2), 1))
+            canvas.DrawRoundRect(Drawing.R(card.Inset(0.5)), 17.5f, 17.5f, edge);
+
+        var x = card.MinX + side;
+        for (var index = 0; index < steps.Length; index++)
+        {
+            using (var dot = Drawing.Fill(Drawing.Orange))
+                canvas.DrawCircle((float)(x + circle / 2), 0, (float)circle / 2, dot);
+            Drawing.Text(canvas, $"{index + 1}", x + circle / 2, Drawing.Middle(number, -10, 20), number, Drawing.White, centered: true);
+            var words = x + circle + inside;
+            Drawing.Text(canvas, steps[index].What, words, Drawing.Middle(head, -17, 18), head, Drawing.White);
+            Drawing.Text(canvas, steps[index].More, words, Drawing.Middle(small, 1, 16), small, Drawing.White.Fade(0.65));
+            x += widths[index];
+            if (index == steps.Length - 1) break;
+            using (var arrow = Drawing.Stroke(Drawing.White.Fade(0.4), 1.6, round: true))
+            {
+                var at = (float)(x + between / 2);
+                canvas.DrawLine(at - 2.5f, -5, at + 2.5f, 0, arrow);
+                canvas.DrawLine(at + 2.5f, 0, at - 2.5f, 5, arrow);
+            }
+            x += between;
+        }
+        canvas.Restore();
     }
 
     // What a click takes
@@ -134,7 +186,7 @@ sealed class SelectionOverlay
     {
         var frame = rect.Inset(-2).Intersection(bounds);
         if (frame.IsNull) return;
-        var margin = (target.Window is null ? 62 : 90) + (state.Recording ? 66 : 0);
+        var margin = (target.Window is null ? 62 : 90) + (state.Recording ? 66 : state.ScrollChosen ? 100 : 0);
         Drawing.FocusOutline(canvas, frame, radius + 2);
         if (!calm)
         {
@@ -160,6 +212,11 @@ sealed class SelectionOverlay
             var title = state.Thing.ToString();
             parts.Add((16, (c, x, y) => Glyphs.Draw(c, glyph, x + 8, y, 15, Drawing.White)));
             parts.Add((Drawing.Width(title, name), (c, x, y) => Drawing.Text(c, title, x, Drawing.Middle(name, y - 10, 20), name, Drawing.White)));
+        }
+        if (state.ScrollChosen)
+        {
+            const string hint = "Click to capture its whole page";
+            parts.Add((Drawing.Width(hint, plain), (c, x, y) => Drawing.Text(c, hint, x, Drawing.Middle(plain, y - 10, 20), plain, Drawing.White)));
         }
         if (state.Recording)
         {

@@ -187,9 +187,10 @@ public sealed class StorePlatform
 /// <param name="Area">Where on the screens it was taken, in global top-left-origin points.</param>
 /// <param name="WindowID">The window that was picked, if one was.</param>
 /// <param name="Marks">The boxes drawn while capturing.</param>
+/// <param name="Png">The picture already packed, where that was worth doing ahead of time.</param>
 public sealed record ShelfCapture(
     PixelImage Image, double Scale, Rect Area, uint? WindowID = null, Marker[]? Marks = null,
-    CaptureFrame? Frame = null, Guid? Batch = null);
+    CaptureFrame? Frame = null, Guid? Batch = null, byte[]? Png = null);
 
 /// <summary>What sits under a captured area, as far as the shelf cares.</summary>
 /// <param name="AppId">The program's file name in lower case, such as "chrome.exe".</param>

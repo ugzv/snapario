@@ -33,6 +33,10 @@ sealed class AreaCapture
     RecordingSession? session;
     /// <summary>True while the selection being made is for a recording.</summary>
     bool selectingForRecording;
+    /// <summary>True while the Scroll button is on: what is picked is followed while it scrolls.</summary>
+    bool scrolling;
+    /// <summary>The screenshot that is getting longer, or could, if one is.</summary>
+    LongCapture? longer;
     /// <summary>The window that had the keyboard before the selection took it, to give it back.</summary>
     IntPtr before;
     DispatcherQueueTimer? watching;
@@ -44,7 +48,7 @@ sealed class AreaCapture
     public event Action? RecordingFailed;
 
     /// <summary>From the moment the screen freezes until the capture or recording is over.</summary>
-    public bool IsBusy => session is not null || !intake.Adding.IsCompleted || panels.Count > 0 || freezing is not null;
+    public bool IsBusy => session is not null || !intake.Adding.IsCompleted || panels.Count > 0 || freezing is not null || longer?.IsBusy == true;
     /// <summary>True once there is a place to capture again.</summary>
     public bool CanRepeat => last is not null;
     /// <summary>The recording being set up or made, if any.</summary>
@@ -59,8 +63,13 @@ sealed class AreaCapture
         intake = new CaptureIntake(store, panel);
     }
 
-    /// <summary>True when a capture may start: none is under way.</summary>
-    bool Ready() => panels.Count == 0 && freezing is null;
+    /// <summary>True when a capture may start: none is under way. A long one ends with what it has.</summary>
+    bool Ready()
+    {
+        if (panels.Count != 0 || freezing is not null) return false;
+        longer?.LeaveOff();
+        return true;
+    }
 
     /// <summary>
     /// Picks an area or window to record, or the whole screen the pointer is on. With one
@@ -75,6 +84,7 @@ sealed class AreaCapture
         }
         if (!wholeScreen)
         {
+            scrolling = false;
             Begin(forRecording: true);
             return;
         }
@@ -96,7 +106,24 @@ sealed class AreaCapture
         }
     }
 
-    public void Begin(bool forRecording = false)
+    /// <summary>The shortcut for a scrolling page: the selection with Scroll on, or, once one is going, Done.</summary>
+    public void BeginLong()
+    {
+        if (longer is { WasAsked: true, IsBusy: true } running)
+        {
+            _ = running.Done();
+            return;
+        }
+        if (panels.Count > 0 || freezing is not null)
+        {
+            Choose(recording: false);
+            ScrollNext(true);
+            return;
+        }
+        Begin(forScrolling: true);
+    }
+
+    public void Begin(bool forRecording = false, bool forScrolling = false)
     {
         // Already picking: Ctrl+Shift+3 and Ctrl+Shift+4 switch between a picture and a video.
         if (panels.Count > 0 || freezing is not null)
@@ -105,7 +132,7 @@ sealed class AreaCapture
             return;
         }
         if (!Ready()) return;
-        selectingForRecording = forRecording;
+        (selectingForRecording, scrolling) = (forRecording, forScrolling);
         var turn = Guid.NewGuid();
         freezing = turn;
         before = GetForegroundWindow();
@@ -140,6 +167,7 @@ sealed class AreaCapture
             // Keep each panel as it is made, so failure on a later display releases all of them.
             foreach (var screen in screens)
                 panels.Add(new SelectionPanel(screen, windows, frozen?.Image(screen), batch, Events(screen)));
+            foreach (var each in panels) each.View.State.ScrollChosen = scrolling;
             Choose(selectingForRecording);
             GetCursorPos(out var at);
             var pointer = new Point(at.X, at.Y);
@@ -209,9 +237,13 @@ sealed class AreaCapture
         },
         ToggleMarking: () =>
         {
-            foreach (var each in panels) each.View.State.MarkChosen = !each.View.State.MarkChosen;
+            var on = panels.FirstOrDefault()?.View.State.MarkChosen != true;
+            // A long picture is not marked while it is taken.
+            if (on && scrolling) ScrollNext(false);
+            foreach (var each in panels) each.View.State.MarkChosen = on;
             Refresh();
         },
+        ToggleScrolling: () => ScrollNext(!scrolling),
         Marking: view => KeepOnly(view),
         Picture: async id =>
         {
@@ -237,6 +269,7 @@ sealed class AreaCapture
             App.Beep();
             return;
         }
+        if (on) ScrollNext(false);
         batch.Collecting = on;
         foreach (var each in panels)
         {
@@ -281,7 +314,20 @@ sealed class AreaCapture
             var now = panels.FirstOrDefault()?.View.State.Batch.Picks.Items;
             if (frozen != from || now is null || !now.SequenceEqual(chosen)) return;
             Finish(null, [], screen);
-            foreach (var capture in captures) Deliver(capture);
+            foreach (var capture in captures) Deliver(capture, asked: false, ground: null);
+        }
+    }
+
+    /// <summary>Turns the Scroll button on or off.</summary>
+    void ScrollNext(bool on)
+    {
+        if (on && (selectingForRecording || panels.Any(p => p.View.State.Marking is not null || p.View.State.Batch.Collecting))) return;
+        scrolling = on;
+        foreach (var each in panels.ToList())
+        {
+            each.View.State.ScrollChosen = on;
+            if (on) each.View.State.MarkChosen = false;
+            each.View.SetWindowMode(false);
         }
     }
 
@@ -292,6 +338,7 @@ sealed class AreaCapture
         if (recording && session is not null) return;
         if (panels.Any(p => p.View.State.Marking is not null || p.View.State.Batch.Collecting)) return;
         selectingForRecording = recording;
+        if (recording && scrolling) ScrollNext(false);
         foreach (var each in panels.ToList()) each.View.SetRecording(recording);
     }
 
@@ -352,11 +399,13 @@ sealed class AreaCapture
         var chosen = panels.FirstOrDefault(p => p.Screen.DisplayId() == screen.DisplayId());
         var correction = chosen?.View.AcceptedCorrection;
         var forRecording = selectingForRecording;
-        // What was picked stays in sight until its picture is there to lift off it.
-        var staying = pick is null || forRecording ? null : chosen;
+        var asked = scrolling && !forRecording;
+        // What was picked stays in sight until its picture is there to lift off it. A page to
+        // be scrolled has to be free at once.
+        var staying = pick is null || forRecording || asked ? null : chosen;
         foreach (var each in panels.ToList()) if (each != staying) each.Dispose();
         panels = [];
-        selectingForRecording = false;
+        (selectingForRecording, scrolling) = (false, false);
         watching?.Stop();
         watching = null;
         // The pictures are large, so they are not held past the pick.
@@ -373,14 +422,21 @@ sealed class AreaCapture
             return;
         }
         var release = staying?.View.Finish(pick.Place(screen));
+        if (asked) GiveBackKeyboard();
         _ = Resolve();
 
         async Task Resolve()
         {
             Taken? picture = null;
+            PixelImage? ground = null;
             try
             {
-                picture = taken is null ? null : await taken.Resolve(pick, screen);
+                if (taken is not null)
+                {
+                    picture = await taken.Resolve(pick, screen);
+                    // The place with its corners still on it, to be followed from.
+                    if (pick is AreaPick) ground = taken.Of(screen)?.Portion(pick.Place(screen), screen.Bounds)?.Image;
+                }
                 if (picture is null && pick is AreaPick) picture = await Live(pick, screen);
             }
             catch (Exception e) when (e is InvalidOperationException or OutOfMemoryException)
@@ -394,7 +450,8 @@ sealed class AreaCapture
                 App.Beep();
                 return;
             }
-            Deliver(picture with { Marks = marks, Correction = correction, Release = release, Selection = staying });
+            Deliver(picture with { Marks = marks, Correction = correction, Release = release, Selection = staying },
+                asked, ground);
         }
     }
 
@@ -402,7 +459,7 @@ sealed class AreaCapture
     {
         try
         {
-            if (await Live(pick, screen) is { } taken) Deliver(taken);
+            if (await Live(pick, screen) is { } taken) Deliver(taken, asked: false, ground: null);
         }
         catch (Exception e) when (e is InvalidOperationException or OutOfMemoryException)
         {
@@ -428,14 +485,51 @@ sealed class AreaCapture
         return null;
     }
 
-    void Deliver(Taken taken)
+    /// <summary>
+    /// Puts a picture just taken on the shelf, and watches whether the page under it is scrolled.
+    /// With <paramref name="asked"/> it is held back, and only the long picture is kept.
+    /// </summary>
+    void Deliver(Taken taken, bool asked, PixelImage? ground)
     {
         var home = Screen.All().Holding(taken.Area);
         if (home is not null)
             last = (taken.WindowId is uint id ? new WindowPick(id, taken.Area) : new AreaPick(home.ToPoints(taken.Area), taken.Frame), home);
         Debug.WriteLine($"Captured {taken.Image.Width}x{taken.Image.Height}{(taken.WindowId is null ? "" : " (window)")} with {taken.Marks.Length} marks");
-        intake.Keep(taken);
+        Task<Guid?>? shelved = null;
+        var follows = LongCapture.Fits(taken, asked);
+        longer?.LeaveOff();
+        longer = follows
+            ? LongCapture.After(taken, ground ?? taken.Image, asked,
+                onDone: made => Keep(taken, made, shelved),
+                onShort: () => _ = intake.Keep(taken with { Release = null, Selection = null }))
+            : null;
+        if (!asked || longer is null)
+        {
+            if (asked) App.Beep();
+            shelved = intake.Keep(taken);
+        }
         GiveBackKeyboard();
+    }
+
+    /// <summary>The long picture, in the place of the short one it grew from.</summary>
+    void Keep(Taken first, LongCapture.Result made, Task<Guid?>? shelved)
+    {
+        _ = intake.Keep(first with
+        {
+            Image = made.Image,
+            Area = new Rect(first.Area.X, first.Area.Y, made.Image.Width, made.Image.Height),
+            Release = null,
+            Selection = null,
+            Frame = null,
+            Longer = new Taken.Growth(made.Png, shelved, made.Small, made.Place),
+        });
+        // Said a few times ever, to someone who has just scrolled a long way by hand.
+        var said = Setting.Get<int>(Setting.AutoScrollHints);
+        if (made.ByHand >= 1.5 && !LongCapture.StartsItself && said < 3)
+        {
+            Setting.Set(Setting.AutoScrollHints, said + 1);
+            store.Show("Snapario can scroll for you. Turn it on in Settings.");
+        }
     }
 
     /// <summary>The app that had the keyboard before the selection has it again, as it never lost it on a Mac.</summary>
@@ -520,9 +614,13 @@ sealed class AreaCapture
     /// <summary>Puts away the recording being set up or made, without keeping it.</summary>
     public void CancelRecording() => session?.Cancel();
 
-    /// <summary>Stops and keeps a recording under way, before the app quits, and waits until it is on the shelf's list.</summary>
+    /// <summary>
+    /// Stops and keeps a recording under way, before the app quits, and waits until it is on the shelf's list.
+    /// A long picture that was asked for is kept too.
+    /// </summary>
     public async Task FinishRecording()
     {
+        if (longer is { WasAsked: true, IsBusy: true } going) await going.Done();
         if (session is { } running) await running.Finish(keeping: true);
         await intake.Adding.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
     }

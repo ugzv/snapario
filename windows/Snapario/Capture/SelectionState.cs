@@ -44,7 +44,9 @@ sealed class SelectionState
     /// <summary>True while the Mark button is on, or Alt is held: what is picked next is marked first.</summary>
     public bool MarkChosen;
     public bool OptionHeld;
-    public bool MarksNext => !Recording && (MarkChosen || OptionHeld);
+    /// <summary>True while the Scroll button is on: what is picked next is followed while it scrolls.</summary>
+    public bool ScrollChosen;
+    public bool MarksNext => !Recording && !ScrollChosen && (MarkChosen || OptionHeld);
     /// <summary>The pick being marked, once made.</summary>
     public MarkSession? Marking;
 

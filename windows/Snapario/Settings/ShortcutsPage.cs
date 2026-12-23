@@ -12,7 +12,7 @@ static class ShortcutsPage
         var page = new PageView("Shortcuts");
 
         var screenshots = new Section("Screenshots");
-        foreach (var action in new[] { ShortcutAction.Capture, ShortcutAction.CaptureScreen, ShortcutAction.CaptureAgain })
+        foreach (var action in new[] { ShortcutAction.Capture, ShortcutAction.CaptureLong, ShortcutAction.CaptureScreen, ShortcutAction.CaptureAgain })
             screenshots.Add(new ShortcutRow(action).Root);
         screenshots.AddNote("Click a shortcut, then type the new keys.");
         page.Add(screenshots.Root);
@@ -36,6 +36,7 @@ static class ShortcutsPage
         // What the Mac holds with ⌘, ⇧ and ⌥ is held here with Ctrl, Shift and Alt.
         page.Add(Facts("While selecting",
             ("Pick a window", "Hold Space"),
+            ("Capture a scrolling page", "S"),
             ("Expand or shrink the selection", "Scroll or ↑ ↓"),
             ("Drag without snapping", "Hold Ctrl"),
             ("Move an area while dragging", "Hold Space"),

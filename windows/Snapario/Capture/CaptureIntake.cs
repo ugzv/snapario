@@ -13,18 +13,23 @@ namespace Snapario.Capture;
 /// </summary>
 sealed class CaptureIntake(ShelfStore store, ShelfPanel panel)
 {
-    public async void Keep(Taken taken)
+    /// <summary>Puts a picture on the shelf and says which item it became, or null.</summary>
+    public async Task<Guid?> Keep(Taken taken)
     {
         var window = taken.Source;
         // A capture that might fall under a hiding rule waits to be copied until that is known.
         var held = store.HideRules.MightCover(window?.AppId, BrowserPage.IsOne(window?.AppId));
         // Off the page before it is saved, which for a whole screen takes long enough to feel.
         var release = taken.Release ?? new Release(new Point(taken.Area.Width, taken.Area.Height));
-        var flight = CaptureFlight.Lift(taken.Image, taken.Scale, taken.Area, release);
+        // A long picture lifts off the small one beside the page, not off the page itself.
+        var from = taken.Longer is { Small: { } small } longer
+            ? (Image: small.Resized((int)longer.Place.Width, (int)longer.Place.Height), Area: longer.Place)
+            : (taken.Image, taken.Area);
+        var flight = CaptureFlight.Lift(from.Image, taken.Scale, from.Area, release);
         if (flight is not null && store.Items.Count == 0)
             panel.FirstLift = Task.Delay(TimeSpan.FromSeconds(FlightCard.LiftTime));
         taken.Selection?.Leave(fading: flight is not null);
-        if (flight is null) CaptureFlash.Show(taken.Area);
+        if (flight is null && taken.Longer is null) CaptureFlash.Show(taken.Area);
         var saved = await store.AddCaptureAsync(taken.ToShelf(),
             window is null ? null : new ShelfWindow(window.AppName, window.AppId, window.Title),
             held, Setting.Get<string>(Setting.ScreenshotFolder));
@@ -32,9 +37,17 @@ sealed class CaptureIntake(ShelfStore store, ShelfPanel panel)
         if (saved is not Guid item)
         {
             store.Show("Couldn’t save the screenshot.");
-            return;
+            return null;
         }
+        // The long picture is in. The short one it grew from has had its day.
+        if (taken.Longer?.Replaces is { } shorter) _ = Replace(shorter);
         _ = Settle(item, window, held, automaticCopy: taken.Batch is null, taken.Correction, WorkingFoldersOf(window));
+        return item;
+    }
+
+    async Task Replace(Task<Guid?> shorter)
+    {
+        if (await shorter is Guid old) store.Remove([old], forGood: true);
     }
 
     /// <summary>Adds a finished recording, its first picture flying into the shelf as a capture does.</summary>

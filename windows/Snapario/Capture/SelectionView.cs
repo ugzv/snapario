@@ -250,7 +250,9 @@ sealed class SelectionView
             ? window is Rect whole ? [new ScreenBox(whole, ScreenBox.Kinds.Surface)] : []
             : SmartSelect.Levels(point, boxes, window);
         int? preference = null;
-        if (!State.Recording && !State.WindowMode && hovered is { IsOrdinary: true } front
+        // A long picture is of a page, so a click takes the whole window unless one scrolls to less.
+        if (State.ScrollChosen && window is not null) preference = levels.Count - 1;
+        else if (!State.Recording && !State.WindowMode && hovered is { IsOrdinary: true } front
             && Windows.FirstOrDefault(w => w.ProcessId == front.ProcessId && w.IsOrdinary)?.Handle == front.Handle)
         {
             var process = front.ProcessId;
@@ -287,7 +289,7 @@ sealed class SelectionView
             source, source is null || hovered is null ? null : Local(hovered.Bounds),
             CaptureFrame.Selection(levels[index]),
             cursor.Adjusted && window is not null ? PickHistory.Choice.Make(levels, index) : null,
-            preference == index, step != 0);
+            !State.ScrollChosen && preference == index, step != 0);
         State.Thing = Things.Of(levels[index]);
         State.HasLevels = levels.Count > 1;
     }
@@ -754,6 +756,10 @@ sealed class SelectionView
         {
             if (key == VK_RETURN) CopyMarked();
             else if (undoes) marking?.Undo();
+        }
+        else if (key == 'S' && !Ctrl && !State.Recording && !State.Batch.Collecting && drag is null)
+        {
+            events.ToggleScrolling();
         }
         else if (key == VK_SPACE)
         {

@@ -97,6 +97,15 @@ static class SettingsPages
         // The Mac's trackpad feedback is left out: a PC has no trackpad tap to give.
         page.Add(selecting.Root);
 
+        var scrolling = new Section("Scrolling pages");
+        var scrollKeys = HotKeys.Shared.ShortcutFor(ShortcutAction.CaptureLong)?.Label;
+        scrolling.Add(Form.SettingSwitch(Setting.KeepScrolling, "Scroll on for a longer picture",
+            "Scroll right after a screenshot and it grows with the page. Press Enter when it has it all."));
+        scrolling.Add(Form.Switch("Scroll pages for me",
+            $"With Scroll in the capture bar{(scrollKeys is null ? "" : $" ({scrollKeys})")}, Snapario scrolls the page to its end.",
+            Setting.Get<bool>(Setting.AutoScroll), on => Setting.Set(Setting.AutoScroll, on)));
+        page.Add(scrolling.Root);
+
         var video = new Section("Video");
         video.Add(Form.SettingSwitch(Setting.ShowCursor, "Include the pointer in videos", null));
         var limits = new[] { 30, 60, 120, 300 }.Select(s => (Form.Duration(s), s)).ToList();

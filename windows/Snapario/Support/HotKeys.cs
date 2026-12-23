@@ -12,6 +12,7 @@ static class ShortcutTitles
         ShortcutAction.Capture => "Capture an area or window",
         ShortcutAction.CaptureScreen => "Capture the whole screen",
         ShortcutAction.CaptureAgain => "Capture the last area or window again",
+        ShortcutAction.CaptureLong => "Capture a scrolling page",
         ShortcutAction.Record => "Select, start or stop recording",
         ShortcutAction.RecordScreen => "Record the whole screen",
         ShortcutAction.ToggleShelf => "Show or hide the shelf",

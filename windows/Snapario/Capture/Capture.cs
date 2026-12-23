@@ -41,6 +41,8 @@ sealed record Taken(PixelImage Image, double Scale, Rect Area, CapturedWindow? S
 {
     /// <summary>The boxes drawn while capturing.</summary>
     public Marker[] Marks { get; init; } = [];
+    /// <summary>Set on a picture that grew by scrolling.</summary>
+    public Growth? Longer { get; init; }
     public Guid? Batch { get; init; }
     public PickHistory.Choice? Correction { get; init; }
     /// <summary>How the selection it came from was let go, if it came from one.</summary>
@@ -51,7 +53,13 @@ sealed record Taken(PixelImage Image, double Scale, Rect Area, CapturedWindow? S
     public static Taken From(Shot shot, Rect area, CapturedWindow? source, uint? windowId = null, CaptureFrame? frame = null) =>
         new(shot.Image, shot.Scale, area, source, windowId, frame);
 
-    public ShelfCapture ToShelf() => new(Image, Scale, Area, WindowId, Marks, Frame, Batch);
+    public ShelfCapture ToShelf() => new(Image, Scale, Area, WindowId, Marks, Frame, Batch, Longer?.Png);
+
+    /// <summary>What a picture grown by scrolling brings with it.</summary>
+    /// <param name="Png">It already packed.</param>
+    /// <param name="Replaces">The short screenshot it grew from, if that one is on the shelf.</param>
+    /// <param name="Small">The small picture of it, shown beside the page, and where.</param>
+    public sealed record Growth(byte[] Png, Task<Guid?>? Replaces, PixelImage? Small, Rect Place);
 }
 
 static class ScreenExtensions
