@@ -103,7 +103,7 @@ function share(link) {
     if (!navigator.share) return; // The link itself writes an email.
     event.preventDefault();
     try {
-      await navigator.share({ title: "Snapario", text: "Snapario, the screenshot shelf for Mac and Windows", url: "https://snapario.com/" });
+      await navigator.share({ title: "Snapario", text: "Snapario, the screenshot app for Mac and Windows", url: "https://snapario.com/" });
     } catch (error) {
       if (error.name !== "AbortError") location.href = link.href;
     }

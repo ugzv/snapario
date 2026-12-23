@@ -1,6 +1,6 @@
 # <img src="site/assets/icon-180.png" width="32" height="32" alt=""> Snapario
 
-Snapario keeps screenshots and screen recordings on a small shelf at the edge of your screen. Drag out one picture or share a whole set.
+Snapario takes screenshots and screen recordings, and keeps them on a small shelf at the edge of your screen. Drag out one picture or share a whole set.
 
 [**Download for Mac or Windows**](https://snapario.com/#download) · Free and [open source](LICENSE) · No account needed
 
