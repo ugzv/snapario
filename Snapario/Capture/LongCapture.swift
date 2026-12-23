@@ -160,7 +160,13 @@ import SwiftUI
 
     private static var hintsLeft: Int {
         get { hints - UserDefaults.standard.integer(forKey: Setting.scrollHints) }
-        set { UserDefaults.standard.set(hints - newValue, forKey: Setting.scrollHints) }
+        set {
+            #if DEBUG
+            // A check shares your settings, and must not use up your hints.
+            if SelfCheck.isOn { return }
+            #endif
+            UserDefaults.standard.set(hints - newValue, forKey: Setting.scrollHints)
+        }
     }
 
     private static var keysPressed: UInt32 {
