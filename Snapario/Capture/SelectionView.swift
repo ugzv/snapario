@@ -260,14 +260,12 @@ final class SelectionView: NSView {
 
     /// Says through the trackpad that the selection has come to something.
     private func tap(on rect: CGRect, for moment: Feel.Moment) {
-        guard UserDefaults.standard.on(Setting.haptics), !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-              feel.taps(on: rect, at: ProcessInfo.processInfo.systemUptime, for: moment) else { return }
-        let pattern: NSHapticFeedbackManager.FeedbackPattern = switch moment {
-        case .found: .alignment
-        case .stepped: .levelChange
-        case .taken: .generic
+        guard Trackpad.isOn, feel.taps(on: rect, at: ProcessInfo.processInfo.systemUptime, for: moment) else { return }
+        switch moment {
+        case .found: Trackpad.tap(.alignment)
+        case .stepped: Trackpad.tap(.levelChange)
+        case .taken: Trackpad.tap(.generic)
         }
-        NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
     }
 
     private func cardBounds(near rect: CGRect, within window: CGRect?) -> (rect: CGRect, radius: CGFloat)? {
