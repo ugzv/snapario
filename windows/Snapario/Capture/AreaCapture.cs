@@ -44,7 +44,7 @@ sealed class AreaCapture
     public event Action? RecordingFailed;
 
     /// <summary>From the moment the screen freezes until the capture or recording is over.</summary>
-    public bool IsBusy => session is not null || panels.Count > 0 || freezing is not null;
+    public bool IsBusy => session is not null || !intake.Adding.IsCompleted || panels.Count > 0 || freezing is not null;
     /// <summary>True once there is a place to capture again.</summary>
     public bool CanRepeat => last is not null;
     /// <summary>The recording being set up or made, if any.</summary>
@@ -520,6 +520,10 @@ sealed class AreaCapture
     /// <summary>Puts away the recording being set up or made, without keeping it.</summary>
     public void CancelRecording() => session?.Cancel();
 
-    /// <summary>Stops and keeps a recording under way, before the app quits.</summary>
-    public Task FinishRecording() => session?.Finish(keeping: true) ?? Task.CompletedTask;
+    /// <summary>Stops and keeps a recording under way, before the app quits, and waits until it is on the shelf's list.</summary>
+    public async Task FinishRecording()
+    {
+        if (session is { } running) await running.Finish(keeping: true);
+        await intake.Adding.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing | ConfigureAwaitOptions.ContinueOnCapturedContext);
+    }
 }

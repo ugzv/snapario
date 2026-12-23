@@ -109,10 +109,18 @@ sealed class RecordingSession(Rect area, CapturedWindow? window, IntPtr? windowH
         }
     }
 
-    /// <summary>Stops and keeps the recording, or drops it, returning once it is handed over.</summary>
-    public async Task Finish(bool keeping)
+    Task finishing = Task.CompletedTask;
+
+    /// <summary>Stops and keeps the recording, or drops it, returning once it is handed over. One
+    /// that is being saved already goes on as it was, and is waited for.</summary>
+    public Task Finish(bool keeping)
     {
-        if (Phase != RecordingPhase.Recording) return;
+        if (Phase == RecordingPhase.Recording) finishing = Save(keeping);
+        return finishing;
+    }
+
+    async Task Save(bool keeping)
+    {
         limit?.Stop();
         limit = null;
         Set(RecordingPhase.Saving);

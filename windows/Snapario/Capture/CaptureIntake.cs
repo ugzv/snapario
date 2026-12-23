@@ -38,11 +38,27 @@ sealed class CaptureIntake(ShelfStore store, ShelfPanel panel)
     }
 
     /// <summary>Adds a finished recording, its first picture flying into the shelf as a capture does.</summary>
-    public void Keep(Recording recording) => _ = KeepRecording(recording);
-
-    async Task KeepRecording(Recording recording)
+    public void Keep(Recording recording)
     {
         var folders = WorkingFoldersOf(recording.Window);
+        var adding = Add(recording);
+        Adding = adding;
+        _ = Place();
+
+        async Task Place()
+        {
+            var id = await adding;
+            await ReadPage(recording.Window, id);
+            await store.PlaceCaptured(id, recording.Window?.Title, await folders);
+        }
+    }
+
+    /// <summary>Done once the last recording is on the shelf's list. Quitting before that would leave
+    /// the file without its app, and so without its privacy rules.</summary>
+    public Task Adding { get; private set; } = Task.CompletedTask;
+
+    async Task<Guid> Add(Recording recording)
+    {
         // A slow video decoder must not hold up the saved file or block the next capture.
         var preview = Task.Run(() => FirstFrame(recording.File.File));
         var first = await Task.WhenAny(preview, Task.Delay(500)) == preview ? await preview : null;
@@ -50,8 +66,7 @@ sealed class CaptureIntake(ShelfStore store, ShelfPanel panel)
         var flight = first is null ? null : CaptureFlight.Lift(first, first.Width / recording.Area.Width, recording.Area);
         var id = store.AddRecording(recording.File);
         flight?.Land(id, store, panel);
-        await ReadPage(recording.Window, id);
-        await store.PlaceCaptured(id, recording.Window?.Title, await folders);
+        return id;
     }
 
     /// <summary>
