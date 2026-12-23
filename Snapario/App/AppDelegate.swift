@@ -82,6 +82,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 .capture: { capture.begin() },
                 .captureScreen: { capture.captureScreen() },
                 .captureAgain: { capture.repeatLast() },
+                .captureToMark: { capture.begin(marking: true) },
                 .addNotes: { [weak self] in self?.annotateLatest() },
                 .copyLatest: { [weak self] in self?.copyLatestSet() },
             ])

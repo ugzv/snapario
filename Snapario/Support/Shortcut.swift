@@ -38,6 +38,7 @@ extension ShortcutAction {
         case .capture: "Capture an area or window"
         case .captureScreen: "Capture the whole screen"
         case .captureAgain: "Capture the last area or window again"
+        case .captureToMark: "Capture and mark"
         case .record: "Select, start or stop recording"
         case .recordScreen: "Record the whole screen"
         case .toggleShelf: "Show or hide the shelf"

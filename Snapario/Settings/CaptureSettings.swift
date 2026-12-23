@@ -5,6 +5,7 @@ struct CaptureSettings: View {
     @AppStorage(Setting.screenshotFolder) private var folder: String?
     @AppStorage(Setting.copyDays) private var copyDays = 0
     @State private var choosing = false
+    @AppStorage(Setting.markFirst) private var markFirst = false
     @AppStorage(Setting.snapEdges) private var snap = true
     @AppStorage(Setting.magnifier) private var magnifier = true
     @AppStorage(Setting.haptics) private var haptics = true
@@ -70,6 +71,14 @@ struct CaptureSettings: View {
         }
 
         Section("Selecting") {
+            Picker(selection: $markFirst) {
+                Text("Take the picture").tag(false)
+                Text("Mark it first").tag(true)
+            } label: {
+                Text("After selecting")
+                Text(markFirst ? "The marking tools open on every picture. Press ↩ to copy it, or hold ⌥ to skip them." : "Hold ⌥ to mark one before it is copied.")
+            }
+            .tint(.secondary)
             Toggle(isOn: $snap) {
                 Text("Snap to edges")
                 Text("The orange corner marks equal margins. Hold ⌘ to drag freely.")

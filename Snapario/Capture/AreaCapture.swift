@@ -50,6 +50,8 @@ final class AreaCapture {
     var isBusy: Bool { session != nil || !panels.isEmpty || freezing != nil }
     /// True while the selection being made is for a recording.
     private var selectingForRecording = false
+    /// True when the selection being opened starts with the Mark button on.
+    private var startsMarking = false
 
     var isRecording: Bool { if case .recording = session?.phase { true } else { false } }
 
@@ -93,11 +95,17 @@ final class AreaCapture {
     /// True once there is a place to capture again.
     var canRepeat: Bool { last != nil }
 
-    func begin(forRecording: Bool = false) {
+    /// `marking` starts with the Mark button on.
+    func begin(forRecording: Bool = false, marking: Bool = false) {
         // Already picking: ⌘3 and ⌘4 switch between a picture and a video.
-        guard panels.isEmpty, freezing == nil else { return choose(recording: forRecording) }
+        guard panels.isEmpty, freezing == nil else {
+            choose(recording: forRecording)
+            if marking { markNext() }
+            return
+        }
         guard ready() else { return }
         selectingForRecording = forRecording
+        startsMarking = marking
         let turn = UUID()
         freezing = turn
         // Windows cannot move under the overlay, so one reading serves every hover.
@@ -137,7 +145,9 @@ final class AreaCapture {
         }
         NSCursor.crosshair.push()
         choose(recording: selectingForRecording)
+        if startsMarking { markNext() }
         for panel in panels {
+            panel.selectionView.state.markFirst = !startsMarking && UserDefaults.standard.bool(forKey: Setting.markFirst)
             panel.selectionView.state.optionHeld = NSEvent.modifierFlags.contains(.option)
             panel.orderFrontRegardless()
         }
@@ -178,7 +188,7 @@ final class AreaCapture {
         SelectionEvents(
             chooseRecording: { [weak self] recording in self?.choose(recording: recording) },
             windowMode: { [weak self] on in self?.panels.forEach { $0.selectionView.setWindowMode(on) } },
-            toggleMarking: { [weak self] in self?.panels.forEach { $0.selectionView.state.markChosen.toggle() } },
+            toggleMarking: { [weak self] in self?.panels.forEach { $0.selectionView.state.toggleMarking() } },
             marking: { [weak self] view in self?.keepOnly(view) },
             picture: { [weak self, weak frozen] id in
                 guard let self, let frozen, self.frozen === frozen else { return nil }
@@ -189,6 +199,15 @@ final class AreaCapture {
             done: { [weak self] pick, marks in self?.finish(pick, marks: marks, on: screen) },
             collect: { [weak self] on in self?.collect(on, screen: screen) },
             finishBatch: { [weak self] in self?.saveBatch(on: screen) })
+    }
+
+    /// Turns the Mark button on, unless something is being marked or gathered already.
+    private func markNext() {
+        guard !panels.contains(where: { $0.selectionView.state.marking != nil || $0.selectionView.state.batch.collecting }) else { return }
+        for panel in panels {
+            panel.selectionView.state.markChosen = true
+            panel.selectionView.setWindowMode(false)
+        }
     }
 
     private func collect(_ on: Bool, screen: NSScreen) {

@@ -17,6 +17,7 @@ struct ShortcutSettings: View {
         }
         Section {
             ShortcutRow(action: .capture)
+            ShortcutRow(action: .captureToMark)
             ShortcutRow(action: .captureScreen)
             ShortcutRow(action: .captureAgain)
         } header: {

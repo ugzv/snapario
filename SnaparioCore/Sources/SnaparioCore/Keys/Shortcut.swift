@@ -77,14 +77,15 @@ public struct Shortcut: Hashable, Codable, Sendable {
 
 /// What a system-wide shortcut starts. Each has standard keys, which the person may change.
 public enum ShortcutAction: String, CaseIterable, Sendable {
-    case capture, captureScreen, captureAgain, record, recordScreen, toggleShelf, addNotes, copyLatest
+    case capture, captureScreen, captureAgain, captureToMark, record, recordScreen, toggleShelf, addNotes, copyLatest
 
-    /// 3 makes a picture and 4 a video; Shift takes the whole screen.
+    /// 3 makes a picture and 4 a video; Shift takes the whole screen and Control marks it.
     public var standard: Shortcut {
         switch self {
         case .capture: Shortcut(keyCode: 20, key: "3", modifiers: .command)
         case .captureScreen: Shortcut(keyCode: 20, key: "3", modifiers: [.command, .shift])
         case .captureAgain: Shortcut(keyCode: 20, key: "3", modifiers: [.command, .option])
+        case .captureToMark: Shortcut(keyCode: 20, key: "3", modifiers: [.control, .command])
         case .record: Shortcut(keyCode: 21, key: "4", modifiers: .command)
         case .recordScreen: Shortcut(keyCode: 21, key: "4", modifiers: [.command, .shift])
         case .toggleShelf: Shortcut(keyCode: 1, key: "s", modifiers: [.control, .option])
