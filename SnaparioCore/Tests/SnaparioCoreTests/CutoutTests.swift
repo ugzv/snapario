@@ -473,3 +473,83 @@ import Testing
     let across = try pixels(at: 580, except: [])
     #expect(across(10, 2) == [255, 0, 0, 255] && across(30, 2) == grey)
 }
+
+/// A page of more than one colour, as a chat's wallpaper, with `draw` on it, cut to `area`.
+private func onWallpaper(_ area: CGRect, _ draw: (CGContext) -> Void) -> CGImage {
+    canvas { context in
+        let colors = [CGColor(red: 0.86, green: 0.87, blue: 0.6, alpha: 1), CGColor(red: 0.42, green: 0.65, blue: 0.53, alpha: 1)]
+        let blend = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB), colors: colors as CFArray, locations: nil)!
+        context.drawLinearGradient(blend, start: .zero, end: CGPoint(x: 600, y: 200), options: [.drawsAfterEndLocation])
+        draw(context)
+    }.cropping(to: area)!
+}
+
+private func fill(_ rect: CGRect, radius: CGFloat, _ color: CGColor, in context: CGContext) {
+    context.setFillColor(color)
+    context.addPath(CGPath(roundedRect: rect, cornerWidth: radius, cornerHeight: radius, transform: nil))
+    context.fillPath()
+}
+
+@Test func aThingOnAWallpaperLosesThePageButNotItsTailItsWordsOrItsBorder() throws {
+    let box = CGRect(x: 60, y: 60, width: 400, height: 90)
+    let pale = CGColor(red: 0.94, green: 0.99, blue: 0.87, alpha: 1), dark = CGColor(gray: 0.1, alpha: 1)
+    func alpha(_ image: CGImage) throws -> (Int, Int) -> UInt8 {
+        let bytes = try #require(image.rgbaBytes(width: image.width, height: image.height))
+        return { bytes[($1 * image.width + $0) * 4 + 3] }
+    }
+    // A bubble whose tail goes past its side, at the bottom right.
+    let bubble = onWallpaper(CGRect(x: 60, y: 60, width: 412, height: 90)) { context in
+        fill(box, radius: 20, pale, in: context)
+        context.move(to: CGPoint(x: 440, y: 150))
+        context.addLine(to: CGPoint(x: 472, y: 150))
+        context.addQuadCurve(to: CGPoint(x: 460, y: 120), control: CGPoint(x: 460, y: 146))
+        context.addLine(to: CGPoint(x: 440, y: 120))
+        context.fillPath()
+        context.setFillColor(dark)
+        context.fill(CGRect(x: 90, y: 90, width: 200, height: 12))
+    }
+    for cut in [try #require(CaptureFrame(.adaptive).exportCutout(in: bubble)).image, try #require(CaptureFrame(.adaptive).selectionCutout(in: bubble)).image] {
+        let at = try alpha(cut)
+        #expect(at(1, 1) == 0 && at(1, 88) == 0 && at(408, 20) == 0)
+        #expect(at(404, 88) == 255 && at(100, 35) == 255 && at(200, 1) == 255)
+    }
+    // A box with a thin border, with the margin a drag leaves.
+    let line = CGColor(red: 0.8, green: 0.1, blue: 0.1, alpha: 1)
+    let bordered = onWallpaper(box.insetBy(dx: -10, dy: -10)) { context in
+        fill(box, radius: 14, line, in: context)
+        fill(box.insetBy(dx: 2, dy: 2), radius: 12, pale, in: context)
+    }
+    let cut = try #require(CaptureFrame(.adaptive).exportCutout(in: bordered))
+    #expect(cut.rect == CGRect(x: 10, y: 10, width: 400, height: 90))
+    let bytes = try #require(cut.image.rgbaBytes(width: 400, height: 90))
+    #expect(bytes[(45 * 400) * 4] > 180 && bytes[(45 * 400) * 4 + 1] < 60)
+    // The margin is the person's own until it is shared.
+    #expect(CaptureFrame(.adaptive).selectionCutout(in: bordered) == nil)
+}
+
+@Test func whatIsBesideAThingOnAWallpaperIsNeverCutOff() {
+    let box = CGRect(x: 60, y: 80, width: 400, height: 90)
+    let pale = CGColor(gray: 1, alpha: 1), dark = CGColor(gray: 0.15, alpha: 1)
+    func words(_ context: CGContext, _ x: CGFloat, _ y: CGFloat) {
+        context.setFillColor(dark)
+        for i in 0..<8 { context.fill(CGRect(x: x + CGFloat(i) * 9, y: y, width: 5, height: 10)) }
+    }
+    let name = onWallpaper(CGRect(x: 60, y: 58, width: 400, height: 112)) { fill(box, radius: 16, pale, in: $0); words($0, 62, 62) }
+    let reaction = onWallpaper(CGRect(x: 60, y: 80, width: 400, height: 104)) { context in
+        fill(box, radius: 16, pale, in: context)
+        fill(CGRect(x: 80, y: 160, width: 90, height: 24), radius: 12, CGColor(gray: 0.8, alpha: 1), in: context)
+        words(context, 88, 171)
+    }
+    let bar = onWallpaper(CGRect(x: 54, y: 80, width: 406, height: 90)) { context in
+        context.setFillColor(pale)
+        context.fill(box)
+        context.setFillColor(CGColor(red: 0.9, green: 0.2, blue: 0.2, alpha: 1))
+        context.fill(CGRect(x: 54, y: 80, width: 6, height: 90))
+    }
+    for (what, image) in [("name", name), ("reaction", reaction), ("bar", bar)] {
+        // Rounding the outer corners of all of it is fine. Taking a side off is not.
+        let rect = CaptureFrame(.adaptive).exportCutout(in: image)?.rect
+        #expect(rect == nil || rect == CGRect(x: 0, y: 0, width: image.width, height: image.height), "\(what)")
+        #expect(CaptureFrame(.adaptive).selectionCutout(in: image) == nil, "\(what)")
+    }
+}

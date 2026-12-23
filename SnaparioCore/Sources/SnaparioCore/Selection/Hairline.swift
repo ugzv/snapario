@@ -30,33 +30,43 @@ struct Hairline: Equatable {
     /// a corner pixel mixes the page, the line and the photo, too many to take apart by colour.
     /// An edge pixel keeps as much as the curve covers, in the colour of the photo inside it.
     func clearCorners(_ pixels: UnsafeMutablePointer<SIMD4<UInt8>>, stride w: Int, photo rect: CGRect) {
-        let r = min(radius, min(rect.width, rect.height) / 2)
-        guard r > 0 else { return }
-        let reach = Int(ceil(r))
-        let x0 = Int(rect.minX), x1 = Int(rect.maxX), y0 = Int(rect.minY), y1 = Int(rect.maxY)
-        for (columns, cx, sx) in [(x0..<(x0 + reach), rect.minX + r, CGFloat(-1)), ((x1 - reach)..<x1, rect.maxX - r, 1)] {
-            for (rows, cy, sy) in [(y0..<(y0 + reach), rect.minY + r, CGFloat(-1)), ((y1 - reach)..<y1, rect.maxY - r, 1)] {
-                func cover(_ x: CGFloat, _ y: CGFloat) -> CGFloat {
-                    let dx = (x - cx) * sx, dy = (y - cy) * sy
-                    guard dx > 0, dy > 0 else { return 1 }
-                    return min(1, max(0, 0.5 - (hypot(dx, dy) - r)))
-                }
-                for y in rows {
-                    for x in columns {
-                        let px = CGFloat(x) + 0.5, py = CGFloat(y) + 0.5, share = cover(px, py)
-                        guard share < 1 else { continue }
-                        let i = y * w + x
-                        guard share > 0 else { pixels[i] = .zero; continue }
-                        // The nearest whole pixel toward the centre has the photo's own colour.
-                        let length = hypot(cx - px, cy - py)
-                        var color = pixels[i]
-                        for step in 1...4 {
-                            let qx = (px + (cx - px) / length * CGFloat(step)).rounded(.down)
-                            let qy = (py + (cy - py) / length * CGFloat(step)).rounded(.down)
-                            if cover(qx + 0.5, qy + 0.5) >= 1 { color = pixels[Int(qy) * w + Int(qx)]; break }
-                        }
-                        pixels[i] = SIMD4<UInt8>((SIMD4<Float>(color) * Float(share)).rounded(.toNearestOrAwayFromZero))
+        Self.round(pixels, stride: w, photo: rect, radii: Array(repeating: radius, count: 4))
+    }
+
+    /// The same for corners that are not alike: top left, top right, bottom left, bottom right.
+    /// A thin `border` has no whole pixel on the curve, so its colour is given.
+    static func round(_ pixels: UnsafeMutablePointer<SIMD4<UInt8>>, stride w: Int, photo rect: CGRect, radii: [CGFloat],
+                      border: SIMD4<UInt8>? = nil) {
+        for (corner, radius) in radii.enumerated() {
+            let r = min(radius, min(rect.width, rect.height) / 2)
+            guard r > 0 else { continue }
+            let reach = Int(ceil(r)), right = corner % 2 == 1, low = corner >= 2
+            let x0 = right ? Int(rect.maxX) - reach : Int(rect.minX), y0 = low ? Int(rect.maxY) - reach : Int(rect.minY)
+            let cx = right ? rect.maxX - r : rect.minX + r, cy = low ? rect.maxY - r : rect.minY + r
+            func cover(_ x: CGFloat, _ y: CGFloat) -> CGFloat {
+                let dx = right ? x - cx : cx - x, dy = low ? y - cy : cy - y
+                guard dx > 0, dy > 0 else { return 1 }
+                return min(1, max(0, 0.5 - (hypot(dx, dy) - r)))
+            }
+            for y in y0..<(y0 + reach) {
+                for x in x0..<(x0 + reach) {
+                    let px = CGFloat(x) + 0.5, py = CGFloat(y) + 0.5, share = cover(px, py)
+                    guard share < 1 else { continue }
+                    let i = y * w + x
+                    guard share > 0 else { pixels[i] = .zero; continue }
+                    if let border {
+                        pixels[i] = SIMD4<UInt8>((SIMD4<Float>(border) * Float(share)).rounded(.toNearestOrAwayFromZero))
+                        continue
                     }
+                    // The nearest whole pixel toward the centre has the photo's own colour.
+                    let length = hypot(cx - px, cy - py)
+                    var color = pixels[i]
+                    for step in 1...4 {
+                        let qx = (px + (cx - px) / length * CGFloat(step)).rounded(.down)
+                        let qy = (py + (cy - py) / length * CGFloat(step)).rounded(.down)
+                        if cover(qx + 0.5, qy + 0.5) >= 1 { color = pixels[Int(qy) * w + Int(qx)]; break }
+                    }
+                    pixels[i] = SIMD4<UInt8>((SIMD4<Float>(color) * Float(share)).rounded(.toNearestOrAwayFromZero))
                 }
             }
         }

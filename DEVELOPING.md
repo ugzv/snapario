@@ -63,7 +63,8 @@ The agent server is a separate process that reads the saved shelf.
 |---|---|
 | What a click selects | `SmartSelect`, from the boxes `ScreenBoxes` finds and `Reading` corrects by the words |
 | When the trackpad taps | `Feel`, asked by `SelectionView` |
-| The edges of a shared photo | `PhotoEdges`, after `Card` found no card in it |
+| How a thing is cut from its page | `Cutout` asks in turn: `SubjectMask` (a soft shadow) and `Card` on a page of one colour, `RoundedOutline` (round corners) and `FillOutline` (a tail, an odd shape) on a wallpaper or a photo |
+| The edges of a shared photo | `PhotoEdges`, after none of those found a thing in it |
 | Where a drag stops | `SmartSelect+Drag` |
 | A background | `CaptureFrame.Background`, and `looks` there for the ones on offer. `FramedPicture+Background` draws it |
 | The colours of Adaptive and Studio | `AdaptivePalette` reads them from the picture and the site's icon, `Backdrop` turns them into light, folds and shade |

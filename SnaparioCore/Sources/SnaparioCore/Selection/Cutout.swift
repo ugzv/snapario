@@ -43,6 +43,7 @@ public extension CaptureFrame {
         }
         guard let cards = Card.find(in: source, exporting: exporting), let fit = cards.first else {
             if let avatar = avatarCutout(in: source) { return (avatar, bounds, 0) }
+            if let cut = Self.outlineCutout(in: source, exporting: exporting) { return cut }
             guard exporting, let edges = PhotoEdges.find(in: source) else { return nil }
             return edges.cut(from: source).map { ($0, edges.rect, edges.radius) }
         }
@@ -72,6 +73,33 @@ public extension CaptureFrame {
             Self.clearCorners(pixels, stride: crop.width, rect: rect, radius: fit.radius, rim: rim)
         }
         return context.makeImage().map { ($0, fit.rect, fit.radius) }
+    }
+
+    /// On a page of more than one colour, as a wallpaper, only the thing's own outline can be followed.
+    private static func outlineCutout(in image: CGImage, exporting: Bool) -> (image: CGImage, rect: CGRect, radius: CGFloat)? {
+        guard let context = copyPixels(image), let data = context.data else { return nil }
+        let pixels = data.assumingMemoryBound(to: SIMD4<UInt8>.self)
+        let grid = PixelGrid(width: context.width, height: context.height, pixels: pixels)
+        let bounds = CGRect(x: 0, y: 0, width: grid.width, height: grid.height)
+        guard [0, grid.width - 1, grid.width * (grid.height - 1), grid.width * grid.height - 1].allSatisfy({ pixels[$0].w == 255 }) else { return nil }
+        let rect: CGRect, radius: CGFloat
+        let box = RoundedOutline.find(in: grid)
+        if let box, box.miss < 0.004 {
+            box.clear(pixels, in: grid)
+            (rect, radius) = (box.rect, box.radii.max() ?? 0)
+        } else if let shape = FillOutline.find(in: grid) {
+            // Not a circle's corners, or a tail: the edge is followed as it is.
+            shape.apply(to: pixels)
+            (rect, radius) = (shape.rect, box?.radii.max() ?? 0)
+        } else if let box {
+            box.clear(pixels, in: grid)
+            (rect, radius) = (box.rect, box.radii.max() ?? 0)
+        } else {
+            return nil
+        }
+        // A margin someone dragged is theirs until the picture is shared.
+        guard exporting || rect.insetBy(dx: -2, dy: -2).contains(bounds), let result = context.makeImage() else { return nil }
+        return exporting ? result.cropping(to: rect).map { ($0, rect, radius) } : (result, bounds, radius)
     }
 
     private static func isolate(_ fit: Card, in context: CGContext) -> (image: CGImage, radius: CGFloat)? {
