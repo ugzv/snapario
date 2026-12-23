@@ -183,12 +183,12 @@ for (const query of [wide, roomy]) {
 }
 
 const photo = (src, w, h) => () => place(Object.assign(el("img"), { src, alt: "" }), { width: w, height: h, "max-width": "none" });
-// What was taken earlier: a shelf in use is never empty.
-for (const [title, src, h, ...says] of [
-  ["The sea", "/assets/photos/sea-small.webp", 360, "Go swimming.", "Then buy the goose."],
-  ["Sunset from the viewpoint", "/assets/photos/viewpoint-small.webp", 360, "Romantic.", "Now add a goose."],
-  ["The yellow tram", "/assets/photos/tram-small.webp", 304, "I’d take that to work."],
-]) shelf.add(newItem({ origin: "youtube.com", icon: "youtube", when: "40m", title, says, w: 540, h, node: photo(src, 540, h) }));
+// What was taken earlier: every lamp but the one Sam is waiting for.
+for (const [title, src, ...says] of [
+  ["Jean-Paul", "/assets/photos/croissant.webp", "Is it a real croissant?", "Don’t answer. Buy it."],
+  ["Kevin", "/assets/photos/banana.webp", "No.", "Never show me this again."],
+  ["Brenda", "/assets/photos/snail.webp", "Is delivery fast at least?"],
+]) shelf.add(newItem({ origin: "snapario.com", icon: "home-page", when: "40m", title, says, w: 400, h: 400, node: photo(src, 400, 400) }));
 
 async function send(item, carried) {
   hurry();

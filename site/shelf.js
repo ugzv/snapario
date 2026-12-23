@@ -104,9 +104,9 @@ export class Shelf {
     return this.sets.flatMap((set) => set.items);
   }
 
-  /** Puts a fresh capture first, with the others from the same place. */
+  /** Puts a fresh capture first, with the others from the same place and time. */
   add(item) {
-    let set = this.sets.find((other) => other.origin === item.origin);
+    let set = this.sets.find((other) => other.origin === item.origin && other.when === (item.when ?? "now"));
     if (set) this.sets.splice(this.sets.indexOf(set), 1);
     else set = { origin: item.origin, icon: item.icon, items: [], when: item.when ?? "now" };
     set.items.unshift(item);
@@ -149,7 +149,8 @@ export class Shelf {
   /** As tall as pictures get here: less in a short window, so none is cut off and the next set shows. */
   get room() {
     const most = parseFloat(getComputedStyle(this.root.querySelector(".shelf-list") ?? this.root).maxHeight);
-    return Math.min(this.tallest, Math.max(most - 44 - 104 * (this.sets.length - 1), 90) || this.tallest);
+    const below = (this.sets.length - 1) * ((this.root.offsetWidth - 42) / 3 + 48); // Sets of three square pictures.
+    return Math.min(this.tallest, Math.max(most - 44 - below, 90) || this.tallest);
   }
 
   /** One thumbnail, with the controls the app draws on it while pointed at. */
@@ -220,7 +221,7 @@ export class Shelf {
         this.button("Screenshot", "camera", () => this.on.capture?.()),
         this.button("Record Video", "video", () => this.on.record?.()), this.button("More", "more", () => this.on.more?.())),
       list,
-      this.toast ? el("p", "shelf-toast", this.toast) : el("div", "shelf-pad"),
+      el("div", "shelf-pad"), this.toast ? el("p", "shelf-toast", this.toast) : "",
     );
     // As in the app: the site is named only when that leaves the title whole.
     for (const title of this.root.querySelectorAll(".set-head b")) if (title.scrollWidth > title.clientWidth) $(".origin", title.parentNode).remove();

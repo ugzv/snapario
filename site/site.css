@@ -5,6 +5,13 @@
   font-stretch: 75% 150%;
   font-display: swap;
 }
+/* Every headline, in the letters the name is drawn from (Tools/Fonts/Fredoka.ttf, cut to Latin at one weight). */
+@font-face {
+  font-family: "Fredoka";
+  src: url("/assets/fredoka-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
 
 :root {
   color-scheme: light dark;
@@ -17,6 +24,7 @@
   --accent: #ff5424;
   --on-accent: #fff;
   --key: #fff;
+  --display: "Fredoka", "TikTok Sans", sans-serif;
   /* The made-up Mac keeps its own colours in both themes: it is a picture of a screen. */
   --sys: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
   --rounded: ui-rounded, "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
@@ -62,9 +70,9 @@ code { font: 400 0.9em/1.5 var(--mono); }
 .ico { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .solid { fill: currentColor; stroke: none; }
 
-h1, h2 { text-wrap: balance; font-weight: 900; font-stretch: 75%; letter-spacing: -0.022em; }
-h1 { font-size: clamp(64px, 11vw, 160px); line-height: 0.86; }
-h2 { font-size: clamp(44px, 6vw, 88px); line-height: 0.9; }
+h1, h2 { text-wrap: balance; font-family: var(--display); font-weight: 600; letter-spacing: -0.025em; }
+h1 { font-size: clamp(54px, 9.4vw, 138px); line-height: 0.96; }
+h2 { font-size: clamp(38px, 5.2vw, 76px); line-height: 1; }
 h3 { font-weight: 700; font-size: 22px; line-height: 1.2; letter-spacing: -0.025em; text-wrap: balance; }
 p { text-wrap: pretty; }
 kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 7px; background: var(--soft); box-shadow: inset 0 0 0 1px var(--line); font: 600 0.78em/1.65 var(--sys); text-align: center; color: var(--ink); }
@@ -113,8 +121,8 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 /* ---------- Footer ---------- */
 .foot { padding-block: 64px 40px; font-size: 15px; color: var(--muted); overflow: hidden; }
 .foot-grid { display: grid; grid-template-columns: 2.4fr 1fr 1fr 1fr; gap: 32px; }
-.foot-grid > p { font-size: 34px; font-stretch: 75%; font-weight: 850; letter-spacing: -0.022em; line-height: 0.95; color: var(--ink); }
-.foot nav h2 { font-size: 13px; font-weight: 650; letter-spacing: 0; line-height: 1.4; font-stretch: 100%; color: var(--faint); margin-bottom: 10px; }
+.foot-grid > p { font-family: var(--display); font-size: 30px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.02; color: var(--ink); }
+.foot nav h2 { font-family: inherit; font-size: 13px; font-weight: 650; letter-spacing: 0; line-height: 1.4; color: var(--faint); margin-bottom: 10px; }
 .foot nav a { display: block; width: fit-content; padding: 4px 0; text-decoration: none; }
 .foot nav a:hover { color: var(--ink); }
 .wordmark { display: block; margin-top: clamp(48px, 7vw, 96px); }
@@ -122,8 +130,8 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 
 /* ---------- Privacy page ---------- */
 .prose { max-width: 700px; padding-block: 72px 96px; }
-.prose h1 { font-size: clamp(64px, 9vw, 120px); }
-.prose h2 { font-size: 25px; font-weight: 730; letter-spacing: -0.02em; line-height: 1.1; font-stretch: 100%; margin-top: 44px; }
+.prose h1 { font-size: clamp(54px, 7.8vw, 104px); }
+.prose h2 { font-size: 26px; letter-spacing: -0.015em; line-height: 1.1; margin-top: 44px; }
 .prose p { margin-top: 14px; color: var(--muted); }
 .prose p.lead { font-size: 21px; color: var(--ink); margin-top: 22px; }
 .prose code { background: var(--soft); padding: 2px 6px; border-radius: 6px; }
@@ -131,7 +139,7 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 
 /* ---------- Not found ---------- */
 .lost { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 66vh; padding-block: 60px; }
-.lost h1 { font-size: clamp(60px, 9vw, 120px); }
+.lost h1 { font-size: clamp(50px, 7.8vw, 104px); }
 .lost svg { width: 108px; height: auto; margin-bottom: 30px; }
 .lost p { margin-top: 14px; color: var(--muted); font-size: 19px; }
 .lost-box { fill: var(--accent); }
