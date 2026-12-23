@@ -23,7 +23,7 @@ sealed class MarkupModel
     /// <summary>What an open note says before it has words.</summary>
     public const string Prompt = "Add a note";
     /// <summary>How far off a mark's line a click still counts as on it, in points on screen.</summary>
-    public const double HitReach = 12;
+    public const double HitReach = 7;
     /// <summary>About how much room a note takes beside an arrow's tail, on screen.</summary>
     const double NoteRoom = 120;
 
@@ -322,8 +322,6 @@ sealed class MarkupModel
         public sealed record Box(ScreenBox Target) : Click;
         public sealed record Arrow(Marker Mark) : Click;
         public sealed record Pin(Marker Mark) : Click;
-        /// <summary>Only closes the open note.</summary>
-        public sealed record Finish : Click;
         public sealed record Hide(ScreenBox Target) : Click;
         public sealed record HideAgain(Guid Id) : Click;
         public sealed record Keep(ScreenBox Target) : Click;
@@ -338,19 +336,17 @@ sealed class MarkupModel
         var free = FreeHand;
         var found = ThingsAt(size);
         var target = free ? null : Marker.Target(point, found, new Rect(Point.Zero, size), finest: tool == Tools.Hide);
+        // A click on an arrow or a box is about that mark, not a second one beside it. Every other
+        // click leaves a mark.
+        if (tool is Tools.Mark or Tools.Arrow && Marker.Hit(point, size, Markers, HitReach) is { } hit) return new Click.Write(hit.Id);
         switch (tool)
         {
             case Tools.Mark:
-                // A click on an arrow or a box is about that mark, not a second one beside it.
-                if (Marker.Hit(point, size, Markers, HitReach) is { } hit) return new Click.Write(hit.Id);
                 if (target is { } box && Marker.Around(box.Rect, size, Markers) is { } around) return new Click.Write(around.Id);
                 if (target is { } thing) return new Click.Box(thing);
-                return editing is null || free ? new Click.Pin(new Marker(point.X / size.Width, point.Y / size.Height)) : new Click.Finish();
+                return new Click.Pin(new Marker(point.X / size.Width, point.Y / size.Height));
             case Tools.Arrow:
-                // An arrow can point anywhere, so after a written note only a click on something is
-                // sure to mean another one.
-                var written = Markers.Any(m => m.Id == editing && m.Note.Length != 0);
-                return written && target is null && !free ? new Click.Finish() : new Click.Arrow(Marker.Pointing(point, size, note: NoteRoom));
+                return new Click.Arrow(Marker.Pointing(point, size, note: NoteRoom));
             case Tools.Hide:
                 var spot = point.SharesOf(size);
                 var known = Hidden.FindIndex(a => a.Off == true && a.Rect.Contains(spot));
@@ -371,7 +367,6 @@ sealed class MarkupModel
             case Click.Box b: AddBox(b.Target.Rect, b.Target.CornerRadius, size); break;
             case Click.Arrow a: Place(a.Mark); break;
             case Click.Pin p: Place(p.Mark); break;
-            case Click.Finish: Editing = null; break;
             case Click.Hide h: Cover(h.Target.Rect, size); break;
             case Click.HideAgain h:
                 var index = Hidden.FindIndex(a => a.Id == h.Id);

@@ -927,7 +927,7 @@ sealed class EditorPicture : UserControl
         else if (zoom.SpaceDown) cursor = Hand;
         else if (spot is { } at && size is { } room && (OverTip(at, room) || CoverAt(at, room) is not null)) cursor = Hand;
         else if (click is MarkupModel.Click.Write) cursor = Hand;
-        else if (click is MarkupModel.Click.Finish || model.Tool == MarkupModel.Tools.Background) cursor = Arrow;
+        else if (model.Tool == MarkupModel.Tools.Background) cursor = Arrow;
         else cursor = Cross;
         ProtectedCursor = cursor;
     }
