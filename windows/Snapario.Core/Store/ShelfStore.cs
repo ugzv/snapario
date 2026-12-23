@@ -407,8 +407,7 @@ public sealed partial class ShelfStore
     public void SetRule(PrivacyLevel level, bool on, HideRule.Sources source, string named, Guid? applyingTo = null)
     {
         rules = rules.Setting(level, on, source, named);
-        disk.Save(rules);
-        Touch();
+        Save(SavedList.Rules);
         if (!on)
         {
             // What the rule held back is checked against what is left of it.
@@ -429,8 +428,7 @@ public sealed partial class ShelfStore
         var key = site.ToLowerInvariant();
         if (project is null) sites.Remove(key);
         else sites[key] = project;
-        disk.Save(sites);
-        Touch();
+        Save(SavedList.Sites);
         if (project is null) return;
         var unplaced = items.Where(i => i.SourceHost?.ToLowerInvariant() == key && i.Project is null && i.ProjectFrom != ProjectEvidence.Hand);
         Move(unplaced.Select(i => i.Id).ToList(), project);
@@ -524,9 +522,60 @@ public sealed partial class ShelfStore
     internal static TimeSpan ToastShort { get; set; } = TimeSpan.FromSeconds(2.5);
     internal static TimeSpan ToastLong { get; set; } = TimeSpan.FromSeconds(5);
 
-    void Save()
+    // MARK: Saving
+
+    enum SavedList { Items, Rules, Sites }
+
+    /// <summary>The lists that are newer here than on disk.</summary>
+    readonly HashSet<SavedList> unsaved = [];
+    bool savingAgain;
+    /// <summary>Called when changes could not be saved, so the shelf can come up and say so.</summary>
+    public Action? OnUnsaved { get; set; }
+    internal static TimeSpan SaveAgainDelay { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>Saves a list. One that cannot be saved is told once, and tried again until it is.</summary>
+    void Save(SavedList list = SavedList.Items)
     {
-        disk.Save(items);
+        if (!Write(list) && !savingAgain)
+        {
+            savingAgain = true;
+            OnUnsaved?.Invoke();
+            Show("Couldn’t save your changes. Check your disk space. Snapario keeps trying.");
+            // Not tracked: Idle would wait for as long as the disk is full.
+            _ = SaveAgain();
+        }
         Touch();
+    }
+
+    async Task SaveAgain()
+    {
+        do
+        {
+            await Task.Delay(SaveAgainDelay).ConfigureAwait(false);
+            await ui.Switch();
+        }
+        while (!SaveUnsaved());
+        savingAgain = false;
+        Show("Your changes are saved.");
+    }
+
+    bool Write(SavedList list)
+    {
+        var saved = list switch
+        {
+            SavedList.Items => disk.Save(items),
+            SavedList.Rules => disk.Save(rules),
+            _ => disk.Save(sites),
+        };
+        if (saved) unsaved.Remove(list);
+        else unsaved.Add(list);
+        return saved;
+    }
+
+    /// <summary>Tries once more to save what could not be saved. False while something still cannot.</summary>
+    public bool SaveUnsaved()
+    {
+        foreach (var list in unsaved.ToArray()) Write(list);
+        return unsaved.Count == 0;
     }
 }

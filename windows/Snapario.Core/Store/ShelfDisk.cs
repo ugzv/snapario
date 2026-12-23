@@ -149,11 +149,12 @@ public sealed class ShelfDisk
         return data is null ? [] : Json.Read<Dictionary<string, string>>(System.Text.Encoding.UTF8.GetString(data)) ?? [];
     }
 
-    public void Save(Dictionary<string, string> sites) => Write(SitesFile, Json.Write(sites));
+    // Each is false when the list was not saved, such as on a full disk.
+    public bool Save(Dictionary<string, string> sites) => Write(SitesFile, Json.Write(sites));
 
-    public void Save(IEnumerable<ShelfItem> items) => Write(ItemsFile, Json.Write(items.ToArray()));
+    public bool Save(IEnumerable<ShelfItem> items) => Write(ItemsFile, Json.Write(items.ToArray()));
 
-    public void Save(IEnumerable<HideRule> rules) => Write(RulesFile, Json.Write(rules.ToArray()));
+    public bool Save(IEnumerable<HideRule> rules) => Write(RulesFile, Json.Write(rules.ToArray()));
 
     (List<T> Kept, bool Complete) Read<T>(string file)
     {
@@ -198,12 +199,23 @@ public sealed class ShelfDisk
     /// Writes beside the file, then renames over it, so a reader sees the old list or the new one.
     /// A list that could not be read is moved aside first, and nothing is written while it cannot be moved.
     /// </summary>
-    void Write(string file, string text)
+    bool Write(string file, string text)
+    {
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            if (TryWrite(file, text)) return true;
+            // Something else may have it open for a moment.
+            Thread.Sleep(15);
+        }
+        return false;
+    }
+
+    bool TryWrite(string file, string text)
     {
         if (IsUnreadable(file))
         {
             try { if (File.Exists(file)) File.Move(file, Aside(file)); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
             lock (unreadable) unreadable.Remove(file);
         }
         var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -216,11 +228,13 @@ public sealed class ShelfDisk
             {
                 if (!ReplaceOpenFile(temp, file)) throw;
             }
+            return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             try { File.Delete(temp); }
             catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
+            return false;
         }
     }
 

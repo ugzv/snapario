@@ -98,6 +98,11 @@ public partial class App : Application, IXamlMetadataProvider
         };
         // A drop or a copy is what the shelf was up for, whatever else still waits on it.
         Store.OnUsed = () => Timeout.HideAfter(ShelfTimeout.AfterUse);
+        Store.OnUnsaved = () =>
+        {
+            Panel.Show();
+            Timeout.HideAfter(ShelfTimeout.Unused);
+        };
         Store.OnCaptureAgain = CaptureAgain;
         WatchAgent();
 
@@ -149,8 +154,8 @@ public partial class App : Application, IXamlMetadataProvider
             if (name is Setting.ScreenshotFolder or SettingKeys.CopyDays) copyCleanup?.Cancel();
         };
 
-        // Not in the middle of a capture or an edit.
-        Updater.Start(() => Capture.IsBusy || MarkerEditor.HasOpen);
+        // Not in the middle of a capture or an edit, nor while changes are not saved.
+        Updater.Start(() => Capture.IsBusy || MarkerEditor.HasOpen || !Store.SaveUnsaved());
     }
 
     void CleanCopies()
@@ -340,6 +345,8 @@ public partial class App : Application, IXamlMetadataProvider
 
     public async void Quit()
     {
+        if (quitting) return;
+        quitting = true;
         Store.StopWatchingPaste();
         // A picture Snapario holds back on the clipboard is drawn now, so it stays after Snapario has gone.
         try { Windows.ApplicationModel.DataTransfer.Clipboard.Flush(); }
@@ -347,10 +354,30 @@ public partial class App : Application, IXamlMetadataProvider
         // The file is only whole once the recording has been stopped and saved.
         await Capture.FinishRecording();
         await Store.Idle();
+        if (!Store.SaveUnsaved() && !QuitsUnsaved())
+        {
+            quitting = false;
+            return;
+        }
         Updater.InstallOnQuit();
         tray?.Dispose();
         Exit();
     }
+
+    bool quitting;
+
+    /// <summary>Asks before what could not be saved is lost. A system box, since no window of Snapario's may be open.</summary>
+    static bool QuitsUnsaved()
+    {
+        const uint yesNo = 0x4, warning = 0x30, secondButton = 0x100, toFront = 0x10000;
+        const int yes = 6;
+        return MessageBoxW(IntPtr.Zero,
+            "Snapario can’t write to your disk. If you quit now, new captures, notes and hidden areas may be lost.\n\nTo keep them, choose No, free up some space and quit again.\n\nQuit anyway?",
+            "Your latest changes aren’t saved", yesNo | warning | secondButton | toFront) == yes;
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern int MessageBoxW(IntPtr owner, string text, string title, uint type);
 
     [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool MessageBeep(uint type);
 

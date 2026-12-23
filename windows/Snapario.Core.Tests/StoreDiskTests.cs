@@ -291,4 +291,29 @@ public class StoreDiskTests
         Assert.True(File.Exists(library.Url(inPreset)));
         Assert.False(File.Exists(library.Url(unused)));
     });
+
+    // A list that could not be written looked saved, and was gone at the next start.
+    [Fact]
+    public Task AFailedSaveIsToldOnceAndMadeUpFor() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var item = f.Add(store, "one");
+        await store.Idle();
+        var told = 0;
+        store.OnUnsaved = () => told++;
+        // Nothing can be written over a folder, on any system.
+        var file = Path.Combine(f.Disk.Folder, "items.json");
+        File.Delete(file);
+        Directory.CreateDirectory(file);
+        store.Record(item.Id, (ref ShelfItem i) => i.Project = "a");
+        store.Record(item.Id, (ref ShelfItem i) => i.Project = "b");
+        Assert.Equal(1, told);
+        Assert.StartsWith("Couldn\u2019t save your changes.", store.Toast);
+        Assert.False(store.SaveUnsaved());
+
+        Directory.Delete(file);
+        for (var i = 0; i < 200 && !File.Exists(file); i++) await Task.Delay(10);
+        Assert.Equal("b", new ShelfDisk(f.Disk.Folder).Items()!.Single().Project);
+        Assert.True(store.SaveUnsaved());
+    });
 }

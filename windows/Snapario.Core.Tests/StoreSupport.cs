@@ -183,6 +183,7 @@ internal sealed class StoreFixture : IDisposable
         OwnClipboard.ArmDelay = TimeSpan.FromMilliseconds(20);
         OwnClipboard.RearmDelay = TimeSpan.FromMilliseconds(5);
         ShelfExports.Grace = TimeSpan.FromMilliseconds(20);
+        ShelfStore.SaveAgainDelay = TimeSpan.FromMilliseconds(20);
         ShelfStore.ToastShort = TimeSpan.FromSeconds(1);
         ShelfStore.ToastLong = TimeSpan.FromSeconds(1);
     }
