@@ -19,9 +19,12 @@ clean_and_pushed() {
     [[ "$(git rev-parse HEAD)" == "$(git rev-parse FETCH_HEAD)" ]] || { echo "Push main first." >&2; exit 1 }
 }
 dispatch() { gh workflow run "$@" -R $REPO 2>&1 | awk -F/ '/actions\/runs\//{print $NF}' }
+# Asks again after a lost connection, which says nothing about the run.
 watch_run() {
-    gh run watch "$2" -R $REPO --exit-status -i 30 >/dev/null ||
-        { echo "$1 failed: https://github.com/$REPO/actions/runs/$2" >&2; exit 1 }
+    local state
+    until state=$(gh run view "$2" -R $REPO --json status,conclusion --jq '.status + " " + .conclusion' 2>/dev/null) &&
+        [[ "$state" == completed* ]]; do sleep 20; done
+    [[ "$state" == "completed success" ]] || { echo "$1 failed: https://github.com/$REPO/actions/runs/$2" >&2; exit 1 }
 }
 check_assets() {
     local v=${1#v} want=(appcast.xml Snapario.dmg) a
