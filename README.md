@@ -18,6 +18,8 @@ Snapario takes screenshots and screen recordings, and keeps them on a small shel
 
 On Mac, a screenshot can hold a whole page. Press **⌃⌥3**, or **S** while selecting, and click a window or drag over the page. Snapario scrolls to the end and saves it, once you allow that under Accessibility: press **Auto-scroll** the first time and macOS asks. Keep the pointer on the page, and press **↩** to stop sooner. You can also scroll yourself and press **↩** when it has everything you want. You can also take a normal screenshot and just keep scrolling: it grows with the page, and if you carry on with something else, it stays as it was.
 
+Windows has this too, with **Ctrl+Shift+5** or **S** while selecting. You scroll, and press **Enter** when it has everything. To have Snapario scroll for you, turn on **Scroll pages for me** under **Settings → Capture**.
+
 To keep a PNG of every new Snapario screenshot, go to **Settings → Capture → Screenshots → Choose Folder**. Each copy includes marks and privacy covers applied during capture. Later edits and clearing the shelf leave the file alone. Choose **Stop Saving Copies** to go back to the shelf only.
 
 Hover over the folder name to see its full path. Click the folder icon to find it in Finder or Explorer. The default Captures folder contains the shelf’s originals, before marks and privacy covers.
