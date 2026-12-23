@@ -201,8 +201,13 @@ public extension Marker {
         let index = finest ? 0 : SmartSelect.likely(levels)
         var target = levels[index]
         target.rect = SmartSelect.cut(index, of: levels).intersection(picture)
-        guard !target.rect.isEmpty, target.rect.width * target.rect.height < picture.width * picture.height * 0.35 else { return nil }
-        return target
+        return isPart(target, of: picture) ? target : nil
+    }
+
+    /// Whether something is a part of the picture that can be pointed out, not what the rest lies
+    /// on. A photo is meant even when it is most of the picture.
+    static func isPart(_ box: ScreenBox, of picture: CGRect) -> Bool {
+        !box.rect.isEmpty && box.rect.width * box.rect.height < picture.width * picture.height * (box.kind == .picture ? 0.8 : 0.35)
     }
 
     /// The box already drawn round this, so a second click on a thing is about the first mark.

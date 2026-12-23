@@ -24,6 +24,11 @@ struct EditorPicture: View {
     /// The box or arrow being drawn, in the picture's own points.
     @State private var draft: CGRect?
     @State private var drawn: Marker?
+    /// The box being drawn, and its wait for the hand to stop.
+    @State private var box: SmartSelect.BoxDrag?
+    @State private var resting: Task<Void, Never>?
+    /// The mark taken hold of by its line, as it was, and by what.
+    @State private var held: (marker: Marker, grip: Marker.Grip)?
     /// What a click would do where the pointer is.
     @State private var click = MarkupModel.Click.nothing
     /// Where a mark was when it was picked up, so it does not jump to the pointer.
@@ -75,10 +80,13 @@ struct EditorPicture: View {
         ZStack(alignment: .topLeading) {
             Color.clear
                 .contentShape(.rect)
-                .onTapGesture { point in
-                    model.click(at: point, in: size)
-                    forget()
-                }
+                // One gesture for both, so a click with an unsteady hand is still a click.
+                .gesture(DragGesture(minimumDistance: 0)
+                    .onChanged { if $0.isDrag || isDrawing { draw($0, in: size) } }
+                    .onEnded { drag in
+                        if drag.isDrag || isDrawing { finish(drag, in: size) } else { model.click(at: drag.startLocation, in: size) }
+                        forget()
+                    })
                 .onContinuousHover { phase in
                     guard draft == nil, drawn == nil else { return }
                     if case .active(let point) = phase {
@@ -120,29 +128,10 @@ struct EditorPicture: View {
         }
         // On the whole layer, so a box can start anywhere, also on a part that is already
         // hidden. Numbers and notes keep their own drags.
-        .gesture(DragGesture(minimumDistance: 6)
-            .onChanged { drag in
-                switch model.tool {
-                case .arrow: drawn = model.arrow(from: drag.startLocation, to: drag.location, in: size)
-                case .mark, .crop: draft = fitted(drag, in: size)
-                // Never fitted to what is there: a cover must reach as far as it was drawn.
-                case .hide: draft = CGRect(from: drag.startLocation, to: drag.location)
-                case .background: break
-                }
-            }
+        .gesture(DragGesture(minimumDistance: MarkupModel.shortestDrag)
+            .onChanged { draw($0, in: size) }
             .onEnded { drag in
-                switch model.tool {
-                case .arrow: model.addArrow(to: drag.location, from: drag.startLocation, in: size)
-                case .mark:
-                    if let draft {
-                        let matched = model.targets(in: size).boxes.first { $0.rect.insetBy(dx: -2, dy: -2).contains(draft)
-                            && draft.insetBy(dx: -2, dy: -2).contains($0.rect) }
-                        model.addBox(draft, corner: matched?.cornerRadius, in: size)
-                    }
-                case .crop: if let draft { model.keep(draft, in: size) }
-                case .hide: if let draft { model.cover(draft, in: size) }
-                case .background: break
-                }
+                finish(drag, in: size)
                 forget()
             })
         .allowsHitTesting(model.tool != .background)
@@ -153,20 +142,68 @@ struct EditorPicture: View {
     private var pointer: PointerStyle {
         switch click {
         case .write: .link
-        case .finish: .default
         default: model.tool == .background ? .default : .rectSelection
         }
     }
 
-    private func forget() {
-        (draft, drawn, click) = (nil, nil, .nothing)
+    private var isDrawing: Bool { draft != nil || drawn != nil || held != nil }
+
+    /// Shows what the drag under way would leave, or moves the mark it started on.
+    private func draw(_ drag: DragGesture.Value, in size: CGSize) {
+        if held == nil, !isDrawing { held = model.grip(at: drag.startLocation, in: size) }
+        if let held { return model.drag(held.marker, by: held.grip, from: drag.startLocation, to: drag.location, in: size) }
+        switch model.tool {
+        case .arrow: drawn = model.arrow(from: drag.startLocation, to: drag.location, in: size)
+        case .mark, .crop: fit(drag, in: size)
+        // Never fitted to what is there: a cover must reach as far as it was drawn.
+        case .hide: draft = CGRect(from: drag.startLocation, to: drag.location)
+        case .background: break
+        }
     }
 
-    /// What was meant by a drag: the thing it went round, unless ⌘ is held.
-    private func fitted(_ drag: DragGesture.Value, in size: CGSize) -> CGRect {
-        guard !NSEvent.modifierFlags.contains(.command) else { return CGRect(from: drag.startLocation, to: drag.location) }
-        return SmartSelect.crop(from: drag.startLocation, to: drag.location, in: model.targets(in: size),
-                                window: CGRect(origin: .zero, size: size)).rect
+    private func finish(_ drag: DragGesture.Value, in size: CGSize) {
+        if held != nil { return model.save() }
+        if model.tool == .mark || model.tool == .crop { settle(at: drag.location, in: size) }
+        switch model.tool {
+        case .arrow: model.addArrow(to: drag.location, from: drag.startLocation, in: size)
+        case .mark:
+            // Too thin to be a box: the click it started as.
+            guard let draft, draft.width > 4, draft.height > 4 else { return model.click(at: drag.startLocation, in: size) }
+            model.addBox(draft, corner: model.targets(in: size).boxes.first { $0.rect.isClose(to: draft, within: 2) }?.cornerRadius, in: size)
+        case .crop: if let draft { model.keep(draft, in: size) }
+        case .hide: if let draft { model.cover(draft, in: size) }
+        case .background: break
+        }
+    }
+
+    private func forget() {
+        resting?.cancel()
+        (draft, drawn, click, box, held) = (nil, nil, .nothing, nil, nil)
+    }
+
+    /// The box under the hand, which goes to the thing it is drawn round once the hand slows
+    /// down there or stops. ⌘ leaves it as drawn.
+    private func fit(_ drag: DragGesture.Value, in size: CGSize) {
+        var next = box ?? SmartSelect.BoxDrag(from: drag.startLocation, time: drag.time.timeIntervalSinceReferenceDate)
+        next.move(to: drag.location, time: drag.time.timeIntervalSinceReferenceDate, in: model.targets(in: size),
+                  window: CGRect(origin: .zero, size: size), snapping: !NSEvent.modifierFlags.contains(.command))
+        show(next)
+        resting?.cancel()
+        resting = Task {
+            try? await Task.sleep(for: .milliseconds(140))
+            if !Task.isCancelled { settle(at: drag.location, in: size) }
+        }
+    }
+
+    private func settle(at point: CGPoint, in size: CGSize) {
+        resting?.cancel()
+        guard var next = box else { return }
+        next.rest(at: point, in: model.targets(in: size), window: CGRect(origin: .zero, size: size), snapping: !NSEvent.modifierFlags.contains(.command))
+        show(next)
+    }
+
+    private func show(_ next: SmartSelect.BoxDrag) {
+        withAnimation(calm || next.held == box?.held ? nil : .snappy(duration: 0.16)) { (box, draft) = (next, next.rect) }
     }
 
     /// What a click or the drag under way would leave behind.
@@ -373,6 +410,10 @@ struct EditorPicture: View {
     }
 
     private func noteColor(_ marker: Marker) -> Color { Color(nsColor: marker.color.map(NoteLayout.color) ?? layout?.color ?? Annotator.markerColor) }
+}
+
+private extension DragGesture.Value {
+    var isDrag: Bool { hypot(translation.width, translation.height) >= MarkupModel.shortestDrag }
 }
 
 /// As wide as its words, up to a width where they wrap.

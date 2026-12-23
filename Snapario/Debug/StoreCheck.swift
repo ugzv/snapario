@@ -205,6 +205,10 @@ extension SelfCheck {
             NSEvent.mouseEvent(with: type, location: CGPoint(x: point.x, y: bounds.height - point.y), modifierFlags: flags,
                                timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
         }
+        func key(_ text: String, _ code: UInt16, _ flags: NSEvent.ModifierFlags = []) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,
+                             characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)!
+        }
         func press(_ view: SelectionView, _ from: CGPoint, to: CGPoint? = nil, _ flags: NSEvent.ModifierFlags = []) {
             view.mouseDown(with: event(.leftMouseDown, from, flags))
             if let to { view.mouseDragged(with: event(.leftMouseDragged, to, flags)) }
@@ -224,20 +228,53 @@ extension SelfCheck {
         typing()?.doCommand(by: #selector(NSResponder.insertTab(_:)))
         expect(view.state.marking?.marks.first?.style == .outline && view.state.marking?.marks.first?.note == "Hi", "Tab turns it into a box and keeps its note")
         press(view, CGPoint(x: 100, y: 400))
-        expect(view.state.marking?.marks.count == 1 && view.state.marking?.editing == nil, "a click on nothing ends the note and leaves no mark")
-        press(view, CGPoint(x: 100, y: 400))
-        expect(view.state.marking?.marks.count == 1, "a box needs a thing or a drag")
+        expect(view.state.marking?.marks.count == 2 && view.state.marking?.marks.last?.rect.contains(CGPoint(x: 100, y: 400)) == true,
+               "a click on a bare spot leaves a box there, also after a written note")
+        view.keyDown(with: key("z", 6, .command))
+        expect(view.state.marking?.marks.map(\.note) == ["Hi"], "one undo takes it away")
         press(view, middle)
         expect(view.state.marking?.marks.count == 1 && view.state.marking?.editing == 0, "a click on a boxed thing opens its note again")
         typing()?.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
-        view.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .shift, timestamp: 0, windowNumber: 0, context: nil,
-                                            characters: "\u{19}", charactersIgnoringModifiers: "\u{19}", isARepeat: false, keyCode: Key.tab)!)
+        view.keyDown(with: key("\u{19}", Key.tab, .shift))
         expect(view.state.marking?.style == .arrow && view.state.marking?.marks.first?.style == .outline, "with no note open, Tab changes only the next shape")
         press(view, CGPoint(x: 200, y: 215), to: middle)
         typing()?.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         let arrow = sent?.last
         expect(sent?.map(\.note) == ["Hi", ""] && arrow?.arrowTail == CGPoint(x: 0.25, y: 0.43) && arrow.map { (390...398).contains($0.x * 800) && abs($0.y - 0.43) < 0.001 } == true,
                "a dragged arrow starts at the hand and stops at the thing, and Return copies both")
+
+        // Every click with every tool leaves a mark, and a moved mark goes back with one undo.
+        for style in Marker.Style.allCases {
+            defaults.set(style.rawValue, forKey: Setting.markStyle)
+            let (busy, field) = open()
+            busy.state.markChosen = true
+            press(busy, middle)
+            let spots = [CGPoint(x: 90, y: 60), CGPoint(x: 300, y: 90), CGPoint(x: 620, y: 70), CGPoint(x: 790, y: 250), CGPoint(x: 120, y: 300), CGPoint(x: 600, y: 420)]
+            for spot in spots {
+                // Long enough to outgrow the side it was opened on, which once ended the app.
+                press(busy, spot)
+                (field.firstResponder as? NSTextView)?.insertText("Words that need far more room than a few", replacementRange: NSRange(location: NSNotFound, length: 0))
+            }
+            let marks = busy.state.marking?.marks ?? []
+            expect(marks.count == spots.count && zip(marks, spots).allSatisfy { mark, spot in
+                style == .arrow ? mark.arrow.map { hypot($0.x * 800 - spot.x, $0.y * 500 - spot.y) < 1 } == true : mark.rect.contains(spot)
+            }, "every click with \(style.rawValue) leaves a mark at the spot, one after another")
+        }
+        defaults.set(Marker.Style.arrow.rawValue, forKey: Setting.markStyle)
+        let (moving, _) = open()
+        moving.state.markChosen = true
+        press(moving, middle)
+        press(moving, CGPoint(x: 100, y: 100), to: CGPoint(x: 250, y: 100))
+        press(moving, CGPoint(x: 249, y: 100), to: CGPoint(x: 300, y: 300))
+        let turned = moving.state.marking?.marks.first?.arrow
+        expect(moving.state.marking?.marks.count == 1 && turned?.arrowTail == CGPoint(x: 0.125, y: 0.2) && turned.map { abs($0.x - 0.37625) < 0.001 && abs($0.y - 0.6) < 0.001 } == true,
+               "a drag from an arrow's tip points it elsewhere and leaves its tail")
+        moving.keyDown(with: key("z", 6, .command))
+        expect(moving.state.marking?.marks.first?.arrow?.y == 0.2, "one undo puts a moved arrow back")
+        moving.keyDown(with: key("\t", Key.tab))
+        press(moving, CGPoint(x: 500, y: 300), to: CGPoint(x: 600, y: 400))
+        press(moving, CGPoint(x: 600, y: 400), to: CGPoint(x: 700, y: 450))
+        expect(moving.state.marking?.marks.last?.rect == CGRect(x: 500, y: 300, width: 200, height: 150), "a drag from a box's corner changes its size")
 
         let (quick, _) = open()
         press(quick, middle, .option)
@@ -279,8 +316,7 @@ extension SelfCheck {
         expect(drawing.state.marking?.marks.count == 3 && drawing.state.marking?.marks.last?.stroke.map { Pencil.bounds(of: $0).contains(button) } == true,
                "a click with the pencil circles the thing")
         sent = nil
-        drawing.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-                                               characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)!)
+        drawing.keyDown(with: key("\r", 36))
         expect(sent?.map(\.style) == [.pencil, .pencil, .pencil] && sent?.allSatisfy { $0.color == Marker.palette[1] } == true, "Return hands over the lines in the chosen color")
     }
 
@@ -451,11 +487,17 @@ extension SelfCheck {
         expect(model.markers.last?.style == .arrow && model.editing == model.markers.last?.id,
                "An arrow opens its note as it is placed")
         let arrow = model.markers.last
+        if let id = model.editing { model.text(of: id).wrappedValue = "Here" }
+        model.click(at: CGPoint(x: 100, y: 400), in: size)
+        expect(model.markers.count(where: { $0.arrowTail != nil }) == 2 && model.markers.last?.id != arrow?.id, "A click after a written note places the next arrow")
+        model.click(at: CGPoint(x: 100, y: 400), in: size)
+        expect(model.markers.count(where: { $0.arrowTail != nil }) == 2, "A second click on the same spot stays with that arrow")
+        model.undo()
         model.tool = .crop
         model.endCrop()
         expect(model.tool == .arrow, "Canceling a crop restores the tool that was in use")
         model.tool = .mark
-        expect(model.markers.last == arrow, "Picking Mark leaves the previous arrow alone")
+        expect(model.markers.last?.arrowTail == arrow?.arrowTail && model.markers.last?.tip == arrow?.tip, "Picking Mark leaves the previous arrow alone")
         model.undo()
         let (markers, hidden) = (model.markers, model.hidden)
         for tool in [MarkupModel.Tool.hide, .crop, .background] {
@@ -488,9 +530,7 @@ extension SelfCheck {
                "With a note open, a click on the next thing marks it and keeps the words")
         let bare = CGPoint(x: 40, y: 430)
         model.click(at: bare, in: size)
-        expect(model.editing == nil && model.markers.count == count + 1, "A click on a bare spot only closes the open note")
-        model.click(at: bare, in: size)
-        expect(model.editing == model.markers.last?.id && model.markers.count == count + 2, "A bare spot gets a note of its own")
+        expect(model.editing == model.markers.last?.id && model.markers.count == count + 2, "A bare spot gets a note of its own, also with another one open")
         _ = model.endNote(on: Key.escape)
         expect(model.markers.count == count + 1, "Escape drops a spot that has no words")
         model.tool = .arrow

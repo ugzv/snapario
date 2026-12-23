@@ -157,6 +157,8 @@ final class SelectionState {
         /// The thing it is about, or the box drawn, in the overlay's points.
         var rect: CGRect
         var cornerRadius: CGFloat?
+        /// Where it was clicked, so a second click there is about this mark.
+        var spot: CGPoint?
         /// The arrow as it was drawn or planned. Nil until the mark is one.
         var arrow: Marker?
         /// The line as it was drawn by hand, in the overlay's points. Nil until the mark has one.

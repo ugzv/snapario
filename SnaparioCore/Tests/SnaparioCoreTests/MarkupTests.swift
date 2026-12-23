@@ -142,6 +142,54 @@ func numbersShowWhenTheyHelp(mode: Numbering?, marks: Int, shown: Bool) {
     #expect(Numbering.shows(mode, markers: marks) == shown)
 }
 
+/// A click in the middle of a long line put the arrow at the line's far end.
+@Test(arguments: [60, 300, 500, 940.0])
+func anArrowIsWhereTheClickWas(x: CGFloat) throws {
+    let size = CGSize(width: 1000, height: 600), plan = ArrowPlan(size: size, unit: 11, content: []), note = CGSize(width: 120, height: 22)
+    let line = CGRect(x: 40, y: 300, width: 920, height: 24), column = CGRect(x: 480, y: 10, width: 40, height: 580)
+    for (thing, spot) in [(line, CGPoint(x: x, y: 312)), (column, CGPoint(x: 500, y: x * 0.6))] {
+        let arrow = plan.arrow(at: thing, spot: spot, note: note), tip = arrow.tip.scaled(to: size)
+        #expect(hypot(tip.x - spot.x, tip.y - spot.y) < 80)
+        #expect(try !#require(arrow.arrowPath(in: size, unit: 11)?.boundingBoxOfPath).intersects(thing))
+    }
+}
+
+/// A mark could only be taken away and made again, never moved.
+@Test func aMarkMovesByWhatWasGripped() throws {
+    let size = CGSize(width: 400, height: 200), picture = CGRect(origin: .zero, size: size)
+    let arrow = Marker.pointing(to: CGPoint(x: 100, y: 100), from: CGPoint(x: 300, y: 100), in: size)
+    func grip(_ marker: Marker, _ x: CGFloat, _ y: CGFloat) -> Marker.Grip? { marker.grip(at: CGPoint(x: x, y: y), in: size, reach: 7) }
+    #expect([grip(arrow, 104, 100), grip(arrow, 200, 103), grip(arrow, 295, 98)] == [.tip, .whole, .tail])
+    var box = Marker(CGRect(x: 100, y: 50, width: 100, height: 60), on: picture)
+    box.style = .highlight
+    #expect([grip(box, 198, 112), grip(box, 150, 50), grip(box, 150, 80)] == [.corner(right: true, bottom: true), .whole, nil])
+
+    func moved(_ marker: Marker, _ grip: Marker.Grip, by x: CGFloat, _ y: CGFloat) -> Marker { marker.dragged(grip, from: .zero, to: CGPoint(x: x, y: y), in: size) }
+    #expect(moved(arrow, .tip, by: 0, 40).arrowTail == arrow.arrowTail && moved(arrow, .tail, by: 0, 40).tip == arrow.tip)
+    // Pushed past the edge, a mark keeps its size and an arrow its direction.
+    let pushed = moved(arrow, .whole, by: 300, 0)
+    #expect(try #require(pushed.arrowTail).x == 1 && abs(pushed.x - 0.5) < 0.001)
+    #expect(try #require(moved(box, .whole, by: -300, 0).box).scaled(to: size).isClose(to: CGRect(x: 0, y: 50, width: 100, height: 60), within: 0.01))
+    // A corner dragged past the opposite one turns the box over.
+    #expect(try #require(moved(box, .corner(right: true, bottom: true), by: -150, 0).box).scaled(to: size).isClose(to: CGRect(x: 50, y: 50, width: 50, height: 60), within: 0.01))
+}
+
+/// A box being drawn jumped to every word it passed, or never settled on what it was drawn round.
+@Test func aDrawnBoxSettlesOnlyWhereTheHandDoes() {
+    let window = CGRect(x: 0, y: 0, width: 800, height: 500), card = CGRect(x: 200, y: 100, width: 200, height: 120)
+    let targets = SmartSelect.Targets([ScreenBox(card, .surface)])
+    var fast = SmartSelect.BoxDrag(from: CGPoint(x: 197, y: 97), time: 0)
+    fast.move(to: CGPoint(x: 300, y: 160), time: 0.02, in: targets, window: window, snapping: true)
+    fast.move(to: CGPoint(x: 404, y: 223), time: 0.04, in: targets, window: window, snapping: true)
+    #expect(fast.held == nil && fast.rect == CGRect(x: 197, y: 97, width: 207, height: 126))
+    fast.rest(at: CGPoint(x: 404, y: 223), in: targets, window: window, snapping: true)
+    #expect(fast.held == card && fast.rect == card)
+    var free = SmartSelect.BoxDrag(from: CGPoint(x: 197, y: 97), time: 0)
+    free.move(to: CGPoint(x: 404, y: 223), time: 2, in: targets, window: window, snapping: false)
+    free.rest(at: CGPoint(x: 404, y: 223), in: targets, window: window, snapping: false)
+    #expect(free.held == nil && free.rect.width == 207)
+}
+
 /// With the Note tool, a click on an arrow dropped a second mark beside it and left the arrow
 /// empty.
 @Test func aNoteClickFindsTheMarkItIsAbout() {

@@ -1,9 +1,11 @@
 import AppKit
 import SnaparioCore
+import SwiftUI
 
-/// Marking a picked picture. A click marks the thing there and a drag draws the shape by hand:
-/// an arrow, a box, a highlight or a pencil's line. Each opens a caret, so typing gives it a note, and going on
-/// to the next one leaves it without.
+/// Marking a picked picture. Every click leaves a mark: on the thing there, or on the bare spot.
+/// A drag draws the shape by hand: an arrow, a box, a highlight or a pencil's line. Each opens a
+/// caret, so typing gives it a note, and going on to the next one leaves it without. A click on a
+/// mark opens its note again, and a drag moves it or takes it by an end or a corner.
 final class SelectionMarking: NSObject, NSTextFieldDelegate {
     /// What was seen on the picture, in the overlay's points.
     var targets: SmartSelect.Targets { didSet { content = ArrowPlan.content(of: targets.boxes) } }
@@ -14,8 +16,12 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     private let onCopy: () -> Void
     /// Asked to keep this part of the overlay in sight.
     private let onOpen: (CGRect) -> Void
-    /// Told when a rough line became a clean one.
-    var onTidy: ((CGRect) -> Void)?
+    /// Told when a rough line became a clean one, or a box caught on something.
+    var onFound: ((CGRect) -> Void)?
+    /// The pointer's shape changes over a mark that can be taken hold of.
+    private(set) var cursor = NSCursor.crosshair {
+        didSet { if cursor != oldValue { view.window?.invalidateCursorRects(for: view) } }
+    }
     /// The picture being marked, to choose a colour that stands out from it.
     var look: PictureView? { didSet { chooseColor() } }
     /// The pencil's line under way, and what holding still at its end made of it.
@@ -25,15 +31,23 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     private var press: CGPoint?
     private var pointer: CGPoint?
     /// What a click would leave, shown only once the hand has stopped.
-    private var pointed: (mark: SelectionState.Mark, onThing: Bool)?
+    private var pointed: SelectionState.Mark?
     private var resting: Task<Void, Never>?
-    private var cursor = SmartSelect.Cursor()
+    private var level = SmartSelect.Cursor()
+    /// The box being drawn, and the mark being moved.
+    private var box: SmartSelect.BoxDrag?
+    private var held: (index: Int, grip: Marker.Grip, was: SelectionState.Mark, moved: Bool)?
+    /// What Undo takes back, newest last.
+    private var history: [Step] = []
+    private enum Step {
+        case added(Int), moved(Int, was: SelectionState.Mark)
+
+        var index: Int {
+            switch self { case .added(let index), .moved(let index, _): index }
+        }
+    }
     private var field: NoteField?
 
-    /// A click marks the thing under it only when that is a part of the picture, not most of it.
-    private static let largestShare: CGFloat = 0.35
-    /// A shorter drag with the arrow is a click with an unsteady hand.
-    private static let shortestArrow: CGFloat = 8
 
     init(state: SelectionState, view: NSView, boxes: [ScreenBox], onCopy: @escaping () -> Void, onOpen: @escaping (CGRect) -> Void) {
         self.state = state
@@ -55,51 +69,144 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         pointer = point
         guard let rect = state.marking?.rect else { return }
         pointed = rect.contains(point) && mark(at: point) == nil ? aimed(at: point, thing: snapping ? thing(at: point, step: step) : nil) : nil
+        cursor = grip(at: point).map { cursor(for: $0.grip) } ?? .crosshair
         resting?.cancel()
         if step != 0 {
-            state.marking?.hover = pointed?.mark
-        } else if state.marking?.hover != pointed?.mark {
+            state.marking?.hover = pointed
+        } else if state.marking?.hover != pointed {
             state.marking?.hover = nil
             guard pointed != nil else { return }
             resting = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(160))
                 guard !Task.isCancelled, let self, press == nil else { return }
-                state.marking?.hover = pointed?.mark
+                state.marking?.hover = pointed
             }
         }
     }
 
-    func pressed(at point: CGPoint, snapping: Bool) {
+    func pressed(at point: CGPoint, time: TimeInterval, snapping: Bool) {
         moved(to: point, snapping: snapping)
         resting?.cancel()
-        guard state.marking?.rect.contains(point) == true else { return }
+        // A click beside the picture is only done with the note.
+        guard let marking = state.marking, marking.rect.contains(point) else { return closeNote() }
         press = point
         (stroke, tidied) = ([point], nil)
+        box = SmartSelect.BoxDrag(from: point, time: time)
+        held = grip(at: point).map { ($0.index, $0.grip, marking.marks[$0.index], false) }
     }
 
-    func dragged(to point: CGPoint, snapping: Bool) {
-        guard let press else { return }
-        if state.marking?.style == .pencil { draw(to: point, snapping: snapping) }
-        guard let drawn = drawn(from: press, to: point, snapping: snapping) else { return }
-        state.marking?.draft = drawn
+    func dragged(to point: CGPoint, time: TimeInterval, snapping: Bool) {
+        guard let press, let marking = state.marking else { return }
+        if held != nil { return move(to: point, from: press, snapping: snapping) }
+        if marking.style == .pencil { draw(to: point, snapping: snapping) }
+        let caught = box?.held
+        box?.move(to: point, time: time, in: targets, window: marking.rect, snapping: snapping)
+        show(drawn(from: press, to: point, snapping: snapping), caught: caught)
+        guard marking.style == .outline || marking.style == .highlight else { return }
+        resting?.cancel()
+        resting = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(140))
+            guard !Task.isCancelled, let self, self.press != nil else { return }
+            let caught = box?.held
+            box?.rest(at: point, in: targets, window: marking.rect, snapping: snapping)
+            show(drawn(from: press, to: point, snapping: snapping), caught: caught)
+        }
+    }
+
+    /// Shows what the drag would leave. A box glides to what it catches on and back; otherwise it
+    /// is under the hand.
+    private func show(_ drawn: SelectionState.Mark?, caught before: CGRect?) {
+        guard let drawn else { return }
+        let glides = box?.held != before && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        withAnimation(glides ? .snappy(duration: 0.16) : nil) { state.marking?.draft = drawn }
         state.marking?.hover = nil
+        if let now = box?.held, now != before, drawn.style == .outline || drawn.style == .highlight { onFound?(now) }
     }
 
     func released(at point: CGPoint, snapping: Bool) {
         guard let press, let marking = state.marking else { return }
         self.press = nil
         holding?.cancel()
+        resting?.cancel()
         state.marking?.draft = nil
-        if let drawn = drawn(from: press, to: point, snapping: snapping) {
+        let held = held
+        self.held = nil
+        if let held, held.moved { return settle(held.index, from: held.was) }
+        // Quickly drawn boxes are let go before they have settled.
+        box?.rest(at: point, in: targets, window: marking.rect, snapping: snapping)
+        if held == nil, let drawn = drawn(from: press, to: point, snapping: snapping) {
             add(drawn)
         } else if let index = mark(at: press) {
             edit(index)
-        } else if let pointed, pointed.onThing || marking.editing.map({ marking.marks[$0].note.isEmpty }) ?? true {
-            add(pointed.mark)
-        } else {
-            // A click on nothing after a written note only finishes it.
-            closeNote()
+        } else if let pointed {
+            add(pointed)
         }
+    }
+
+    // MARK: Moving a mark
+
+    /// The mark a drag from `point` moves, and by what. The pencil draws across anything.
+    private func grip(at point: CGPoint) -> (index: Int, grip: Marker.Grip)? {
+        guard let marking = state.marking, marking.style != .pencil else { return nil }
+        if let index = label(at: point) { return (index, marking.marks[index].style == .arrow ? .tail : .whole) }
+        guard let index = line(at: point) else { return nil }
+        return marking.marks[index].marker(on: marking.rect).grip(at: local(point), in: marking.rect.size, reach: MarkupModel.hitReach).map { (index, $0) }
+    }
+
+    private func cursor(for grip: Marker.Grip) -> NSCursor {
+        switch grip {
+        case .corner(let right, let bottom):
+            .frameResize(position: right ? bottom ? .bottomRight : .topRight : bottom ? .bottomLeft : .topLeft, directions: .all)
+        case .whole, .tip, .tail: .openHand
+        }
+    }
+
+    private func move(to point: CGPoint, from press: CGPoint, snapping: Bool) {
+        guard let held, var marking = state.marking, held.moved || hypot(point.x - press.x, point.y - press.y) >= SelectionView.minSide else { return }
+        self.held?.moved = true
+        cursor = held.grip == .whole ? .closedHand : cursor(for: held.grip)
+        let size = marking.rect.size, was = held.was.marker(on: marking.rect)
+        let now = was.dragged(held.grip, from: local(press), to: local(point), in: size)
+        var mark = held.was
+        if held.was.style == .arrow {
+            // Pointed at something else, it catches on it as a new arrow would.
+            let found = held.grip == .tip && snapping ? Marker.target(at: point, in: targets.boxes, picture: marking.rect) : nil
+            if held.grip != .whole, let tail = now.arrowTail?.scaled(to: size) {
+                let tip = now.tip.scaled(to: size)
+                guard hypot(tail.x - tip.x, tail.y - tip.y) >= marking.radius * 2 else { return }
+                mark.arrow = snapping ? plan(without: held.index)?.arrow(from: tail, to: tip, on: found.map { local($0.rect) }) : now
+            } else {
+                mark.arrow = now
+            }
+            if held.grip != .tail {
+                let tip = now.tip.scaled(to: size)
+                mark.rect = found?.rect ?? around(CGPoint(x: tip.x + marking.rect.minX, y: tip.y + marking.rect.minY)).rect
+                mark.cornerRadius = found?.cornerRadius
+            }
+            // The other shapes are made again from where it points now.
+            mark.stroke = nil
+            mark.side = nil
+        } else if let old = was.box?.scaled(to: size), let new = now.box?.scaled(to: size) {
+            if held.was.style != .pencil { mark.rect = new.offsetBy(dx: marking.rect.minX, dy: marking.rect.minY) } else {
+                mark.rect = mark.rect.offsetBy(dx: new.minX - old.minX, dy: new.minY - old.minY)
+                mark.stroke = mark.stroke?.map { CGPoint(x: $0.x + new.minX - old.minX, y: $0.y + new.minY - old.minY) }
+            }
+            mark.arrow = nil
+        }
+        mark.note = marking.marks[held.index].note
+        marking.hover = nil
+        marking.marks[held.index] = mark
+        state.marking = marking
+        if marking.editing == held.index { moveField() }
+    }
+
+    /// A moved mark is let go: its note finds its place, and Undo can put it back.
+    private func settle(_ index: Int, from was: SelectionState.Mark) {
+        history.append(.moved(index, was: was))
+        cursor = .openHand
+        guard let marking = state.marking, marking.editing != index, !marking.marks[index].note.isEmpty else { return }
+        let side = plan(without: index)?.side(for: marking.marks[index].marker(on: marking.rect), note: marking.bubble(marking.marks[index].note))
+        state.marking?.marks[index].side = side
     }
 
     /// Adds to the pencil's line. Held still at its end, a rough line or circle becomes a clean
@@ -122,7 +229,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
             tidied = clean
             let drawn = drawn(from: point, to: point, snapping: true)
             state.marking?.draft = drawn
-            onTidy?(Pencil.bounds(of: clean))
+            onFound?(Pencil.bounds(of: clean))
         }
     }
 
@@ -130,26 +237,28 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     private func thing(at point: CGPoint, step: Int) -> SelectionState.Mark? {
         guard let rect = state.marking?.rect else { return nil }
         let levels = SmartSelect.levels(at: point, in: targets.boxes, window: nil).filter { !$0.rect.contains(rect) }
-        guard let index = cursor.index(in: levels, step: step) else { return nil }
+        guard let index = level.index(in: levels, step: step) else { return nil }
         let cut = SmartSelect.cut(index, of: levels).intersection(rect)
-        guard cut.width * cut.height < rect.width * rect.height * (cursor.adjusted ? 1 : Self.largestShare) else { return nil }
+        guard level.adjusted || Marker.isPart(ScreenBox(cut, levels[index].kind), of: rect) else { return nil }
         return SelectionState.Mark(rect: cut, cornerRadius: levels[index].cornerRadius)
     }
 
-    /// What a click leaves. An arrow can point anywhere; the other shapes need a thing.
-    private func aimed(at point: CGPoint, thing: SelectionState.Mark?) -> (mark: SelectionState.Mark, onThing: Bool)? {
+    /// What a click leaves: a mark on the thing there, or else on the bare spot.
+    private func aimed(at point: CGPoint, thing: SelectionState.Mark?) -> SelectionState.Mark? {
         guard let marking = state.marking else { return nil }
         var mark = thing ?? around(point)
-        (mark.style, mark.color) = (marking.style, marking.color)
+        (mark.style, mark.color, mark.spot) = (marking.style, marking.color, point)
         if marking.style == .arrow {
-            let plan = plan(), at = local(mark.rect)
-            mark.arrow = plan?.arrow(at: at, spot: thing == nil || plan?.stopsAtEdge(of: at) == false ? local(point) : nil, note: marking.fewWords)
+            mark.arrow = plan()?.arrow(at: thing.map { local($0.rect) } ?? CGRect(origin: local(point), size: .zero), spot: local(point), note: marking.fewWords)
             mark.side = mark.arrow?.side
-        } else if thing == nil {
-            return nil
+        } else if marking.style == .pencil, thing == nil {
+            // A dot, as a pencil leaves.
+            let half = marking.radius * 0.2
+            mark.stroke = Pencil.circle(in: CGRect(x: point.x - half, y: point.y - half, width: half * 2, height: half * 2))
+            mark.rect = CGRect(x: point.x - half, y: point.y - half, width: half * 2, height: half * 2)
         }
         complete(&mark)
-        return (mark, thing != nil)
+        return mark
     }
 
     private func drawn(from press: CGPoint, to point: CGPoint, snapping: Bool) -> SelectionState.Mark? {
@@ -157,11 +266,11 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         let rect = marking.rect
         if marking.style == .pencil {
             let line = tidied ?? stroke, box = Pencil.bounds(of: line)
-            guard max(box.width, box.height) >= Self.shortestArrow else { return nil }
+            guard max(box.width, box.height) >= MarkupModel.shortestDrag else { return nil }
             return SelectionState.Mark(rect: box, stroke: line, color: marking.color, style: .pencil)
         }
+        guard hypot(point.x - press.x, point.y - press.y) >= MarkupModel.shortestDrag else { return nil }
         if marking.style == .arrow {
-            guard hypot(point.x - press.x, point.y - press.y) >= Self.shortestArrow else { return nil }
             let found = snapping ? Marker.target(at: point, in: targets.boxes, picture: rect) : nil
             var mark = found.map { SelectionState.Mark(rect: $0.rect, cornerRadius: $0.cornerRadius) } ?? around(point)
             // With ⌘ held the arrow stays exactly as drawn.
@@ -170,9 +279,9 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
             mark.color = marking.color
             return mark
         }
-        let meant = (snapping ? SmartSelect.crop(from: press, to: point, in: targets, window: rect).rect : CGRect(from: press, to: point)).intersection(rect)
-        guard meant.width > SelectionView.minSide, meant.height > SelectionView.minSide else { return nil }
-        return SelectionState.Mark(rect: meant, color: marking.color, style: marking.style)
+        guard let meant = box?.rect, meant.width > SelectionView.minSide, meant.height > SelectionView.minSide else { return nil }
+        let corner = targets.boxes.first { $0.rect.isClose(to: meant, within: 2) }?.cornerRadius
+        return SelectionState.Mark(rect: meant, cornerRadius: corner, color: marking.color, style: marking.style)
     }
 
     /// Something to put a box round where an arrow points at nothing in particular.
@@ -193,31 +302,42 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         return marking.plan(over: content.map(local), without: index)
     }
 
-    /// The mark a click at `point` is about: by its note, its number, its line, or the thing it
-    /// is already on.
-    private func mark(at point: CGPoint) -> Int? {
+    /// The mark whose note or number is at `point`.
+    private func label(at point: CGPoint) -> Int? {
         guard let marking = state.marking else { return nil }
         let marks = marking.marks, spot = local(point), reach = marking.radius + 3
-        if let index = marks.indices.last(where: { index in
+        return marks.indices.last { index in
             let center = marking.spot(of: marks[index]).center
             return !marks[index].note.isEmpty && marking.place(of: marking.bubble(marks[index].note), on: marks[index]).contains(point)
                 || marking.numbers && hypot(spot.x - center.x, spot.y - center.y) <= reach
-        }) { return index }
-        let markers = marks.map { $0.marker(on: marking.rect) }
-        if let hit = Marker.hit(at: spot, in: marking.rect.size, among: markers, reach: MarkupModel.hitReach) {
-            return markers.firstIndex { $0.id == hit.id }
         }
-        guard let there = Marker.target(at: point, in: targets.boxes, picture: marking.rect)?.rect else { return nil }
-        // Something large can take many arrows, each at its own spot.
-        if marking.style == .arrow, plan()?.stopsAtEdge(of: there) == false { return nil }
-        return marks.lastIndex { ($0.style == .arrow) == (marking.style == .arrow) && $0.rect.isClose(to: there, within: 3) }
+    }
+
+    /// The mark whose line is at `point`.
+    private func line(at point: CGPoint) -> Int? {
+        guard let marking = state.marking else { return nil }
+        let markers = marking.marks.map { $0.marker(on: marking.rect) }
+        return Marker.hit(at: local(point), in: marking.rect.size, among: markers, reach: MarkupModel.hitReach)
+            .flatMap { hit in markers.firstIndex { $0.id == hit.id } }
+    }
+
+    /// The mark a click at `point` is about: by its note, its number, its line, or the thing it
+    /// is already on in this shape.
+    private func mark(at point: CGPoint) -> Int? {
+        if let index = label(at: point) ?? line(at: point) { return index }
+        guard let marking = state.marking, let there = Marker.target(at: point, in: targets.boxes, picture: marking.rect)?.rect else { return nil }
+        return marking.marks.lastIndex {
+            $0.style == marking.style && $0.rect.isClose(to: there, within: 3)
+                // One long line or photo can take many arrows, each at its own spot.
+                && ($0.style != .arrow || $0.spot.map { hypot($0.x - point.x, $0.y - point.y) <= MarkupModel.sameSpot } == true)
+        }
     }
 
     // MARK: Marks and notes
 
     /// Marks a thing in the shape in force.
     func add(_ mark: SelectionState.Mark) {
-        cursor = SmartSelect.Cursor()
+        level = SmartSelect.Cursor()
         (pointer, pointed) = (nil, nil)
         resting?.cancel()
         var mark = mark
@@ -226,7 +346,23 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         state.marking?.marks.append(mark)
         state.marking?.hover = nil
         chooseColor()
-        if let count = state.marking?.marks.count { edit(count - 1) }
+        guard let count = state.marking?.marks.count else { return }
+        history.append(.added(count - 1))
+        edit(count - 1)
+    }
+
+    private func remove(_ index: Int) {
+        state.marking?.marks.remove(at: index)
+        // Later marks move up one.
+        history = history.compactMap { step in
+            guard step.index != index else { return nil }
+            guard step.index > index else { return step }
+            return switch step {
+            case .added(let index): .added(index - 1)
+            case .moved(let index, let was): .moved(index - 1, was: was)
+            }
+        }
+        chooseColor()
     }
 
     /// Gives a mark what its shape is drawn from: an arrow that points at its thing, or a
@@ -245,8 +381,13 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
 
     func undo() {
         closeNote()
-        _ = state.marking?.marks.popLast()
-        chooseColor()
+        switch history.popLast() {
+        case .added(let index): remove(index)
+        case .moved(let index, var was):
+            was.note = state.marking?.marks[index].note ?? ""
+            state.marking?.marks[index] = was
+        case nil: break
+        }
     }
 
     /// Picks the shape of the marks to come. The one that is open is done with.
@@ -378,8 +519,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
             closeNote()
         case #selector(NSResponder.deleteBackward(_:)) where empty:
             closeNote()
-            state.marking?.marks.remove(at: index)
-            chooseColor()
+            remove(index)
         default:
             return false
         }

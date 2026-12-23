@@ -123,6 +123,59 @@ extension SmartSelect {
             && min(abs(crop.rect.minY - point.y), abs(crop.rect.maxY - point.y)) <= reach
     }
 
+    /// How fast the hand goes. A fast hand is on its way past things.
+    public struct Pace: Sendable {
+        private var speed = 0.0
+        private var last: (point: CGPoint, at: Double)
+
+        public init(at point: CGPoint, time: Double) { last = (point, time) }
+
+        public var isSlow: Bool { speed < 600 }
+
+        public mutating func move(to point: CGPoint, time: Double) {
+            let passed = time - last.at
+            guard passed > 0 else { return }
+            speed = (speed + hypot(point.x - last.point.x, point.y - last.point.y) / passed) / 2
+            last = (point, time)
+        }
+    }
+
+    /// A box being drawn round something on a picture. It is under the hand while that moves, and
+    /// goes to the clean fit once the hand slows down on it, rests or lets go.
+    public struct BoxDrag: Sendable {
+        public let press: CGPoint
+        public private(set) var rect: CGRect
+        /// What the box has caught on.
+        public private(set) var held: CGRect?
+        private var pace: Pace
+        private var rested: CGPoint?
+
+        public init(from press: CGPoint, time: Double) {
+            self.press = press
+            rect = CGRect(origin: press, size: .zero)
+            pace = Pace(at: press, time: time)
+        }
+
+        public mutating func move(to point: CGPoint, time: Double, in targets: Targets, window: CGRect, snapping: Bool) {
+            pace.move(to: point, time: time)
+            if let rested, hypot(point.x - rested.x, point.y - rested.y) > 3 { self.rested = nil }
+            let crop = snapping ? crop(from: press, to: point, in: targets, window: window) : nil
+            if let crop, rested != nil || (held != nil || pace.isSlow) && catches(crop, at: point, caught: held != nil) {
+                (rect, held) = (crop.rect.intersection(window), crop.held)
+            } else {
+                (rect, held) = (CGRect(from: press, to: point).intersection(window), nil)
+            }
+        }
+
+        /// The hand has stopped, or let go: the box shows what is taken.
+        public mutating func rest(at point: CGPoint, in targets: Targets, window: CGRect, snapping: Bool) {
+            rested = point
+            guard snapping else { return }
+            let crop = crop(from: press, to: point, in: targets, window: window)
+            (rect, held) = (crop.rect.intersection(window), crop.held)
+        }
+    }
+
     /// Everything with an edge and each line of writing. A block of lines is left out, since a
     /// side may run between its lines.
     static func pieces(of boxes: [ScreenBox]) -> [ScreenBox] {

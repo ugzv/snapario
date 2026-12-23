@@ -25,7 +25,13 @@ final class MarkupModel {
     /// A small copy of the picture, for notes to stay clear of what is in it.
     var small: CGImage?
     /// How far off a mark's line a click still counts as on it, in points on screen.
-    static let hitReach: CGFloat = 12
+    static let hitReach: CGFloat = 7
+    /// A shorter drag is a click with an unsteady hand.
+    static let shortestDrag: CGFloat = 8
+    /// A second click this near the first is about the same mark.
+    static let sameSpot: CGFloat = 16
+    /// The arrow placed by the last click, and where that was, in shares of the picture.
+    @ObservationIgnored private var clicked: (arrow: UUID, spot: CGPoint)?
 
     enum Tool: CaseIterable {
         case mark, arrow, hide, crop, background
@@ -204,8 +210,6 @@ final class MarkupModel {
         /// Opens the note of a mark that is already there.
         case write(UUID)
         case box(ScreenBox), arrow(Marker), pin(Marker)
-        /// Only closes the open note.
-        case finish
         case hide(ScreenBox), hideAgain(UUID)
         case keep(ScreenBox)
         case nothing
@@ -216,23 +220,19 @@ final class MarkupModel {
         func target() -> ScreenBox? {
             free ? nil : Marker.target(at: point, in: targets(in: size).boxes, picture: CGRect(origin: .zero, size: size), finest: tool == .hide)
         }
+        // A click on an arrow or a box is about that mark, not a second one beside it.
+        if tool.marks, let there = Marker.hit(at: point, in: size, among: markers, reach: Self.hitReach) { return .write(there.id) }
         switch tool {
         case .mark:
-            // A click on an arrow or a box is about that mark, not a second one beside it.
-            if let there = Marker.hit(at: point, in: size, among: markers, reach: Self.hitReach) { return .write(there.id) }
             if let box = target() {
                 if let there = Marker.around(box.rect, in: size, among: markers) { return .write(there.id) }
                 return .box(box)
             }
-            return editing == nil || free ? .pin(Marker(x: point.x / size.width, y: point.y / size.height)) : .finish
+            return .pin(Marker(x: point.x / size.width, y: point.y / size.height))
         case .arrow:
-            // An arrow can point anywhere, so after a written note only a click on something is
-            // sure to mean another one.
-            let written = markers.contains { $0.id == editing && !$0.note.isEmpty }
-            let thing = target()
-            if written, !free, thing == nil { return .finish }
-            let plan = plan(in: size), at = thing?.rect ?? CGRect(origin: point, size: .zero)
-            let arrow = plan.arrow(at: at, spot: thing == nil || !plan.stopsAtEdge(of: at) ? point : nil,
+            if let clicked, markers.contains(where: { $0.id == clicked.arrow }), case let spot = clicked.spot.scaled(to: size),
+               hypot(spot.x - point.x, spot.y - point.y) <= Self.sameSpot { return .write(clicked.arrow) }
+            let arrow = plan(in: size).arrow(at: target()?.rect ?? CGRect(origin: point, size: .zero), spot: point,
                                    note: CGSize(width: Self.noteRoom, height: Self.radius * 2), shown: shown)
             shown = arrow
             return .arrow(arrow)
@@ -251,8 +251,10 @@ final class MarkupModel {
         switch meaning(of: point, in: size) {
         case .write(let id): editing = id
         case .box(let box): addBox(box.rect, corner: box.cornerRadius, in: size)
-        case .arrow(let marker), .pin(let marker): place(marker)
-        case .finish: editing = nil
+        case .arrow(let marker):
+            clicked = (marker.id, point.shares(of: size))
+            place(marker)
+        case .pin(let marker): place(marker)
         case .hide(let box): cover(box.rect, in: size)
         case .hideAgain(let id): if let index = hidden.firstIndex(where: { $0.id == id }) { hidden[index].off = nil }
         case .keep(let box): keep(box.rect, in: size)
@@ -289,16 +291,17 @@ final class MarkupModel {
     static let radius: CGFloat = 13
 
     /// How to point at things on this picture, clear of what is in it and of the other marks.
-    private func plan(in size: CGSize) -> ArrowPlan {
+    private func plan(in size: CGSize, without index: Int? = nil) -> ArrowPlan {
         _ = targets(in: size)
-        return ArrowPlan(size: size, unit: Self.radius, content: scaled?.content ?? [], markers: markers, numbered: showsNumbers)
+        let others = markers.indices.filter { $0 != index }.map { markers[$0] }
+        return ArrowPlan(size: size, unit: Self.radius, content: scaled?.content ?? [], markers: others, numbered: showsNumbers)
     }
 
     /// The arrow a drag leaves, tidied unless ⌘ is held.
-    func arrow(from start: CGPoint, to tip: CGPoint, in size: CGSize) -> Marker {
+    func arrow(from start: CGPoint, to tip: CGPoint, in size: CGSize, without index: Int? = nil) -> Marker {
         guard !NSEvent.modifierFlags.contains(.command) else { return .pointing(to: tip, from: start, in: size) }
         let thing = Marker.target(at: tip, in: targets(in: size).boxes, picture: CGRect(origin: .zero, size: size))
-        return plan(in: size).arrow(from: start, to: tip, on: thing?.rect)
+        return plan(in: size, without: index).arrow(from: start, to: tip, on: thing?.rect)
     }
 
     func addArrow(to tip: CGPoint, from start: CGPoint, in size: CGSize) {
@@ -382,6 +385,26 @@ final class MarkupModel {
         // A box stays on the picture.
         markers[index].x = min(max(x, 0), 1 - (markers[index].width ?? 0))
         markers[index].y = min(max(y, 0), 1 - (markers[index].height ?? 0))
+    }
+
+    /// The mark a drag from `point` moves, and by what: an arrow, or a box by its edge or corner.
+    func grip(at point: CGPoint, in size: CGSize) -> (marker: Marker, grip: Marker.Grip)? {
+        guard tool.marks, let marker = Marker.hit(at: point, in: size, among: markers, reach: Self.hitReach) else { return nil }
+        return marker.grip(at: point, in: size, reach: Self.hitReach).map { (marker, $0) }
+    }
+
+    /// Moves what was gripped of a mark, which was `marker` when the drag began. An arrow's tip
+    /// catches on what it is pointed at, as a new arrow's does.
+    func drag(_ marker: Marker, by grip: Marker.Grip, from start: CGPoint, to end: CGPoint, in size: CGSize) {
+        guard let index = markers.firstIndex(where: { $0.id == marker.id }) else { return }
+        let now = marker.dragged(grip, from: start, to: end, in: size)
+        if let tail = now.arrowTail {
+            guard clears(tail, now.tip, in: size) else { return }
+            let drawn = grip == .whole ? now : arrow(from: tail.scaled(to: size), to: now.tip.scaled(to: size), in: size, without: index)
+            (markers[index].x, markers[index].y, markers[index].arrowTail, markers[index].side) = (drawn.x, drawn.y, drawn.arrowTail, nil)
+        } else {
+            (markers[index].x, markers[index].y, markers[index].width, markers[index].height) = (now.x, now.y, now.width, now.height)
+        }
     }
 
     /// Points an arrow at something else. Its tail and its note stay.

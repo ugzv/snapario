@@ -38,10 +38,7 @@ final class SelectionView: NSView {
         var snapping: Bool
     }
     private var drag: Drag?
-    /// How fast the pointer is going, in points a second, and when it last moved. A fast hand
-    /// is on its way past things.
-    private var pace: (speed: Double, at: TimeInterval) = (0, 0)
-    private static let catchingSpeed = 600.0
+    private var pace = SmartSelect.Pace(at: .zero, time: 0)
     /// Where the hand has stopped during a drag, so the frame shows what a release would take.
     private var restedAt: CGPoint?
     private var waiting: Task<Void, Never>?
@@ -79,7 +76,7 @@ final class SelectionView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func resetCursorRects() {
-        addCursorRect(bounds, cursor: .crosshair)
+        addCursorRect(bounds, cursor: marking?.cursor ?? .crosshair)
     }
 
     override func updateTrackingAreas() {
@@ -359,7 +356,7 @@ final class SelectionView: NSView {
         marking = SelectionMarking(
             state: state, view: self, boxes: boxes.filter { rect.insetBy(dx: -3, dy: -3).contains($0.rect) },
             onCopy: { [weak self] in self?.copyMarked() }, onOpen: { [weak self] in self?.keepBar(off: $0) })
-        marking?.onTidy = { [weak self] in self?.tap(on: $0, for: .found) }
+        marking?.onFound = { [weak self] in self?.tap(on: $0, for: .found) }
         if let frozenImage {
             let across = CGFloat(frozenImage.width) / bounds.width
             marking?.look = frozenImage.cropping(to: rect.applying(.init(scaleX: across, y: across))).flatMap { PictureView($0) }
@@ -448,7 +445,7 @@ final class SelectionView: NSView {
     override func mouseDown(with event: NSEvent) {
         state.optionHeld = event.modifierFlags.contains(.option)
         if state.marking != nil {
-            marking?.pressed(at: place(of: event), snapping: snaps(event))
+            marking?.pressed(at: place(of: event), time: event.timestamp, snapping: snaps(event))
             return
         }
         guard !settling else { return }
@@ -465,13 +462,13 @@ final class SelectionView: NSView {
         }
         let point = place(of: event)
         drag = Drag(press: point, anchor: point, corner: point, snapping: snaps(event))
-        pace = (0, event.timestamp)
+        pace = SmartSelect.Pace(at: point, time: event.timestamp)
         resting = nil
     }
 
     override func mouseDragged(with event: NSEvent) {
         if state.marking != nil {
-            marking?.dragged(to: place(of: event), snapping: snaps(event))
+            marking?.dragged(to: place(of: event), time: event.timestamp, snapping: snaps(event))
             return
         }
         guard var drag else { return }
@@ -484,11 +481,7 @@ final class SelectionView: NSView {
             drag.anchor = CGPoint(x: drag.anchor.x + point.x - last.x, y: drag.anchor.y + point.y - last.y)
             movingFrom = point
         }
-        let time = event.timestamp - pace.at
-        if time > 0 {
-            let speed = hypot(point.x - drag.corner.x, point.y - drag.corner.y) / time
-            pace = ((pace.speed + speed) / 2, event.timestamp)
-        }
+        pace.move(to: point, time: event.timestamp)
         drag.corner = point
         drag.snapping = snaps(event)
         self.drag = drag
@@ -521,7 +514,7 @@ final class SelectionView: NSView {
             return state.drag(to: raw, gliding: wasSettled)
         }
         let crop = crop(drag)
-        let catches = (state.fit != nil || pace.speed < Self.catchingSpeed)
+        let catches = (state.fit != nil || pace.isSlow)
             && SmartSelect.catches(crop, at: drag.corner, caught: state.fit != nil)
         state.suggestion = crop.suggestion
         if restedAt != nil || catches {

@@ -112,8 +112,8 @@ struct MarkingBar: View {
     private func hint(_ shape: Marker.Style) -> String {
         if state.marking?.editing != nil { return "Type a note, or carry on. Tab changes the shape." }
         return switch shape {
-        case .arrow: "Click a thing, or drag to it."
-        case .outline, .highlight: "Click a thing, or drag around it."
+        case .arrow: "Click where it should point, or drag there. Drag an end to move it."
+        case .outline, .highlight: "Click a thing, or drag around it. Drag an edge or a corner to change it."
         case .pencil: "Draw, or click a thing to circle it. Hold still at the end to tidy a line or circle."
         }
     }
