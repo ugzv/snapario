@@ -10,7 +10,7 @@ public final class ScrollFrame: @unchecked Sendable {
 
     public let width: Int
     public let height: Int
-    /// Blue, green, red and alpha for each pixel, row after row from the top.
+    /// Blue, green, red and alpha for each pixel, row after row from the top. Not there in a `trace`.
     let pixels: UnsafeMutablePointer<UInt32>
     /// Pieces in a row.
     let blocks: Int
@@ -18,17 +18,24 @@ public final class ScrollFrame: @unchecked Sendable {
     let tones: UnsafeMutablePointer<UInt16>
     static let white = 8160
 
-    private init(width: Int, height: Int) {
+    private init(width: Int, height: Int, hasPixels: Bool = true) {
         self.width = width
         self.height = height
         blocks = (width + Self.block - 1) / Self.block
-        pixels = .allocate(capacity: width * height)
+        pixels = .allocate(capacity: hasPixels ? width * height : 0)
         tones = .allocate(capacity: blocks * height)
     }
 
     deinit {
         pixels.deallocate()
         tones.deallocate()
+    }
+
+    /// A copy without its pixels, light enough to keep many of, to find a place again by.
+    var trace: ScrollFrame {
+        let copy = ScrollFrame(width: width, height: height, hasPixels: false)
+        copy.tones.update(from: tones, count: blocks * height)
+        return copy
     }
 
     /// A frame from the screen, copied out so the system gets its buffer back. Nil when it is not
@@ -93,8 +100,10 @@ extension ScrollFrame {
 
     /// How far the content moved since `earlier`. Only what changed is looked for, so bars and
     /// side panels that stay put have no say. Content that repeats fits in several places, and
-    /// then the one nearest to `expected` is taken.
-    func step(since earlier: ScrollFrame, expected: Int = 0) -> ScrollStep {
+    /// then the one nearest to `expected` is taken. With nothing to expect, for a place that may
+    /// be anywhere, only a sure and single fit counts.
+    /// Up to `restless` of it may change by itself while it stands still.
+    func step(since earlier: ScrollFrame, expected: Int?, restless: Double = 0.12) -> ScrollStep {
         guard width == earlier.width, height == earlier.height, height > 64 else { return .lost }
         let old = earlier.tones, new = tones, blocks = blocks, differs = Self.differs
         // Only a piece that differs from the one above it says where it is.
@@ -109,7 +118,7 @@ extension ScrollFrame {
             }
         }
         let share = Double(changed) / Double(height * blocks)
-        let unexplained: ScrollStep = share > 0.12 ? .lost : .still
+        let unexplained: ScrollStep = share > restless ? .lost : .still
         guard found.count >= 24 else { return unexplained }
         // Spread over the frame, and not in step with rows of the same height.
         let every = max(1, Double(found.count) / Double(Self.probes))
@@ -130,7 +139,9 @@ extension ScrollFrame {
                 if abs(Int(new[y * blocks + k]) - Int(old[at])) < differs / 2,
                    abs(Int(new[(y - 1) * blocks + k]) - Int(old[at - blocks])) < differs / 2 { matched += 1 } else { missed += 1 }
             }
-            guard matched >= 16, Double(matched) >= Double(matched + missed) * 0.55 else { continue }
+            // The further it went, the less there is to go by, and one table looks much like the next.
+            let least = max(expected == nil ? 0.9 : 0, 0.55 + 0.45 * Double(abs(shift)) / Double(height))
+            guard matched >= (expected == nil ? 150 : 16), Double(matched) >= Double(matched + missed) * least else { continue }
             // A miss weighs more than a match: a long move has fewer rows left to match, and lines
             // that are nearly alike miss only here and there.
             let value = matched * 2 - missed * 3
@@ -139,6 +150,7 @@ extension ScrollFrame {
         }
         guard best > .min else { return unexplained }
         let close = values.indices.filter { values[$0] != .min && Double(best - values[$0]) <= Double(abs(best)) * 0.03 }.map { $0 - furthest }
+        guard let expected else { return close.count == 1 ? .moved(close[0]) : .lost }
         return close.min { (abs($0 - expected), abs($0)) < (abs($1 - expected), abs($1)) }.map { .moved($0) } ?? unexplained
     }
 }

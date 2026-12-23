@@ -23,7 +23,8 @@ private struct Window {
     }
 
     /// The window drawn `height` high, with the page scrolled by `offset`.
-    func draw(_ height: Int = Self.size.height, at offset: Int, moving: Bool = false, late: Bool = false, lit: Int? = nil) -> CGImage {
+    /// `drawer` is how far a panel of its own has slid in over the page from the right.
+    func draw(_ height: Int = Self.size.height, at offset: Int, moving: Bool = false, late: Bool = false, lit: Int? = nil, drawer: Int = 0) -> CGImage {
         let canvas = context(height), width = CGFloat(Self.size.width)
         func fill(_ gray: CGFloat, _ rect: CGRect) { canvas.setFillColor(gray: gray, alpha: 1); canvas.fill(rect) }
         fill(1, CGRect(x: 0, y: 0, width: width, height: CGFloat(height)))
@@ -53,11 +54,18 @@ private struct Window {
             let room = CGFloat(height - header - footer), long = room * room / CGFloat(page)
             fill(0.55, CGRect(x: width - 9, y: CGFloat(header) + CGFloat(offset) / CGFloat(page) * room, width: 6, height: long))
         }
+        if drawer > 0 {
+            let left = width - CGFloat(drawer)
+            // A soft shadow, a plain ground, and something written on it.
+            for step in 0..<12 { fill(0.98 - CGFloat(step) * 0.02, CGRect(x: left - 12 + CGFloat(step), y: 130, width: 1, height: 220)) }
+            fill(0.7, CGRect(x: left, y: 130, width: width, height: 220))
+            for item in 0..<3 { fill(0.2, CGRect(x: left + 14, y: CGFloat(150 + item * 64), width: 60, height: 40)) }
+        }
         return canvas.makeImage()!
     }
 
-    func frame(at offset: Int, moving: Bool = false, late: Bool = false, lit: Int? = nil) -> ScrollFrame {
-        ScrollFrame(draw(at: offset, moving: moving, late: late, lit: lit), space: Self.space)!
+    func frame(at offset: Int, moving: Bool = false, late: Bool = false, lit: Int? = nil, drawer: Int = 0) -> ScrollFrame {
+        ScrollFrame(draw(at: offset, moving: moving, late: late, lit: lit, drawer: drawer), space: Self.space)!
     }
 
     func start(at offset: Int = 0) -> LongPicture { LongPicture(first: frame(at: offset), scale: 1, space: Self.space)! }
@@ -103,6 +111,53 @@ private func rowsApart(_ image: CGImage?, _ other: CGImage) -> [Int] {
         #expect(rowsApart(picture.picture(), window.draw(Window.size.height + 600, at: 0)) == [])
     }
 
+    /// A small shelf that slides in and out while the page moves was stamped all down its side.
+    @Test(arguments: [false, true])
+    func leavesOutWhatFloatsOverThePage(up: Bool) {
+        
+        let window = Window(header: 56), start = up ? 1200 : 0, picture = window.start(at: start)
+        var time = 0.0
+        for step in 1...40 {
+            time += 1 / 30
+            // It comes and goes, stays a while, and is gone before the end.
+            let drawer = switch step { case 4..<12: (step - 4) * 14; case 12..<26: 100; case 26..<34: (34 - step) * 12; default: 0 }
+            _ = picture.add(window.frame(at: start + (up ? -29 : 29) * step, drawer: drawer), at: time)
+        }
+        _ = picture.add(window.frame(at: start + (up ? -1160 : 1160)), at: time + 1)
+        #expect(rowsApart(picture.picture(), window.draw(Window.size.height + 1160, at: up ? 40 : 0)) == [])
+    }
+
+    /// One that never leaves shows once, whole, where it was at the end.
+    @Test func showsWhatStaysOnce() {
+        let window = Window(header: 56), picture = window.start()
+        var time = 0.0
+        for step in 1...30 { time += 1 / 30; _ = picture.add(window.frame(at: 29 * step, drawer: 90), at: time) }
+        _ = picture.add(window.frame(at: 870, drawer: 90), at: time + 1)
+        let rows = rowsApart(picture.picture(), window.draw(Window.size.height + 870, at: 0))
+        #expect(rows.allSatisfy { (870 + 130..<870 + 350).contains($0) } && rows.count > 200, "\(rows.first ?? 0)...\(rows.last ?? 0)")
+    }
+
+    /// A side menu that goes along at first and then sticks was there twice at the top.
+    @Test func showsAMenuThatSticksOnce() {
+        func image(_ offset: Int) -> CGImage {
+            let window = Window(header: 56), canvas = window.context(Window.size.height)
+            canvas.translateBy(x: 0, y: CGFloat(Window.size.height)); canvas.scaleBy(x: 1, y: -1)
+            canvas.draw(window.draw(at: offset), in: CGRect(x: 0, y: 0, width: Window.size.width, height: Window.size.height))
+            canvas.scaleBy(x: 1, y: -1); canvas.translateBy(x: 0, y: -CGFloat(Window.size.height))
+            let top = max(80, 170 - offset)
+            canvas.setFillColor(gray: 1, alpha: 1); canvas.fill(CGRect(x: 0, y: top - 10, width: 170, height: 230))
+            for item in 0..<9 { canvas.setFillColor(gray: 0.3, alpha: 1); canvas.fill(CGRect(x: 16, y: top + item * 24, width: 50 + item * 37 % 80, height: 9)) }
+            return canvas.makeImage()!
+        }
+        func frame(_ offset: Int) -> ScrollFrame { ScrollFrame(image(offset), space: Window.space)! }
+        let picture = LongPicture(first: frame(0), scale: 1, space: Window.space)!
+        for step in 1...30 { _ = picture.add(frame(step * 27), at: Double(step) / 30) }
+        _ = picture.add(frame(810), at: 3)
+        // The first screenful is as it was, down to where the page went under the menu.
+        let long = picture.picture()!.cropping(to: CGRect(x: 0, y: 0, width: Window.size.width, height: 390))!
+        #expect(rowsApart(long, image(0).cropping(to: CGRect(x: 0, y: 0, width: Window.size.width, height: 390))!) == [])
+    }
+
     @Test func growsUpwardsToo() {
         let window = Window(header: 56, footer: 44), picture = window.start(at: 800)
         window.scroll(picture, through: [780, 700, 610, 500, 430, 520, 640, 760, 850, 900])
@@ -117,6 +172,16 @@ private func rowsApart(_ image: CGImage?, _ other: CGImage) -> [Int] {
         #expect(picture.rows == Window.size.height + 150)
         window.scroll(picture, through: [260, 330, 400], from: 3)
         #expect(rowsApart(picture.picture(), window.draw(Window.size.height + 400, at: 0)) == [])
+    }
+
+    /// Lost far down, it goes on from any part of the page it knows, not only from the last one.
+    @Test func findsItsPlaceAnywhereItHasBeen() {
+        let window = Window(header: 56), picture = window.start(at: 1200)
+        window.scroll(picture, through: Array(stride(from: 1240, through: 2600, by: 40)))
+        var time = 3.0
+        for _ in 0..<4 { time += 0.02; _ = picture.add(window.frame(at: 1330), at: time) }
+        window.scroll(picture, through: Array(stride(from: 1290, through: 1090, by: -40)), from: 4)
+        #expect(rowsApart(picture.picture(), window.draw(Window.size.height + 1510, at: 1090)) == [])
     }
 
     /// Past its end a page shows bare ground for a moment, which is not part of it.

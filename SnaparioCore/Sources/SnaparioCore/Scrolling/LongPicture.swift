@@ -5,10 +5,10 @@ import Foundation
 /// window had been tall enough all along: a bar that stays put is there once, at the end it
 /// belongs to, and a side panel goes on down in its own colour.
 ///
-/// Every row of the page is kept as it was when furthest from the top and the bottom, where bars
-/// and buttons lie over it, some of them see-through. In the middle the newest look wins, so a
-/// picture that loads late is there. The rows that never got further in are the ones at the two
-/// ends, and there the bars belong.
+/// Every piece of the page is seen many times on its way across the screen, and the best of them is
+/// kept. Things that float over the page are found by not going along with it, and what lies under
+/// them is taken from when they were not there. Of the rest, the one furthest from the top and the
+/// bottom is best, where see-through bars lie over it, and in the middle the newest.
 public final class LongPicture {
     public enum Progress: Equatable, Sendable {
         /// Nothing new.
@@ -21,28 +21,31 @@ public final class LongPicture {
         case full
     }
 
-    /// How well a piece was seen. A better look replaces a worse one, and a newer an equal one.
-    private enum Look {
-        static let none: UInt16 = 0
-        /// A scroll bar lies over it.
-        static let covered: UInt16 = 1
-        /// Near the top or the bottom, this and so many rows in.
-        static let edge: UInt16 = 2
-        static let clear = UInt16.max
-    }
+    /// How far in a piece was seen. In the middle, all are as good.
+    private static let middle = UInt16.max
 
     /// Rows of the page, kept in slices so the picture can grow either way.
     private final class Slice {
         static let rows = 256
         let pixels: UnsafeMutablePointer<UInt32>
-        let looks: UnsafeMutablePointer<UInt16>
+        /// How well each piece was seen: how clear it was, then how far in. Zero for not at all.
+        let marks: UnsafeMutablePointer<UInt32>
         init(width: Int, blocks: Int) {
             pixels = .allocate(capacity: width * Self.rows)
             pixels.initialize(repeating: 0, count: width * Self.rows)
-            looks = .allocate(capacity: blocks * Self.rows)
-            looks.initialize(repeating: Look.none, count: blocks * Self.rows)
+            marks = .allocate(capacity: blocks * Self.rows)
+            marks.initialize(repeating: 0, count: blocks * Self.rows)
         }
-        deinit { pixels.deallocate(); looks.deallocate() }
+        deinit { pixels.deallocate(); marks.deallocate() }
+    }
+
+    /// How clear the view of the page was at a place on screen.
+    private enum View {
+        /// Something that keeps its place on screen lay over it.
+        static let covered: UInt32 = 0
+        /// Something moved by itself there, on the page or over it.
+        static let restless: UInt32 = 1
+        static let clear: UInt32 = 2
     }
 
     public let width: Int
@@ -59,6 +62,13 @@ public final class LongPicture {
     private var latest: ScrollFrame
     private var offset = 0
     private var speed = 0
+    /// Frames all along the page, half a frame apart, to find the place again by.
+    private var traces: [(offset: Int, frame: ScrollFrame)] = []
+    private var tried = 0
+    /// A page with little on it can be somewhere else entirely and yet look nearly the same, so
+    /// once the place is lost, only the very same is taken for standing still.
+    private var isLost = false
+    private static let nearlyNothing = 0.02
     private var highest = 0, lowest = 0
     /// How far down the page came to rest, which a page that bounces at its end does short of its
     /// furthest.
@@ -71,13 +81,44 @@ public final class LongPicture {
     private var bottom: ScrollFrame
     private var movedAt: TimeInterval = 0
     private var started = false
+    /// Whether it has been at rest long enough for a scroll bar that comes and goes to have gone.
+    private var settled = false
 
     /// How often a piece of each row, and of each column, went along with the page, and how often
     /// one did not though the page there asked for it. A bar or a panel does the second.
     private var rowMoves: [Int], rowStays: [Int]
     private var columnMoves: [Int], columnStays: [Int]
-    /// The colour of the right edge before anything moved, by which a scroll bar is told.
-    private let ground: [Int]
+    /// How many times the page moved.
+    private var moves = 0
+    /// Up to which move each cell of the screen is taken to be covered, or restless.
+    private var coveredUntil: [Int], restlessUntil: [Int]
+    /// How far in each cell is taken to be. Something that plays on the page is all as far in as
+    /// its nearest end, so it is taken whole from one frame. Under something that covers it, the
+    /// page is seen best near the edge, where only a shadow lies.
+    private var reach: [UInt16]
+    /// What plays or changes on the page, by its rows of the page and its pieces across. It is taken
+    /// whole from one frame, or it would be half before and half after.
+    private struct Player {
+        var rows: Range<Int>, blocks: Range<Int>
+        /// It was taken whole, and nothing has come over it since.
+        var isWhole = false
+        /// The move since which it has been in one place on the page. What comes in over the page, or
+        /// has just come to stick, is not for long.
+        var since: Int
+        /// Where it went on after not all of it was in sight any more, which is left out.
+        var beyond: (rows: Range<Int>, blocks: Range<Int>)?
+        func holds(_ row: Int) -> Range<Int>? {
+            guard isWhole else { return nil }
+            if let beyond, beyond.rows.contains(row) { return beyond.blocks }
+            return rows.contains(row) ? blocks : nil
+        }
+    }
+    private var players: [Player] = []
+    /// The first frame, and the cells of it that were covered.
+    private let first: ScrollFrame
+    private var firstCovered = Set<Int>()
+    /// From here on across lies a scroll bar, which runs past everything and must not join it all together.
+    private var edge: Int { blocks - (16 * scale + ScrollFrame.block - 1) / ScrollFrame.block }
     /// Pieces are judged together in cells as high as they are wide.
     private static let cell = ScrollFrame.block
     private let cellRows: Int
@@ -88,17 +129,15 @@ public final class LongPicture {
         self.scale = max(1, Int(scale.rounded()))
         self.space = space
         self.limit = max(height, min(limit, 80_000_000 / first.width))
-        (latest, top, bottom, restedTop, restedBottom) = (first, first, first, first, first)
+        (self.first, latest, top, bottom, restedTop, restedBottom) = (first, first, first, first, first, first)
         rowMoves = Array(repeating: 0, count: height)
         rowStays = rowMoves
         columnMoves = Array(repeating: 0, count: blocks)
         columnStays = columnMoves
         cellRows = (height + Self.cell - 1) / Self.cell
-        ground = (0..<first.blocks).map { k in
-            var counts: [Int: Int] = [:]
-            for y in stride(from: 0, to: first.height, by: 4) { counts[Int(first.tones[y * first.blocks + k]) / 64, default: 0] += 1 }
-            return (counts.max { $0.value < $1.value }?.key ?? 0) * 64 + 32
-        }
+        coveredUntil = Array(repeating: -1, count: cellRows * blocks)
+        restlessUntil = coveredUntil
+        reach = Array(repeating: Self.middle, count: cellRows * blocks)
     }
 
     /// The rows it has beyond what was on screen at first.
@@ -113,8 +152,16 @@ public final class LongPicture {
     /// left: what lights up under a resting pointer is left out.
     public func add(_ frame: ScrollFrame, at time: TimeInterval, pointer: CGPoint? = nil) -> Progress {
         guard frame.width == width, frame.height == height else { return .lost }
-        switch frame.step(since: latest, expected: speed) {
-        case .lost: return .lost
+        let step = isLost ? frame.step(since: latest, expected: speed, restless: Self.nearlyNothing) : frame.step(since: latest, expected: speed)
+        isLost = false
+        switch step {
+        case .lost:
+            guard let place = place(of: frame) else {
+                isLost = true
+                return .lost
+            }
+            (latest, offset, speed, movedAt, glow, settled) = (frame, place, 0, time, [], false)
+            return .followed
         case .still:
             // Only what changed by itself: a picture that loaded, a scroll bar that faded.
             guard started else {
@@ -122,7 +169,7 @@ public final class LongPicture {
                 return .still
             }
             if let pointer { glow.formUnion(lit(in: frame, at: pointer)) }
-            keep(frame, skipping: glow, settled: time - movedAt >= 0.7)
+            if time - movedAt >= 0.7 { settled = true }
             latest = frame
             if offset == highest { top = frame }
             if offset == lowest { bottom = frame }
@@ -134,15 +181,40 @@ public final class LongPicture {
             learn(from: latest, to: frame, shift: shift)
             if !started {
                 started = true
-                keep(latest, skipping: [], settled: true)
+                look(at: latest, from: frame, shift: -shift)
+                firstCovered = Set(coveredUntil.indices.filter { coveredUntil[$0] >= moves })
+                // It cannot be told yet in which of the two frames something moved, and what comes
+                // up as the page starts to move is not in the first.
+                keep(latest, isFirst: true)
             }
-            (offset, speed, movedAt, glow) = (next, shift, time, [])
-            keep(frame, skipping: [], settled: false, shift: shift)
+            (offset, speed, movedAt, glow, settled) = (next, shift, time, [], false)
+            moves += 1
+            look(at: frame, from: latest, shift: shift)
+            keep(frame)
             latest = frame
             if offset < highest { (highest, top) = (offset, frame) }
             if offset >= lowest { (lowest, bottom) = (offset, frame) }
+            tried = 0
+            if !traces.contains(where: { abs($0.offset - offset) < height / 2 }) { traces.append((offset, frame.trace)) }
             return .followed
         }
+    }
+
+    /// Where on the page known so far a frame is that does not follow from the last one, as after a
+    /// quick flick back. A few places are tried with each frame, those nearest to the last one first.
+    private func place(of frame: ScrollFrame) -> Int? {
+        let near = traces.sorted { abs($0.offset - offset) < abs($1.offset - offset) }
+        for _ in 0..<min(2, near.count) {
+            let trace = near[tried % near.count]
+            tried += 1
+            let found: Int? = switch frame.step(since: trace.frame, expected: nil, restless: Self.nearlyNothing) {
+            case .moved(let shift): trace.offset + shift
+            case .still: trace.offset
+            case .lost: nil
+            }
+            if let found, (highest...lowest).contains(found) { return found }
+        }
+        return nil
     }
 
     /// The page is where it is going to stay.
@@ -159,7 +231,6 @@ public final class LongPicture {
             for k in 0..<blocks {
                 let tone = Int(row[k])
                 if abs(tone - Int(source[k])) > differs {
-                    rowStays[y] += 1
                     // Only what is written in a panel tells it from the plain ends of the bars.
                     if y > 0, abs(tone - Int(before[k])) <= differs, abs(tone - Int(row[k - blocks])) > differs { columnStays[k] += 1 }
                 } else if abs(tone - Int(before[k])) > differs {
@@ -167,6 +238,19 @@ public final class LongPicture {
                     columnMoves[k] += 1
                 }
             }
+        }
+        for y in 0..<height {
+            // The page came from there or went there. It is the place further from the edge, for the
+            // other one may be under the bar itself.
+            let inner = y < height / 2 ? y + abs(shift) : y - abs(shift)
+            guard (0..<height).contains(inner) else { continue }
+            let row = new.tones + y * blocks, before = old.tones + y * blocks, there = (inner == y + shift ? old : new).tones + inner * blocks
+            var stays = 0, first = blocks, last = 0
+            for k in 0..<blocks where abs(Int(row[k]) - Int(before[k])) <= Self.same && abs(Int(row[k]) - Int(there[k])) > differs {
+                (stays, first, last) = (stays + 1, min(first, k), k)
+            }
+            // A bar goes most of the way across, where a button or a small panel lies over the page.
+            if (last - first) * 5 > blocks * 2 { rowStays[y] += stays }
         }
     }
 
@@ -208,50 +292,173 @@ public final class LongPicture {
 
     // MARK: Keeping
 
-    /// Puts a frame in its place on the page, wherever it is as good a look as the one there.
-    /// `settled` says that it came to rest, so a scroll bar that comes and goes has gone,
-    /// and `shift` how far the page went since the last one.
-    private func keep(_ frame: ScrollFrame, skipping: Set<Int>, settled: Bool, shift: Int = 0) {
-        let open = openRows, shade = 24 * scale
-        // Bars may be higher than is known yet, so at first only the middle is taken to be clear of them.
-        let edge = settled ? 0 : height / 4
-        let clear = max(edge, open.lowerBound + shade)..<max(edge, open.lowerBound + shade, min(height - edge, open.upperBound - shade))
-        let bar = blocks - (16 * scale + ScrollFrame.block - 1) / ScrollFrame.block
-        for y in 0..<height {
-            let look = clear.contains(y) ? Look.clear : Look.edge + UInt16(min(y, height - 1 - y))
-            let cells = y / Self.cell * blocks
-            let (slice, at) = slice(at: y + offset)
-            let kept = slice.looks + at * blocks
-            let from = frame.pixels + y * width, to = slice.pixels + at * width
-            func takes(_ k: Int) -> UInt16? {
-                let look = k >= bar && !settled && isScrollBar(frame, y, k, shift: shift) ? Look.covered : look
-                return look >= kept[k] && (skipping.isEmpty || !skipping.contains(cells + k)) ? look : nil
-            }
-            var k = 0
-            while k < blocks {
-                guard var look = takes(k) else { k += 1; continue }
-                let first = k
-                while true {
-                    kept[k] = look
-                    k += 1
-                    guard k < blocks, let next = takes(k) else { break }
-                    look = next
+    /// Two pieces nearer than this are the same. A soft shadow is another.
+    private static let same = 8
+    /// For how many moves a place is remembered to have had something in it. It shows itself only
+    /// at its edges, and not in every frame.
+    private static let memory = 3
+
+    /// Finds what does not go along with the page in `frame`. In `other` the page was `shift` rows
+    /// further down.
+    private func look(at frame: ScrollFrame, from other: ScrollFrame, shift: Int) {
+        let open = openRows, cells = cellRows * blocks
+        // For each cell, how many pieces went by themselves, how many of those stayed where they
+        // were, and how many went with the page.
+        var alone = [Int](repeating: 0, count: cells), stayed = alone, along = alone, arrived = alone
+        let wasCovered = coveredUntil.map { $0 >= moves - 1 + Self.memory }
+        for y in open {
+            let row = frame.tones + y * blocks, before = other.tones + y * blocks, at = y / Self.cell * blocks
+            let source = open.contains(y + shift) ? other.tones + (y + shift) * blocks : nil
+            for k in 0..<blocks {
+                let tone = Int(row[k]), stays = abs(tone - Int(before[k])) <= Self.same
+                if let source {
+                    // A picture may be drawn between two rows, and then it is a little of both.
+                    let here = Int(source[k]), above = y + shift > 0 ? Int(source[k - blocks]) : here, below = y + shift + 1 < height ? Int(source[k + blocks]) : here
+                    if tone < min(here, above, below) - Self.same || tone > max(here, above, below) + Self.same {
+                        // Out from under such a thing comes the page.
+                        if !stays, wasCovered[(y + shift) / Self.cell * blocks + k], !wasCovered[at + k] { continue }
+                        alone[at + k] += 1
+                        if stays { stayed[at + k] += 1 }
+                    } else if !stays { along[at + k] += 1 }
+                } else if y > 0, stays, abs(tone - Int(row[k - blocks])) > ScrollFrame.differs {
+                    // It has only just come in, but the page would hardly bring the same edge twice.
+                    arrived[at + k] += 1
                 }
-                let start = first * ScrollFrame.block, end = min(k * ScrollFrame.block, width)
-                memcpy(to + start, from + start, (end - start) * 4)
+            }
+        }
+        for at in 0..<cells where arrived[at] > 0 { alone[at] += arrived[at]; stayed[at] += arrived[at] }
+        var isThing = alone.map { $0 > 0 }
+        // A plain stretch between two edges is part of the thing, unless the page is seen to pass.
+        // The shadow of a bar is no such edge.
+        let inside = inside(open), from = inside.lowerBound / Self.cell, to = max(from, (inside.upperBound + Self.cell - 1) / Self.cell)
+        func fill(_ count: Int, _ cell: (Int) -> Int) {
+            var last: Int?
+            for i in 0..<count {
+                let at = cell(i)
+                if alone[at] > 0 {
+                    if let last { for inside in last + 1..<max(last + 1, i) { isThing[cell(inside)] = true } }
+                    last = i
+                } else if along[at] > 0 { last = nil }
+            }
+        }
+        for k in 0..<edge { fill(to - from) { (from + $0) * blocks + k } }
+        for k in edge..<blocks { fill(cellRows) { $0 * blocks + k } }
+        for row in 0..<cellRows { fill(blocks) { row * blocks + $0 } }
+
+        reach = Array(repeating: Self.middle, count: cells)
+        var seen = isThing.map { !$0 }
+        for start in 0..<cells where !seen[start] {
+            var found: [Int] = [], next = [start], all = 0, still = 0, known = 0, new = 0
+            var top = cellRows, bottom = 0, left = blocks, right = 0
+            seen[start] = true
+            while let at = next.popLast() {
+                found.append(at)
+                (all, still, new) = (all + alone[at], still + stayed[at], new + arrived[at])
+                if coveredUntil[at] >= moves - 1 { known += 1 }
+                let (row, k) = (at / blocks, at % blocks)
+                (top, bottom, left, right) = (min(top, row), max(bottom, row), min(left, k), max(right, k))
+                for near in max(0, row - 1)...min(cellRows - 1, row + 1) {
+                    for side in max(0, k - 1)...min(blocks - 1, k + 1) where !seen[near * blocks + side] && (near == row || min(k, side) < edge) {
+                        seen[near * blocks + side] = true
+                        next.append(near * blocks + side)
+                    }
+                }
+            }
+            guard all > new || known > 0 else { continue }
+            // One that slides away kept its place a moment ago. A scroll bar creeps along.
+            let covers = left >= edge || still * 2 > all || known * 3 > found.count
+            // Panels, buttons and pictures are boxes, so the rest of the box is the thing too. What
+            // is no box, or too big for a picture that plays, is only itself.
+            let area = (bottom - top + 1) * (right - left + 1)
+            if found.count * 2 > area || !covers && area * 4 < cells {
+                found = (max(0, top - 1)...min(cellRows - 1, bottom + 1)).flatMap { row in (max(0, left - 1)...min(blocks - 1, right + 1)).map { row * blocks + $0 } }
+            }
+            let far = min(top, cellRows - 1 - bottom) * Self.cell
+            // Of what runs past the window, only a part is known.
+            if !covers, area * 4 < cells, right - left > 1, top > from, bottom < to - 1 { note(rows: top * Self.cell..<min(height, (bottom + 1) * Self.cell), blocks: left..<right + 1, open) }
+            for at in found {
+                if covers {
+                    coveredUntil[at] = moves + Self.memory
+                    let row = at / blocks
+                    // A scroll bar has no soft edge, and under the shadow of a bar the page is plain to see.
+                    reach[at] = UInt16(2 + cellRows - (at % blocks >= edge ? 6 : row < from || row >= to ? -1 : max(0, min(row - top, bottom - row))))
+                } else {
+                    restlessUntil[at] = moves + Self.memory
+                    reach[at] = far >= height / 4 ? Self.middle : UInt16(1 + max(0, far))
+                }
             }
         }
     }
 
-    /// Whether a scroll bar lies here, on the right edge: not the colour of the page, and either
-    /// where it was before or not where the page took it. Its rounded ends count too.
-    private func isScrollBar(_ frame: ScrollFrame, _ y: Int, _ k: Int, shift: Int) -> Bool {
-        let reach = 6 * scale
-        return stride(from: max(0, y - reach), through: min(height - 1, y + reach), by: 2).contains { row in
-            let tone = Int(frame.tones[row * blocks + k]), source = row + shift
-            guard abs(tone - ground[k]) > 40 else { return false }
-            return abs(tone - Int(latest.tones[row * blocks + k])) < 40
-                || source < 0 || source >= height || abs(tone - Int(latest.tones[source * blocks + k])) > 40
+    /// The rows of the screen clear of the bars and their shadows.
+    private func inside(_ open: Range<Int>) -> Range<Int> {
+        let shade = 24 * scale + Self.cell, from = open.lowerBound > 0 ? open.lowerBound + shade : 0
+        return from..<max(from, open.upperBound < height ? open.upperBound - shade : height)
+    }
+
+    /// Something on the page plays at these rows of the screen. What touches is one thing.
+    private func note(rows: Range<Int>, blocks: Range<Int>, _ open: Range<Int>) {
+        func both(_ a: Range<Int>, _ b: Range<Int>) -> Range<Int> { min(a.lowerBound, b.lowerBound)..<max(a.upperBound, b.upperBound) }
+        var new = Player(rows: rows.lowerBound + offset - Self.cell..<rows.upperBound + offset + Self.cell, blocks: max(0, blocks.lowerBound - 1)..<min(self.blocks, blocks.upperBound + 1), since: moves)
+        let room = inside(open), inSight = room.lowerBound + offset..<room.upperBound + offset
+        while let i = players.firstIndex(where: { $0.rows.overlaps(new.rows) && $0.blocks.overlaps(new.blocks) }) {
+            let old = players[i], rows = both(old.rows, new.rows), blocks = both(old.blocks, new.blocks)
+            if old.isWhole, rows.clamped(to: inSight) != rows {
+                players[i].beyond = (both(old.beyond?.rows ?? rows, rows), both(old.beyond?.blocks ?? blocks, blocks))
+                return
+            }
+            players.remove(at: i)
+            let isSame = rows.count - old.rows.count <= Self.cell * 2
+            new = Player(rows: rows, blocks: blocks, isWhole: old.isWhole && old.rows == rows && old.blocks == blocks, since: isSame ? min(old.since, new.since) : moves)
+        }
+        players.append(new)
+    }
+
+    /// Takes what plays on the page from `frame` where all of it is in sight.
+    private func keepPlayers(_ frame: ScrollFrame, _ open: Range<Int>) {
+        let inside = inside(open)
+        for i in players.indices {
+            let player = players[i], rows = player.rows.lowerBound - offset..<player.rows.upperBound - offset
+            let seen = rows.clamped(to: inside)
+            guard !seen.isEmpty else { continue }
+            var view = View.clear, covered = 0
+            for row in seen.lowerBound / Self.cell...(seen.upperBound - 1) / Self.cell {
+                for cell in row * blocks + player.blocks.lowerBound..<row * blocks + player.blocks.upperBound {
+                    if coveredUntil[cell] >= moves { covered += 1 } else if restlessUntil[cell] >= moves { view = View.restless }
+                }
+            }
+            // What is mostly under something was that thing itself, as it slid in.
+            if covered * Self.cell * 2 > rows.count * player.blocks.count { players[i].isWhole = false }
+            guard seen == rows, covered == 0, moves - player.since > Self.memory else { continue }
+            players[i].isWhole = true
+            players[i].beyond = nil
+            for y in rows {
+                let (slice, at) = slice(at: y + offset), start = player.blocks.lowerBound * ScrollFrame.block, end = min(width, player.blocks.upperBound * ScrollFrame.block)
+                memcpy(slice.pixels + at * width + start, frame.pixels + y * width + start, (end - start) * 4)
+                for k in player.blocks { slice.marks[at * blocks + k] = view << 16 | UInt32(Self.middle) }
+            }
+        }
+    }
+
+    /// Keeps each piece of the page that `frame` shows better than it was seen before.
+    private func keep(_ frame: ScrollFrame, isFirst: Bool = false) {
+        // Bars may be higher than is known yet, so only the middle is taken to be clear of them.
+        let open = openRows, clear = inside(open).clamped(to: height / 4..<height - height / 4)
+        keepPlayers(frame, open)
+        for y in 0..<height {
+            let (slice, at) = slice(at: y + offset), marks = slice.marks + at * blocks, cells = y / Self.cell * blocks
+            let isOpen = open.contains(y), far = clear.contains(y) ? Self.middle : UInt16(1 + min(y, height - 1 - y))
+            let taken = players.compactMap { $0.holds(y + offset) }
+            for k in 0..<blocks where marks[k] == 0 || !taken.contains(where: { $0.contains(k) }) {
+                let cell = cells + k
+                let view = !isOpen || coveredUntil[cell] >= moves ? View.covered : restlessUntil[cell] >= moves ? View.restless : View.clear
+                let look = !isOpen ? 1 : isFirst && view == View.restless ? Self.middle : view == View.covered ? (reach[cell] == Self.middle ? UInt16(2 + cellRows) : reach[cell]) : min(far, reach[cell])
+                let mark = view << 16 | UInt32(look)
+                guard mark >= marks[k] else { continue }
+                marks[k] = mark
+                let start = k * ScrollFrame.block
+                memcpy(slice.pixels + at * width + start, frame.pixels + y * width + start, min(ScrollFrame.block, width - start) * 4)
+            }
         }
     }
 
@@ -278,11 +485,14 @@ public final class LongPicture {
         let out = data.bindMemory(to: UInt32.self, capacity: columns * lines)
         let left = part.blocks.lowerBound * ScrollFrame.block, right = min(part.blocks.upperBound * ScrollFrame.block, width)
         let leftGap = calmRow(0..<part.blocks.lowerBound, in: part.rows), rightGap = calmRow(part.blocks.upperBound..<blocks, in: part.rows)
+        // The last screenful is as it was seen, with what floats over it.
+        let last = finished && offset == to && settled ? part.rows.lowerBound + 24 * scale + grown : rows
         func copy(_ row: UnsafeMutablePointer<UInt32>, _ range: Range<Int>, to line: UnsafeMutablePointer<UInt32>) {
             guard !range.isEmpty else { return }
             if step == 1 { memcpy(line + range.lowerBound, row + range.lowerBound, range.count * 4); return }
             for x in (range.lowerBound + step - 1) / step..<min(columns, (range.upperBound + step - 1) / step) { line[x] = row[x * step] }
         }
+        let whole = finished ? shownWhole(from: from) : []
         for line in 0..<lines {
             let y = line * step, into = out + line * columns
             if y < part.rows.lowerBound {
@@ -293,6 +503,18 @@ public final class LongPicture {
                 let (slice, at) = slice(at: y + from)
                 // Nothing has scrolled yet, so nothing was kept.
                 copy(started ? slice.pixels + at * width : top.pixels + y * width, left..<right, to: into)
+                if started { cover(slice, at, in: part.blocks, step: step, to: into) }
+                if !whole.isEmpty, (0..<height).contains(y + from) {
+                    for k in part.blocks where whole.contains((y + from) / Self.cell * blocks + k) {
+                        copy(first.pixels + (y + from) * width, k * ScrollFrame.block..<min((k + 1) * ScrollFrame.block, width), to: into)
+                    }
+                }
+                if y >= last {
+                    let seen = y - grown, cells = seen / Self.cell * blocks
+                    for k in part.blocks where !glow.contains(cells + k) {
+                        copy(latest.pixels + seen * width, k * ScrollFrame.block..<min((k + 1) * ScrollFrame.block, width), to: into)
+                    }
+                }
                 // A panel is drawn out at a row where nothing is, and ends as it did.
                 func side(_ gap: Int) -> UnsafeMutablePointer<UInt32> {
                     top.pixels + (y <= gap ? y : y > gap + grown ? y - grown : gap) * width
@@ -302,6 +524,59 @@ public final class LongPicture {
             }
         }
         return canvas.makeImage()
+    }
+
+    /// Whether the page itself was never seen here, for something that stays put lay over it all the
+    /// while. Under the shadow of a bar it can be seen.
+    private func isHidden(_ slice: Slice, _ i: Int) -> Bool { slice.marks[i] < 3 + cellRows }
+
+    /// Goes on with the plain ground beside a stretch of the page that was never seen.
+    private func cover(_ slice: Slice, _ at: Int, in range: Range<Int>, step: Int, to line: UnsafeMutablePointer<UInt32>) {
+        let row = slice.pixels + at * width, i = at * blocks
+        func ground(_ k: Int, _ x: Int) -> UInt32? {
+            guard range.contains(k) else { return nil }
+            let start = k * ScrollFrame.block, color = row[x]
+            func far(_ a: UInt32, _ b: UInt32) -> Bool { stride(from: 0, to: 24, by: 8).contains { abs(Int(a >> $0 & 255) - Int(b >> $0 & 255)) > 6 } }
+            return (start..<min(start + ScrollFrame.block, width)).contains { far(row[$0], color) } ? nil : color
+        }
+        var k = range.lowerBound
+        while k < range.upperBound {
+            guard isHidden(slice, i + k) else { k += 1; continue }
+            let from = k
+            while k < range.upperBound, isHidden(slice, i + k) { k += 1 }
+            let start = from * ScrollFrame.block, end = min(k * ScrollFrame.block, width)
+            let left = ground(from - 1, start - 1), right = k < range.upperBound ? ground(k, end) : nil
+            guard let first = left ?? right, let last = right ?? left else { continue }
+            for x in (start + step - 1) / step..<max((start + step - 1) / step, end / step) {
+                let share = Double(x * step - start) / Double(end - start)
+                line[x] = [0, 8, 16].reduce(0xFF00_0000) { color, bits in
+                    let (a, b) = (Double(first >> bits & 255), Double(last >> bits & 255))
+                    return color | UInt32((a + (b - a) * share).rounded()) << bits
+                }
+            }
+        }
+    }
+
+    /// Cells of what lay over the first screenful and hid some of the page for good. Such a thing
+    /// is shown as it was, for half of it would be neither one nor the other.
+    private func shownWhole(from: Int) -> Set<Int> {
+        var whole = Set<Int>(), seen = Set<Int>()
+        for start in firstCovered where !seen.contains(start) {
+            var cells: [Int] = [], open = [start], hidden = 0
+            seen.insert(start)
+            while let cell = open.popLast() {
+                cells.append(cell)
+                let (row, k) = (cell / blocks, cell % blocks), (slice, at) = slice(at: min(row * Self.cell + Self.cell / 2, height - 1))
+                if isHidden(slice, at * blocks + k) { hidden += 1 }
+                for near in max(0, row - 1)...min(cellRows - 1, row + 1) {
+                    for side in max(0, k - 1)...min(blocks - 1, k + 1) where firstCovered.contains(near * blocks + side) && seen.insert(near * blocks + side).inserted {
+                        open.append(near * blocks + side)
+                    }
+                }
+            }
+            if hidden * 10 > cells.count { whole.formUnion(cells) }
+        }
+        return whole
     }
 
     /// The row to draw a panel out at: in the middle of its longest stretch with nothing in it, so
