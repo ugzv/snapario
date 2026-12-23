@@ -452,7 +452,7 @@
 .shortcuts li button:active kbd { translate: 0 2px; }
 .shortcuts .combo { gap: 5px; }
 .shortcuts kbd { min-width: 2.2em; padding: 3px 9px; font-size: 16px; }
-.shortcuts:has([value="windows"]:checked) .mac-keys, .shortcuts:has([value="mac"]:checked) .win-keys { display: none; }
+.shortcuts:has([value="windows"]:checked) .mac-keys, .shortcuts:has([value="windows"]:checked) .mac-row, .shortcuts:has([value="mac"]:checked) .win-keys { display: none; }
 .shortcuts:has([value="windows"]:checked) .win-keys, .shortcuts:has([value="mac"]:checked) .mac-keys { display: inline-flex; }
 .faq { padding-bottom: clamp(110px, 12vw, 173px); }
 .faq h2 { position: sticky; top: 100px; }
