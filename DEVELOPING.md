@@ -62,7 +62,7 @@ The agent server is a separate process that reads the saved shelf.
 | To change | Look at |
 |---|---|
 | What a click selects | `SmartSelect`, from the boxes `ScreenBoxes` finds and `Reading` corrects by the words |
-| When the trackpad taps | `Feel`, asked by `SelectionView` |
+| When the trackpad taps | `Trackpad`, which asks `Feel` while something is picked. Checks write their taps down in `Trackpad.felt` and leave the trackpad still |
 | How a thing is cut from its page | `Cutout` asks in turn: `SubjectMask` (a soft shadow) and `Card` on a page of one colour, `RoundedOutline` (round corners) and `FillOutline` (a tail, an odd shape) on a wallpaper or a photo |
 | The edges of a shared photo | `PhotoEdges`, after none of those found a thing in it |
 | Where a drag stops | `SmartSelect+Drag` |
