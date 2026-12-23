@@ -103,6 +103,16 @@ public static class HiddenAreas
         return [.. kept, .. fresh.Switching(fresh, off: areas.At(level).Covered().Length == 0)];
     }
 
+    /// <summary>
+    /// The list with all of <paramref name="box"/> covered, in shares of the picture. When it lies
+    /// inside details already found, those are covered, which hides at least as much.
+    /// </summary>
+    public static HiddenArea[] Covering(this IReadOnlyList<HiddenArea> areas, Rect box)
+    {
+        var around = areas.Where(a => a.WasFound && a.Rect.Contains(box)).ToArray();
+        return around.Length == 0 ? [.. areas, new HiddenArea(box)] : areas.Switching(around, off: false);
+    }
+
     /// <summary>The areas that are covered right now.</summary>
     public static HiddenArea[] Covered(this IEnumerable<HiddenArea> areas) => areas.Where(a => a.Off != true).ToArray();
 

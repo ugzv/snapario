@@ -352,3 +352,15 @@ private func wobbly(_ count: Int, _ at: (CGFloat) -> CGPoint) -> [CGPoint] {
     mark.style = .highlight
     #expect(mark.style == .highlight && mark.strokePath(in: page.size) == nil)
 }
+
+/// A cover drawn over a found detail and what is beside it shrank to the detail.
+@Test func aDrawnCoverHidesAllOfItsBox() {
+    let found = HiddenArea(CGRect(x: 0.1, y: 0.1, width: 0.3, height: 0.1), standIn: "name@example.com", off: true)
+    let wide = CGRect(x: 0.1, y: 0.1, width: 0.45, height: 0.1), inside = CGRect(x: 0.15, y: 0.12, width: 0.1, height: 0.05)
+    var areas = [found]
+    areas.cover(wide)
+    #expect(areas.covered.map(\.rect) == [wide])
+    areas = [found]
+    areas.cover(inside)
+    #expect(areas.count == 1 && areas.covered.map(\.id) == [found.id])
+}

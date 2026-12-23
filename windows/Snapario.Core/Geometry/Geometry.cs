@@ -122,7 +122,8 @@ public readonly record struct Rect
         !IsNull && point.X >= MinX && point.X < MaxX && point.Y >= MinY && point.Y < MaxY;
 
     /// <summary>True when the other box fits inside, edges included.</summary>
-    public bool Contains(Rect other) => !IsNull && !other.IsNull && Union(other) == this;
+    public bool Contains(Rect other) => !IsNull && !other.IsNull
+        && other.MinX >= MinX && other.MaxX <= MaxX && other.MinY >= MinY && other.MaxY <= MaxY;
 
     /// <summary>The smallest box of whole numbers round this one.</summary>
     public Rect Integral()

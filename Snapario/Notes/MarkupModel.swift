@@ -448,15 +448,7 @@ final class MarkupModel {
     func cover(_ box: CGRect, in size: CGSize) {
         let box = box.intersection(CGRect(origin: .zero, size: size))
         guard box.width > 4, box.height > 4 else { return }
-        let drawn = HiddenArea(box.shares(of: size))
-        let known = hidden.indices.filter { hidden[$0].wasFound && hidden[$0].overlaps(drawn) }
-        // Only when those details fill most of the box. A bigger box means more than them.
-        let filled = known.reduce(0) { $0 + hidden[$1].width * hidden[$1].height }
-        if !known.isEmpty, filled > 0.5 * drawn.width * drawn.height {
-            for index in known { hidden[index].off = nil }
-        } else {
-            hidden.append(drawn)
-        }
+        hidden.cover(box.shares(of: size))
     }
 }
 

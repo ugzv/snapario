@@ -133,12 +133,12 @@ extension ShelfStore {
         if let file, asked || stillOurs {
             putOnClipboard(current, file: file)
             if let message { show(toast: message) }
-        } else if made == nil, asked {
-            show(toast: "Couldn’t copy the edited picture.")
-        } else if made == nil, stillOurs, item(id)?.keepsWordsIn == true {
+        } else if made == nil, stillOurs, current.keepsWordsIn {
             // What is on the clipboard still shows what was just hidden.
             NSPasteboard.shelf.clearContents()
             show(toast: "Couldn’t hide private details. Clipboard cleared.")
+        } else if made == nil, asked {
+            show(toast: "Couldn’t copy the edited picture.")
         }
     }
 

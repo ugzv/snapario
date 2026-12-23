@@ -73,6 +73,13 @@ public extension [HiddenArea] {
         return kept + fresh.switching(fresh, off: at(level).covered.isEmpty)
     }
 
+    /// Covers all of `box`, in shares of the picture. When it lies inside details already found,
+    /// those are covered, which hides at least as much.
+    mutating func cover(_ box: CGRect) {
+        let around = filter { $0.wasFound && $0.rect.contains(box) }
+        self = around.isEmpty ? self + [HiddenArea(box)] : switching(around, off: false)
+    }
+
     /// The areas that are covered right now.
     var covered: [HiddenArea] { filter { $0.off != true } }
 

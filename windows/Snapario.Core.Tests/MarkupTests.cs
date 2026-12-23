@@ -252,4 +252,14 @@ public class MarkupTests
         var free = Marker.Pointing(new Point(500, 300), size, note: 120).ArrowTail!.Value;
         Assert.True(free.X < 0.5);
     }
+
+    // A cover drawn over a found detail and what is beside it shrank to the detail.
+    [Fact]
+    public void ADrawnCoverHidesAllOfItsBox()
+    {
+        HiddenArea[] found = [new HiddenArea(new Rect(0.1, 0.1, 0.3, 0.1), "name@example.com", off: true)];
+        var wide = new Rect(0.1, 0.1, 0.45, 0.1);
+        Assert.Equal([new HiddenArea(wide).Rect], found.Covering(wide).Covered().Select(a => a.Rect));
+        Assert.Equal([found[0].Id], found.Covering(new Rect(0.15, 0.12, 0.1, 0.05)).Covered().Select(a => a.Id));
+    }
 }

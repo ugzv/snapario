@@ -641,6 +641,36 @@ extension SelfCheck {
         store.remove([id])
     }
 
+        // The picture as it was taken stayed on the clipboard after its covered copy failed.
+        guard let bare = store.addCapture(Capture(image: image, scale: 1, area: .zero, windowID: nil, marks: []), window: nil, hold: false),
+              let taken = store.item(bare) else { return expect(false, "clipboard fixture is added") }
+        _ = await wait { self.store.item(bare)?.searched == .details && !self.store.exports.isRemaking(bare) }
+        expect(store.clipboard.item == bare && store.clipboard.holds, "a new capture is on the clipboard")
+        try? FileManager.default.moveItem(at: taken.url, to: away)
+        store.setMarkup(markers: [], hidden: [drawn], for: bare)
+        store.copyFinishedPicture(of: bare)
+        _ = await wait { !self.store.exports.isRemaking(bare) }
+        expect((NSPasteboard.shelf.types ?? []).isEmpty, "a covered copy that fails takes the bare picture off the clipboard")
+        try? FileManager.default.moveItem(at: away, to: taken.url)
+        store.remove([bare])
+    }
+
+    /// A list that could not be written looked saved, and was gone at the next start.
+    func checkUnsaved() async {
+        let files = FileManager.default, id = store.items[0].id, project = store.items[0].project
+        func onDisk() -> String? { ShelfDisk.items()?.first { $0.id == id }?.project }
+        var told = 0
+        let onUnsaved = store.onUnsaved
+        store.onUnsaved = { told += 1 }
+        try? files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: Self.folder.path)
+        store.record(id) { $0.project = "Unsaved" }
+        store.record(id) { $0.project = "Unsaved 2" }
+        expect(told == 1 && store.toast?.hasPrefix("Couldn’t save") == true && !store.saveUnsaved(), "a save that fails is told, once")
+        try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: Self.folder.path)
+        expect(onDisk() != "Unsaved 2" && store.saveUnsaved() && onDisk() == "Unsaved 2", "it is saved once it can be")
+        store.onUnsaved = onUnsaved
+        store.record(id) { $0.project = project }
+
     func checkProjects() async {
         let files = FileManager.default
         let root = ProjectFolders.roots[0], worktree = Self.folder.appendingPathComponent("elsewhere/fix")

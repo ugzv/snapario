@@ -347,6 +347,17 @@ public class StoreSharingTests
         await store.Idle();
         Assert.Null(f.Board.PictureFile);
         Assert.Equal("Couldn\u2019t hide private details. Clipboard cleared.", store.Toast);
+
+        store.Remove([other]);
+        // Also when a copy of the covered picture was asked for, as closing the editor does.
+        var asked = (await store.AddCaptureAsync(StoreFixture.Shot(70, 50), null, hold: false))!.Value;
+        await store.Idle();
+        Assert.NotNull(f.Board.PictureFile);
+        File.Delete(store.Item(asked)!.Value.Url);
+        store.SetMarkup([], [new HiddenArea(new Rect(0, 0, 0.5, 0.5))], asked);
+        store.CopyFinishedPicture(asked);
+        await store.Idle();
+        Assert.Null(f.Board.PictureFile);
     });
 
     [Fact]

@@ -604,20 +604,7 @@ sealed class MarkupModel
     {
         box = box.Intersection(new Rect(Point.Zero, size));
         if (!(box.Width > 4 && box.Height > 4)) return;
-        var drawn = new HiddenArea(box.SharesOf(size));
-        var known = Enumerable.Range(0, Hidden.Count).Where(i => Hidden[i].WasFound && Hidden[i].Overlaps(drawn)).ToList();
-        // Only when those details fill most of the box. A bigger box means more than them.
-        var filled = known.Sum(i => Hidden[i].Width * Hidden[i].Height);
-        if (known.Count != 0 && filled > 0.5 * drawn.Width * drawn.Height)
-        {
-            foreach (var index in known)
-            {
-                var area = Hidden[index];
-                area.Off = null;
-                Hidden[index] = area;
-            }
-        }
-        else Hidden.Add(drawn);
+        Hidden = [.. Hidden.Covering(box.SharesOf(size))];
         Save();
     }
 

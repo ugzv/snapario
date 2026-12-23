@@ -193,15 +193,15 @@ public sealed partial class ShelfStore
         {
             if (PutOnClipboard(current, file) && message is not null) Show(message);
         }
-        else if (made is null && asked)
-        {
-            Show("Couldn’t copy the edited picture.");
-        }
-        else if (made is null && stillOurs && Item(id)?.KeepsWordsIn == true)
+        else if (made is null && stillOurs && current.KeepsWordsIn)
         {
             // What is on the clipboard still shows what was just hidden.
             Show(platform.Board.Clear() ? "Couldn’t hide private details. Clipboard cleared."
                 : "Clipboard busy. Your previous copy still shows private details.");
+        }
+        else if (made is null && asked)
+        {
+            Show("Couldn’t copy the edited picture.");
         }
     }
 
