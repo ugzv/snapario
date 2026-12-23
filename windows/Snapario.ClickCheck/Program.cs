@@ -583,24 +583,32 @@ sealed partial class Check(string exe, string look)
         Click(settings!.FindFirstDescendant(Find.ByAutomationId("settingsShortcuts")));
         var field = Wait(() => settings.FindFirstDescendant(Find.ByName("Capture an area or window").And(Find.ByControlType(ControlType.Button))), 3);
         if (!Expect(field is not null, "the Shortcuts page lists Capture an area or window")) return;
-        foreach (var modifier in new[] { CONTROL, SHIFT })
+        // Alone it goes last, so that the keys after it have to give it back to the Snipping Tool.
+        foreach (var (label, keys) in new (string, VirtualKeyShort[])[]
+        {
+            ("Ctrl+Print Screen", [CONTROL, SNAPSHOT]), ("Shift+Print Screen", [SHIFT, SNAPSHOT]), ("Print Screen", [SNAPSHOT]),
+        })
         {
             var before = Ids();
             Click(field);
-            Pause(0.4);
-            Keyboard.TypeSimultaneously(modifier, SNAPSHOT);
-            var label = modifier == CONTROL ? "Ctrl+Print Screen" : "Shift+Print Screen";
+            // Pressed before the field listens, Print Screen alone still opens the Snipping Tool.
+            if (!Expect(Wait(() => settings.FindFirstDescendant(Find.ByName("Delete turns it off. Esc keeps it.")) is not null, 3),
+                $"the field waits for {label}")) return;
+            Keyboard.TypeSimultaneously(keys);
             if (!Expect(Wait(() => field!.Properties.ItemStatus.ValueOrDefault == label, 3),
                 $"Settings records {label} ({field!.Properties.ItemStatus.ValueOrDefault})")) return;
-            if (!OpensPicker(label, modifier, SNAPSHOT)) return;
+            if (!OpensPicker(label, keys)) return;
             Expect(Items().All(i => before.Contains(i.Id)), $"{label} did not also save a desktop screenshot");
             settings.SetForeground();
         }
+        Picture("settings-print-screen", settings);
+        Expect(SnippingToolKey() == 0, "Windows no longer opens the Snipping Tool with Print Screen");
         Click(field);
         Pause(0.4);
         Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_7);
         Expect(Wait(() => field!.Properties.ItemStatus.ValueOrDefault == "Ctrl+Shift+7", 3),
             $"typing Ctrl+Shift+7 changes it ({field!.Properties.ItemStatus.ValueOrDefault})");
+        Expect(Wait(() => SnippingToolKey() == 1, 3), "Print Screen opens the Snipping Tool again once Snapario has other keys");
         Picture("settings-shortcuts", settings);
         ChangeDefaultBackground(settings);
         settings.AsWindow().Close();
@@ -612,6 +620,9 @@ sealed partial class Check(string exe, string look)
         Expect(Overlay() == IntPtr.Zero, "the old keys no longer do");
         if (Overlay() != IntPtr.Zero) Keyboard.Type(ESCAPE);
     }
+
+    static int? SnippingToolKey() =>
+        Microsoft.Win32.Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Keyboard", "PrintScreenKeyForSnippingEnabled", null) as int?;
 
     bool OpensPicker(string label, params VirtualKeyShort[] keys)
     {

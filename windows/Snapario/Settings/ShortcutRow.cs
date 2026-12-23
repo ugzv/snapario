@@ -90,7 +90,11 @@ sealed class ShortcutRow
         var keys = HotKeys.Shared;
         if (listening) return keys.Refusal ?? "Delete turns it off. Esc keeps it.";
         if (keys.Unavailable.Contains(action)) return "Another program uses these keys. Click to choose others.";
-        if (keys.TakenByWindows(action)) return "Windows takes these keys for its own screenshots.";
+        if (keys.TakenByWindows(action))
+            return shortcut?.IsPrintScreenAlone == true ? "Windows opens the Snipping Tool with this key. To take it, set it again."
+                : "Windows takes these keys for its own screenshots.";
+        if (shortcut?.IsPrintScreenAlone == true && Setting.Has(Setting.TookPrintScreen))
+            return "The Snipping Tool is still on Win+Shift+S.";
         if (shortcut?.SwitchesTabs == true) return "While Snapario has it, it won’t switch browser tabs.";
         return null;
     }

@@ -43,17 +43,27 @@ public class ShortcutTests
     }
 
     [Theory]
+    [InlineData(Shortcut.ModifierKeys.None, "Print Screen")]
     [InlineData(Ctrl, "Ctrl+Print Screen")]
     [InlineData(Shift, "Shift+Print Screen")]
     [InlineData(Ctrl | Shift, "Ctrl+Shift+Print Screen")]
-    public void ModifiedPrintScreenCanBeAssigned(Shortcut.ModifierKeys modifiers, string label)
+    public void PrintScreenCanBeAssigned(Shortcut.ModifierKeys modifiers, string label)
     {
         var shortcut = new Shortcut(0x2C, "", modifiers);
         Assert.True(shortcut.WorksEverywhere);
         Assert.Equal(label, shortcut.Label);
         Assert.DoesNotContain(shortcut, ShortcutExtensions.SystemScreenshots);
-        Assert.False(new Shortcut(0x2C, "", 0u).WorksEverywhere);
     }
+
+    // Prevents: a chosen Print Screen that never arrives, because Windows gives it to the Snipping
+    // Tool without having saved that anywhere.
+    [Theory]
+    [InlineData(null, 26100, true)]
+    [InlineData(null, 19045, false)]
+    [InlineData(1, 19045, true)]
+    [InlineData(0, 26100, false)]
+    public void KnowsWhenPrintScreenOpensTheSnippingTool(int? setting, int windowsBuild, bool opens) =>
+        Assert.Equal(opens, Shortcut.PrintScreenOpensSnippingTool(setting, windowsBuild));
 
     [Fact]
     public void ControlAndADigitSwitchTabs()
@@ -106,7 +116,7 @@ public class ShortcutTests
         foreach (var action in Enum.GetValues<ShortcutAction>())
             Assert.DoesNotContain(action.Standard(), ShortcutExtensions.SystemScreenshots);
         Assert.Contains(new Shortcut(0x53, "", Win | Shift), ShortcutExtensions.SystemScreenshots);
-        Assert.Contains(new Shortcut(0x2C, "", 0u), ShortcutExtensions.SystemScreenshots);
+        Assert.Contains(new Shortcut(0x2C, "", Alt), ShortcutExtensions.SystemScreenshots);
     }
 
     // Prevents: the standard keys clashing, so that one action is never reached.

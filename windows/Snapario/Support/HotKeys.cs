@@ -1,7 +1,6 @@
 using Snapario.Core;
 using Snapario.Platform;
 using static Snapario.Platform.Native;
-using Modifiers = Snapario.Core.Shortcut.ModifierKeys;
 
 namespace Snapario;
 
@@ -51,7 +50,8 @@ sealed class HotKeys
 
     /// <summary>Actions whose keys Windows also uses for its own screenshots.</summary>
     public bool TakenByWindows(ShortcutAction action) =>
-        ShortcutFor(action) is Shortcut s && ShortcutExtensions.SystemScreenshots.Contains(s);
+        ShortcutFor(action) is Shortcut s
+        && (s.IsPrintScreenAlone ? PrintScreenKey.OpensSnippingTool : ShortcutExtensions.SystemScreenshots.Contains(s));
 
     /// <summary>Registers every chosen shortcut, each to run its handler.</summary>
     public void Start(Dictionary<ShortcutAction, Action> handlers)
@@ -68,6 +68,10 @@ sealed class HotKeys
     {
         saved = choices;
         Setting.Set(Setting.Shortcuts, saved.Count == 0 ? null : saved);
+        // Only on a choice made here, never at start: whoever turns the Snipping Tool's key on
+        // again in Windows keeps it, and Settings says so.
+        if (Enum.GetValues<ShortcutAction>().Any(a => ShortcutFor(a)?.IsPrintScreenAlone == true)) PrintScreenKey.Take();
+        else PrintScreenKey.GiveBack();
         Register();
     }
 
@@ -78,17 +82,11 @@ sealed class HotKeys
         var failed = new HashSet<ShortcutAction>();
         if (Listening is not null)
         {
-            // Print Screen can bypass WinUI key-down events. Ask Windows to send these
-            // combinations to the recorder only while a shortcut field is active.
-            foreach (var flags in new[] { Modifiers.Control, Modifiers.Shift, Modifiers.Control | Modifiers.Shift })
-            {
-                var id = 0x100 + (int)flags;
-                if (RegisterHotKey(MessageWindow.Shared.Handle, id, (uint)flags | MOD_NOREPEAT, Shortcut.PrintScreen))
-                    registered[id] = () => Take(Shortcut.PrintScreen, "", flags);
-            }
+            PrintScreenKey.Listen(held => Take(Shortcut.PrintScreen, "", held));
         }
         else
         {
+            PrintScreenKey.StopListening();
             foreach (var action in Enum.GetValues<ShortcutAction>())
             {
                 if (!handlers.TryGetValue(action, out var handler) || ShortcutFor(action) is not Shortcut shortcut) continue;

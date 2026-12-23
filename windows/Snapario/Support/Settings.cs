@@ -25,6 +25,8 @@ static class Setting
     public const string RecordingLimit = "recordingLimit";
     /// <summary>The system-wide shortcuts the person changed, by ShortcutAction. See HotKeys.</summary>
     public const string Shortcuts = "shortcuts";
+    /// <summary>There while Snapario has the Print Screen key from the Snipping Tool. See PrintScreenKey.</summary>
+    public const string TookPrintScreen = "tookPrintScreen";
     /// <summary>Where the first-run setup stands: absent, "open", or "done".</summary>
     public const string Setup = "setup";
     public const string SuggestTasks = "suggestTasks";

@@ -26,7 +26,8 @@ public static class Program
 
     static int Start()
     {
-        VelopackApp.Build().Run();
+        // An uninstalled Snapario must not leave the Print Screen key doing nothing.
+        VelopackApp.Build().OnBeforeUninstallFastCallback(_ => Platform.PrintScreenKey.GiveBack()).Run();
         WinRT.ComWrappersSupport.InitializeComWrappers();
 
         var main = AppInstance.FindOrRegisterForKey("Snapario");

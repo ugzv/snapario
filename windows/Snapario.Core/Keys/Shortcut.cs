@@ -72,12 +72,23 @@ public record struct Shortcut
 
     /// <summary>
     /// True when it can start something in every app without getting in the way of typing:
-    /// Ctrl, Alt or the Windows key is held, or it is a function key or Shift+Print Screen.
+    /// Ctrl, Alt or the Windows key is held, or it is a function key or Print Screen.
     /// </summary>
     [JsonIgnore]
     public readonly bool WorksEverywhere =>
         (Modifiers & (ModifierKeys.Control | ModifierKeys.Alt | ModifierKeys.Windows)) != 0
-        || FunctionKeys.Contains(KeyCode) || (KeyCode == PrintScreen && Modifiers == ModifierKeys.Shift);
+        || FunctionKeys.Contains(KeyCode) || KeyCode == PrintScreen;
+
+    /// <summary>True for Print Screen with nothing held, which Windows 11 opens the Snipping Tool with.</summary>
+    [JsonIgnore]
+    public readonly bool IsPrintScreenAlone => KeyCode == PrintScreen && Modifiers == ModifierKeys.None;
+
+    /// <summary>
+    /// Whether Print Screen opens the Snipping Tool, from Windows' own setting. Nobody has to have
+    /// touched that setting: with none saved it is on since Windows 11 22H2, and off before.
+    /// </summary>
+    public static bool PrintScreenOpensSnippingTool(int? setting, int windowsBuild) =>
+        setting is int chosen ? chosen != 0 : windowsBuild >= 22621;
 
     /// <summary>True for Ctrl and a digit from 1 to 9, which picks a tab in browsers and many other apps.</summary>
     [JsonIgnore]
@@ -208,14 +219,14 @@ public static class ShortcutActions
 public static class ShortcutExtensions
 {
     /// <summary>
-    /// The keys Windows keeps for its own screenshots and screen recording: Print Screen
-    /// (which opens the Snipping Tool unless it was turned off), Win+Shift+S, Win+Print Screen,
-    /// Alt+Print Screen, and the Game Bar's Win+Alt+R, Win+Alt+Print Screen and Win+G.
-    /// The Mac reads its own list from a settings file, but Windows keeps these fixed.
+    /// The keys Windows keeps for its own screenshots and screen recording: Win+Shift+S,
+    /// Win+Print Screen, Alt+Print Screen, and the Game Bar's Win+Alt+R, Win+Alt+Print Screen
+    /// and Win+G. The Mac reads its own list from a settings file, but Windows keeps these fixed.
+    /// Print Screen alone is not here, since Windows lets go of it:
+    /// see <see cref="Shortcut.PrintScreenOpensSnippingTool"/>.
     /// </summary>
     public static IReadOnlyList<Shortcut> SystemScreenshots { get; } =
     [
-        new Shortcut(Shortcut.PrintScreen, "", Shortcut.ModifierKeys.None),
         new Shortcut(Shortcut.PrintScreen, "", Shortcut.ModifierKeys.Alt),
         new Shortcut(Shortcut.PrintScreen, "", Shortcut.ModifierKeys.Windows),
         new Shortcut(0x53, "", Shortcut.ModifierKeys.Windows | Shortcut.ModifierKeys.Shift),
