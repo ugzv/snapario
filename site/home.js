@@ -401,7 +401,7 @@ async function show() {
     // In a small window the words reach her: the picture starts after them.
     const words = $$(".hero .actions a").map(boxOf).filter((r) => r.w && r.y + r.h > box.y);
     const x = Math.max(box.x, 0, ...words.map((r) => r.x + r.w + 4));
-    return { x, y: box.y, w: Math.min(box.x + box.w, wide.matches ? innerWidth - chatRoot.offsetWidth - 22 : innerWidth) - x, h: whole ? box.h : Math.min(box.y + box.h, innerHeight) - box.y };
+    return { x, y: box.y, w: Math.min(box.x + box.w, wide.matches ? chatRoot.offsetLeft - 8 : innerWidth) - x, h: whole ? box.h : Math.min(box.y + box.h, innerHeight) - box.y };
   };
   const target = aimAt();
   if (!hurry.done) {

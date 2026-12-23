@@ -25,6 +25,9 @@
   --accent: #ff5424;
   --on-accent: #fff;
   --key: #fff;
+  /* Nothing to read is wider than this; the header reaches a little past it on both sides. */
+  --column: 1360px;
+  --edge: max(14px, (100vw - var(--column)) / 2 - 20px);
   --display: "Fredoka", "TikTok Sans", sans-serif;
   /* The made-up Mac keeps its own colours in both themes: it is a picture of a screen. */
   --sys: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
@@ -83,7 +86,7 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .stop { display: inline-block; width: 0.17em; height: 0.17em; margin-left: 0.07em; border-radius: 0.05em; background: var(--accent); rotate: 9deg; }
 
 /* ---------- Header ---------- */
-.top { position: sticky; top: 10px; z-index: 50; width: calc(100% - 28px); margin: 10px auto 0; }
+.top { position: sticky; top: 10px; z-index: 50; margin: 10px var(--edge) 0; }
 .top-row {
   display: flex; align-items: center; gap: 10px; height: 58px; padding: 0 9px 0 20px; border-radius: 999px;
   background: var(--bg);
@@ -128,6 +131,7 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 
 /* ---------- Footer ---------- */
 .foot { padding-block: 64px 40px; font-size: 15px; color: var(--muted); overflow: hidden; }
+.foot .wrap { width: min(var(--column), 100% - clamp(40px, 6.8vw, 98px)); }
 .foot-grid { display: grid; grid-template-columns: 2.4fr 1fr 1fr 1fr; gap: 32px; }
 .foot-grid > p { font-family: var(--display); font-size: 30px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.02; color: var(--ink); }
 .foot nav h2 { font-family: inherit; font-size: 13px; font-weight: 650; letter-spacing: 0; line-height: 1.4; color: var(--faint); margin-bottom: 10px; }
