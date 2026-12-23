@@ -265,7 +265,7 @@ public sealed class ShelfDisk
     }
 
     /// <summary>Where a list that could not be read is kept, beside the one in use.</summary>
-    static string Aside(string file) => Path.Combine(Path.GetDirectoryName(file)!, Path.GetFileNameWithoutExtension(file)
+    internal static string Aside(string file) => Path.Combine(Path.GetDirectoryName(file)!, Path.GetFileNameWithoutExtension(file)
         + " (" + ShelfItem.TimeName("unreadable", DateTimeOffset.Now) + ").json");
 
     // MARK: Files

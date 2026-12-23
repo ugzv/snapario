@@ -40,28 +40,12 @@ static class Setting
     public const string AutomaticUpdates = "automaticUpdates";
     public const string LastUpdateCheck = "lastUpdateCheck";
 
-    static readonly string file = Path.Combine(Folders.Data, "settings.json");
-    static readonly JsonObject values = Load();
+    static readonly SettingsFile file = new(Folders.Data);
+    static JsonObject values => file.Values;
+    /// <summary>Something to tell the person once the shelf is up.</summary>
+    public static string? Notice => file.Notice;
     /// <summary>Called with the name of a setting that changed.</summary>
     public static event Action<string>? Changed;
-
-    static JsonObject Load()
-    {
-        try { return JsonNode.Parse(File.ReadAllText(file)) as JsonObject ?? []; }
-        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return []; }
-    }
-
-    static void Save()
-    {
-        try
-        {
-            Directory.CreateDirectory(Folders.Data);
-            var temp = file + ".tmp";
-            File.WriteAllText(temp, values.ToJsonString(Json.Indented));
-            File.Move(temp, file, overwrite: true);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-    }
 
     /// <summary>True unless the switch was turned off.</summary>
     public static bool On(string name) => values[name] is not JsonValue value || !value.TryGetValue<bool>(out var on) || on;
@@ -79,7 +63,7 @@ static class Setting
     {
         if (value is null) values.Remove(name);
         else values[name] = JsonSerializer.SerializeToNode(value, Json.Options);
-        Save();
+        file.Save();
         Changed?.Invoke(name);
     }
 }

@@ -133,10 +133,11 @@ public partial class App : Application, IXamlMetadataProvider
 
         // Let WinUI finish launching before the first shelf starts loading images.
         // A restored shelf has no incoming capture to trigger another layout pass.
-        if (HasUnusedSets || Store.StartupNotice is not null) Queue.TryEnqueue(() =>
+        var notice = Store.StartupNotice ?? Setting.Notice;
+        if (HasUnusedSets || notice is not null) Queue.TryEnqueue(() =>
         {
             ShowShelf();
-            if (Store.StartupNotice is string notice) Store.Show(notice);
+            if (notice is not null) Store.Show(notice);
         });
         tray = new Tray(this);
         Queue.TryEnqueue(DispatcherQueuePriority.Low, Board.Prepare);
