@@ -460,6 +460,35 @@ public class StoreSharingTests
         Assert.Contains(@"   Frame 2: C:\Frames\Frame 2.png", text);
     }
 
+    // An agent was told to use the key frames of a recording, and nothing had made any.
+    [Fact]
+    public Task ARecordingGetsItsKeyFramesWhereTheAgentReadsThem() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        Directory.CreateDirectory(f.Disk.Captures);
+        var file = Path.Combine(f.Disk.Captures, "Recording.mp4");
+        File.WriteAllText(file, "video");
+        var id = store.AddRecording(new ShelfRecording(file, new Size(640, 360), 3));
+        await store.Framing;
+        var frame = Assert.Single(KeyFrames.Read(f.Disk.FramesFor(id)));
+        Assert.Equal((0.5, f.Disk.FramesFor(id)), (frame.Seconds, Path.GetDirectoryName(frame.File)));
+
+        // One from before, or cut off by quitting, gets them at the next start, and only then.
+        Directory.Delete(f.Disk.FramesFor(id), recursive: true);
+        await f.Open().Framing;
+        await f.Open().Framing;
+        Assert.Single(KeyFrames.Read(f.Disk.FramesFor(id)));
+        Assert.Equal(2, f.Frames.Calls);
+
+        // One that left while they were made leaves nothing behind.
+        var other = Path.Combine(f.Disk.Captures, "Other.mp4");
+        File.WriteAllText(other, "video");
+        var gone = store.AddRecording(new ShelfRecording(other, new Size(640, 360), 3));
+        store.Remove([gone]);
+        await store.Framing;
+        Assert.False(Directory.Exists(f.Disk.FramesFor(gone)));
+    });
+
     [Fact]
     public Task KeyFramesOfARecordingAreCopiedAsPictures() => StoreFixture.Run(async f =>
     {
@@ -477,8 +506,7 @@ public class StoreSharingTests
 
         // The frames made when the recording was saved are used as they are.
         var folder = f.Disk.FramesFor(id);
-        Directory.CreateDirectory(folder);
-        File.WriteAllBytes(Path.Combine(folder, "Frame 1.png"), StoreFixture.Png(4, 4, SKColors.Red));
+        File.Delete(Path.Combine(folder, "frames.json"));
         File.WriteAllBytes(Path.Combine(folder, "Frame 2.png"), StoreFixture.Png(4, 4, SKColors.Blue));
         store.CopyKeyFrames(id);
         await store.Idle();

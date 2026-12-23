@@ -33,10 +33,8 @@ sealed class VideoFrames : IKeyFrames
         int width = Math.Max(1, (int)(w * scale)), height = Math.Max(1, (int)(h * scale));
 
         var count = Math.Min((int)(length / Step) + 1, Samples);
-        var taken = new List<(double Seconds, PixelImage Image, byte[] Look)>();
-        for (var i = 0; i < count; i++)
+        async Task<PixelImage?> At(double seconds)
         {
-            var seconds = length * i / count;
             try
             {
                 using var stream = await composition.GetThumbnailAsync(TimeSpan.FromSeconds(seconds), width, height, VideoFramePrecision.NearestFrame);
@@ -46,9 +44,16 @@ sealed class VideoFrames : IKeyFrames
                     await reader.LoadAsync((uint)stream.Size);
                     reader.ReadBytes(bytes);
                 }
-                if (PixelImage.Decode(bytes) is PixelImage image) taken.Add((seconds, image, Look(image)));
+                return PixelImage.Decode(bytes);
             }
-            catch (Exception) { }
+            catch (Exception) { return null; }
+        }
+        // Only what they look like is kept: this many full pictures would take half a gigabyte.
+        var taken = new List<(double Seconds, byte[] Look)>();
+        for (var i = 0; i < count; i++)
+        {
+            var seconds = length * i / count;
+            if (await At(seconds) is PixelImage image) taken.Add((seconds, Look(image)));
         }
         var chosen = Moments.WorthShowing(taken.Count, Most, (last, sample) =>
         {
@@ -63,7 +68,7 @@ sealed class VideoFrames : IKeyFrames
         foreach (var (number, index) in chosen.Select((index, number) => (number, index)))
         {
             var file = Path.Combine(folder, $"Frame {number + 1}.png");
-            if (taken[index].Image.WritePng(file)) frames.Add(new KeyFrame(taken[index].Seconds, file));
+            if (await At(taken[index].Seconds) is PixelImage image && image.WritePng(file)) frames.Add(new KeyFrame(taken[index].Seconds, file));
         }
         KeyFrames.Write(folder, frames);
         return frames;

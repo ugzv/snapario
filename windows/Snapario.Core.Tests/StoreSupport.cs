@@ -94,6 +94,7 @@ internal sealed class FakeKeyFrames : IKeyFrames
         Directory.CreateDirectory(folder);
         var file = Path.Combine(folder, "Frame 1.png");
         File.WriteAllBytes(file, StoreFixture.Png(8, 8, SKColors.Gray));
+        KeyFrames.Write(folder, [new KeyFrame(0.5, file)]);
         return Task.FromResult<IReadOnlyList<KeyFrame>>([new KeyFrame(0.5, file)]);
     }
 }

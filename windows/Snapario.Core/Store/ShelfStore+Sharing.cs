@@ -114,9 +114,42 @@ public sealed partial class ShelfStore
         ui.Track(KeyFramesAsync(id, item));
     }
 
+    /// <summary>The newest making of key frames. Each waits for the one before. Quitting does not
+    /// wait: what is missing is made at the next start.</summary>
+    internal Task Framing { get; private set; } = Task.CompletedTask;
+
+    /// <summary>
+    /// Makes the key frames of a recording in the background, where the agent server reads them. It
+    /// cannot make them itself.
+    /// </summary>
+    void MakeFrames(ShelfItem item)
+    {
+        if (item.Kind != ShelfItem.Kinds.Video || item.Source != ShelfItem.Sources.Snapario || Directory.Exists(disk.FramesFor(item.Id))) return;
+        Framing = MakeFramesAsync(item, Framing);
+    }
+
+    async Task MakeFramesAsync(ShelfItem item, Task before)
+    {
+        await before.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        var made = disk.NewExportFolder(item.Id);
+        try
+        {
+            var frames = await Task.Run(() => platform.Frames.Write(item.Url, made)).ConfigureAwait(false);
+            await ui.Switch();
+            var folder = disk.FramesFor(item.Id);
+            // Moved in whole, so an agent never reads half of them. The recording may have left meanwhile.
+            if (frames.Count == 0 || Item(item.Id) is null || Directory.Exists(folder)) return;
+            Directory.CreateDirectory(Path.GetDirectoryName(folder)!);
+            Directory.Move(made, folder);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        finally { DeleteFolder(made); }
+    }
+
     async Task KeyFramesAsync(Guid id, ShelfItem item)
     {
         await ui.Yield();
+        await Framing.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         // The ones made when the recording was saved, or else new ones.
         IReadOnlyList<KeyFrame> frames = KeyFrames.Read(disk.FramesFor(id));
         if (frames.Count == 0) frames = await platform.Frames.Write(item.Url, disk.NewExportFolder(id)).ConfigureAwait(false);

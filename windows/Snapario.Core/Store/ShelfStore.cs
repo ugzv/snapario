@@ -226,6 +226,8 @@ public sealed partial class ShelfStore
         this.disk.ClearExports();
         PrepareCurrentExports();
         PlaceItems();
+        // Those from before frames were made, or cut off by quitting.
+        foreach (var item in items) MakeFrames(item);
     }
 
     /// <summary>Completes when the work the store started in the background is done. For tests and for quitting.</summary>
@@ -313,6 +315,7 @@ public sealed partial class ShelfStore
         items = [.. items, item];
         Save();
         RefreshExport(item.Id);
+        MakeFrames(item);
         OnNewItem?.Invoke(item);
         Name(item);
         // A fresh capture is placed once its page has been read.

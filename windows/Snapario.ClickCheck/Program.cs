@@ -540,6 +540,10 @@ sealed partial class Check(string exe, string look)
         if (!Expect(video is not null, "a stopped recording lands on the shelf")) return;
         var file = new FileInfo(video!.Url);
         Expect(file.Exists && file.Length > 10_000 && IsMp4(file.FullName), $"as an MP4 with something in it ({(file.Exists ? file.Length : 0)} bytes)");
+        // An agent cannot watch a video, so it is given these.
+        var frames = Path.Combine(data, "Frames", video.Id.ToString().ToUpperInvariant());
+        Expect(Wait(() => File.Exists(Path.Combine(frames, "frames.json")), 30) && Directory.GetFiles(frames, "*.png").Length > 1,
+            "with still frames for agents");
     }
 
     void OtherSourcesLand()
