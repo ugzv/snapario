@@ -52,7 +52,7 @@ struct SelectionBar: View {
             }
             BarSeparator()
             Choice("Cancel", symbol: "xmark", key: "esc", on: false, action: onCancel)
-        }
+        } below: {}
     }
 }
 
@@ -60,6 +60,7 @@ struct SelectionBar: View {
 struct MarkingBar: View {
     let state: SelectionState
     let onStyle: (Marker.Style) -> Void
+    let onColor: (Int?) -> Void
     let onNumbers: () -> Void
     let onUndo: () -> Void
     let onDone: () -> Void
@@ -67,11 +68,16 @@ struct MarkingBar: View {
 
     var body: some View {
         let shape = state.marking?.shape ?? .arrow, numbers = state.marking?.numbers == true
-        BarGlass(hint: hint(shape)) {
+        let clearest = state.marking?.clearest ?? Annotator.markerColor, ink = state.marking?.ink
+        let choosing = state.marking?.choosingColor == true
+        BarGlass {
             ForEach(Marker.Style.allCases, id: \.self) { style in
                 Choice(style.title, symbol: style.icon, key: style == shape.next() ? "tab" : "", on: style == shape, tint: Brand.orange) {
                     onStyle(style)
                 }
+            }
+            Choice("Color", symbol: "circle.fill", key: ink.map(Self.name) ?? "auto", on: choosing, tint: Color(nsColor: ink.map(NoteLayout.color) ?? clearest), ringed: true) {
+                state.marking?.choosingColor.toggle()
             }
             BarSeparator()
             Choice("Numbers", symbol: "number", key: numbers ? "on" : "off", on: numbers, tint: Brand.orange, action: onNumbers)
@@ -80,26 +86,73 @@ struct MarkingBar: View {
                 .opacity(state.marking?.marks.isEmpty != false ? 0.35 : 1)
             Choice("Copy", symbol: "checkmark", key: "⌘↩", on: false, main: true, action: onDone)
             Choice("Cancel", symbol: "xmark", key: "esc", on: false, action: onCancel)
+        } below: {
+            // The colours take the place of the hint, so the bar keeps its size.
+            ZStack {
+                if choosing {
+                    HStack(spacing: 8) {
+                        Swatch(color: clearest, name: "Auto", letter: "A", on: ink == nil) { onColor(nil) }
+                        ForEach(Marker.palette, id: \.self) { color in
+                            Swatch(color: NoteLayout.color(color), name: Self.name(of: color).capitalized, on: ink == color) { onColor(color) }
+                        }
+                    }
+                } else {
+                    Text(hint(shape)).font(.caption).foregroundStyle(.white.opacity(0.7))
+                }
+            }
+            .frame(height: 24)
         }
+    }
+
+    private static func name(of color: Int) -> String {
+        let names = ["red", "blue", "purple", "green", "pink"]
+        return Marker.palette.firstIndex(of: color).map { names[$0] } ?? "own"
     }
 
     private func hint(_ shape: Marker.Style) -> String {
         if state.marking?.editing != nil { return "Type a note, or carry on. Tab changes the shape." }
-        return shape == .arrow ? "Click a thing, or drag to it." : "Click a thing, or drag around it."
+        return switch shape {
+        case .arrow: "Click a thing, or drag to it."
+        case .outline, .highlight: "Click a thing, or drag around it."
+        case .pencil: "Draw, or click a thing to circle it. Hold still at the end to tidy a line or circle."
+        }
     }
 }
 
-/// The dark glass both bars sit on, with a line under the buttons where there is one to say.
-private struct BarGlass<Content: View>: View {
-    var hint: String?
+/// One colour to mark with.
+private struct Swatch: View {
+    let color: NSColor
+    let name: String
+    var letter = ""
+    let on: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Circle().fill(Color(nsColor: color))
+                .overlay { Text(letter).font(.system(size: 10, weight: .bold)).foregroundStyle(.white) }
+                .frame(width: 18, height: 18)
+                .padding(3)
+                .overlay { Circle().strokeBorder(.white, lineWidth: on ? 1.5 : 0) }
+                .contentShape(.circle)
+        }
+        .buttonStyle(.plain)
+        .help(name)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .checkpoint("Color \(name)")
+    }
+}
+
+/// The dark glass both bars sit on, with room for a line under the buttons.
+private struct BarGlass<Content: View, Below: View>: View {
     @ViewBuilder let content: Content
+    @ViewBuilder let below: Below
 
     var body: some View {
         VStack(spacing: 5) {
             HStack(spacing: 4) { content }
-            if let hint {
-                Text(hint).font(.caption).foregroundStyle(.white.opacity(0.7)).padding(.bottom, 3)
-            }
+            below
         }
             .padding(6)
             // Backed in black, so a highlighted window behind it does not colour the glass.
@@ -130,17 +183,20 @@ private struct Choice: View {
     var tint: Color?
     /// The button that finishes the job, in solid orange.
     var main = false
+    /// A white ring round the symbol, to set a colour apart from the glass.
+    var ringed = false
     let action: () -> Void
 
     @State private var hovering = false
 
-    init(_ title: String, symbol: String, key: String, on: Bool, tint: Color? = nil, main: Bool = false, action: @escaping () -> Void) {
+    init(_ title: String, symbol: String, key: String, on: Bool, tint: Color? = nil, main: Bool = false, ringed: Bool = false, action: @escaping () -> Void) {
         self.title = title
         self.symbol = symbol
         self.key = key
         self.on = on
         self.tint = tint
         self.main = main
+        self.ringed = ringed
         self.action = action
     }
 
@@ -149,7 +205,8 @@ private struct Choice: View {
             VStack(spacing: 3) {
                 Image(systemName: symbol)
                     .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(on ? tint ?? .white : .white.opacity(main ? 1 : 0.85))
+                    .foregroundStyle(on || ringed ? tint ?? .white : .white.opacity(main ? 1 : 0.85))
+                    .overlay { if ringed { Circle().strokeBorder(.white, lineWidth: 1.5) } }
                     .frame(height: 20)
                 Text(title)
                     .font(.caption.weight(on || main ? .semibold : .regular))

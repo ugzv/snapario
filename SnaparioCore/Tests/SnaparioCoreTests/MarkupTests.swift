@@ -257,3 +257,50 @@ func anArrowAtAThingStaysClearOfIt(thing: CGRect) throws {
     let shaft = try #require(arrow.arrowPath(in: size, unit: 11)?.boundingBoxOfPath)
     #expect(CGRect(origin: .zero, size: size).contains(shaft) && !shaft.intersects(thing))
 }
+
+private func wobbly(_ count: Int, _ at: (CGFloat) -> CGPoint) -> [CGPoint] {
+    (0...count).map { step in
+        let point = at(CGFloat(step) / CGFloat(count))
+        return CGPoint(x: point.x + (step % 3 == 0 ? 1.5 : -1), y: point.y + (step % 4 == 0 ? -1.5 : 1))
+    }
+}
+
+/// Holding still turned a scribble, a tick or a square into a circle or a line.
+@Test func onlyARoughLineOrCircleIsTidied() throws {
+    let line = try #require(Pencil.tidied(wobbly(30) { CGPoint(x: 20 + $0 * 200, y: 60 + $0 * 6) }))
+    #expect(line.count == 2 && line[0].y == line[1].y)
+    let ring = wobbly(40) { CGPoint(x: 100 + cos($0 * 6.1) * 60, y: 80 + sin($0 * 6.1) * 25) }
+    let circle = try #require(Pencil.tidied(ring))
+    #expect(circle.count > 20 && circle.first!.isNear(circle.last!))
+
+    let zigzag = wobbly(60) { CGPoint(x: 20 + $0 * 160, y: 60 + sin($0 * 25) * 14) }
+    let tick = wobbly(30) { $0 < 0.3 ? CGPoint(x: 20 + $0 * 60, y: 60 + $0 * 60) : CGPoint(x: 38 + ($0 - 0.3) * 90, y: 78 - ($0 - 0.3) * 90) }
+    let twice = wobbly(80) { CGPoint(x: 100 + cos($0 * 12.4) * 60, y: 80 + sin($0 * 12.4) * 40) }
+    let square = wobbly(40) { t in
+        let side = min(Int(t * 4), 3), along = (t * 4 - CGFloat(side)) * 80
+        return [CGPoint(x: along, y: 0), CGPoint(x: 80, y: along), CGPoint(x: 80 - along, y: 80), CGPoint(x: 0, y: 80 - along)][side]
+    }
+    for drawing in [zigzag, tick, twice, square] { #expect(Pencil.tidied(drawing) == nil) }
+}
+
+/// A version from before the pencil could not read the whole shelf once one was on it.
+@Test func aPencilsLineIsReadByOldVersionsAndSurvives() throws {
+    let page = CGRect(x: 0, y: 0, width: 400, height: 200)
+    var mark = Marker(stroke: [CGPoint(x: 100, y: 100), CGPoint(x: 200, y: 50), CGPoint(x: 300, y: 100)], on: page)
+    mark.color = Marker.palette[1]
+    let data = try JSONEncoder().encode(mark)
+    let saved = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    #expect(saved["style"] as? String == "outline" && mark.style == .pencil)
+    let read = try JSONDecoder().decode(Marker.self, from: data)
+    #expect(read == mark)
+
+    // It answers on its line, not inside its box, and a crop leaves what is left in place.
+    #expect(Marker.hit(at: CGPoint(x: 200, y: 54), in: page.size, among: [mark], reach: 6) != nil)
+    #expect(Marker.hit(at: CGPoint(x: 200, y: 90), in: page.size, among: [mark], reach: 6) == nil)
+    let half = try #require(mark.cropped(to: CGRect(x: 0.5, y: 0, width: 0.5, height: 1)))
+    let end = try #require(half.strokePath(in: CGSize(width: 200, height: 200))).currentPoint
+    #expect(hypot(end.x - 100, end.y - 100) < 0.1)
+
+    mark.style = .highlight
+    #expect(mark.style == .highlight && mark.strokePath(in: page.size) == nil)
+}

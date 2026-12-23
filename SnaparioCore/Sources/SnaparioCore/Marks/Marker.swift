@@ -30,7 +30,7 @@ public struct Marker: Identifiable, Codable, Hashable, Sendable {
     /// and freehand boxes use the renderer's default.
     private var cornerFraction: Double?
     public enum Style: String, Codable, CaseIterable, Sendable {
-        case arrow, outline, highlight
+        case arrow, outline, highlight, pencil
 
         /// The next one round, or the one before.
         public func next(back: Bool = false) -> Style {
@@ -38,8 +38,22 @@ public struct Marker: Identifiable, Codable, Hashable, Sendable {
             return all[(all.firstIndex(of: self)! + (back ? all.count - 1 : 1)) % all.count]
         }
     }
-    /// Absent on old files and plain numbered points.
-    public var style: Style?
+    /// Absent on old files and plain numbered points. A version from before the pencil cannot
+    /// read a style it does not know, so a pencil's line is saved as an outline with its points.
+    public var style: Style? {
+        get { stroke == nil ? shape : .pencil }
+        set {
+            shape = newValue == .pencil ? .outline : newValue
+            if newValue != .pencil { stroke = nil }
+        }
+    }
+    private var shape: Style?
+    /// A line drawn by hand, in shares of its box, so it moves with it.
+    private var stroke: [CGPoint]?
+    /// Its own colour as 0xRRGGBB. Nil takes the one that stands out from the picture.
+    public var color: Int?
+    /// Colours a mark may take, all dark enough for white words: red, blue, purple, green, pink.
+    public static let palette = [0xE6332B, 0x0D6BF2, 0x7A40EB, 0x1A8C45, 0xD62499]
     /// For a directed arrow, x and y are the tip. Older arrows still point at a box.
     public var arrowTail: CGPoint?
     /// What it points at.
@@ -51,6 +65,8 @@ public struct Marker: Identifiable, Codable, Hashable, Sendable {
         guard let width, let height else { return nil }
         return CGRect(x: x, y: y, width: width, height: height)
     }
+    /// Whether that box is what is seen, not just the room a hand-drawn line takes.
+    public var isBox: Bool { width != nil && stroke == nil }
     public var note: String
     /// The side the note was typed on or dragged to. Nil lets Snapario pick the side that
     /// covers the least.
@@ -58,6 +74,10 @@ public struct Marker: Identifiable, Codable, Hashable, Sendable {
 
     public enum Side: String, Codable, CaseIterable, Sendable {
         case right, left, below, above
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, x, y, width, height, cornerFraction, shape = "style", stroke, color, arrowTail, note, side
     }
 
     /// A mark made while capturing: a box around something, or a spot when `mark` has no
@@ -68,6 +88,39 @@ public struct Marker: Identifiable, Codable, Hashable, Sendable {
         guard mark.width > 0, mark.height > 0 else { return }
         (width, height) = (box.width, box.height)
         cornerFraction = cornerRadius.map { min(0.5, max(0, $0 / min(mark.width, mark.height))) }
+    }
+
+    /// A line drawn by hand. The points and the picture count from the same top left.
+    public init(stroke points: [CGPoint], on picture: CGRect) {
+        let inside = points.map { CGPoint(x: min(max($0.x, picture.minX), picture.maxX), y: min(max($0.y, picture.minY), picture.maxY)) }
+        // A level or upright line still gets a box with an inside.
+        let box = Pencil.bounds(of: inside).insetBy(dx: -2, dy: -2).intersection(picture)
+        self.init(box, on: picture)
+        shape = .outline
+        stroke = Pencil.simplified(inside).map { point in
+            func short(_ share: CGFloat) -> CGFloat { (share * 10_000).rounded() / 10_000 }
+            return CGPoint(x: short((point.x - box.minX) / box.width), y: short((point.y - box.minY) / box.height))
+        }
+    }
+
+    /// The hand-drawn line on a picture of this size.
+    private func strokePoints(in size: CGSize) -> [CGPoint]? {
+        guard let stroke, let box = box?.scaled(to: size) else { return nil }
+        return stroke.map { CGPoint(x: box.minX + $0.x * box.width, y: box.minY + $0.y * box.height) }
+    }
+
+    public func strokePath(in size: CGSize) -> CGPath? { strokePoints(in: size).map(Pencil.path) }
+
+    /// How far a point is from the hand-drawn line.
+    fileprivate func offStroke(_ point: CGPoint, in size: CGSize) -> CGFloat? {
+        strokePoints(in: size).map { line in
+            zip(line, line.dropFirst()).map { Pencil.offset(of: point, from: $0, to: $1) }.min() ?? .infinity
+        }
+    }
+
+    /// The hand-drawn line goes on past the edge its box was cut at.
+    fileprivate mutating func keepStroke(of whole: CGRect, in cut: CGRect) {
+        stroke = stroke?.map { CGPoint(x: (whole.minX + $0.x * whole.width - cut.minX) / cut.width, y: (whole.minY + $0.y * whole.height - cut.minY) / cut.height) }
     }
 
     public func cornerRadius(in box: CGSize) -> CGFloat? {
@@ -94,6 +147,7 @@ public extension Marker {
             result.y = (clipped.minY - crop.minY) / crop.height
             result.width = clipped.width / crop.width
             result.height = clipped.height / crop.height
+            result.keepStroke(of: box, in: clipped)
         } else {
             guard crop.contains(tip) else { return nil }
             if let arrowTail {
@@ -112,7 +166,7 @@ public extension Marker {
 public extension Marker {
     /// The arrow or box a click is meant for, so a note can be written about it instead of
     /// dropping a second mark beside it. `size` is the picture on screen and `reach` how far
-    /// off a line still counts. An arrow answers along its length, an outline only on its
+    /// off a line still counts. An arrow and a pencil's line answer along their length, an outline only on its
     /// edge (the thing inside it can still get a note of its own) and a highlight anywhere in
     /// it. Where several answer, an arrow wins, then the smaller box.
     static func hit(at point: CGPoint, in size: CGSize, among markers: [Marker], reach: CGFloat) -> Marker? {
@@ -120,7 +174,10 @@ public extension Marker {
         for marker in markers {
             let score: CGFloat
             if let tail = marker.arrowTail {
-                let distance = distance(from: point, toSegment: marker.tip.scaled(to: size), tail.scaled(to: size))
+                let distance = Pencil.offset(of: point, from: marker.tip.scaled(to: size), to: tail.scaled(to: size))
+                guard distance <= reach else { continue }
+                score = distance
+            } else if let distance = marker.offStroke(point, in: size) {
                 guard distance <= reach else { continue }
                 score = distance
             } else if let box = marker.box?.scaled(to: size) {
@@ -134,14 +191,6 @@ public extension Marker {
             if score < (best?.score ?? .infinity) { best = (marker, score) }
         }
         return best?.marker
-    }
-
-    private static func distance(from point: CGPoint, toSegment a: CGPoint, _ b: CGPoint) -> CGFloat {
-        let dx = b.x - a.x, dy = b.y - a.y
-        let length = dx * dx + dy * dy
-        guard length > 0 else { return hypot(point.x - a.x, point.y - a.y) }
-        let along = min(max(((point.x - a.x) * dx + (point.y - a.y) * dy) / length, 0), 1)
-        return hypot(point.x - (a.x + along * dx), point.y - (a.y + along * dy))
     }
 
     /// What a click at this point means, or nil for a bare spot. A large background is not a

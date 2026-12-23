@@ -7,7 +7,7 @@ struct MarkingOverlay: View {
 
     @Environment(\.accessibilityReduceMotion) private var calm
 
-    private var red: Color { Color(nsColor: Annotator.markerColor) }
+    private func color(of mark: SelectionState.Mark) -> Color { Color(nsColor: marking.color(of: mark)) }
 
     var body: some View {
         let rect = marking.rect
@@ -28,18 +28,18 @@ struct MarkingOverlay: View {
 
             // What a click would leave, faintly, and then what the drag under way would.
             if let hover = marking.hover {
-                shape(of: hover, color: Brand.orange, faint: true)
-                    .opacity(hover.style == .arrow ? 0.55 : 0.8)
+                shape(of: hover, faint: true)
+                    .opacity(hover.style == .arrow || hover.style == .pencil ? 0.55 : 0.8)
                     .transition(.opacity)
             }
-            if let draft = marking.draft { shape(of: draft, color: Brand.orange) }
+            if let draft = marking.draft { shape(of: draft) }
 
-            ForEach(Array(marking.marks.enumerated()), id: \.offset) { _, mark in shape(of: mark, color: red) }
+            ForEach(Array(marking.marks.enumerated()), id: \.offset) { _, mark in shape(of: mark) }
             // Words and numbers go on top of every line.
             ForEach(Array(marking.marks.enumerated()), id: \.offset) { index, mark in
                 if marking.numbers {
                     let center = marking.spot(of: mark).center
-                    NumberBadge(number: index + 1, color: red, radius: marking.radius)
+                    NumberBadge(number: index + 1, color: color(of: mark), radius: marking.radius)
                         .position(x: rect.minX + center.x, y: rect.minY + center.y)
                         .transition(.scale(scale: 0.2).combined(with: .opacity))
                 }
@@ -49,7 +49,7 @@ struct MarkingOverlay: View {
                     Text(mark.note)
                         .fontDesign(.default)
                         .lineLimit(1)
-                        .noteBubble(red, size: marking.font)
+                        .noteBubble(color(of: mark), size: marking.font)
                         .frame(maxWidth: place.width)
                         .position(x: place.midX, y: place.midY)
                 }
@@ -60,8 +60,12 @@ struct MarkingOverlay: View {
     }
 
     /// Drawn from the mark as it will be saved, so this is what the picture gets.
-    @ViewBuilder private func shape(of mark: SelectionState.Mark, color: Color, faint: Bool = false) -> some View {
-        if mark.style != .arrow {
+    @ViewBuilder private func shape(of mark: SelectionState.Mark, faint: Bool = false) -> some View {
+        let color = color(of: mark)
+        if let path = mark.marker(on: marking.rect).strokePath(in: marking.rect.size) {
+            PencilShape(path: path, color: color, unit: marking.radius)
+                .offset(x: marking.rect.minX, y: marking.rect.minY)
+        } else if mark.style != .arrow {
             MarkShape(rect: mark.rect, bounds: marking.rect, style: mark.style, color: color,
                       unit: marking.radius, corner: mark.cornerRadius ?? 4, faint: faint)
         } else if let path = mark.marker(on: marking.rect).arrowPath(in: marking.rect.size, unit: marking.radius) {

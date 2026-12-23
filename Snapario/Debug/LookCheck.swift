@@ -221,7 +221,10 @@ extension SelfCheck {
             })
         }
         await shoot("bar-marking", wide) {
-            MarkingBar(state: state { $0.marking = .init(rect: .zero) }, onStyle: { _ in }, onNumbers: {}, onUndo: {}, onDone: {}, onCancel: {})
+            MarkingBar(state: state { $0.marking = .init(rect: .zero) }, onStyle: { _ in }, onColor: { _ in }, onNumbers: {}, onUndo: {}, onDone: {}, onCancel: {})
+        }
+        await shoot("bar-marking-color", wide) {
+            MarkingBar(state: state { $0.marking = .init(rect: .zero, style: .pencil, color: Marker.palette[1], choosingColor: true) }, onStyle: { _ in }, onColor: { _ in }, onNumbers: {}, onUndo: {}, onDone: {}, onCancel: {})
         }
         await shoot("bar-recording", wide) {
             RecordingBarView(session: RecordingSession(area: .zero, window: nil, source: { nil }, onChange: {}, onEnd: { _, _ in }))
@@ -332,6 +335,9 @@ extension SelfCheck {
                 .init(rect: CGRect(x: 746, y: 34, width: 120, height: 40), cornerRadius: 10, note: "Make this green"),
                 .init(rect: CGRect(x: 34, y: 278, width: 200, height: 40), style: .highlight),
                 .init(rect: CGRect(x: 236, y: 150, width: 160, height: 34), style: .outline, note: "Who is this?"),
+                .init(rect: CGRect(x: 236, y: 214, width: 160, height: 34), stroke: Pencil.circle(in: CGRect(x: 222, y: 204, width: 188, height: 54)),
+                      color: Marker.palette[1], style: .pencil),
+                .init(rect: CGRect(x: 460, y: 440, width: 200, height: 40), stroke: scribble(at: CGPoint(x: 460, y: 460)), color: Marker.palette[3], style: .pencil, note: "Why empty?"),
             ], hover: .init(rect: CGRect(x: 236, y: 342, width: 150, height: 34)))
         @MainActor func pointed(_ mark: SelectionState.Mark) -> Marker {
             marking.plan(over: [], without: 0).arrow(at: mark.rect.offsetBy(dx: -marking.rect.minX, dy: -marking.rect.minY), note: marking.fewWords)
@@ -343,6 +349,10 @@ extension SelfCheck {
         return marking
     }()
 
+    private static func scribble(at start: CGPoint) -> [CGPoint] {
+        (0...60).map { CGPoint(x: start.x + CGFloat($0) * 3, y: start.y + sin(CGFloat($0) / 4) * 14) }
+    }
+
     private static func notes() -> [Marker] {
         let page = CGRect(x: 0, y: 0, width: 900, height: 620)
         var box = Marker(CGRect(x: 746, y: 34, width: 120, height: 40), on: page, cornerRadius: 10)
@@ -351,7 +361,11 @@ extension SelfCheck {
         arrow.note = "Newest first?"
         var highlight = Marker(CGRect(x: 34, y: 322, width: 200, height: 34), on: page, cornerRadius: 4)
         highlight.style = .highlight
-        return [box, arrow, highlight]
+        var circle = Marker(stroke: Pencil.circle(in: CGRect(x: 226, y: 180, width: 200, height: 54)), on: page)
+        circle.color = Marker.palette[1]
+        var scribble = Marker(stroke: scribble(at: CGPoint(x: 420, y: 520)), on: page)
+        (scribble.color, scribble.note) = (Marker.palette[3], "Why empty?")
+        return [box, arrow, highlight, circle, scribble]
     }
 
     /// One written over and one melted. Pixels would be drawn differently every time.

@@ -10,7 +10,7 @@ extension SelfCheck {
         store.onNewItem = nil
         checkMenuDot()
         checkBatch()
-        checkMarking()
+        await checkMarking()
         checkNaming()
         await checkScreenshotFolder()
         await checkFreeze()
@@ -181,8 +181,8 @@ extension SelfCheck {
 
     /// Marks a made-up window by clicks, drags and keys sent straight to a view that is not on
     /// screen.
-    func checkMarking() {
-        let defaults = UserDefaults.standard, kept = [Setting.markStyle, Setting.markNumbers].map { ($0, defaults.object(forKey: $0)) }
+    func checkMarking() async {
+        let defaults = UserDefaults.standard, kept = [Setting.markStyle, Setting.markColor, Setting.markNumbers].map { ($0, defaults.object(forKey: $0)) }
         defer { for (key, value) in kept { defaults.set(value, forKey: key) } }
         for (key, _) in kept { defaults.removeObject(forKey: key) }
 
@@ -241,6 +241,46 @@ extension SelfCheck {
         let (quick, _) = open()
         press(quick, middle, .option)
         expect(quick.state.marking?.rect == bounds && quick.state.marking?.marks.map(\.rect) == [button], "Option-click still takes the window and marks the thing")
+
+        let (first, _) = open()
+        first.state.markFirst = true
+        press(first, middle)
+        expect(first.state.marking?.rect == button && first.state.marking?.marks.isEmpty == true,
+               "with the setting to mark first, a click still picks the thing and then holds it to be marked")
+
+        let (skipping, _) = open()
+        skipping.state.markFirst = true
+        sent = nil
+        press(skipping, middle, .option)
+        expect(skipping.state.marking == nil && sent?.isEmpty == true, "with that setting, Option-click takes the thing straight away")
+
+        defaults.set(Marker.Style.pencil.rawValue, forKey: Setting.markStyle)
+        defaults.set(Marker.palette[1], forKey: Setting.markColor)
+        let (drawing, _) = open()
+        drawing.state.markChosen = true
+        press(drawing, middle)
+        func draw(holding: Bool, _ points: [CGPoint]) async {
+            drawing.mouseDown(with: event(.leftMouseDown, points[0], []))
+            for point in points.dropFirst() { drawing.mouseDragged(with: event(.leftMouseDragged, point, [])) }
+            if holding { try? await Task.sleep(for: .milliseconds(600)) }
+            drawing.mouseUp(with: event(.leftMouseUp, points.last!, []))
+        }
+        let ring = (0...40).map { step -> CGPoint in
+            let angle = Double(step) / 40 * 6.1
+            return CGPoint(x: 200 + cos(angle) * 80 + Double(step % 3), y: 350 + sin(angle) * 40)
+        }
+        await draw(holding: false, ring)
+        await draw(holding: true, ring.map { CGPoint(x: $0.x + 300, y: $0.y) })
+        let strokes = drawing.state.marking?.marks.compactMap(\.stroke) ?? []
+        expect(strokes.count == 2 && strokes[0] == ring && strokes[1].first.map { hypot($0.x - strokes[1].last!.x, $0.y - strokes[1].last!.y) < 0.01 } == true,
+               "a pencil's line stays as drawn, and held still a rough circle is closed")
+        press(drawing, middle)
+        expect(drawing.state.marking?.marks.count == 3 && drawing.state.marking?.marks.last?.stroke.map { Pencil.bounds(of: $0).contains(button) } == true,
+               "a click with the pencil circles the thing")
+        sent = nil
+        drawing.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                               characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)!)
+        expect(sent?.map(\.style) == [.pencil, .pencil, .pencil] && sent?.allSatisfy { $0.color == Marker.palette[1] } == true, "Return hands over the lines in the chosen color")
     }
 
     /// Freezes and captures a small card that lies behind every window. Only that card is let into
@@ -363,7 +403,8 @@ extension SelfCheck {
                           on: CGRect(x: 0, y: 0, width: 100, height: 42), cornerRadius: 8)
         let rendered = Marker.Style.allCases.compactMap { style -> Data? in
             mark.style = style
-            request.items[0].markers = [mark]
+            let line = [CGPoint(x: 30, y: 10), CGPoint(x: 62, y: 28)]
+            request.items[0].markers = [style == .pencil ? Marker(stroke: line, on: CGRect(x: 0, y: 0, width: 100, height: 42)) : mark]
             guard let result = PictureBoard.render(request), (result.changes ?? 0) > 0 else { return nil }
             return result.image.dataProvider?.data as Data?
         }

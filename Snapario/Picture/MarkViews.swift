@@ -10,6 +10,7 @@ extension Marker.Style {
         case .outline: "Box"
         case .arrow: "Arrow"
         case .highlight: "Highlight"
+        case .pencil: "Pencil"
         }
     }
 
@@ -18,6 +19,7 @@ extension Marker.Style {
         case .outline: "rectangle"
         case .arrow: "arrow.up.right"
         case .highlight: "highlighter"
+        case .pencil: "pencil"
         }
     }
 }
@@ -59,6 +61,20 @@ struct ArrowShape: View {
 
     var body: some View {
         Path(path).fill(color).overlay { Path(path).stroke(.white, lineWidth: 1.5) }
+            .allowsHitTesting(false)
+    }
+}
+
+/// A line drawn by hand.
+struct PencilShape: View {
+    let path: CGPath
+    let color: Color
+    let unit: CGFloat
+
+    var body: some View {
+        let width = unit * Pencil.width
+        Path(path).stroke(.white, style: StrokeStyle(lineWidth: width + 3, lineCap: .round, lineJoin: .round))
+            .overlay { Path(path).stroke(color, style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round)) }
             .allowsHitTesting(false)
     }
 }

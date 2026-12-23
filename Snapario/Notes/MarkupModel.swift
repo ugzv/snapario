@@ -315,12 +315,12 @@ final class MarkupModel {
     }
 
     /// Whether the open box, or the next one, is a highlight.
-    var highlights: Bool { (markers.first { $0.id == editing && $0.width != nil }?.style ?? boxStyle) == .highlight }
+    var highlights: Bool { (markers.first { $0.id == editing && $0.isBox }?.style ?? boxStyle) == .highlight }
 
     /// Turns the open box into a highlight or back, and the ones that follow with it.
     func toggleHighlight() {
         boxStyle = highlights ? .outline : .highlight
-        guard let index = markers.firstIndex(where: { $0.id == editing && $0.width != nil }) else { return }
+        guard let index = markers.firstIndex(where: { $0.id == editing && $0.isBox }) else { return }
         markers[index].style = boxStyle
         save()
     }

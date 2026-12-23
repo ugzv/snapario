@@ -17,9 +17,13 @@ nonisolated enum Setting {
     static let snapEdges = "snapEdges"
     static let magnifier = "magnifier"
     static let haptics = "selectionHaptics"
-    /// The shape used last while marking a capture, and whether its marks carry numbers.
+    /// The shape and colour used last while marking a capture, and whether its marks carry
+    /// numbers. No colour means the one that stands out from the picture.
     static let markStyle = "markStyle"
+    static let markColor = "markColor"
     static let markNumbers = "markNumbers"
+    /// Whether every selection is held to be marked before it is copied. Off unless chosen.
+    static let markFirst = "markFirst"
     static let showCursor = "recordCursor"
     static let recordingLimit = "recordingLimit"
     /// The system-wide shortcuts the person changed, by `ShortcutAction`. See `HotKeys`.

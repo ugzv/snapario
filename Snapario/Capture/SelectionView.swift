@@ -189,7 +189,7 @@ final class SelectionView: NSView {
             : SmartSelect.levels(at: point, in: boxes, window: window)
         var preference: Int?
         var learned = false
-        if state.marksNext, !state.optionHeld, window != nil {
+        if state.markChosen, !state.recording, !state.optionHeld, window != nil {
             // The Mark button is about a picture to mark, so it starts from the whole window.
             // Scrolling still goes to a part of it.
             preference = levels.count - 1
@@ -337,6 +337,7 @@ final class SelectionView: NSView {
             Task {
                 guard let picture = await events?.picture(id)?.image, let rect = state.marking?.rect else { return }
                 state.marking?.picture = picture
+                marking?.look = PictureView(picture)
                 // Its own things, without whatever was in front of it.
                 let size = rect.size
                 let found = await Task.detached(priority: .userInitiated) { ScreenBoxes.find(in: picture, size: size) }.value
@@ -354,14 +355,19 @@ final class SelectionView: NSView {
         let defaults = UserDefaults.standard
         state.marking = SelectionState.Marking(
             rect: rect, scale: window?.backingScaleFactor ?? 2, style: defaults.string(forKey: Setting.markStyle).flatMap(Marker.Style.init) ?? .arrow,
-            numbers: defaults.bool(forKey: Setting.markNumbers))
+            numbers: defaults.bool(forKey: Setting.markNumbers), color: defaults.object(forKey: Setting.markColor) as? Int)
         marking = SelectionMarking(
             state: state, view: self, boxes: boxes.filter { rect.insetBy(dx: -3, dy: -3).contains($0.rect) },
             onCopy: { [weak self] in self?.copyMarked() }, onOpen: { [weak self] in self?.keepBar(off: $0) })
+        marking?.onTidy = { [weak self] in self?.tap(on: $0, for: .found) }
+        if let frozenImage {
+            let across = CGFloat(frozenImage.width) / bounds.width
+            marking?.look = frozenImage.cropping(to: rect.applying(.init(scaleX: across, y: across))).flatMap { PictureView($0) }
+        }
         events?.marking(self)
         let bar = SelectionBarHost(rootView: MarkingBar(
             state: state, onStyle: { [weak self] in self?.marking?.choose($0) },
-            onNumbers: { [weak self] in self?.marking?.toggleNumbers() }, onUndo: { [weak self] in self?.marking?.undo() }, onDone: { [weak self] in self?.copyMarked() },
+            onColor: { [weak self] in self?.marking?.choose(color: $0) }, onNumbers: { [weak self] in self?.marking?.toggleNumbers() }, onUndo: { [weak self] in self?.marking?.undo() }, onDone: { [weak self] in self?.copyMarked() },
             onCancel: { [weak self] in self?.events?.done(nil, []) }))
         // Along the far side from what is pointed at, or else along the bottom unless the
         // pick reaches down there.
@@ -394,7 +400,7 @@ final class SelectionView: NSView {
         if !state.marksNext { acceptedCorrection = target.correction }
         if let id = target.window?.id, let hovered, hovered.id == id, hovered.isOrdinary || !state.recording {
             take(.window(id, hovered.bounds))
-        } else if state.optionHeld, !state.recording, let hovered {
+        } else if state.optionHeld, state.marksNext, let hovered {
             take(.window(hovered.id, hovered.bounds), pointingAt: .init(rect: target.rect, cornerRadius: target.cornerRadius))
         } else {
             take(.area(flipped(target.rect), target.frame, target.source?.id))

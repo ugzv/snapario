@@ -24,13 +24,15 @@ nonisolated struct NoteLayout {
 
     /// Colours a note may take, all dark enough for white text. The first that does not
     /// clash with the picture wins, so most pictures get red.
-    static let palette: [NSColor] = [
-        NSColor(srgbRed: 0.90, green: 0.20, blue: 0.17, alpha: 1),
-        NSColor(srgbRed: 0.05, green: 0.42, blue: 0.95, alpha: 1),
-        NSColor(srgbRed: 0.48, green: 0.25, blue: 0.92, alpha: 1),
-        NSColor(srgbRed: 0.10, green: 0.55, blue: 0.27, alpha: 1),
-        NSColor(srgbRed: 0.84, green: 0.14, blue: 0.60, alpha: 1),
-    ]
+    static let palette = Marker.palette.map(color)
+
+    static func color(_ hex: Int) -> NSColor {
+        func part(_ shift: Int) -> CGFloat { CGFloat(hex >> shift & 0xFF) / 255 }
+        return NSColor(srgbRed: part(16), green: part(8), blue: part(0), alpha: 1)
+    }
+
+    /// The colour a mark is drawn in: its own, or the one chosen for the picture.
+    func color(of marker: Marker) -> NSColor { marker.color.map(Self.color) ?? color }
 
     /// Whether each mark carries its number. Without one an arrow or a box stands for itself
     /// and a bare spot gets a small pin.
@@ -63,7 +65,7 @@ nonisolated struct NoteLayout {
         fontSize = Self.fontSize(width: width, scale: scale)
         radius = (fontSize * 0.95).rounded()
         inset = CGSize(width: (fontSize * 0.6).rounded(), height: (fontSize * 0.35).rounded())
-        color = view.map { $0.clearestColor(near: markers.map { CGPoint(x: $0.x, y: $0.y) }) } ?? Self.palette[0]
+        color = view?.clearestColor(for: markers) ?? Self.palette[0]
         let radius = radius
         let spots = markers.map { NoteSpot($0, in: CGSize(width: width, height: height), radius: radius, numbered: numbered) }
 
@@ -115,7 +117,7 @@ nonisolated struct NoteLayout {
 }
 
 /// A small copy of a picture, kept as numbers, for asking what is where in it.
-private nonisolated struct PictureView {
+nonisolated struct PictureView: Sendable {
     private let columns: Int, rows: Int
     private let pixels: [UInt8]
     /// Running totals of how much the picture changes from pixel to pixel, so the detail
@@ -158,9 +160,11 @@ private nonisolated struct PictureView {
         return total / Double((right - left) * (bottom - top))
     }
 
-    /// The first palette colour the picture has little of. The parts near the marked spots
-    /// count most, since that is where the notes sit.
-    func clearestColor(near spots: [CGPoint]) -> NSColor {
+    /// The first palette colour the picture has little of, for the marks with none of their own.
+    /// The part near the first of them counts most. Later ones do not, or the marks already
+    /// there would change colour as another is added.
+    func clearestColor(for markers: [Marker]) -> NSColor {
+        let spots = markers.first { $0.color == nil }.map { [$0.tip] } ?? []
         var clash = [Double](repeating: 0, count: NoteLayout.palette.count)
         var weightSum = 0.0
         let targets = NoteLayout.palette.map { [$0.redComponent * 255, $0.greenComponent * 255, $0.blueComponent * 255] }

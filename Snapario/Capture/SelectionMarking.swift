@@ -2,7 +2,7 @@ import AppKit
 import SnaparioCore
 
 /// Marking a picked picture. A click marks the thing there and a drag draws the shape by hand:
-/// an arrow, a box or a highlight. Each opens a caret, so typing gives it a note, and going on
+/// an arrow, a box, a highlight or a pencil's line. Each opens a caret, so typing gives it a note, and going on
 /// to the next one leaves it without.
 final class SelectionMarking: NSObject, NSTextFieldDelegate {
     /// What was seen on the picture, in the overlay's points.
@@ -14,6 +14,14 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     private let onCopy: () -> Void
     /// Asked to keep this part of the overlay in sight.
     private let onOpen: (CGRect) -> Void
+    /// Told when a rough line became a clean one.
+    var onTidy: ((CGRect) -> Void)?
+    /// The picture being marked, to choose a colour that stands out from it.
+    var look: PictureView? { didSet { chooseColor() } }
+    /// The pencil's line under way, and what holding still at its end made of it.
+    private var stroke: [CGPoint] = []
+    private var tidied: [CGPoint]?
+    private var holding: Task<Void, Never>?
     private var press: CGPoint?
     private var pointer: CGPoint?
     /// What a click would leave, shown only once the hand has stopped.
@@ -66,10 +74,13 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         resting?.cancel()
         guard state.marking?.rect.contains(point) == true else { return }
         press = point
+        (stroke, tidied) = ([point], nil)
     }
 
     func dragged(to point: CGPoint, snapping: Bool) {
-        guard let press, let drawn = drawn(from: press, to: point, snapping: snapping) else { return }
+        guard let press else { return }
+        if state.marking?.style == .pencil { draw(to: point, snapping: snapping) }
+        guard let drawn = drawn(from: press, to: point, snapping: snapping) else { return }
         state.marking?.draft = drawn
         state.marking?.hover = nil
     }
@@ -77,6 +88,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     func released(at point: CGPoint, snapping: Bool) {
         guard let press, let marking = state.marking else { return }
         self.press = nil
+        holding?.cancel()
         state.marking?.draft = nil
         if let drawn = drawn(from: press, to: point, snapping: snapping) {
             add(drawn)
@@ -87,6 +99,30 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         } else {
             // A click on nothing after a written note only finishes it.
             closeNote()
+        }
+    }
+
+    /// Adds to the pencil's line. Held still at its end, a rough line or circle becomes a clean
+    /// one; going on from there takes that back.
+    private func draw(to point: CGPoint, snapping: Bool) {
+        guard let rect = state.marking?.rect, let last = stroke.last else { return }
+        let point = CGPoint(x: min(max(point.x, rect.minX), rect.maxX), y: min(max(point.y, rect.minY), rect.maxY))
+        let moved = hypot(point.x - last.x, point.y - last.y)
+        if tidied != nil {
+            guard moved > 12 else { return }
+            tidied = nil
+        }
+        guard moved >= 1.5 else { return }
+        stroke.append(point)
+        holding?.cancel()
+        guard snapping else { return }
+        holding = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(380))
+            guard !Task.isCancelled, let self, press != nil, let clean = Pencil.tidied(stroke) else { return }
+            tidied = clean
+            let drawn = drawn(from: point, to: point, snapping: true)
+            state.marking?.draft = drawn
+            onTidy?(Pencil.bounds(of: clean))
         }
     }
 
@@ -104,7 +140,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     private func aimed(at point: CGPoint, thing: SelectionState.Mark?) -> (mark: SelectionState.Mark, onThing: Bool)? {
         guard let marking = state.marking else { return nil }
         var mark = thing ?? around(point)
-        mark.style = marking.style
+        (mark.style, mark.color) = (marking.style, marking.color)
         if marking.style == .arrow {
             let plan = plan(), at = local(mark.rect)
             mark.arrow = plan?.arrow(at: at, spot: thing == nil || plan?.stopsAtEdge(of: at) == false ? local(point) : nil, note: marking.fewWords)
@@ -112,12 +148,18 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         } else if thing == nil {
             return nil
         }
+        complete(&mark)
         return (mark, thing != nil)
     }
 
     private func drawn(from press: CGPoint, to point: CGPoint, snapping: Bool) -> SelectionState.Mark? {
         guard let marking = state.marking else { return nil }
         let rect = marking.rect
+        if marking.style == .pencil {
+            let line = tidied ?? stroke, box = Pencil.bounds(of: line)
+            guard max(box.width, box.height) >= Self.shortestArrow else { return nil }
+            return SelectionState.Mark(rect: box, stroke: line, color: marking.color, style: .pencil)
+        }
         if marking.style == .arrow {
             guard hypot(point.x - press.x, point.y - press.y) >= Self.shortestArrow else { return nil }
             let found = snapping ? Marker.target(at: point, in: targets.boxes, picture: rect) : nil
@@ -125,11 +167,12 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
             // With ⌘ held the arrow stays exactly as drawn.
             mark.arrow = snapping ? plan()?.arrow(from: local(press), to: local(point), on: found.map { local($0.rect) })
                                   : .pointing(to: local(point), from: local(press), in: rect.size)
+            mark.color = marking.color
             return mark
         }
         let meant = (snapping ? SmartSelect.crop(from: press, to: point, in: targets, window: rect).rect : CGRect(from: press, to: point)).intersection(rect)
         guard meant.width > SelectionView.minSide, meant.height > SelectionView.minSide else { return nil }
-        return SelectionState.Mark(rect: meant, style: marking.style)
+        return SelectionState.Mark(rect: meant, color: marking.color, style: marking.style)
     }
 
     /// Something to put a box round where an arrow points at nothing in particular.
@@ -178,34 +221,75 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         (pointer, pointed) = (nil, nil)
         resting?.cancel()
         var mark = mark
-        mark.style = state.marking?.style ?? .arrow
+        (mark.style, mark.color) = (state.marking?.style ?? .arrow, state.marking?.color)
+        complete(&mark)
         state.marking?.marks.append(mark)
         state.marking?.hover = nil
+        chooseColor()
         if let count = state.marking?.marks.count { edit(count - 1) }
+    }
+
+    /// Gives a mark what its shape is drawn from: an arrow that points at its thing, or a
+    /// pencil's line round it.
+    private func complete(_ mark: inout SelectionState.Mark, without index: Int? = nil) {
+        guard let marking = state.marking else { return }
+        if mark.style == .arrow, mark.arrow == nil {
+            mark.arrow = plan(without: index)?.arrow(at: local(mark.rect), note: marking.fewWords)
+            mark.side = mark.arrow?.side
+        } else if mark.style == .pencil, mark.stroke == nil {
+            // An oval has to be larger than what it goes round, more so sideways.
+            let room = marking.radius * 0.5
+            mark.stroke = Pencil.circle(in: mark.rect.insetBy(dx: -room - mark.rect.width * 0.08, dy: -room).intersection(marking.rect))
+        }
     }
 
     func undo() {
         closeNote()
         _ = state.marking?.marks.popLast()
+        chooseColor()
     }
 
-    /// Picks the shape of the marks to come, and of the one that is open.
+    /// Picks the shape of the marks to come. The one that is open is done with.
     func choose(_ style: Marker.Style) {
+        closeNote()
+        keep(style)
+    }
+
+    private func keep(_ style: Marker.Style) {
         state.marking?.style = style
         state.marking?.hover = nil
         UserDefaults.standard.set(style.rawValue, forKey: Setting.markStyle)
-        if let index = state.marking?.editing {
-            state.marking?.marks[index].style = style
-            if style == .arrow, let marking = state.marking, marking.marks[index].arrow == nil {
-                state.marking?.marks[index].arrow = plan(without: index)?.arrow(at: local(marking.marks[index].rect), note: marking.fewWords)
-            }
-        }
+    }
+
+    /// Changes the shape of the open mark and of those to come.
+    func nextShape(back: Bool = false) {
+        guard let marking = state.marking else { return }
+        let style = marking.shape.next(back: back)
+        keep(style)
+        guard let index = marking.editing else { return }
+        var mark = marking.marks[index]
+        mark.style = style
+        complete(&mark, without: index)
+        state.marking?.marks[index] = mark
         moveField()
     }
 
-    func nextShape(back: Bool = false) {
-        guard let shape = state.marking?.shape else { return }
-        choose(shape.next(back: back))
+    /// Picks the colour of the open mark and of those to come. Nil is the one that stands out.
+    func choose(color: Int?) {
+        state.marking?.color = color
+        state.marking?.hover = nil
+        UserDefaults.standard.set(color, forKey: Setting.markColor)
+        if let index = state.marking?.editing { state.marking?.marks[index].color = color }
+        chooseColor()
+    }
+
+    /// Asks the picture which colour stands out from it, as the finished picture will.
+    private func chooseColor() {
+        guard let marking = state.marking else { return }
+        if let color = look?.clearestColor(for: marking.marks.map { $0.marker(on: marking.rect) }), color != marking.clearest {
+            state.marking?.clearest = color
+        }
+        if let index = marking.editing, let marking = state.marking { field?.color = marking.color(of: marking.marks[index]) }
     }
 
     func toggleNumbers() {
@@ -226,6 +310,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         guard let marking = state.marking else { return }
         state.marking?.editing = index
         let field = NoteField(text: marking.marks[index].note, size: marking.bubble(marking.marks[index].note), font: marking.font)
+        field.color = marking.color(of: marking.marks[index])
         field.text.delegate = self
         view.addSubview(field)
         self.field = field
@@ -292,6 +377,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         case #selector(NSResponder.deleteBackward(_:)) where empty:
             closeNote()
             state.marking?.marks.remove(at: index)
+            chooseColor()
         default:
             return false
         }
@@ -305,6 +391,7 @@ final class NoteField: NSView {
     let text = NSTextField(string: "")
     /// Stands in for the field's own, which is thin and easily lost on a picture.
     private let caret = CALayer()
+    var color = Annotator.markerColor { didSet { dress() } }
 
     /// The bubble round these words, on one line. Words past the widest scroll.
     static func size(for note: String, font: CGFloat, widest: CGFloat) -> CGSize {
@@ -334,7 +421,6 @@ final class NoteField: NSView {
         let tall = font * 1.35
         caret.frame = CGRect(x: font * 0.6, y: (bounds.height - tall) / 2, width: max(2.5, font * 0.14), height: tall)
         caret.cornerRadius = 1.25
-        caret.backgroundColor = Annotator.markerColor.cgColor
         layer?.addSublayer(caret)
         if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             let blink = CAKeyframeAnimation(keyPath: "opacity")
@@ -350,7 +436,8 @@ final class NoteField: NSView {
     /// The bubble comes with the first letter and goes with the last.
     func dress() {
         let empty = text.stringValue.isEmpty
-        layer?.backgroundColor = empty ? nil : Annotator.markerColor.cgColor
+        caret.backgroundColor = color.cgColor
+        layer?.backgroundColor = empty ? nil : color.cgColor
         layer?.borderWidth = empty ? 0 : 1.5
         // A white glow sets the lone caret apart from what is under it.
         layer?.shadowColor = empty ? .white : .black

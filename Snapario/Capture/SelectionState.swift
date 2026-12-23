@@ -36,10 +36,17 @@ final class SelectionState {
     var suggestion: CGPoint?
     /// Where the choices along the edge of the screen are, when they show.
     var bar: CGRect?
-    /// True while the Mark button is on, or ⌥ is held: what is picked next is marked first.
+    /// What is picked next is marked first: with the Mark button on, by the setting, or while
+    /// ⌥ is held. With the setting on, ⌥ takes one straight away instead. The button also starts from whole windows; the setting leaves picking as it is.
     var markChosen = false
+    var markFirst = false
     var optionHeld = false
-    var marksNext: Bool { !recording && (markChosen || optionHeld) }
+    var marksNext: Bool { !recording && (markChosen || markFirst != optionHeld) }
+
+    func toggleMarking() {
+        let on = markChosen || markFirst
+        (markChosen, markFirst) = (!on, false)
+    }
     /// The pick being marked, once made.
     var marking: Marking?
 
@@ -93,6 +100,12 @@ final class SelectionState {
         var style = Marker.Style.arrow
         /// Whether marks carry numbers, here and in the finished picture.
         var numbers = false
+        /// The colour the next mark gets, or nil for `clearest`.
+        var color: Int?
+        /// The colour that stands out from this picture, as the finished one will have it.
+        var clearest = Annotator.markerColor
+        /// Whether the colours to choose from are out.
+        var choosingColor = false
         /// What the drag under way would leave.
         var draft: Mark?
         /// What a click would leave, once the hand has stopped.
@@ -107,6 +120,10 @@ final class SelectionState {
         func bubble(_ note: String) -> CGSize {
             NoteField.size(for: note, font: font, widest: NoteLayout.widest(width: rect.width, fontSize: font))
         }
+
+        func color(of mark: Mark) -> NSColor { mark.color.map(NoteLayout.color) ?? clearest }
+        /// The colour in force: the open mark's, or else the next one's.
+        var ink: Int? { editing.map { marks[$0].color } ?? color }
 
         func spot(of mark: Mark) -> NoteSpot {
             NoteSpot(mark.marker(on: rect), in: rect.size, radius: radius, numbered: numbers)
@@ -142,6 +159,10 @@ final class SelectionState {
         var cornerRadius: CGFloat?
         /// The arrow as it was drawn or planned. Nil until the mark is one.
         var arrow: Marker?
+        /// The line as it was drawn by hand, in the overlay's points. Nil until the mark has one.
+        var stroke: [CGPoint]?
+        /// Nil for the colour that stands out from the picture.
+        var color: Int?
         var style = Marker.Style.arrow
         var note = ""
         /// The side its note was opened on, so it does not jump while it is typed.
@@ -152,11 +173,14 @@ final class SelectionState {
             var marker: Marker
             if style == .arrow, let arrow {
                 marker = arrow
+            } else if style == .pencil, let stroke {
+                marker = Marker(stroke: stroke, on: picture)
             } else {
                 marker = Marker(rect, on: picture, cornerRadius: cornerRadius)
                 marker.style = style
             }
             marker.side = side
+            marker.color = color
             marker.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
             return marker
         }

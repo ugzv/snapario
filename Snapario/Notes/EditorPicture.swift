@@ -95,16 +95,18 @@ struct EditorPicture: View {
             }
             preview(in: size)
             ForEach(model.markers) { marker in
-                if let box = marker.box?.scaled(to: size) {
+                if let drawn = marker.strokePath(in: size) {
+                    PencilShape(path: drawn, color: noteColor(marker), unit: Self.radius)
+                } else if let box = marker.box?.scaled(to: size) {
                     MarkShape(rect: box, bounds: CGRect(origin: .zero, size: size), style: marker.style ?? .outline,
-                              color: noteColor, unit: Self.radius, corner: marker.cornerRadius(in: box.size) ?? 4)
+                              color: noteColor(marker), unit: Self.radius, corner: marker.cornerRadius(in: box.size) ?? 4)
                 }
             }
             // Numbers and notes answer to both marking tools, so any mark can get a note, be moved
             // or be removed. Hiding leaves them alone, so a cover can start anywhere.
             Group {
                 ForEach(Array(model.markers.enumerated()), id: \.element.id) { index, marker in
-                    if marker.arrowTail != nil { shaft(marker, in: size, color: noteColor) }
+                    if marker.arrowTail != nil { shaft(marker, in: size, color: noteColor(marker)) }
                     number(index + 1, of: marker, in: size)
                 }
                 // On top of every mark, so no arrow crosses the words.
@@ -262,7 +264,7 @@ struct EditorPicture: View {
 
     /// A marker's number. Without numbers it is a small handle in the same place, to click or drag.
     private func number(_ number: Int, of marker: Marker, in size: CGSize) -> some View {
-        (model.showsNumbers ? AnyView(NumberBadge(number: number, color: noteColor, radius: Self.radius)) : AnyView(handle(of: marker)))
+        (model.showsNumbers ? AnyView(NumberBadge(number: number, color: noteColor(marker), radius: Self.radius)) : AnyView(handle(of: marker)))
             .gesture(carry(marker, in: size, start: 2))
             .onTapGesture { model.editing = marker.id }
             .help(marker.note.isEmpty ? "Click to add a note. Drag to move." : "Drag to move.")
@@ -290,7 +292,7 @@ struct EditorPicture: View {
         let pin = marker.width == nil && marker.arrowTail == nil
         let bare = marker.note.isEmpty && model.editing != marker.id
         return Circle()
-            .fill(noteColor)
+            .fill(noteColor(marker))
             .frame(width: Self.radius, height: Self.radius)
             .overlay { Circle().strokeBorder(.white, lineWidth: 2) }
             .shadow(color: .black.opacity(pin ? 0.35 : 0), radius: 2, y: 1)
@@ -302,7 +304,7 @@ struct EditorPicture: View {
     /// The end of an arrow whose note is open, to point it at something else.
     private func tip(of marker: Marker, in size: CGSize) -> some View {
         Circle().fill(.white)
-            .strokeBorder(noteColor, lineWidth: 2.5)
+            .strokeBorder(noteColor(marker), lineWidth: 2.5)
             .frame(width: 11, height: 11)
             .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
             .frame(width: 24, height: 24)
@@ -332,7 +334,7 @@ struct EditorPicture: View {
                         .padding(.trailing, 3)
                         .overlay(alignment: .topLeading) { if typing { field(marker) } }
                 }
-                .noteBubble(noteColor)
+                .noteBubble(noteColor(marker))
                 .contentShape(.rect)
                 .onTapGesture { model.editing = marker.id }
                 .gesture(drag(noteOf: marker, at: spot, in: size))
@@ -370,7 +372,7 @@ struct EditorPicture: View {
         return note.side
     }
 
-    private var noteColor: Color { Color(nsColor: layout?.color ?? Annotator.markerColor) }
+    private func noteColor(_ marker: Marker) -> Color { Color(nsColor: marker.color.map(NoteLayout.color) ?? layout?.color ?? Annotator.markerColor) }
 }
 
 /// As wide as its words, up to a width where they wrap.

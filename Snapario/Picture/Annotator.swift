@@ -176,11 +176,11 @@ nonisolated enum Annotator {
         let fontSize = layout.fontSize, radius = layout.radius
         // A white edge and a shadow set every note apart from whatever is behind it.
         let edge = max((fontSize * 0.09).rounded(), 2)
-        func shape(_ path: CGPath) {
+        func shape(_ path: CGPath, _ color: NSColor) {
             canvas.saveGState()
             canvas.setShadow(offset: CGSize(width: 0, height: -fontSize * 0.1), blur: fontSize * 0.5, color: CGColor(gray: 0, alpha: 0.45))
             canvas.addPath(path)
-            canvas.setFillColor(layout.color.cgColor)
+            canvas.setFillColor(color.cgColor)
             canvas.fillPath()
             canvas.restoreGState()
             canvas.addPath(path)
@@ -192,22 +192,38 @@ nonisolated enum Annotator {
         func onCanvas(_ rect: CGRect) -> CGRect {
             CGRect(x: rect.minX, y: pictureSize.height - rect.maxY, width: rect.width, height: rect.height)
         }
-        func drawArrow(_ path: CGPath) {
+        func onCanvas(_ path: CGPath) -> CGPath {
             var flip = CGAffineTransform(translationX: 0, y: pictureSize.height).scaledBy(x: 1, y: -1)
-            if let pointed = path.copy(using: &flip) { shape(pointed) }
+            return path.copy(using: &flip) ?? path
+        }
+        // A bold line on a white edge.
+        func drawLine(_ path: CGPath, _ color: NSColor, width: CGFloat) {
+            canvas.setLineCap(.round)
+            canvas.setLineJoin(.round)
+            for (color, width) in [(NSColor.white, width + edge * 2), (color, width)] {
+                canvas.addPath(path)
+                canvas.setStrokeColor(color.cgColor)
+                canvas.setLineWidth(width)
+                canvas.strokePath()
+            }
         }
         for marker in markers {
-            if let arrow = marker.arrowPath(in: pictureSize, unit: radius) { drawArrow(arrow) }
+            if let arrow = marker.arrowPath(in: pictureSize, unit: radius) { shape(onCanvas(arrow), layout.color(of: marker)) }
         }
         // Boxes first, so numbers and labels sit on top of their lines.
         let line = max((fontSize * 0.16).rounded(), 3)
-        for note in layout.notes {
+        for (note, marker) in zip(layout.notes, markers) {
             guard let box = note.box else { continue }
+            let color = layout.color(of: marker)
+            if let drawn = marker.strokePath(in: pictureSize) {
+                drawLine(onCanvas(drawn), color, width: radius * Pencil.width)
+                continue
+            }
             let rect = onCanvas(box)
             let corner = note.cornerRadius ?? min(radius * 0.4, rect.width / 2, rect.height / 2)
             let path = CGPath(roundedRect: rect, cornerWidth: corner, cornerHeight: corner, transform: nil)
             if note.style == .arrow, let arrow = Marker.arrow(to: box, in: CGRect(origin: .zero, size: pictureSize), unit: radius) {
-                drawArrow(arrow)
+                shape(onCanvas(arrow), color)
             }
             if note.style == .highlight {
                 // A highlighter: it tints what is under it, so words stay sharp, and only a
@@ -215,26 +231,21 @@ nonisolated enum Annotator {
                 canvas.saveGState()
                 canvas.setBlendMode(.multiply)
                 canvas.addPath(path)
-                canvas.setFillColor(layout.color.withAlphaComponent(0.34).cgColor)
+                canvas.setFillColor(color.withAlphaComponent(0.34).cgColor)
                 canvas.fillPath()
                 canvas.restoreGState()
                 canvas.addPath(path)
-                canvas.setStrokeColor(layout.color.withAlphaComponent(0.85).cgColor)
+                canvas.setStrokeColor(color.withAlphaComponent(0.85).cgColor)
                 canvas.setLineWidth(max((fontSize * 0.07).rounded(), 1.5))
                 canvas.strokePath()
                 continue
             }
-            for (color, width) in [(NSColor.white, line + edge * 2), (layout.color, line)] {
-                canvas.addPath(path)
-                canvas.setStrokeColor(color.cgColor)
-                canvas.setLineWidth(width)
-                canvas.strokePath()
-            }
+            drawLine(path, color, width: line)
         }
-        for note in layout.notes {
+        for (note, marker) in zip(layout.notes, markers) {
             if let label = note.label {
                 let rect = onCanvas(label)
-                shape(CGPath(roundedRect: rect, cornerWidth: radius * 0.6, cornerHeight: radius * 0.6, transform: nil))
+                shape(CGPath(roundedRect: rect, cornerWidth: radius * 0.6, cornerHeight: radius * 0.6, transform: nil), layout.color(of: marker))
                 let words = text(note.text, layout.font, .white)
                 let wordsSize = size(words, width: rect.width - layout.inset.width * 2)
                 words.draw(with: CGRect(
@@ -243,18 +254,19 @@ nonisolated enum Annotator {
             }
         }
         // Numbers go on last, so no label ever covers one.
-        for note in layout.notes {
+        for (note, marker) in zip(layout.notes, markers) {
+            let color = layout.color(of: marker)
             let center = onCanvas(CGRect(x: note.center.x, y: note.center.y, width: 0, height: 0)).origin
             if layout.numbered {
                 let circle = onCanvas(CGRect(x: note.center.x - radius, y: note.center.y - radius, width: radius * 2, height: radius * 2))
-                shape(CGPath(ellipseIn: circle, transform: nil))
+                shape(CGPath(ellipseIn: circle, transform: nil), color)
                 let number = text("\(note.number)", NSFont.systemFont(ofSize: radius * 1.15, weight: .bold), .white)
                 let numberSize = number.size()
                 number.draw(at: CGPoint(x: circle.midX - numberSize.width / 2, y: circle.midY - numberSize.height / 2))
             } else if note.box == nil && note.style != .arrow {
                 // No number: a bare spot keeps a small pin, so its note still has a place.
                 let pin = radius * NoteSpot.pinRadius
-                shape(CGPath(ellipseIn: CGRect(x: center.x - pin, y: center.y - pin, width: pin * 2, height: pin * 2), transform: nil))
+                shape(CGPath(ellipseIn: CGRect(x: center.x - pin, y: center.y - pin, width: pin * 2, height: pin * 2), transform: nil), color)
             }
         }
     }
