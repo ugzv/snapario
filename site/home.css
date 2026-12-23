@@ -18,6 +18,7 @@
 [data-device="x64"] .win-keys, [data-device="arm64"] .win-keys { display: inline-flex; }
 :is([data-device="x64"], [data-device="arm64"]) :is(.mac-keys, .on-mac) { display: none; }
 :is([data-device="x64"], [data-device="arm64"]) .on-win { display: revert; }
+:is([data-device="x64"], [data-device="arm64"]) .get.on-win { display: inline-flex; }
 .mac-keys { display: inline-flex; gap: 0.18em; }
 .win-keys { gap: 0.18em; }
 .with-touch { display: none; }
@@ -52,15 +53,15 @@
 .her { position: absolute; left: 54%; top: 61.6%; width: 23.5%; height: 31.9%; }
 .hero-words { position: relative; padding: clamp(80px, 11cqh, 110px) var(--pad) 0; }
 .hero h1 { width: max-content; max-width: 100%; }
-.hero-row { display: flex; gap: clamp(20px, 2.4vw, 35px); width: min(50vw, 720px); margin-top: clamp(20px, 2.2vw, 32px); }
-.hero .sub { flex: 1 1 300px; font-size: clamp(19px, 1.4vw, 20px); font-weight: 620; line-height: 1.3; text-wrap: pretty; }
+/* Small enough to end before her, or its last letters are in the picture taken of her. */
+.hero .sub { margin-top: clamp(18px, 2vw, 28px); font-size: clamp(20px, 1.65vw, 24px); font-weight: 620; line-height: 1.3; text-wrap: balance; }
 .home .actions { justify-content: flex-start; gap: 10px; margin: 0; }
-.hero .actions { flex: none; width: 362px; align-content: flex-start; }
+.hero .actions { align-items: center; gap: 12px 20px; margin-top: clamp(16px, 1.7vw, 24px); }
 .home .get { height: 58px; padding: 0 22px 0 18px; font-size: 18px; color: #fff; background: rgb(28 10 3 / 0.2); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.75); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .home .get:hover { background: rgb(28 10 3 / 0.34); }
-.home .get:first-child, .home .phone-send { background: #fff; color: #1c0a03; box-shadow: none; }
-.home .get:first-child:hover { background: #fff; }
-.home .actions .note { width: 100%; margin: 2px 0 0; color: #fff; font-size: 15.5px; font-weight: 600; }
+.home .get:first-child, .hero .get, .home .phone-send { background: #fff; color: #1c0a03; box-shadow: none; }
+.home .get:first-child:hover, .hero .get:hover { background: #fff; }
+.hero .note { margin: 0; font-size: 16px; font-weight: 580; }
 
 /* ---------- The edge of the screen ---------- */
 /* On a very wide screen they stay within reach of the column. */
@@ -505,22 +506,11 @@
 /* The words end above the prints and before her hand. */
 @media (1081px <= width <= 1400px) {
   .hero { height: max(660px, 100svh, 65vw); }
-  .hero .get { height: 54px; padding: 0 16px 0 13px; font-size: 16.5px; }
-  .hero .actions { gap: 8px; width: 340px; }
-  .hero .actions .note { font-size: 14px; }
-}
-@media (1081px <= width <= 1260px) {
-  .hero { height: max(660px, 100svh, 69vw); }
-  .hero-row { flex-direction: column; gap: 14px; width: 48vw; }
-  .hero .sub { flex: none; }
-  .hero .actions { width: auto; }
 }
 
 /* The smaller of the shelf's two sizes in the app. The photos move left, so she and the goose stand clear of it. */
 @media (max-width: 1080px) {
-  .hero-row { flex-direction: column; width: min(46vw, 440px); }
-  .hero .sub { flex: none; }
-  .hero .actions { width: auto; }
+  .hero :is(.sub, .actions) { width: min(46vw, 440px); }
   .edit .sam-says { left: var(--pad); bottom: 60px; }
 }
 @media (721px <= width <= 1080px) {
@@ -569,9 +559,7 @@
   .her { left: 20%; top: 56.5%; width: 60%; height: 34%; }
   .how h2 { text-wrap: wrap; }
   .home h1 { font-size: clamp(46px, min(17.6vw, 8.4svh), 122px); }
-  .hero-row { gap: 14px; width: auto; margin-top: 16px; }
-  .hero .sub { font-size: 18px; line-height: 1.28; }
-  .hero .actions { width: auto; }
+  .hero :is(.sub, .actions) { width: auto; }
   .lamps { grid-template-columns: repeat(2, 1fr); }
 
   .editor { justify-self: stretch; width: auto; margin-inline: calc(6px - var(--pad)); padding: 10px; border-radius: 18px; }

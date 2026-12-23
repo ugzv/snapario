@@ -75,16 +75,9 @@ suggestedBuild(navigator).then((build) => {
   if (build !== "mac" && !pickedKeys) windowsKeys.checked = true;
 
   const selected = $(`#download [data-build="${build}"]`);
-  // The opening has room for one Windows button. Keep the other installer one click away.
-  if (build === "arm64") {
-    const x64 = $('.hero [data-build="x64"]');
-    const other = $(".other-windows a");
-    other.href = x64.href;
-    other.textContent = "Windows x64";
-    x64.replaceWith(selected.cloneNode(true));
-  }
-  // The right one first, which is what makes it the bright one.
-  for (const button of $$(`[data-build="${build}"]`)) button.parentElement.prepend(button);
+  // The opening has one button. All three are in the download section, the right one first and bright.
+  if (build === "arm64") $('.hero [data-build="x64"]').href = selected.href;
+  selected.parentElement.prepend(selected);
   const shortcut = $(".btn", header);
   shortcut.href = selected.href;
   shortcut.title = selected.textContent.trim();

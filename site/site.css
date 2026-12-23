@@ -173,10 +173,10 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
   .foot-grid > p { grid-column: 1 / -1; }
 }
 /* Keep the installers available on touch PCs and in the download section on phones. */
-[data-device="mobile"] .hero .get:not(.phone-send), [data-device="mobile"] .other-windows { display: none; }
+[data-device="mobile"] .hero .get:not(.phone-send) { display: none; }
 [data-device="mobile"] .phone-send { display: inline-flex; }
 @media (max-width: 720px) and (hover: none) and (pointer: coarse) {
-  body:not([data-device]) .hero .get:not(.phone-send), body:not([data-device]) .other-windows { display: none; }
+  body:not([data-device]) .hero .get:not(.phone-send) { display: none; }
   body:not([data-device]) .phone-send { display: inline-flex; }
 }
 @media (prefers-reduced-motion: reduce) {
