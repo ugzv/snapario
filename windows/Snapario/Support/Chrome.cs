@@ -107,12 +107,9 @@ static class Chrome
         ? DarkGlass(0.085, 0.05)
         : Gradient(Color.FromArgb(217, 255, 255, 255), Color.FromArgb(131, 255, 255, 255), Color.FromArgb(157, 241, 247, 255));
 
-    public static Brush Accent(bool pressed = false, bool hovering = false)
-    {
-        var fill = Gradient(Color.FromArgb(255, 255, 111, 58), Brand.Orange, Color.FromArgb(255, 223, 57, 21));
-        fill.Opacity = pressed ? 0.78 : hovering ? 0.91 : 1;
-        return fill;
-    }
+    /// <summary>The one solid orange: the main action of a window, and whatever is selected.</summary>
+    public static SolidColorBrush Accent(bool pressed = false, bool hovering = false) =>
+        Brand.OrangeBrush(pressed ? 0.8 : hovering ? 0.92 : 1);
 
     // The shelf floats above all windows. Keep the controls along the edges reachable.
     public static void MakeRoom(Window window)
@@ -168,7 +165,7 @@ static class Chrome
         b.FontSize = 12;
         b.FontWeight = on || tint ? FontWeights.SemiBold : FontWeights.Medium;
         b.Foreground = on ? new SolidColorBrush(Colors.White) : tint ? Brand.OrangeBrush() : Ink(b, hovering ? 0.9 : 0.55);
-        b.Background = on ? Brand.OrangeBrush(pressed ? 0.8 : hovering ? 0.92 : 1)
+        b.Background = on ? Accent(pressed, hovering)
             : tint ? Brand.OrangeBrush(pressed ? 0.26 : hovering ? 0.2 : 0.14)
             : Ink(b, pressed ? 0.2 : hovering ? 0.16 : 0.07);
     }, padding: new Thickness(9, 0, 9, 0), minHeight: PillHeight, height: PillHeight, radius: PillHeight / 2);

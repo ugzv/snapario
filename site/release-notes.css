@@ -29,29 +29,8 @@
 .photos img:nth-child(2) { right: 0; rotate: 13deg; }
 .photos img:last-child { left: 23%; top: -10%; rotate: -2deg; }
 
-.platforms {
-  display: flex;
-  width: fit-content;
-  margin-top: 32px;
-  padding: 4px;
-  background: var(--soft);
-  border-radius: 32px;
-}
-.platforms button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  border-radius: 24px;
-  min-height: 38px;
-  padding: 4px 18px;
-  color: var(--muted);
-  font-size: 15px;
-  font-weight: 580;
-}
+.platforms { margin-top: 32px; }
 .platforms .ico { width: 16px; height: 16px; }
-.platforms button:hover { color: var(--ink); }
-.platforms [aria-pressed="true"] { color: var(--ink); background: var(--key); box-shadow: 0 1px 5px #0002; }
 
 .notes article {
   display: grid;

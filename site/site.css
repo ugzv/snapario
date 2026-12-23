@@ -16,9 +16,10 @@
 :root {
   color-scheme: light dark;
   --bg: #fff;
+  --raised: #fff;
   --ink: #0d0d0f;
   --muted: #55555e;
-  --faint: #8c8c95;
+  --faint: #6c6c75;
   --soft: #f4f4f6;
   --line: #e7e7eb;
   --accent: #ff5424;
@@ -36,9 +37,10 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #0a0a0b;
+    --raised: #3d3d45;
     --ink: #f4f4f5;
     --muted: #a4a4ae;
-    --faint: #72727c;
+    --faint: #85858f;
     --soft: #151517;
     --line: #252529;
     --key: #222226;
@@ -117,6 +119,12 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 28px; }
 .note { margin-top: 14px; font-size: 14px; }
 .note a { text-underline-offset: 3px; }
+
+/* ---------- Switches: one choice out of a few, raised off its track ---------- */
+.switch { display: flex; gap: 4px; width: fit-content; padding: 4px; border-radius: 99px; background: var(--line); }
+.switch button { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 38px; padding: 4px 18px; border-radius: 99px; font-size: 15px; font-weight: 600; color: var(--muted); cursor: pointer; }
+.switch button:hover { color: var(--ink); }
+.switch [aria-pressed="true"] { background: var(--raised); color: var(--ink); box-shadow: 0 1px 4px rgb(0 0 0 / 0.14); }
 
 /* ---------- Footer ---------- */
 .foot { padding-block: 64px 40px; font-size: 15px; color: var(--muted); overflow: hidden; }

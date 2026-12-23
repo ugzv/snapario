@@ -6,7 +6,8 @@ namespace Snapario.Capture;
 /// <summary>
 /// The choices along the edge of the screen while picking: a picture or a video, of an area, a
 /// window or the whole screen. Each button shows the key that does the same, and the one in
-/// force is filled. A button's name is the one the click-through check finds it by.
+/// force is filled. The one that finishes the job is orange. A button's name is the one the
+/// click-through check finds it by.
 ///
 /// It is drawn with the selection and takes its clicks from the same window, as a bar made of
 /// controls would have to be a window of its own, above the selection and out of its keyboard.
@@ -16,7 +17,8 @@ sealed class SelectionBar
     /// <summary>One part of the bar.</summary>
     public abstract record Part;
     /// <param name="Title">What it is called, and what the click-through check finds it by.</param>
-    public sealed record Choice(string Title, string Glyph, string Key, bool On, Action Click, SKColor? Tint = null, bool Enabled = true) : Part;
+    /// <param name="Main">The button that finishes the job, in solid orange.</param>
+    public sealed record Choice(string Title, string Glyph, string Key, bool On, Action Click, SKColor? Tint = null, bool Enabled = true, bool Main = false) : Part;
     public sealed record Separator : Part;
     /// <summary>Words in the bar: one line, or a heading with a quieter line under it.</summary>
     public sealed record Words(string Heading, string? Hint = null, double? Width = null) : Part;
@@ -45,8 +47,9 @@ sealed class SelectionBar
             [
                 new Words("Click or drag to add. Click again to remove."),
                 new Choice("Undo", "undo", "Backspace", false, () => state.Batch.Picks.Undo(), Enabled: count != 0),
-                new Choice(count == 0 ? "Back" : $"Save {count}", "check", count == 0 ? "" : "Enter", true,
-                    () => { if (count == 0) events.Collect(false); else events.FinishBatch(); }, Drawing.Orange),
+                count == 0
+                    ? new Choice("Back", "back", "", false, () => events.Collect(false))
+                    : new Choice($"Save {count}", "check", "Enter", false, () => events.FinishBatch(), Main: true),
                 new Separator(),
                 new Choice("Cancel", "xmark", "Esc", false, () => events.Done(null, [])),
             ];
@@ -88,7 +91,7 @@ sealed class SelectionBar
         var none = state.Marking?.Marks.Count == 0;
         parts.Add(new Separator());
         parts.Add(new Choice("Undo", "undo", "Backspace", false, undo, Enabled: !none));
-        parts.Add(new Choice("Copy", "check", "Ctrl+Enter", true, done));
+        parts.Add(new Choice("Copy", "check", "Ctrl+Enter", false, done, Main: true));
         parts.Add(new Choice("Cancel", "xmark", "Esc", false, cancel));
         return parts;
     }
@@ -213,17 +216,19 @@ sealed class SelectionBar
     {
         var lit = choice.Enabled && choice.Title == hovered;
         var back = choice.On ? 0.17 : lit ? (choice.Title == pressed ? 0.16 : 0.1) : 0;
-        if (back > 0)
+        if (choice.Main || back > 0)
         {
-            using var fill = Drawing.Fill(Drawing.White.Fade(back));
+            using var fill = Drawing.Fill(choice.Main
+                ? Drawing.Orange.Fade(lit ? (choice.Title == pressed ? 0.8 : 0.9) : 1)
+                : Drawing.White.Fade(back));
             canvas.DrawRoundRect(Drawing.R(rect), 12, 12, fill);
         }
         var opacity = choice.Enabled ? 1 : 0.35;
-        var ink = choice.On ? choice.Tint ?? Drawing.White : Drawing.White.Fade(0.85);
+        var ink = choice.On ? choice.Tint ?? Drawing.White : Drawing.White.Fade(choice.Main ? 1 : 0.85);
         var top = rect.MinY + (choice.Key.Length == 0 ? 7 : 0);
         Glyphs.Draw(canvas, choice.Glyph, rect.MidX, top + 15, 17, ink.Fade(ink.Alpha / 255.0 * opacity));
-        var title = Drawing.Font(12, choice.On ? SKFontStyleWeight.SemiBold : SKFontStyleWeight.Medium);
+        var title = Drawing.Font(12, choice.On || choice.Main ? SKFontStyleWeight.SemiBold : SKFontStyleWeight.Medium);
         Drawing.Text(canvas, choice.Title, rect.MidX, top + 38, title, Drawing.White.Fade(opacity), centered: true);
-        Drawing.Text(canvas, choice.Key, rect.MidX, top + 52, KeyFont, Drawing.White.Fade(0.72 * opacity), centered: true);
+        Drawing.Text(canvas, choice.Key, rect.MidX, top + 52, KeyFont, Drawing.White.Fade((choice.Main ? 0.85 : 0.72) * opacity), centered: true);
     }
 }

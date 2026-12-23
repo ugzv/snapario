@@ -254,21 +254,22 @@ if (!still) {
 }
 
 const copyButton = $("[data-copy]");
-const command = document.getElementById(copyButton.dataset.copy);
 const copyStatus = $("[data-copy-status]");
 if (navigator.clipboard) {
   let reset;
   copyButton.hidden = false;
   copyButton.addEventListener("click", async () => {
+    const command = $$(".command code").find((code) => code.offsetWidth);
+    const [keys, spoken] = command.matches(".on-win") ? ["Ctrl+C", "Control C"] : ["⌘C", "Command C"];
     let label = "Copied";
     try {
       await navigator.clipboard.writeText(command.textContent.trim());
     } catch {
-      label = "Press ⌘C";
+      label = `Press ${keys}`;
       getSelection().selectAllChildren(command);
     }
     copyButton.textContent = label;
-    copyStatus.textContent = label === "Copied" ? "Command copied" : "Select the command and press Command C";
+    copyStatus.textContent = label === "Copied" ? "Command copied" : `Select the command and press ${spoken}`;
     clearTimeout(reset);
     reset = setTimeout(() => {
       copyButton.textContent = "Copy";

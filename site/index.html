@@ -244,9 +244,10 @@
       </div>
     </div>
     <div class="command">
-      <span>Connect Claude Code<span class="on-mac"> on Mac</span></span>
-      <code id="mcp" class="on-mac">claude mcp add --scope user snapario -- <wbr>/Applications/<wbr>Snapario.app/<wbr>Contents/<wbr>MacOS/<wbr>Snapario mcp</code>
-      <button type="button" class="on-mac" data-copy="mcp" hidden>Copy</button>
+      <span>Connect Claude Code on <span class="on-mac">Mac</span><span class="on-win">Windows, in PowerShell</span></span>
+      <code class="on-win">claude mcp add --scope user snapario -- <wbr>"$env:LOCALAPPDATA\<wbr>Snapario\<wbr>current\<wbr>snapario-mcp.exe"</code>
+      <code class="on-mac">claude mcp add --scope user snapario -- <wbr>/Applications/<wbr>Snapario.app/<wbr>Contents/<wbr>MacOS/<wbr>Snapario mcp</code>
+      <button type="button" data-copy hidden>Copy</button>
       <span class="sr-only" role="status" data-copy-status></span>
       <p>On Mac or Windows, open <strong>Settings → Advanced → Coding agents</strong> and choose <strong>Copy Command</strong>. Run it once in a terminal to connect Claude Code.</p>
     </div>
