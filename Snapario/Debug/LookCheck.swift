@@ -276,8 +276,8 @@ extension SelfCheck {
                 long.pose(phase, showing: piece(share))
                 await shoot("long-strip-\(name)", CGSize(width: 148, height: 560)) { LongCaptureView(capture: long, height: 560) }
             }
-            for (name, itself, held, asking) in [("itself", true, false, false), ("held", true, true, false), ("asking", false, false, true)] {
-                long.pose(.growing, showing: piece(0.3), itself: itself, held: held, asking: asking)
+            for (name, itself, held, asking, offering) in [("itself", true, false, false, false), ("held", true, true, false, false), ("asking", false, false, true, false), ("offering", false, false, false, true)] {
+                long.pose(.growing, showing: piece(offering ? 1 : 0.3), itself: itself, held: held, asking: asking, offering: offering)
                 await shoot("long-strip-\(name)", CGSize(width: 148, height: 560)) { LongCaptureView(capture: long, height: 560) }
             }
             long.cancel()

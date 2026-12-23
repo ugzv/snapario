@@ -9,8 +9,6 @@ struct CaptureSettings: View {
     @AppStorage(Setting.snapEdges) private var snap = true
     @AppStorage(Setting.magnifier) private var magnifier = true
     @AppStorage(Setting.keepScrolling) private var keepScrolling = true
-    @AppStorage(Setting.autoScroll) private var autoScroll = true
-    @State private var mayScroll = AutoScroll.isAllowed
     @AppStorage(Setting.haptics) private var haptics = true
     @AppStorage(Setting.showCursor) private var cursor = true
     @AppStorage(Setting.recordingLimit) private var limit = Recorder.Limit.twoMinutes
@@ -94,19 +92,7 @@ struct CaptureSettings: View {
                 Text("Scroll on for a longer picture")
                 Text("Scroll right after a screenshot and it grows with the page. Press ↩ when it has it all.")
             }
-            Toggle(isOn: $autoScroll) {
-                Text("Scroll pages for me")
-                Text("With Scroll in the capture bar\(Shortcut.chosen(.captureLong).inBrackets), Snapario scrolls the page to its end.")
-            }
-            if autoScroll, !mayScroll {
-                LabeledContent {
-                    Button("Allow…", action: AutoScroll.askForAccess)
-                } label: {
-                    Text("Scrolling needs your OK")
-                    Text("macOS lists it under Accessibility. Until then, you scroll by hand.")
-                }
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in mayScroll = AutoScroll.isAllowed }
-            }
+            AutoScrollRow()
             Toggle(isOn: $haptics) {
                 Text("Trackpad feedback")
                 Text(reduceMotion ? "Paused while Reduce Motion is on." : "Feel a tap when something is found or taken, lands on the shelf, or is dropped into an app.")
@@ -127,6 +113,29 @@ struct CaptureSettings: View {
             Text("Video")
         } footer: {
             Text("Videos have no sound.")
+        }
+    }
+}
+
+/// Switches on scrolling pages by itself, which macOS has to allow. Off until someone wants it.
+struct AutoScrollRow: View {
+    @AppStorage(Setting.autoScroll) private var on = AutoScroll.isAllowed
+    @State private var allowed = AutoScroll.isAllowed
+
+    var body: some View {
+        Toggle(isOn: $on) {
+            Text("Scroll pages for me")
+            Text("Captures a whole page without you scrolling: press \(Shortcut.chosen(.captureLong)?.label ?? "Scroll in the capture bar") and click it.")
+        }
+        .onChange(of: on) { if on, !allowed { AutoScroll.askForAccess() } }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in allowed = AutoScroll.isAllowed }
+        if on, !allowed {
+            LabeledContent {
+                Button("Allow…", action: AutoScroll.askForAccess)
+            } label: {
+                Text("Waiting for your OK")
+                Text("Turn on Snapario under Accessibility in System Settings.")
+            }
         }
     }
 }

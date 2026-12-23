@@ -46,7 +46,7 @@ struct SelectionBar: View {
                 }
                 // In the place of the two buttons it does not go with, so nothing moves.
                 if state.scrollChosen {
-                    BarSteps(first: state.windowMode ? "Click a window" : "Click or drag", then: LongCapture.startsItself ? "Then it scrolls" : "Then scroll down", width: 136)
+                    BarSteps(first: state.windowMode ? "Click a window" : "Click or drag", then: AutoScroll.isReady ? "Then it scrolls" : "Then scroll down", width: 136)
                 } else if !state.recording {
                     Choice("Multiple", symbol: "square.stack", key: "⇧ click", on: false) { onCollect(true) }
                     Choice("Mark", symbol: "pencil.and.outline", key: "⌥", on: state.marksNext, action: onMark)

@@ -28,12 +28,30 @@ final class AutoScroll: NSObject {
     /// Marks the scrolling as Snapario's own, to tell it from the person's.
     private static let mark: Int64 = 0x534E4150
 
-    static func isOwn(_ event: NSEvent) -> Bool { event.cgEvent?.getIntegerValueField(.eventSourceUserData) == mark }
+    static func isOwn(_ event: CGEvent) -> Bool { event.getIntegerValueField(.eventSourceUserData) == mark }
+
+    /// Whether it was switched on. Nothing says it exists before that, but for `mayOffer`. macOS is
+    /// only ever asked for this, so having allowed it is a yes too.
+    static var isOn: Bool { UserDefaults.standard.object(forKey: Setting.autoScroll) as? Bool ?? isAllowed }
+    static var isReady: Bool { isOn && isAllowed }
+
+    /// Whether to offer it to someone who is scrolling a long page by hand: three times in all, and
+    /// never once it was switched off. One who switched it on and has yet to allow it is reminded.
+    static var mayOffer: Bool {
+        guard !isReady else { return false }
+        return isOn || UserDefaults.standard.object(forKey: Setting.autoScroll) == nil && UserDefaults.standard.integer(forKey: Setting.autoScrollOffers) < 3
+    }
+
+    static func offered() {
+        guard !Setting.isChecking, !isOn else { return }
+        UserDefaults.standard.set(UserDefaults.standard.integer(forKey: Setting.autoScrollOffers) + 1, forKey: Setting.autoScrollOffers)
+    }
 
     /// macOS lets an app scroll another one once it is on the Accessibility list.
     static var isAllowed: Bool {
         #if DEBUG
-        if pushForTesting != nil { return true }
+        // A check goes by what someone new would have.
+        if SelfCheck.isOn { return pushForTesting != nil }
         #endif
         return AXIsProcessTrusted()
     }
@@ -90,5 +108,51 @@ final class AutoScroll: NSObject {
         guard let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(-points), wheel2: 0, wheel3: 0) else { return }
         event.setIntegerValueField(.eventSourceUserData, value: Self.mark)
         event.post(tap: .cgSessionEventTap)
+    }
+}
+
+/// Holds back a flick that is too hard to follow, over the page while it is captured. It takes the
+/// same access as scrolling by itself.
+final class ScrollSlower {
+    private var brake: ScrollBrake
+    private let area: CGRect
+    private var tap: CFMachPort?
+    private var source: CFRunLoopSource?
+
+    /// Nil where macOS does not allow it.
+    init?(over area: CGRect) {
+        self.area = area
+        brake = ScrollBrake(height: area.height)
+        let me = Unmanaged.passUnretained(self).toOpaque()
+        tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: 1 << CGEventType.scrollWheel.rawValue, callback: { _, type, event, me in
+            // On the main run loop, as it was added there.
+            MainActor.assumeIsolated { Unmanaged<ScrollSlower>.fromOpaque(me!).takeUnretainedValue().see(event, type) }
+            return Unmanaged.passUnretained(event)
+        }, userInfo: me)
+        guard let tap else { return nil }
+        source = CFMachPortCreateRunLoopSource(nil, tap, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+    }
+
+    func stop() {
+        guard let tap else { return }
+        CGEvent.tapEnable(tap: tap, enable: false)
+        CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes)
+        CFMachPortInvalidate(tap)
+        (self.tap, source) = (nil, nil)
+    }
+
+    private func see(_ event: CGEvent, _ type: CGEventType) {
+        // macOS turns off one that was slow to answer.
+        if type == .tapDisabledByTimeout, let tap { return CGEvent.tapEnable(tap: tap, enable: true) }
+        guard type == .scrollWheel, area.contains(event.location), !AutoScroll.isOwn(event) else { return }
+        let points = event.getDoubleValueField(.scrollWheelEventPointDeltaAxis1)
+        let passed = brake.pass(points, at: ProcessInfo.processInfo.systemUptime)
+        guard abs(passed) < abs(points) else { return }
+        let lines = event.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
+        // Setting the lines sets the others too, so they come first.
+        event.setIntegerValueField(.scrollWheelEventDeltaAxis1, value: Int64(lines * passed / points))
+        event.setDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1, value: lines * passed / points)
+        event.setDoubleValueField(.scrollWheelEventPointDeltaAxis1, value: passed.rounded())
     }
 }

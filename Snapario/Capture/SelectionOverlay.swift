@@ -252,13 +252,13 @@ struct SelectionOverlay: View {
 
 /// What to do with the Scroll button on, from the pick to the finished picture.
 struct ScrollSteps: View {
-    var itself = LongCapture.startsItself
+    var itself = AutoScroll.isReady
 
     var body: some View {
         HStack(spacing: 12) {
             step(1, "Click a window", "or drag over just the page")
             next
-            step(2, itself ? "Snapario scrolls it" : "Scroll down", itself ? "keep the pointer on the page" : "or press Auto-scroll")
+            step(2, itself ? "Snapario scrolls it" : "Scroll down", itself ? "keep the pointer on the page" : "not too fast")
             next
             step(3, itself ? "Saved at the end" : "Press ↩", itself ? "↩ stops sooner" : "when it has it all")
         }

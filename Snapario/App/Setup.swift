@@ -42,7 +42,7 @@ extension AppDelegate {
 /// opens at login. Each choice applies at once.
 struct SetupView: View {
     /// Tall enough for all of it under the title bar, so nothing has to scroll.
-    static let size = CGSize(width: 540, height: 724)
+    static let size = CGSize(width: 540, height: 784)
     /// False when it opens later, because a capture found no screen access.
     let welcome: Bool
     /// True when Snapario runs from the disk image or Downloads.
@@ -85,6 +85,7 @@ struct SetupView: View {
                     Text("Click one to type other keys." + (tabs ? " While Snapario has them, they won’t switch browser tabs." : ""))
                 }
                 Section {
+                    AutoScrollRow()
                     LoginToggle()
                 } footer: {
                     Text("Your Mac’s screenshots and downloads join the shelf too, so macOS may ask about your Desktop and Downloads.\n\nSnapario counts how many Macs it runs on, without an ID. To leave yours out, go to Settings → Privacy.")

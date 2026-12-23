@@ -23,7 +23,7 @@ Tools/check.sh scroll                           # follows web pages while they s
 Tools/check.sh clicks                           # clicks through the app
 ```
 
-`Tools/check.sh` and its `look` and `scroll` modes show nothing and leave the mouse, the keyboard and the clipboard alone. `clicks` takes the screen and the keyboard for half a minute. Two `look` folders from before and after a change differ only where the change shows, and in clock times. With `SNAPARIO_SCROLL_PAGE=<address>`, `scroll` follows that page instead, and keeps the picture in the folder `SNAPARIO_LOOK` names; with `SNAPARIO_SCROLL_ITSELF=<folder>` too, Snapario scrolls that page by itself and keeps the picture there. With `SNAPARIO_LOOK_PICTURES=<folder>`, `look` also draws each of your own pictures on Adaptive and on Studio.
+`Tools/check.sh` and its `look` and `scroll` modes show nothing and leave the mouse, the keyboard and the clipboard alone. `clicks` takes the screen and the keyboard for half a minute. Two `look` folders from before and after a change differ only where the change shows, and in clock times. With `SNAPARIO_SCROLL_PAGE=<address>`, `scroll` follows that page instead, in flicks of `SNAPARIO_SCROLL_FLICK` points (1500 if not given), and keeps the picture in the folder `SNAPARIO_LOOK` names; with `SNAPARIO_SCROLL_ITSELF=<folder>` too, Snapario scrolls that page by itself and keeps the picture there. With `SNAPARIO_LOOK_PICTURES=<folder>`, `look` also draws each of your own pictures on Adaptive and on Studio.
 
 A debug build reads another shelf with `SNAPARIO_DATA=<folder>` and other projects with `SNAPARIO_PROJECTS=<folder>`. Add the `mcp` argument to get what an agent would be given.
 

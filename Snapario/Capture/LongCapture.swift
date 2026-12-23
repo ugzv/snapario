@@ -33,6 +33,8 @@ import SwiftUI
     private(set) var isHeld = false
     /// macOS is asking whether it may.
     private(set) var isAsking = false
+    /// The strip offers to scroll, to someone who has come a long way by hand.
+    private(set) var offersItself = false
     /// It tried, and the page did not go along.
     private(set) var cannotScroll = false
     /// The person asked for it, with the Scroll button or by having it scroll itself, so only they
@@ -64,11 +66,9 @@ import SwiftUI
     @ObservationIgnored private var grown = 0
     @ObservationIgnored private var place = 0
     @ObservationIgnored private var auto: AutoScroll?
+    @ObservationIgnored private var slower: ScrollSlower?
     @ObservationIgnored private var follows = false
     private var over = false
-
-    /// Whether what was asked for scrolls by itself.
-    static var startsItself: Bool { UserDefaults.standard.on(Setting.autoScroll) && AutoScroll.isAllowed }
 
     /// How long after a screenshot scrolling still belongs to it.
     private static let grace: TimeInterval = 2.5
@@ -142,7 +142,7 @@ import SwiftUI
 
     private func scrolled(_ event: NSEvent) {
         let pointer = NSEvent.mouseLocation.flippedOnMainScreen
-        guard !over, !AutoScroll.isOwn(event), area.contains(pointer), event.scrollingDeltaY != 0 else { return }
+        guard !over, event.cgEvent.map(AutoScroll.isOwn) != true, area.contains(pointer), event.scrollingDeltaY != 0 else { return }
         // The hand takes over.
         if scrollsItself, event.momentumPhase.isEmpty { stopScrolling() }
         // What still runs on from a flick before the screenshot asks for nothing.
@@ -161,7 +161,7 @@ import SwiftUI
             do {
                 try await reader.start(source)
                 follows = true
-                if wasAsked, Self.startsItself { scrollItself() }
+                if wasAsked, AutoScroll.isReady { scrollItself() }
             } catch {
                 Self.log.error("Could not follow the page: \(error.localizedDescription, privacy: .public)")
                 leaveOff()
@@ -184,6 +184,15 @@ import SwiftUI
         }
         let now = Date()
         if scrollsItself, !isHeld { scrolledAt = now }
+        // One frame that is not followed is often made good by the next.
+        if strip != nil, !scrollsItself, let lostAt, now.timeIntervalSince(lostAt) > 0.3, hint?.words.isLost != true {
+            hint?.leave()
+            hint = LongCaptureHint(in: area.flippedOnMainScreen, text: growsUp ? .tooFastUp : .tooFast)
+        }
+        if strip != nil, phase == .growing, !offersItself, !scrollsItself, CGFloat(grown) > area.height * scale * 3, AutoScroll.mayOffer {
+            offersItself = true
+            AutoScroll.offered()
+        }
         guard let scrolledAt = scrolledAt ?? (wasAsked ? began : nil) else {
             if now.timeIntervalSince(began) > Self.grace { return cancel() }
             if hint == nil, now.timeIntervalSince(began) > 0.4, Self.hintsLeft > 0 {
@@ -227,7 +236,7 @@ import SwiftUI
         (grown, place, growsUp) = (update.grown, update.place, update.growsUp)
         if phase == .waiting, grown == 0 { return }
         // Scrolling by itself starts before there was time to read it.
-        if !scrollsItself || Date().timeIntervalSince(began) > 3.5 {
+        if update.progress != .lost, !scrollsItself || Date().timeIntervalSince(began) > 3.5 {
             hint?.leave()
             hint = nil
         }
@@ -253,7 +262,8 @@ import SwiftUI
         outline = PlaceOutline(around: place, line: RoundedRectangle(cornerRadius: 6).strokeBorder(Brand.orange, lineWidth: 2.5))
         takeKeys()
         strip = LongCaptureStrip(beside: place, capture: self)
-        if wasAsked { hint = LongCaptureHint(in: place, text: Self.startsItself ? .scrollsItself : .scrollNow) }
+        if AutoScroll.isReady { slower = ScrollSlower(over: area) }
+        if wasAsked { hint = LongCaptureHint(in: place, text: AutoScroll.isReady ? .scrollsItself : .scrollNow) }
     }
 
     // MARK: Scrolling by itself
@@ -262,7 +272,13 @@ import SwiftUI
     func toggleScrolling() {
         wasAsked = true
         if scrollsItself { return stopScrolling() }
-        if isAsking { return goOn(itself: false) }
+        if isAsking {
+            // By hand after all, which is an answer to the offer as well.
+            if !AutoScroll.isAllowed { UserDefaults.standard.set(false, forKey: Setting.autoScroll) }
+            return goOn(itself: false)
+        }
+        offersItself = false
+        UserDefaults.standard.set(true, forKey: Setting.autoScroll)
         guard !AutoScroll.isAllowed else { return scrollItself() }
         // The page is covered while macOS asks, which is not for the picture, and the keys are
         // needed there.
@@ -290,7 +306,8 @@ import SwiftUI
         guard !over, follows, !scrollsItself, phase != .saving, phase != .full,
               let screen = NSScreen.screens.first(where: { $0.frame.intersects(area.flippedOnMainScreen) }) ?? NSScreen.main else { return }
         (scrollsItself, cannotScroll) = (true, false)
-        if !isOnPage(CGEvent(source: nil)?.location ?? .zero), !isChecking {
+        if slower == nil, strip != nil { slower = ScrollSlower(over: area) }
+        if !isOnPage(CGEvent(source: nil)?.location ?? .zero), !Setting.isChecking {
             // Only what is under the pointer scrolls, and it was just on the strip's button.
             CGWarpMouseCursorPosition(pageSpot)
         }
@@ -308,14 +325,6 @@ import SwiftUI
     private func stopScrolling() {
         auto?.stop()
         (auto, scrollsItself, isHeld) = (nil, false, false)
-    }
-
-    private var isChecking: Bool {
-        #if DEBUG
-        SelfCheck.isOn
-        #else
-        false
-        #endif
     }
 
     /// Whether scrolling at `point` reaches the page, and not the strip or the shelf over it.
@@ -350,9 +359,9 @@ import SwiftUI
     }
 
     /// Stands still at one moment, for a picture of the strip.
-    func pose(_ phase: Phase, showing preview: CGImage, itself: Bool = false, held: Bool = false, asking: Bool = false) {
+    func pose(_ phase: Phase, showing preview: CGImage, itself: Bool = false, held: Bool = false, asking: Bool = false, offering: Bool = false) {
         watch?.cancel()
-        (self.phase, self.preview, scrollsItself, isHeld, isAsking) = (phase, preview, itself, held, asking)
+        (self.phase, self.preview, scrollsItself, isHeld, isAsking, offersItself) = (phase, preview, itself, held, asking, offering)
     }
     #endif
 
@@ -405,6 +414,8 @@ import SwiftUI
         outline?.orderOut(nil)
         strip?.leave()
         reader?.stop()
+        slower?.stop()
+        slower = nil
         (reader, hint, outline, strip) = (nil, nil, nil, nil)
     }
 }

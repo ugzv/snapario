@@ -42,8 +42,8 @@ final class LongCaptureStrip: NSPanel {
     /// Where the small picture is, in global top-left-origin points, for the finished one to
     /// lift off from.
     var picturePlace: CGRect {
-        let size = LongCaptureView.pictureSize(of: capture.preview, in: frame.height)
-        return CGRect(x: frame.midX - size.width / 2, y: frame.maxY - LongCaptureView.top - size.height, width: size.width, height: size.height).flippedOnMainScreen
+        let size = LongCaptureView.pictureSize(for: capture, in: frame.height)
+        return CGRect(x: frame.midX - size.width / 2, y: frame.maxY - LongCaptureView.top(for: capture) - size.height, width: size.width, height: size.height).flippedOnMainScreen
     }
 
     func leave() {
@@ -57,19 +57,21 @@ struct LongCaptureView: View {
     let capture: LongCapture
     let height: CGFloat
 
-    /// What is above the picture: the window's margin, and two rows of buttons.
-    static let top: CGFloat = 12 + 8 + 34 + 6 + 28 + 8
+    /// What is above the picture: the window's margin, and one row of buttons or two.
+    static func top(for capture: LongCapture) -> CGFloat { 12 + 8 + 34 + 8 + (hasScrollButton(capture) ? 6 + 28 : 0) }
+    /// Only for those who switched it on.
+    private static func hasScrollButton(_ capture: LongCapture) -> Bool { capture.scrollsItself || capture.isAsking || AutoScroll.isReady }
     private static let across: CGFloat = 100
     /// The margin, and the line of text under the picture.
     private static let bottom: CGFloat = 12 + 8 + 38
 
-    static func pictureSize(of image: CGImage?, in height: CGFloat) -> CGSize {
-        guard let image else { return CGSize(width: across, height: 40) }
-        return CGSize(width: across, height: min(across * CGFloat(image.height) / CGFloat(image.width), height - top - bottom))
+    static func pictureSize(for capture: LongCapture, in height: CGFloat) -> CGSize {
+        guard let image = capture.preview else { return CGSize(width: across, height: 40) }
+        return CGSize(width: across, height: min(across * CGFloat(image.height) / CGFloat(image.width), height - top(for: capture) - bottom - (capture.offersItself ? 36 : 0)))
     }
 
     var body: some View {
-        let size = Self.pictureSize(of: capture.preview, in: height)
+        let size = Self.pictureSize(for: capture, in: height)
         VStack(spacing: 8) {
             VStack(spacing: 6) {
                 HStack(spacing: 4) {
@@ -101,7 +103,7 @@ struct LongCaptureView: View {
                     .checkpoint("longCancel")
                 }
                 .frame(width: 108, height: 34)
-                scrollButton
+                if Self.hasScrollButton(capture) { scrollButton }
             }
             .opacity(capture.phase == .saving ? 0 : 1)
             .overlay { if capture.phase == .saving { ProgressView().controlSize(.small) } }
@@ -128,6 +130,7 @@ struct LongCaptureView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(width: 108)
             }
+            if capture.offersItself, !Self.hasScrollButton(capture), capture.phase != .saving { scrollButton }
         }
         .padding(8)
         .background(.black.opacity(0.6), in: .rect(cornerRadius: 18))
@@ -143,7 +146,7 @@ struct LongCaptureView: View {
     private var scrollButton: some View {
         let on = capture.scrollsItself
         return Button { capture.toggleScrolling() } label: {
-            Label(on ? "Pause" : capture.isAsking ? "By hand" : "Auto-scroll", systemImage: on ? "pause.fill" : capture.isAsking ? "hand.point.up.left" : "play.fill")
+            Label(on ? "Pause" : capture.isAsking ? "By hand" : capture.offersItself ? "Scroll for me" : "Auto-scroll", systemImage: on ? "pause.fill" : capture.isAsking ? "hand.point.up.left" : "play.fill")
                 .labelStyle(TightLabel())
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.white)
@@ -166,7 +169,7 @@ struct LongCaptureView: View {
         return switch capture.phase {
         case .waiting: "Scroll down the page."
         case .growing: capture.takesKeys ? "Keep scrolling, then press ↩." : "Keep scrolling, then click Done."
-        case .lost: "Too fast to follow. Scroll back a little."
+        case .lost: "Too fast to follow. Scroll back \(capture.growsUp ? "down" : "up") a little."
         case .full: "One picture can’t get longer. \(capture.takesKeys ? "Press ↩" : "Click Done") to save it."
         case .saving: "Putting it together…"
         }
@@ -186,7 +189,10 @@ private struct TightLabel: LabelStyle {
 /// Says over the page that scrolling makes the picture longer: after the first few screenshots,
 /// and each time a scrolling one was asked for. It takes no clicks.
 final class LongCaptureHint: NSWindow {
+    let words: LongCaptureHintView.Words
+
     init(in area: CGRect, text: LongCaptureHintView.Words = .canScroll) {
+        words = text
         super.init(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
         makeOverlay()
         ignoresMouseEvents = true
@@ -212,13 +218,17 @@ struct LongCaptureHintView: View {
         case canScroll = "Scroll on for a longer picture"
         case scrollNow = "Now scroll down the page"
         case scrollsItself = "Scrolling for you. Press ↩ to stop."
+        case tooFast = "Too fast. Scroll back up a little."
+        case tooFastUp = "Too fast. Scroll back down a little."
+
+        var isLost: Bool { self == .tooFast || self == .tooFastUp }
     }
 
     var words = Words.canScroll
 
     var body: some View {
-        Label(words.rawValue, systemImage: "arrow.down")
-            .symbolEffect(.wiggle.down, options: .repeat(.periodic(delay: 1.2)), isActive: words != .canScroll && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        Label(words.rawValue, systemImage: words == .tooFast ? "arrow.up" : "arrow.down")
+            .symbolEffect(words == .tooFast ? WiggleSymbolEffect.wiggle.up : .wiggle.down, options: .repeat(.periodic(delay: 1.2)), isActive: words != .canScroll && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
             .font(.callout.weight(.medium))
             .foregroundStyle(.white)
             .padding(.horizontal, 14)

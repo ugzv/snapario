@@ -6,13 +6,13 @@ import WebKit
 
 /// Scrolls a made-up web page in a window under the desktop picture, where nobody sees it, and
 /// checks that following it gives the whole page. `SNAPARIO_LOOK` is a folder to keep the pictures in.
-/// With `SNAPARIO_SCROLL_PAGE=<address>` it scrolls that page instead, in stops and starts as a
+/// With `SNAPARIO_SCROLL_PAGE=<address>` it scrolls that page instead, in flicks as a
 /// hand does, for you to look at what comes of it.
 extension SelfCheck {
     func checkScrolling() async {
         if let address = ProcessInfo.processInfo.environment["SNAPARIO_SCROLL_PAGE"].flatMap(URL.init(string:)) {
             guard ProcessInfo.processInfo.environment["SNAPARIO_SCROLL_ITSELF"] == nil else { return await scrollsItselfToTheEnd(of: address) }
-            return await followsPage("own", at: address, through: "const p = t / 7, n = 6, i = Math.floor(Math.min(p, 0.9999) * n), f = Math.min(1, (p * n - i) * 1.6); return p >= 1 ? 1e6 : (i + f * f * (3 - 2 * f)) / n * Math.min(end, 9000)", size: CGSize(width: 1728, height: 1040), seconds: 7.5)
+            return await followsPage("own", at: address, through: Self.flicks, size: CGSize(width: 1728, height: 1040), seconds: 7.5)
         }
         await followsPage("page", Self.page(sidebar: false), through: Self.down)
         await followsPage("sidebar", Self.page(sidebar: true), through: Self.down)
@@ -46,7 +46,9 @@ extension SelfCheck {
             if long?.phase == .full { (isFull, _) = (true, long?.done()) }
         }
         long?.cancel()
-        expect(CGFloat(tall - shot.image.height) / shot.scale == end || isFull, "it scrolls to \(isFull ? "the longest a picture gets" : "the end") by itself: \(CGFloat(tall - shot.image.height) / shot.scale) of \(end) points in \(String(format: "%.1f", Date().timeIntervalSince(began))) s")
+        // A real page gets longer or shorter as it loads, so there it counts that its end was reached.
+        let left = (try? await web.evaluateJavaScript("document.documentElement.scrollHeight - innerHeight - scrollY")) as? Double ?? 0
+        expect(CGFloat(tall - shot.image.height) / shot.scale == end || address != nil && left < 2 || isFull, "it scrolls to \(isFull ? "the longest a picture gets" : "the end") by itself: \(CGFloat(tall - shot.image.height) / shot.scale) of \(end) points in \(String(format: "%.1f", Date().timeIntervalSince(began))) s, \(left) short of the end")
     }
 
     /// A scrolling screenshot that was asked for: nothing is on the shelf before its end, and only
@@ -118,6 +120,13 @@ extension SelfCheck {
         }
     }
 
+    /// As a hand scrolls: a flick a second, fast at first and running out. `SNAPARIO_SCROLL_FLICK`
+    /// says how far each goes, 1500 points if not. 6000 is as hard as a hand can.
+    private static var flicks: String {
+        let far = ProcessInfo.processInfo.environment["SNAPARIO_SCROLL_FLICK"] ?? "1500"
+        return "const i = Math.floor(t), f = (1 - Math.exp(-(t - i) / 0.2)) / (1 - Math.exp(-5)); return Math.min(end, 9000, (Math.min(i, 7) + (i < 7 ? f : 0)) * \(far))"
+    }
+
     /// How the page is scrolled, as a function of the seconds gone by.
     private static let down = "return Math.min(1, t / 2.6) ** 1.6 * 4200 - (t > 1.2 && t < 1.5 ? 180 * Math.sin((t - 1.2) / 0.3 * Math.PI) : 0)"
     private static let up = "return 6000 - Math.min(1, t / 2.4) ** 1.5 * 3000"
@@ -128,7 +137,10 @@ extension SelfCheck {
         window.isReleasedWhenClosed = false
         window.level = NSWindow.Level(Int(CGWindowLevelForKey(.desktopWindow)) - 1)
         window.ignoresMouseEvents = true
-        let web = WKWebView(frame: NSRect(origin: .zero, size: size))
+        // News pages play video, which nobody asked to hear.
+        let config = WKWebViewConfiguration()
+        config.mediaTypesRequiringUserActionForPlayback = .all
+        let web = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: config)
         // A window nobody sees is not drawn otherwise.
         let draws = NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")
         if web.responds(to: draws) { typealias Set = @convention(c) (NSObject, Selector, Bool) -> Void
@@ -136,11 +148,19 @@ extension SelfCheck {
         window.contentView = web
         window.orderFrontRegardless()
         if let address { web.load(URLRequest(url: address)) } else { web.loadHTMLString(html, baseURL: nil) }
-        await pause(address == nil ? 1.2 : 4)
+        await pause(address == nil ? 1.2 : 6)
+        // A cookie question lies over the page and holds it still. You would have answered it.
+        if address != nil { _ = try? await web.evaluateJavaScript(Self.withoutQuestions) }
         _ = try? await web.evaluateJavaScript(start + "; 0")
         await pause(1)
         return (window, web)
     }
+
+    private static let withoutQuestions = """
+        for (const e of document.querySelectorAll('body *')) { const s = getComputedStyle(e), r = e.getBoundingClientRect();
+        if (s.position === 'fixed' && r.height > innerHeight * 0.1 && /cookie|piškot|consent|soglas/i.test(e.innerHTML + e.id + e.className)) e.remove() }
+        for (const e of [document.documentElement, document.body]) { e.style.setProperty('overflow', 'visible', 'important'); e.style.setProperty('position', 'static', 'important') } 0
+        """
 
     private func followsPage(_ name: String, _ html: String = "", at address: URL? = nil, through path: String, size: CGSize = CGSize(width: 820, height: 640), seconds: Double = 3) async {
         guard let (window, web) = await open(html, address: address, at: "end = document.documentElement.scrollHeight - innerHeight; path = t => { \(path) }; scrollTo(0, path(0))", size: size) else { return }

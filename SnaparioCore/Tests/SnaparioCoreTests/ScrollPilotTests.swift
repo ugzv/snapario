@@ -43,6 +43,20 @@ private struct Page {
 }
 
 struct ScrollPilotTests {
+    // Prevents: one hard flick losing the page, and everyday scrolling feeling held back.
+    @Test func onlyAHardFlickIsSlowed() {
+        func most(_ speed: Double) -> (frame: Double, all: Double) {
+            var brake = ScrollBrake(height: 1000), frames: [Double] = []
+            for tick in 0..<60 {
+                // Two events a frame, as a trackpad sends them.
+                frames.append((0..<2).reduce(0) { $0 + abs(brake.pass(-speed / 120, at: Double(tick) / 60 + Double($1) / 120)) })
+            }
+            return (frames.max()!, frames.reduce(0, +))
+        }
+        #expect(abs(most(7000).all - 7000) < 1)
+        #expect(most(40_000).frame <= 310 && most(40_000).all > 8000)
+    }
+
     @Test func goesToTheEndAndStops() {
         var page = Page()
         let (end, seconds) = page.run()

@@ -1,5 +1,28 @@
 import Foundation
 
+/// Takes the edge off a hard flick, which would jump past what can be followed. Scrolling at an
+/// everyday speed goes through as it is.
+public struct ScrollBrake: Sendable {
+    /// Points a second: about a seventh of what is in sight with each frame.
+    private let most: Double
+    private var left: Double
+    private var before: TimeInterval?
+
+    public init(height: Double) {
+        most = height * 9
+        left = most / 60
+    }
+
+    /// How much of a move of `distance` points may go through now.
+    public mutating func pass(_ distance: Double, at time: TimeInterval) -> Double {
+        left = min(most / 60, left + most * max(0, time - (before ?? time)))
+        before = time
+        let passed = min(abs(distance), left)
+        left -= passed
+        return distance < 0 ? -passed : passed
+    }
+}
+
 /// Decides how to scroll a page to its end for someone: how far to push it next, when to wait and
 /// when it is over. It only ever goes by what the page was seen to do, so it works for an app
 /// that scrolls slowly, loads more as it goes, or takes scrolling the other way round.
