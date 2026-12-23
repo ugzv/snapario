@@ -213,10 +213,13 @@ public sealed partial class ShelfStore
         rules = [.. saved.Rules];
         StartupNotice = saved.Notice;
         sites = this.disk.Sites();
-        var again = DropOutdatedFinds();
         Purge();
-        foreach (var (id, wasHidden) in again) SearchForPrivate(id, PrivacyLevel.Details, wasHidden);
-        RecoverRecordings();
+        // Without its list a recording would come back without its app, and so without its rules.
+        if (!saved.IsBlind)
+        {
+            SearchOutdated();
+            RecoverRecordings();
+        }
         // A check that was cut off by quitting is made again.
         foreach (var item in items.Where(i => i.AwaitingCheck == true).ToArray()) Release(item.Id, copy: false);
         // Exports are remade from the items, so stale ones never pile up.
@@ -239,27 +242,23 @@ public sealed partial class ShelfStore
 
     /// <summary>
     /// Pictures searched under older rules are searched again when their details are next asked
-    /// for, so they gain what the newer rules find. Returns those to search right away, each
-    /// with whether its details were hidden.
+    /// for, so they gain what the newer rules find. Those with finds on file are searched right
+    /// away, since what older rules found may be the wrong size, or the wrong person's photo.
+    /// The old finds, and their covers, stay until that search has succeeded.
     /// </summary>
-    Dictionary<Guid, bool> DropOutdatedFinds()
+    void SearchOutdated()
     {
-        var again = new Dictionary<Guid, bool>();
-        if (settings.GetInt(SettingKeys.PrivateSearchRules) >= SearchRules) return again;
-        var copy = Cloned();
-        for (var index = 0; index < copy.Length; index++)
+        if (settings.GetInt(SettingKeys.PrivateSearchRules) < SearchRules)
         {
-            copy[index].Searched &= ~PrivacyLevel.Details;
-            // What older rules found may be the wrong size, or the wrong person's photo.
-            // It is dropped and looked for again right away, and hidden again if it was.
-            if ((copy[index].Hidden ?? []).At(PrivacyLevel.Details, onlyFound: true).Length == 0) continue;
-            again[copy[index].Id] = copy[index].PrivacyStep(null, onlyFound: true) == ShelfItem.PrivacySteps.Show;
-            copy[index].Hidden = copy[index].Hidden!.Where(a => !(a.WasFound && a.Level == PrivacyLevel.Details)).ToArray();
+            var copy = Cloned();
+            for (var index = 0; index < copy.Length; index++) copy[index].Searched &= ~PrivacyLevel.Details;
+            items = copy;
+            settings.SetInt(SettingKeys.PrivateSearchRules, SearchRules);
+            Save();
         }
-        items = copy;
-        settings.SetInt(SettingKeys.PrivateSearchRules, SearchRules);
-        Save();
-        return again;
+        // Also those whose search failed or was cut off by quitting.
+        foreach (var item in items.Where(i => (i.Hidden ?? []).At(PrivacyLevel.Details, onlyFound: true).Length != 0).ToArray())
+            SearchForPrivate(item.Id);
     }
 
     public ShelfItem? Item(Guid id)
@@ -277,20 +276,38 @@ public sealed partial class ShelfStore
     public void Add(ShelfItem item)
     {
         if (items.Any(i => PathText.Same(i.Url, item.Url))) return;
-        var twin = Array.FindIndex(items, i => Grouper.IsSameCapture(i, item));
-        if (twin >= 0)
+        if (items.Any(i => Grouper.MayBeSameCapture(i, item))) ui.Track(AddUnlessTwin(item));
+        else Insert(item);
+    }
+
+    /// <summary>Adds an item that may be a capture already here, once their pixels have been compared.</summary>
+    async Task AddUnlessTwin(ShelfItem item)
+    {
+        var compared = new HashSet<Guid>();
+        // Another one may arrive during a comparison, so the shelf is asked again each time.
+        while (items.Where(i => !compared.Contains(i.Id) && Grouper.MayBeSameCapture(i, item)).Take(1).ToArray() is [var twin])
         {
+            compared.Add(twin.Id);
+            // False also when one cannot be opened, so that both are kept.
+            var same = await Task.Run(() => Upright.Image(twin.Url) is { } first && Upright.Image(item.Url) is { } second && first.LooksSame(second))
+                .ConfigureAwait(false);
+            await ui.Switch();
+            if (!same || Item(twin.Id) is null) continue;
             // The same capture arrived as a clipboard copy and a saved file: keep the saved file.
             if (item.Source == ShelfItem.Sources.Clipboard)
             {
                 DeleteOwnedFile(item);
                 return;
             }
-            var replaced = items[twin];
-            items = items.Where((_, i) => i != twin).ToArray();
-            selected = selected.Where(s => s != replaced.Id).ToList();
-            DeleteOwnedFile(replaced);
+            items = items.Where(i => i.Id != twin.Id).ToArray();
+            selected = selected.Where(s => s != twin.Id).ToList();
+            DeleteOwnedFile(twin);
         }
+        Insert(item);
+    }
+
+    void Insert(ShelfItem item)
+    {
         DismissTask();
         item.FileName = FileNameFor(item);
         items = [.. items, item];
@@ -389,7 +406,13 @@ public sealed partial class ShelfStore
         rules = rules.Setting(level, on, source, named);
         disk.Save(rules);
         Touch();
-        if (!on || applyingTo is not Guid id || Item(id) is not ShelfItem item) return;
+        if (!on)
+        {
+            // What the rule held back is checked against what is left of it.
+            foreach (var held in items.Where(i => i.AwaitingCheck == true).ToArray()) Release(held.Id, copy: false);
+            return;
+        }
+        if (applyingTo is not Guid id || Item(id) is not ShelfItem item) return;
         Update(id, (ref ShelfItem i) => i.Guarded = true);
         if (item.PrivacyStep(level) != ShelfItem.PrivacySteps.Show) TogglePrivateDetails(id, level);
     }

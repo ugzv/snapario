@@ -86,22 +86,26 @@ enum AgentServer {
     /// Keep the text response for older clients. Both responses point at the same
     /// clean picture, with covers and numbered notes baked in.
     private static func shelf(sets count: Int, find: String) -> (text: String, items: [[String: Any]]) {
-        let items = ShelfDisk.items().filter { FileManager.default.fileExists(atPath: $0.url.path) }
+        guard let saved = ShelfDisk.items() else { return ("Snapario couldn’t read the shelf. Try again.", []) }
+        let items = saved.filter { FileManager.default.fileExists(atPath: $0.url.path) }
         clearPictures(keeping: Set(items.map(\.id)))
         let sets = Grouper.sets(from: items).matching(find).suffix(count).reversed()
         guard !sets.isEmpty else { return (find.isEmpty ? "The shelf is empty." : "Nothing on the shelf matches \u{201C}\(find)\u{201D}.", []) }
 
         var entries: [[String: Any]] = []
+        var given: [UUID] = []
         let options = Annotator.Options.agent
+        // Without all the rules, nobody can say which recordings they withhold.
         let rules = ShelfDisk.rules()
         let text = sets.enumerated().map { index, set in
             let age = set.newest.formatted(.relative(presentation: .named))
             let heading = "Set \(index + 1): \(set.items.count) item\(set.items.count == 1 ? "" : "s"), newest \(age)"
             let shared = set.items.filter { item in
-                !rules.withholds(item, isBrowser: Browser.isOne(item.sourceBundleID))
+                rules.map { !$0.withholds(item, isBrowser: Browser.isOne(item.sourceBundleID)) } ?? (item.kind != .video)
             }
             let kept = set.items.count - shared.count
-            let note = kept == 0 ? "" : "\n\(kept) recording\(kept == 1 ? "" : "s") withheld by privacy rules. Snapario can’t hide details in video."
+            let reason = rules == nil ? "because Snapario couldn’t read the privacy rules." : "by privacy rules. Snapario can’t hide details in video."
+            let note = kept == 0 ? "" : "\n\(kept) recording\(kept == 1 ? "" : "s") withheld \(reason)"
             return heading + note + "\n" + ShelfStore.details(for: shared, frames: { frames(of: $0) }) { item in
                 let target = folder.appendingPathComponent(item.id.uuidString, isDirectory: true)
                 try? FileManager.default.removeItem(at: target)
@@ -120,11 +124,12 @@ enum AgentServer {
                     return note
                 }
                 entries.append(entry)
+                given.append(item.id)
                 return file
             }
         }.joined(separator: "\n\n")
 
-        let ids = sets.flatMap { $0.items.map(\.id.uuidString) }.joined(separator: ",")
+        let ids = given.map(\.uuidString).joined(separator: ",")
         DistributedNotificationCenter.default().postNotificationName(fetched, object: ids, userInfo: nil, deliverImmediately: true)
         return (text, entries)
     }

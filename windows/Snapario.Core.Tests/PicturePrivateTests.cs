@@ -141,8 +141,27 @@ public class PicturePrivateTests : IDisposable
         Assert.Equal("Person 1", person.StandIn);
         Assert.InRange(person.X * 600, 299, 301);
         // Without a model, a name in running text is not found.
-        Namer.Model = null;
+        (Namer.Model, PrivateDetails.Faces) = (null, new SkinFinder());
         Assert.DoesNotContain((await PrivateDetails.Find(PrivacyLevel.People, path))!, a => a.Person == true);
+    }
+
+    /// Prevents: a picture nobody could check for names, or could not read, being called clean and let out.
+    [Fact]
+    public async Task ASearchThatCannotBeMadeIsNotOneThatFoundNothing()
+    {
+        var path = Page(new Rect(40, 100, 80, 20));
+        Reading.Reader = new Reader(new TextLine([Word("Hello", 40, 100, 80)]));
+        (Namer.Model, PrivateDetails.Faces) = (null, null);
+        Assert.Null(await PrivateDetails.Find(PrivacyLevel.People, path));
+        Assert.Null(await PrivateDetails.Find(PrivacyLevel.Details | PrivacyLevel.People, path));
+        Assert.Empty((await PrivateDetails.Find(PrivacyLevel.Details, path))!);
+        Reading.Reader = new FailingReader();
+        Assert.Null(await PrivateDetails.Find(PrivacyLevel.Details, path));
+    }
+
+    sealed class FailingReader : ITextReader
+    {
+        public IReadOnlyList<TextLine> Read(PixelImage image) => throw new InvalidOperationException();
     }
 
     [Fact]

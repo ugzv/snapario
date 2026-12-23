@@ -36,6 +36,16 @@ public extension CGImage {
         return drawn ? pixels : nil
     }
 
+    /// True when both show the same, pixel for pixel. A copy that went through the clipboard can
+    /// be off by a rounding of its colours, which does not count.
+    func looksSame(as other: CGImage) -> Bool {
+        let space = CGColorSpace(name: CGColorSpace.sRGB)
+        guard width == other.width, height == other.height,
+              let mine = rgbaBytes(width: width, height: height, space: space),
+              let theirs = other.rgbaBytes(width: width, height: height, space: space) else { return false }
+        return mine == theirs || zip(mine, theirs).allSatisfy { max($0, $1) - min($0, $1) <= 3 }
+    }
+
     /// A smaller or larger copy, scaled smoothly.
     func scaled(by scale: CGFloat) -> CGImage? {
         let size = CGSize(width: (CGFloat(width) * scale).rounded(), height: (CGFloat(height) * scale).rounded())

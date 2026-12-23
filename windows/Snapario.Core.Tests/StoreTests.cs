@@ -25,7 +25,7 @@ public class StoreTests
         var item = f.Add(store, "kept", tweak: (ref ShelfItem i) => i.Frame = new CaptureFrame(CaptureFrame.Backgrounds.Studio) { Footer = false });
         await store.Idle();
         // The list is on disk as the next launch, and the agent server, read it.
-        Assert.Equal(item.Frame, f.Disk.Items().Single().Frame);
+        Assert.Equal(item.Frame, f.Disk.Items()!.Single().Frame);
         var reopened = f.Open();
         Assert.Equal(item.Id, reopened.Items.Single().Id);
         Assert.Equal(item.Frame, reopened.Items.Single().Frame);
@@ -47,6 +47,35 @@ public class StoreTests
         Assert.Single(Directory.GetFiles(f.Disk.Folder, "items (unreadable *).json"));
     });
 
+    /// Prevents: a list another program holds for a moment being taken for an empty one and written over.
+    [Fact]
+    public Task AShelfListThatCannotBeOpenedIsNeverWrittenOver() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        f.Add(store, "kept");
+        await store.Idle();
+        var file = Path.Combine(f.Disk.Folder, "items.json");
+        var before = File.ReadAllText(file);
+        // Known only from the list, so without the list nobody can say what it shows.
+        File.WriteAllText(Path.Combine(f.Disk.Captures, "Recording.mp4"), "video");
+        f.Recordings.Known["Recording.mp4"] = (new Size(10, 10), 1);
+        ShelfStore blind;
+        using (File.Open(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            blind = f.Open();
+            await blind.Idle();
+            Assert.Empty(blind.Items);
+            Assert.NotNull(blind.StartupNotice);
+            f.Add(blind, "while locked");
+            await blind.Idle();
+        }
+        f.Add(blind, "later");
+        await blind.Idle();
+        Assert.Contains(before, Directory.GetFiles(f.Disk.Folder, "items*.json").Select(File.ReadAllText));
+        // Once the old list is out of the way, what is on the shelf now is saved.
+        Assert.Equal(new[] { "while locked", "later" }, f.Open().Items.Select(i => i.Title));
+    });
+
     [Fact]
     public Task AFilePutOnTheShelfAgainByAnotherRouteKeepsTheSavedOne() => StoreFixture.Run(async f =>
     {
@@ -62,9 +91,51 @@ public class StoreTests
         // And the other way round: the saved file replaces the clipboard copy.
         var older = f.Add(store, "early", ShelfItem.Sources.Clipboard, now.AddMinutes(5), tweak: (ref ShelfItem i) => (i.PixelWidth, i.PixelHeight) = (12, 12));
         var replacing = f.Add(store, "late", ShelfItem.Sources.ScreenshotFolder, now.AddMinutes(5).AddSeconds(2), tweak: (ref ShelfItem i) => (i.PixelWidth, i.PixelHeight) = (12, 12));
+        await store.Idle();
         Assert.DoesNotContain(store.Items, i => i.Id == older.Id);
         Assert.Contains(store.Items, i => i.Id == replacing.Id);
         Assert.False(File.Exists(older.Url));
+    });
+
+    /// Prevents: the first of two full-screen screenshots taken in a row being deleted for good.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task TwoDifferentScreenshotsOfOneSizeAreBothKept(bool copiedFirst) => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        ShelfItem Arrive(string name, ShelfItem.Sources source, SkiaSharp.SKColor color)
+        {
+            var item = new ShelfItem(f.Picture(name, color: color), ShelfItem.Kinds.Image, source, DateTimeOffset.Now, pixelWidth: 64, pixelHeight: 40, ownsFile: true);
+            store.Add(item);
+            return item;
+        }
+        var sources = new[] { ShelfItem.Sources.Clipboard, ShelfItem.Sources.ScreenshotFolder };
+        if (!copiedFirst) Array.Reverse(sources);
+        var first = Arrive("first", sources[0], SkiaSharp.SKColors.Red);
+        var second = Arrive("second", sources[1], SkiaSharp.SKColors.Blue);
+        await store.Idle();
+        Assert.Equal(new[] { first.Id, second.Id }, store.Items.Select(i => i.Id));
+        Assert.True(File.Exists(first.Url) && File.Exists(second.Url));
+        // The real twin of the second one is still told apart from the first.
+        var twin = Arrive("twin", sources[0], SkiaSharp.SKColors.Blue);
+        await store.Idle();
+        Assert.Equal(2, store.Items.Count);
+        Assert.Equal(!copiedFirst, File.Exists(twin.Url));
+    });
+
+    /// Prevents: a picture that cannot be opened being taken for another one and deleted.
+    [Fact]
+    public Task APictureThatCannotBeComparedIsKept() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var copied = f.Add(store, "copied", ShelfItem.Sources.Clipboard);
+        var broken = Path.Combine(f.Disk.Captures, "broken.png");
+        File.WriteAllText(broken, "not a picture");
+        store.Add(new ShelfItem(broken, ShelfItem.Kinds.Image, ShelfItem.Sources.ScreenshotFolder, DateTimeOffset.Now, pixelWidth: 64, pixelHeight: 40));
+        await store.Idle();
+        Assert.Equal(2, store.Items.Count);
+        Assert.True(File.Exists(copied.Url));
     });
 
     [Fact]
@@ -80,7 +151,7 @@ public class StoreTests
         Assert.True(File.Exists(downloaded.Url));
         Assert.Empty(store.Items);
         Assert.Empty(store.Selected);
-        Assert.Empty(f.Disk.Items());
+        Assert.Empty(f.Disk.Items()!);
     });
 
     [Fact]

@@ -42,7 +42,7 @@ public class StoreDiskTests
         var moved = new ShelfDisk(ShelfDisk.DataFolder(f.Root, backup));
         Assert.Equal(Path.Combine(f.Root, "SnaparioData"), moved.Folder);
         Assert.Equal(moved.Folder, ShelfDisk.DataFolder(f.Root));
-        var items = moved.Items();
+        var items = moved.Items()!;
         Assert.Equal(capture.Id, items[0].Id);
         Assert.Equal("image contents", File.ReadAllText(items[0].Url));
         Assert.Equal("note", items[0].Markers!.Single().Note);
@@ -68,10 +68,10 @@ public class StoreDiskTests
         f.Disk.Save([item]);
         f.Disk.Save([new HideRule(new HideRule.Sources.Site("example.com"), "example.com", PrivacyLevel.Details | PrivacyLevel.People)]);
         f.Disk.Save(new Dictionary<string, string> { ["example.com"] = "snapario" });
-        var read = f.Disk.Items().Single();
+        var read = f.Disk.Items()!.Single();
         Assert.Equal((item.Id, item.Url, item.Title), (read.Id, read.Url, read.Title));
         Assert.Equal("note", read.Markers![0].Note);
-        Assert.Equal(PrivacyLevel.Details | PrivacyLevel.People, f.Disk.Rules().Single().Levels);
+        Assert.Equal(PrivacyLevel.Details | PrivacyLevel.People, f.Disk.Rules()!.Single().Levels);
         Assert.Equal("snapario", f.Disk.Sites()["example.com"]);
         // A write leaves no half-written or spare file behind.
         Assert.Equal(new[] { "hide-rules.json", "items.json", "project-sites.json" }, Directory.GetFiles(f.Disk.Folder).Select(Path.GetFileName).Order());
@@ -80,8 +80,8 @@ public class StoreDiskTests
     [Fact]
     public Task ListsThatAreMissingAreEmptyAndOnesThatAreBrokenAreKeptAsTheyWere() => StoreFixture.Run(f =>
     {
-        Assert.Empty(f.Disk.Items());
-        Assert.Empty(f.Disk.Rules());
+        Assert.Empty(f.Disk.Items()!);
+        Assert.Empty(f.Disk.Rules()!);
         Assert.Empty(f.Disk.Sites());
         Directory.CreateDirectory(f.Disk.Folder);
         File.WriteAllText(Path.Combine(f.Disk.Folder, "hide-rules.json"), "{ not a list");
@@ -100,7 +100,7 @@ public class StoreDiskTests
         var file = Path.Combine(f.Disk.Folder, "items.json");
         using var reader = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         f.Disk.Save([old, movie]);
-        Assert.Equal(new[] { old.Id, movie.Id }, f.Disk.Items().Select(i => i.Id));
+        Assert.Equal(new[] { old.Id, movie.Id }, f.Disk.Items()!.Select(i => i.Id));
         using var snapshot = System.Text.Json.JsonDocument.Parse(reader);
         Assert.Equal(1, snapshot.RootElement.GetArrayLength());
         Assert.Equal(old.Id, snapshot.RootElement[0].GetProperty("id").GetGuid());
@@ -116,7 +116,7 @@ public class StoreDiskTests
         var agent = new ShelfDisk(f.Disk.Folder);
         while (!writing.IsCompleted)
         {
-            Assert.True(agent.Items().Count >= 100);
+            Assert.True(agent.Items()!.Count >= 100);
         }
         await writing;
     });

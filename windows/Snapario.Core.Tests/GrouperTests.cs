@@ -107,7 +107,7 @@ public class GrouperTests
     [MemberData(nameof(DuplicateCases))]
     public void Duplicates(string name, ShelfItem a, ShelfItem b, bool expected)
     {
-        Assert.True(Grouper.IsSameCapture(a, b) == expected, name);
+        Assert.True(Grouper.MayBeSameCapture(a, b) == expected, name);
     }
 
     /// Prevents: the menu bar counting old or used sets as waiting, and "Clear Used" appearing

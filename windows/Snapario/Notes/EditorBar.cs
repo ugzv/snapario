@@ -139,7 +139,7 @@ sealed class EditorBar : UserControl
             if (model.Open is { } open) model.Remove(open);
         });
         ToolTipService.SetToolTip(remove, "Remove this mark and its note");
-        foreach (var level in PrivacyLevels.Each)
+        foreach (var level in PrivacyLevels.Each.Where(PrivateDetails.CanFind))
         {
             var kind = level;
             var (button, title) = Pill(level == PrivacyLevel.People ? "" : "", "", () => model.ToggleHiding(kind),

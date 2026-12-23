@@ -180,7 +180,8 @@ for (const toggle of toggles) {
 }
 once($(".order", demo), () => {
   toggles.forEach((toggle, i) => setTimeout(() => {
-    if (hideTouched) return;
+    // A switch that is not shown is for the other system.
+    if (hideTouched || !toggle.offsetParent) return;
     toggle.setAttribute("aria-checked", "true");
     applyHiding();
   }, 1500 + i * 1300));

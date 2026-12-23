@@ -176,7 +176,8 @@ public sealed class AgentServer
     /// </summary>
     (string Text, JsonArray Items) Shelf(int count, string find)
     {
-        var items = disk.Items().Where(i => File.Exists(i.Url)).ToList();
+        if (disk.Items() is not { } saved) return ("Snapario couldn’t read the shelf. Try again.", []);
+        var items = saved.Where(i => File.Exists(i.Url)).ToList();
         ClearPictures(items.Select(i => ShelfIds.Text(i.Id)).ToHashSet(StringComparer.OrdinalIgnoreCase));
         var sets = Grouper.Sets(items).Matching(find);
         sets = sets.Skip(Math.Max(0, sets.Count - count)).Reverse().ToList();
@@ -184,15 +185,19 @@ public sealed class AgentServer
             return (find.Length == 0 ? "The shelf is empty." : $"Nothing on the shelf matches “{find}”.", []);
 
         var entries = new JsonArray();
+        var given = new List<Guid>();
         var options = Annotator.Options.Agent;
+        // Without all the rules, nobody can say which recordings they withhold.
         var rules = disk.Rules();
         var current = now();
         var text = string.Join("\n\n", sets.Select((set, index) =>
         {
             var heading = $"Set {index + 1}: {set.Items.Length} item{(set.Items.Length == 1 ? "" : "s")}, newest {RelativeAge(set.Newest, current)}";
-            var shared = set.Items.Where(item => !rules.Withholds(item, Browser.IsOne(item.SourceBundleID))).ToList();
+            var shared = set.Items.Where(item => rules is null ? item.Kind != ShelfItem.Kinds.Video
+                : !rules.Withholds(item, Browser.IsOne(item.SourceBundleID))).ToList();
             var kept = set.Items.Length - shared.Count;
-            var note = kept == 0 ? "" : $"\n{kept} recording{(kept == 1 ? "" : "s")} withheld by privacy rules. Snapario can’t hide details in video.";
+            var reason = rules is null ? "because Snapario couldn’t read the privacy rules." : "by privacy rules. Snapario can’t hide details in video.";
+            var note = kept == 0 ? "" : $"\n{kept} recording{(kept == 1 ? "" : "s")} withheld {reason}";
             return heading + note + "\n" + ShelfStore.Details(shared, frames, item =>
             {
                 var target = Path.Combine(disk.Agent, ShelfIds.Text(item.Id));
@@ -223,11 +228,12 @@ public sealed class AgentServer
                 }
                 entry["notes"] = notes;
                 entries.Add(entry);
+                given.Add(item.Id);
                 return file;
             });
         }));
 
-        Notify(sets.SelectMany(s => s.Items.Select(i => ShelfIds.Text(i.Id))));
+        Notify(given.Select(ShelfIds.Text));
         return (text, entries);
     }
 

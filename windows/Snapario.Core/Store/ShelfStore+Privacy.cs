@@ -72,17 +72,14 @@ public sealed partial class ShelfStore
             if (thenHide) Show("Couldn’t check the picture. Nothing new was hidden.");
             return;
         }
-        var known = current.Hidden ?? [];
-        var fresh = known.New(found);
-        // New finds join the state the picture is in: covered when its level already is.
-        var hiding = current.PrivacyStep(level) == ShelfItem.PrivacySteps.Show;
+        var areas = (current.Hidden ?? []).SearchedAgain(level, found);
         Record(id, (ref ShelfItem i) =>
         {
             i.Searched |= level;
-            if (fresh.Length != 0) i.Hidden = [.. known, .. fresh.Switching(fresh, off: !hiding)];
+            i.Hidden = areas.Length == 0 ? null : areas;
         });
         if (thenHide) HidePrivateDetails(id, level, onlyFound: true);
-        else if (hiding && fresh.Length != 0) RefreshExport(id);
+        else if (!areas.Covered().SequenceEqual(current.Covered)) RefreshExport(id);
     }
 
     Task<List<HiddenArea>?> Find(PrivacyLevel levels, string path) => Task.Run(() => FindPrivate(levels, path));
@@ -111,11 +108,13 @@ public sealed partial class ShelfStore
         await ui.Yield();
         var found = await Find(levels, item.Url).ConfigureAwait(false);
         await ui.Switch();
-        if (Item(id) is not ShelfItem current) return;
+        // It may have been let go meanwhile, when its rule was taken back.
+        if (Item(id) is not { AwaitingCheck: true } current) return;
         // Not checked is not clean: it stays held, and is checked again at the next launch.
         if (found is null)
         {
-            Show("Privacy check failed. Quit and reopen Snapario to retry.");
+            Show(PrivateDetails.CanFind(levels) ? "Privacy check failed. Quit and reopen Snapario to retry."
+                : "Held back: this PC can’t find names. Remove the rule in Settings → Privacy.");
             return;
         }
         var known = current.Hidden ?? [];

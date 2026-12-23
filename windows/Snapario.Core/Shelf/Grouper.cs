@@ -244,10 +244,11 @@ public static class Grouper
     }
 
     /// <summary>
-    /// True when <paramref name="a"/> and <paramref name="b"/> are the same capture: one from the clipboard, one saved to a
-    /// folder, same pixel size, moments apart.
+    /// True when <paramref name="a"/> and <paramref name="b"/> may be the same capture: one from the clipboard, one saved to a
+    /// folder, same pixel size, moments apart. Two screenshots of the whole screen fit that too, so
+    /// compare them with <see cref="PixelImage.LooksSame"/> before either is let go.
     /// </summary>
-    public static bool IsSameCapture(ShelfItem a, ShelfItem b)
+    public static bool MayBeSameCapture(ShelfItem a, ShelfItem b)
     {
         var clipboardAndFolder = (a.Source == ShelfItem.Sources.Clipboard && b.Source == ShelfItem.Sources.ScreenshotFolder)
             || (a.Source == ShelfItem.Sources.ScreenshotFolder && b.Source == ShelfItem.Sources.Clipboard);

@@ -17,6 +17,7 @@ extension SelfCheck {
         checkBoard()
         await checkFrames()
         await checkStyles()
+        await checkTwins()
         await checkCovers()
         checkEditorTools()
         checkEditorLifetime()
@@ -506,6 +507,41 @@ extension SelfCheck {
 
     /// Prevents a capture of one terminal tab being filed under the project of another.
     /// A cover drawn by hand stays through anything that looks for private details.
+    /// A tool that copies a screenshot and saves it too gives one item, but two screenshots of the
+    /// same size taken in a row are two.
+    func checkTwins() async {
+        let files = Self.folder.appendingPathComponent("Twins", isDirectory: true)
+        try? FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+        func arrive(_ picture: Data, _ source: ShelfItem.Source, _ name: String) -> ShelfItem? {
+            let file = files.appendingPathComponent(name + ".png")
+            guard (try? picture.write(to: file)) != nil, let size = Upright.pixelSize(at: file) else { return nil }
+            let item = ShelfItem(url: file, kind: .image, source: source, createdAt: Date(),
+                                 pixelWidth: size.width, pixelHeight: size.height, ownsFile: source == .clipboard)
+            store.add(item)
+            return item
+        }
+        func kept(_ item: ShelfItem) -> Bool {
+            store.item(item.id) != nil && FileManager.default.fileExists(atPath: item.url.path)
+        }
+        let picture = Self.picture(wide: true)
+        // The same size, with one thing changed on it.
+        guard let canvas = NSBitmapImageRep(data: picture)?.cgImage?.canvas() else { return expect(false, "twin fixture renders") }
+        canvas.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+        canvas.fill(CGRect(x: 700, y: 200, width: 12, height: 12))
+        guard let changed = canvas.makeImage()?.encoded(as: .png),
+              let copied = arrive(picture, .clipboard, "copied"), let other = arrive(changed, .screenshotFolder, "other")
+        else { return expect(false, "twin fixtures are added") }
+        _ = await wait { kept(other) }
+        expect(kept(copied) && kept(other), "two different screenshots of one size are both kept")
+        guard let saved = arrive(picture, .screenshotFolder, "saved") else { return expect(false, "twin fixtures are added") }
+        _ = await wait { kept(saved) }
+        expect(kept(saved) && kept(other) && !kept(copied), "a screenshot both copied and saved is one item, the saved one")
+        guard let late = arrive(picture, .clipboard, "late") else { return expect(false, "twin fixtures are added") }
+        _ = await wait { !FileManager.default.fileExists(atPath: late.url.path) }
+        expect(kept(saved) && !kept(late), "a copy that comes after its saved file is left out")
+        store.remove([copied.id, other.id, saved.id, late.id], forGood: true)
+    }
+
     func checkCovers() async {
         guard let image = NSBitmapImageRep(data: Self.picture(wide: true))?.cgImage,
               let id = store.addCapture(Capture(image: image, scale: 1, area: .zero, windowID: nil, marks: []), window: nil, hold: false)
@@ -524,6 +560,23 @@ extension SelfCheck {
         guard let item = store.item(id) else { return }
         MarkupModel(item: item, store: store).toggleHiding()
         expect(store.item(id)?.covered == [drawn], "the editor shows found details and keeps a cover drawn by hand")
+
+        // As after an update that finds more, first with a picture that cannot be read right now.
+        let defaults = UserDefaults.standard, rules = defaults.object(forKey: "privateSearchRules")
+        defer { defaults.set(rules, forKey: "privateSearchRules") }
+        store.setMarkup(markers: [], hidden: [found, drawn], for: id)
+        let away = item.url.appendingPathExtension("away")
+        try? FileManager.default.moveItem(at: item.url, to: away)
+        defaults.set(0, forKey: "privateSearchRules")
+        store.searchOutdated()
+        expect(store.item(id)?.covered == [found, drawn], "a new search keeps the covers while it looks")
+        await pause(0.5)
+        expect(store.item(id)?.covered == [found, drawn], "a new search that fails keeps the covers")
+        try? FileManager.default.moveItem(at: away, to: item.url)
+        store.searchOutdated()
+        _ = await wait { self.store.item(id)?.searched == .details }
+        expect(store.item(id)?.searched == .details && store.item(id)?.hidden == [drawn],
+               "the next search makes up for it, and what it no longer finds goes")
         store.remove([id])
     }
 
@@ -572,7 +625,7 @@ extension SelfCheck {
         style.footer = false
         model.look = style
         model.keepLook()
-        expect(ShelfDisk.items().first(where: { $0.id == item.id })?.frame == style, "framing survives a shelf reload")
+        expect(ShelfDisk.items()?.first(where: { $0.id == item.id })?.frame == style, "framing survives a shelf reload")
         model.undo()
         expect(store.item(item.id)?.frame == item.frame, "Undo restores a legacy capture with no frame")
         model.look = style
@@ -838,7 +891,7 @@ extension SelfCheck {
         expect(look?.background != store.item(first.id)?.frame?.background &&
                store.item(first.id)?.frame == store.item(second.id)?.frame, "Next Background moves a group on together")
         library.setDefault(nil, for: .window)
-        library.cleanUp(items: ShelfDisk.items())
+        library.cleanUp(items: ShelfDisk.items() ?? [])
         expect(FileManager.default.fileExists(atPath: library.url(logo).path), "referenced artwork survives cleanup")
     }
 }

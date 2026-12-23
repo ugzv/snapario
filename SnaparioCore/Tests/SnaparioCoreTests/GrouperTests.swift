@@ -80,7 +80,7 @@ func grouping(name: String, items: [ShelfItem], expected: [Int]) {
     ("unknown size", item(at: 0), item(at: 2, .screenshotFolder), false),
 ])
 func duplicates(name: String, a: ShelfItem, b: ShelfItem, expected: Bool) {
-    #expect(Grouper.isSameCapture(a, b) == expected, "\(name)")
+    #expect(Grouper.mayBeSameCapture(a, b) == expected, "\(name)")
 }
 
 /// Prevents: the menu bar counting old or used sets as waiting, and "Clear Used" appearing

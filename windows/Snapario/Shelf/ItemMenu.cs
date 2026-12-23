@@ -95,7 +95,7 @@ static class ItemMenu
                     menu.Items.Add(Action("Copy for Agent", ShelfGlyphs.Terminal, () => store.CopyForAgent(item.Id)));
                 }
                 menu.Items.Add(Action("Edit Picture…", ShelfGlyphs.Edit, () => Notes.MarkerEditor.Open(item, store)));
-                foreach (var level in PrivacyLevels.Each)
+                foreach (var level in PrivacyLevels.Each.Where(PrivateDetails.CanFind))
                 {
                     var privacy = new PrivacyToggle(item.PrivacyStep(level) == ShelfItem.PrivacySteps.Show, level);
                     menu.Items.Add(Action(privacy.Title, privacy.Glyph, () => store.TogglePrivateDetails(item.Id, level)));
@@ -181,7 +181,8 @@ static class ItemMenu
     {
         var on = store.HideRules.FirstOrDefault(r => r.Source == source).Levels;
         var parent = new MenuFlyoutSubItem { Text = $"Always Hide on {name}", Icon = new FontIcon { Glyph = ShelfGlyphs.EyeHidden, FontFamily = Ui.Icons } };
-        foreach (var level in PrivacyLevels.Each)
+        // One this PC cannot find is offered only to switch it off.
+        foreach (var level in PrivacyLevels.Each.Where(l => PrivateDetails.CanFind(l) || on.Contains(l)))
         {
             var enabled = on.Contains(level);
             parent.Items.Add(Choice(Title(level), enabled, () => store.SetRule(level, !enabled, source, name, item.Id)));
