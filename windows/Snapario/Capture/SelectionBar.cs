@@ -96,7 +96,14 @@ sealed class SelectionBar
             }, Drawing.Orange));
         }
         var none = state.Marking?.Marks.Count == 0;
+        var numbers = state.Marking?.Numbers == true;
         parts.Add(new Separator());
+        parts.Add(new Choice("Numbers", "number", numbers ? "on" : "off", numbers, () =>
+        {
+            if (state.Marking is not { } marking) return;
+            marking.Numbers = !marking.Numbers;
+            Setting.Set(Setting.MarkNumbers, marking.Numbers);
+        }, Drawing.Orange));
         parts.Add(new Choice("Undo", "undo", "Backspace", false, undo, Enabled: !none));
         parts.Add(new Choice("Copy", "check", "Ctrl+Enter", false, done, Main: true));
         parts.Add(new Choice("Cancel", "xmark", "Esc", false, cancel));

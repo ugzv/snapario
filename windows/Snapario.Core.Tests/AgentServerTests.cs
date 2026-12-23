@@ -25,6 +25,7 @@ public class AgentServerTests
             {
                 SourceBundleID = "contoso.exe", Title = "Inbox", SourceHost = "mail.example.com", Project = "snapario",
                 Markers = [new Marker(0.25, 0.5, "wrong total"), new Marker(new Rect(40, 10, 20, 10), new Rect(0, 0, 80, 50)) { Note = "typo here" }],
+                Numbering = Numbering.Always,
             };
             items.Add(Capture);
             var file = Path.Combine(F.Root, "Downloads", "report.pdf");

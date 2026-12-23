@@ -63,7 +63,7 @@ sealed class SelectionMarking
         pointer = point;
         if (state.Marking is not { } marking) return;
         var rect = marking.Rect;
-        var levels = rect.Contains(point) && NumberAt(point) is null
+        var levels = rect.Contains(point) && LabelAt(point) is null
             ? SmartSelect.Levels(point, Boxes, null).Where(b => !b.Rect.Contains(rect)).ToList() : [];
         SelectionState.Mark? thing = null;
         if (cursor.Index(levels, step) is int index)
@@ -79,7 +79,7 @@ sealed class SelectionMarking
 
     public void Pressed(Point point, bool snapping)
     {
-        if (NumberAt(point) is int index)
+        if (LabelAt(point) is int index)
         {
             Edit(index);
             return;
@@ -126,14 +126,23 @@ sealed class SelectionMarking
         return meant.Intersection(rect);
     }
 
-    /// <summary>The mark whose number is at <paramref name="point"/>, the newest first.</summary>
-    int? NumberAt(Point point)
+    /// <summary>
+    /// The mark that a press at <paramref name="point"/> opens again, the newest first: by its written note,
+    /// or its number, or without numbers its pin or the line of its box.
+    /// </summary>
+    int? LabelAt(Point point)
     {
         if (state.Marking is not { } marking) return null;
+        var reach = SelectionState.MarkSession.NumberRadius + 3;
         for (var index = marking.Marks.Count - 1; index >= 0; index--)
         {
-            var centre = marking.NumberCentre(marking.Marks[index].Rect);
-            if (point.DistanceTo(centre) <= SelectionState.MarkSession.NumberRadius + 3) return index;
+            var mark = marking.Marks[index];
+            var rect = mark.Rect;
+            if (mark.Note.Length > 0 && MarkingOverlay.Bubble(mark.Note, marking.NotePlace(rect, NoteField.Size.Height)).Contains(point)) return index;
+            var there = marking.Numbers || rect.Width == 0
+                ? point.DistanceTo(marking.NumberCentre(rect)) <= reach
+                : rect.Inset(-6, -6).Contains(point) && !rect.Inset(6, 6).Contains(point);
+            if (there) return index;
         }
         return null;
     }

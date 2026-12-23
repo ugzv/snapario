@@ -260,7 +260,8 @@ public class StoreSharingTests
 
         var noted = f.Add(store, "noted", at: DateTimeOffset.Now.AddSeconds(1), tweak: (ref ShelfItem i) => i.Markers = [new Marker(0.5, 0.5, "this is wrong")]);
         store.DidDragOut([noted]);
-        Assert.Contains("(1) this is wrong", f.Board.Text);
+        // No numbers were asked for, so none are written.
+        Assert.Contains("- this is wrong", f.Board.Text);
         Assert.Equal("Notes copied. Press Ctrl+V to paste them.", store.Toast);
         await store.Idle();
     });
@@ -432,6 +433,7 @@ public class StoreSharingTests
         var capture = new ShelfItem(@"C:\Users\ana\AppData\Local\Snapario\Data\Captures\Inbox.png", ShelfItem.Kinds.Image, ShelfItem.Sources.Snapario, DateTimeOffset.Now)
         {
             Markers = [new Marker(0.1, 0.1, "wrong total"), new Marker(0.2, 0.2, "  "), new Marker(0.3, 0.3, "typo")],
+            Numbering = Numbering.Always,
         };
         var plain = ShelfStore.Details([download, capture]);
         var lines = plain.Split('\n');

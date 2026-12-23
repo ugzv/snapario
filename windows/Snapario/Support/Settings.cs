@@ -21,6 +21,8 @@ static class Setting
     public const string Flight = "captureFlight";
     public const string SnapEdges = "snapEdges";
     public const string Magnifier = "magnifier";
+    /// <summary>Whether marks get numbers: what was chosen last, on a capture or in the editor. Off until then.</summary>
+    public const string MarkNumbers = "markNumbers";
     /// <summary>Scrolling right after a screenshot makes it longer.</summary>
     public const string KeepScrolling = "keepScrolling";
     /// <summary>Snapario scrolls the page itself. Off unless turned on.</summary>

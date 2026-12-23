@@ -46,6 +46,7 @@ public sealed partial class ShelfStore
         item.CapturedWindow = capture.WindowID;
         item.Frame = Styles.FrameFor(capture);
         item.Markers = marks.Length == 0 ? null : marks;
+        item.Numbering = capture.Numbering;
         item.SetID = capture.Batch;
 
         if (hold)

@@ -109,7 +109,7 @@ public sealed partial class ShelfStore
             }
             var notes = item.Markers ?? [];
             for (var n = 0; n < notes.Length; n++)
-                if (SwiftSupport.TrimBlanks(notes[n].Note).Length != 0) lines.Add($"   ({n + 1}) {notes[n].Note}");
+                if (SwiftSupport.TrimBlanks(notes[n].Note).Length != 0) lines.Add($"   {(item.ShowsNumbers ? $"({n + 1})" : "-")} {notes[n].Note}");
             return string.Join("\n", lines);
         }));
     }

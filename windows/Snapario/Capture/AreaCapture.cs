@@ -398,6 +398,7 @@ sealed class AreaCapture
         if (panels.Count == 0) return;
         var chosen = panels.FirstOrDefault(p => p.Screen.DisplayId() == screen.DisplayId());
         var correction = chosen?.View.AcceptedCorrection;
+        var numbered = chosen?.View.State.Marking?.Numbers == true;
         var forRecording = selectingForRecording;
         var asked = scrolling && !forRecording;
         // What was picked stays in sight until its picture is there to lift off it. A page to
@@ -450,7 +451,7 @@ sealed class AreaCapture
                 App.Beep();
                 return;
             }
-            Deliver(picture with { Marks = marks, Correction = correction, Release = release, Selection = staying },
+            Deliver(picture with { Marks = marks, Numbered = numbered, Correction = correction, Release = release, Selection = staying },
                 asked, ground);
         }
     }

@@ -188,9 +188,10 @@ public sealed class StorePlatform
 /// <param name="WindowID">The window that was picked, if one was.</param>
 /// <param name="Marks">The boxes drawn while capturing.</param>
 /// <param name="Png">The picture already packed, where that was worth doing ahead of time.</param>
+/// <param name="Numbering">Whether the boxes carry numbers. Null for no choice.</param>
 public sealed record ShelfCapture(
     PixelImage Image, double Scale, Rect Area, uint? WindowID = null, Marker[]? Marks = null,
-    CaptureFrame? Frame = null, Guid? Batch = null, byte[]? Png = null);
+    CaptureFrame? Frame = null, Guid? Batch = null, byte[]? Png = null, Numbering? Numbering = null);
 
 /// <summary>What sits under a captured area, as far as the shelf cares.</summary>
 /// <param name="AppId">The program's file name in lower case, such as "chrome.exe".</param>

@@ -153,16 +153,15 @@ public class MarkupTests
         }
     }
 
-    /// A lone mark used to carry a "1" that pointed at nothing.
+    /// Marks used to get numbers nobody asked for from the second one on.
     [Theory]
     [InlineData(null, 0, false)]
-    [InlineData(null, 1, false)]
-    [InlineData(null, 2, true)]
+    [InlineData(null, 2, false)]
     [InlineData(Numbering.Auto, 1, false)]
     [InlineData(Numbering.Always, 1, true)]
     [InlineData(Numbering.Always, 0, false)]
     [InlineData(Numbering.Never, 3, false)]
-    public void NumbersShowWhenTheyHelp(Numbering? mode, int marks, bool shown)
+    public void NumbersShowWhenAskedFor(Numbering? mode, int marks, bool shown)
     {
         Assert.Equal(shown, NumberingRules.Shows(mode, marks));
     }
