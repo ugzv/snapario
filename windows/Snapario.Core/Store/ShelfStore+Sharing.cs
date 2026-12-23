@@ -81,12 +81,20 @@ public sealed partial class ShelfStore
     /// names the file to read, for an agent that fetches the shelf itself.
     /// </summary>
     public static string Details(
-        IEnumerable<ShelfItem> picked, Func<ShelfItem, IReadOnlyList<KeyFrame>>? frames = null, Func<ShelfItem, string?>? file = null)
+        IEnumerable<ShelfItem> picked, Func<ShelfItem, IReadOnlyList<KeyFrame>>? frames = null, Func<ShelfItem, string?>? file = null,
+        Func<string, IReadOnlyList<string>>? parts = null)
     {
         return string.Join("\n", picked.Select((item, index) =>
         {
             var lines = new List<string> { $"{index + 1}. " + item.OutgoingTitle };
-            if (file is not null) lines.Add("   File: " + (file(item) ?? "unavailable for sharing"));
+            if (file is not null)
+            {
+                var made = file(item);
+                lines.Add("   File: " + (made ?? "unavailable for sharing"));
+                var split = made is null ? [] : parts?.Invoke(made) ?? [];
+                if (split.Count != 0) lines.Add("   A long page, too tall to read in one look. From the top, in parts:");
+                for (var part = 0; part < split.Count; part++) lines.Add($"   Part {part + 1} of {split.Count}: {split[part]}");
+            }
             // For the agent, which may be working in that very folder.
             if (file is not null && item.Project is string project && !item.KeepsWordsIn
                 && project.ToLowerInvariant() != item.SourceHost?.ToLowerInvariant()) lines.Add($"   Project: {project}");

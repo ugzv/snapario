@@ -44,7 +44,7 @@ sealed class EditorActions : UserControl
         ToolTipService.SetToolTip(more, "More actions");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(more, "More");
 
-        level = Chrome.Quiet("", () => zoom.ZoomTo(1, animated: true));
+        level = Chrome.Quiet("", () => zoom.ZoomTo(zoom.Home, animated: true));
         ToolTipService.SetToolTip(level, "Fit the whole picture (Ctrl+0)");
 
         save = Chrome.Quiet(NoteViews.Icon(""), SaveAs);
@@ -93,8 +93,8 @@ sealed class EditorActions : UserControl
         ToolTipService.SetToolTip(copyText, blocked ? "Protected pictures can’t be copied as text" : "Copy text from the picture");
         clear.Text = covered ? "Remove All Marks and Show Hidden Areas" : "Remove All Marks";
         clear.IsEnabled = model.Markers.Count != 0 || covered;
-        level.Visibility = zoom.Scale > 1 ? Visibility.Visible : Visibility.Collapsed;
-        level.Content = $"{(int)(zoom.Scale * 100).Rounded()}%";
+        level.Visibility = zoom.Scale != zoom.Home ? Visibility.Visible : Visibility.Collapsed;
+        level.Content = $"{(int)(zoom.Scale / zoom.Home * 100).Rounded()}%";
         save.IsEnabled = !pending;
         done.Content = model.Edited && !pending ? "Copy & Close" : "Done";
     }

@@ -31,7 +31,8 @@ public sealed class AgentServer
         + "Coordinates are fractions of the picture’s width and height, "
         + "measured from the top left. Box dimensions use the same units. "
         + "Read the list first. Open only the pictures needed for the request. "
-        + "For recordings, use the key frames instead of the video.";
+        + "For recordings, use the key frames instead of the video. "
+        + "For a long page, open its parts instead of the whole picture.";
 
     const int MaxSets = 5;
 
@@ -230,11 +231,36 @@ public sealed class AgentServer
                 entries.Add(entry);
                 given.Add(item.Id);
                 return file;
+            }, file =>
+            {
+                var made = Parts(file);
+                if (made.Count != 0 && entries.Count != 0) entries[^1]!["parts"] = new JsonArray(made.Select(p => (JsonNode?)JsonValue.Create(p)).ToArray());
+                return made;
             });
         }));
 
         Notify(given.Select(ShelfIds.Text));
         return (text, entries);
+    }
+
+    /// <summary>Rows in one part of a long page. Models shrink anything much larger.</summary>
+    const int PartHeight = 1600;
+
+    /// <summary>A long page in parts that can be read, written beside it. None for any other picture.</summary>
+    List<string> Parts(string file)
+    {
+        var parts = new List<string>();
+        if (!file.StartsWith(disk.Agent, StringComparison.OrdinalIgnoreCase) || Upright.PixelSize(file) is not { } size
+            || size.Height <= Annotator.MaxLongSide || !TallPicture.IsTall(new Size(size.Width, size.Height))
+            || Upright.Image(file) is not { } image) return parts;
+        var rows = TallPicture.Parts(image, PartHeight);
+        for (var i = 0; i < rows.Count; i++)
+        {
+            var part = Path.Combine(Path.GetDirectoryName(file)!, $"Part {i + 1}.png");
+            var (from, to) = rows[i];
+            if (image.Cropping(new Rect(0, from, image.Width, to - from)) is { } cut && cut.WritePng(part)) parts.Add(part);
+        }
+        return parts;
     }
 
     /// <summary>

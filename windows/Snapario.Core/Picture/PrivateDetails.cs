@@ -100,12 +100,46 @@ public static partial class PrivateDetails
         if (Reading.Reader is not { } reader) return null;
         try
         {
-            return reader.Read(image).Select(line => new Line(line)).Where(line => line.String.Length > 0).ToList();
+            var found = image.Height > Tallest && image.Height > image.Width ? LinesOfTall(reader, image) : reader.Read(image);
+            return found?.Select(line => new Line(line)).Where(line => line.String.Length > 0).ToList();
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             return null;
         }
+    }
+
+    /// <summary>
+    /// Text recognition overlooks most of what a tall picture says, so one taller than this is read
+    /// in stretches, which overlap by more than a line.
+    /// </summary>
+    const int Tallest = 2400, Stretch = 1500, Overlap = 150;
+
+    static List<TextLine>? LinesOfTall(ITextReader reader, PixelImage image)
+    {
+        double height = image.Height;
+        var lines = new List<(TextLine Line, Rect Box, string Text)>();
+        foreach (var (from, to) in TallPicture.Stretches(image.Height, Stretch, Overlap))
+        {
+            if (image.Cropping(new Rect(0, from, image.Width, to - from)) is not { } part) return null;
+            var share = (to - from) / height;
+            var top = from / height;
+            var edge = 4 / height;
+            foreach (var read in reader.Read(part))
+            {
+                if (read.Words.Count == 0) continue;
+                // Its place in the whole picture, not in the stretch it was read in.
+                var words = read.Words.Select(w => w with { Box = new Rect(w.Box.MinX, top + w.Box.MinY * share, w.Box.Width, w.Box.Height * share) }).ToList();
+                var box = words.Skip(1).Aggregate(words[0].Box, (all, w) => all.Union(w.Box));
+                // One cut by the edge is whole in the next stretch, and one in both counts once.
+                if (to < image.Height && box.MaxY > top + share - edge) continue;
+                if (from > 0 && box.MinY < top + edge) continue;
+                var text = string.Join(' ', words.Select(w => w.Text));
+                if (lines.TakeLast(40).Any(l => l.Text == text && l.Box.Contains(new Point(box.MidX, box.MidY)))) continue;
+                lines.Add((new TextLine(words), box, text));
+            }
+        }
+        return lines.Select(l => l.Line).ToList();
     }
 
     /// <summary>

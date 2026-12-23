@@ -497,7 +497,7 @@ static class SettingsPages
         };
         agents.Add(connect);
         agents.Add(Form.SettingSwitch(Setting.ShrinkCaptures, "Shrink large screenshots",
-            $"Limit the longer side to {Annotator.MaxLongSide} pixels."));
+            $"Limit the longer side to {Annotator.MaxLongSide} pixels, or the width to {Annotator.MaxTallWidth} for a long page."));
         agents.AddNote("Agent copies include notes and keep private areas covered. They omit backgrounds, watermarks and the info strip.");
         page.Add(agents.Root);
 

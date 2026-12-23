@@ -26,7 +26,20 @@ sealed class PictureZoom
     public double ShownScale { get; private set; } = 1;
     public Size ShownPan { get; private set; } = Size.Zero;
     /// <summary>The picture's own size, once it is read.</summary>
-    public Size Picture { get; set; } = Size.Zero;
+    public Size Picture
+    {
+        get => picture;
+        set
+        {
+            picture = value;
+            SettleHome();
+        }
+    }
+    /// <summary>The zoom it opens at: all of it, or for a long page as wide as it is read, from its top.</summary>
+    public double Home { get; private set; } = 1;
+    /// <summary>A long page is no wider than this many points at first.</summary>
+    const double ReadingWidth = 900;
+    Size picture = Size.Zero;
     /// <summary>The room the picture has in the window.</summary>
     public Size Room { get; private set; } = Size.Zero;
     /// <summary>Where the pointer is in that room, or null when it is elsewhere. Zooming aims here.</summary>
@@ -55,6 +68,18 @@ sealed class PictureZoom
     {
         Room = room;
         Settle(Scale, Clamped(Pan, Scale));
+        SettleHome();
+    }
+
+    /// <summary>Works out where it opens, and goes there if it has not been zoomed since.</summary>
+    void SettleHome()
+    {
+        var fit = FitSize(Room);
+        var before = Home;
+        if (Picture == Size.Zero || Room == Size.Zero || fit.Width <= 0) return;
+        Home = TallPicture.IsTall(Picture) ? Math.Max(1, Math.Min(Room.Width, ReadingWidth) / fit.Width) : 1;
+        if (Home == before || Scale != before) return;
+        Settle(Home, Clamped(before == 1 ? new Size(0, double.MaxValue) : Pan, Home));
     }
 
     /// <summary>
@@ -97,7 +122,7 @@ sealed class PictureZoom
     /// <summary>Zooms so that the spot under <paramref name="point"/> stays under it. With no point, the middle stays.</summary>
     public void ZoomTo(double wanted, Point? point = null, bool animated = false)
     {
-        var scale = Math.Min(Math.Max(wanted, Lowest), Highest);
+        var scale = Math.Min(Math.Max(wanted, Lowest), Math.Max(Highest, Home * 4));
         if (scale == Scale || Room == Size.Zero) return;
         var middle = new Point(Room.Width / 2, Room.Height / 2);
         var at = point ?? middle;
@@ -177,7 +202,7 @@ sealed class PictureZoom
         if (!ctrl) return false;
         switch ((int)key)
         {
-            case (int)VirtualKey.Number0 or (int)VirtualKey.NumberPad0: ZoomTo(1, animated: true); break;
+            case (int)VirtualKey.Number0 or (int)VirtualKey.NumberPad0: ZoomTo(Home, animated: true); break;
             // The plus key on a main keyboard is the = key without Shift: OemPlus. Also the numpad's.
             case 187 or (int)VirtualKey.Add: ZoomTo(Scale * Step, Pointer, true); break;
             case 189 or (int)VirtualKey.Subtract: ZoomTo(Scale / Step, Pointer, true); break;
