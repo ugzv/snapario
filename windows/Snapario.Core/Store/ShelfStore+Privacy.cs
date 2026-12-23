@@ -108,11 +108,13 @@ public sealed partial class ShelfStore
         await ui.Yield();
         var found = await Find(levels, item.Url).ConfigureAwait(false);
         await ui.Switch();
-        if (Item(id) is not ShelfItem current) return;
+        // It may have been let go meanwhile, when its rule was taken back.
+        if (Item(id) is not { AwaitingCheck: true } current) return;
         // Not checked is not clean: it stays held, and is checked again at the next launch.
         if (found is null)
         {
-            Show("Privacy check failed. Quit and reopen Snapario to retry.");
+            Show(PrivateDetails.CanFind(levels) ? "Privacy check failed. Quit and reopen Snapario to retry."
+                : "Held back: this PC can’t find names. Remove the rule in Settings → Privacy.");
             return;
         }
         var known = current.Hidden ?? [];

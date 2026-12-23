@@ -177,6 +177,28 @@ public class StorePrivacyTests
         Assert.NotEqual(released.Url, f.Board.PictureFile);
     });
 
+    /// Prevents: a capture staying locked for good because its rule asks for names this PC cannot find.
+    [Fact]
+    public Task TakingBackARuleThatCannotBeMetFreesWhatItHeld() => StoreFixture.Run(async f =>
+    {
+        f.Find = (levels, _) => Task.FromResult<List<HiddenArea>?>(levels.Contains(PrivacyLevel.People) ? null : [Found()]);
+        var store = f.Open();
+        var slack = new HideRule.Sources.App("slack.exe");
+        store.SetRule(PrivacyLevel.Details | PrivacyLevel.People, on: true, slack, "Slack");
+        var id = (await store.AddCaptureAsync(StoreFixture.Shot(), new ShelfWindow("Slack", "slack.exe", "general"), hold: true))!.Value;
+        await store.Idle();
+        store.Release(id);
+        await store.Idle();
+        Assert.True(store.Item(id)!.Value.AwaitingCheck);
+        Assert.Null(f.Board.PictureFile);
+        // What is left of the rule is still kept.
+        store.SetRule(PrivacyLevel.People, on: false, slack, "Slack");
+        await store.Idle();
+        var released = store.Item(id)!.Value;
+        Assert.Null(released.AwaitingCheck);
+        Assert.Single(released.Covered);
+    });
+
     [Fact]
     public Task TheScreenshotFolderGetsOnlyTheMarkedPictureAtReleaseEvenWithoutCopying() => StoreFixture.Run(async f =>
     {

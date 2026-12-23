@@ -178,11 +178,19 @@ public static partial class PrivateDetails
     }
 
     /// <summary>
-    /// Boxes around everything these levels hide in the picture, or null when it cannot be read,
-    /// which is not the same as finding nothing.
+    /// False when this PC has nothing to find other people with: their names come from a language
+    /// model, or from the profile pictures beside them.
+    /// </summary>
+    public static bool CanFind(PrivacyLevel levels) =>
+        !levels.Contains(PrivacyLevel.People) || Faces is not null || Namer.IsReady;
+
+    /// <summary>
+    /// Boxes around everything these levels hide in the picture, or null when it cannot be read or
+    /// searched for all of them, which is not the same as finding nothing.
     /// </summary>
     public static async Task<List<HiddenArea>?> Find(PrivacyLevel levels, string path)
     {
+        if (!CanFind(levels)) return null;
         var pixels = new Pixels(path);
         if (Lines(path, pixels) is not { } lines) return null;
         var areas = new List<HiddenArea>();

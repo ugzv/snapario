@@ -13,20 +13,16 @@ sealed class WindowsTextReader : ITextReader
 {
     readonly OcrEngine? engine = OcrEngine.TryCreateFromUserProfileLanguages();
 
-    public bool IsReady => engine is not null;
-
     public IReadOnlyList<TextLine> Read(PixelImage image)
     {
-        if (engine is null) return [];
+        if (engine is null) throw new InvalidOperationException("Windows has no text reader for the languages set up on this PC.");
         var limit = (int)OcrEngine.MaxImageDimension;
         var longest = Math.Max(image.Width, image.Height);
         // Twice the size while it fits, and never past the reader's limit.
         var scale = longest * 2 <= Math.Min(limit, 4000) ? 2.0 : Math.Min(1.0, (double)limit / longest);
         var source = scale == 1 ? image : image.Resized((int)(image.Width * scale), (int)(image.Height * scale), Quality.High);
         using var bitmap = ToSoftwareBitmap(source);
-        OcrResult result;
-        try { result = engine.RecognizeAsync(bitmap).AsTask().GetAwaiter().GetResult(); }
-        catch (Exception) { return []; }
+        var result = engine.RecognizeAsync(bitmap).AsTask().GetAwaiter().GetResult();
         double w = source.Width, h = source.Height;
         return result.Lines
             .Select(line => new TextLine(line.Words

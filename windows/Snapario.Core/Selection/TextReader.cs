@@ -7,7 +7,11 @@ namespace Snapario.Core;
 /// </summary>
 public interface ITextReader
 {
-    /// <summary>The lines of writing found on the picture, each with its words from left to right.</summary>
+    /// <summary>
+    /// The lines of writing found on the picture, each with its words from left to right. Throws
+    /// when it could not read: no lines means there is no writing, and the picture then counts as
+    /// checked for private details.
+    /// </summary>
     IReadOnlyList<TextLine> Read(PixelImage image);
 }
 

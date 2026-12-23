@@ -406,7 +406,13 @@ public sealed partial class ShelfStore
         rules = rules.Setting(level, on, source, named);
         disk.Save(rules);
         Touch();
-        if (!on || applyingTo is not Guid id || Item(id) is not ShelfItem item) return;
+        if (!on)
+        {
+            // What the rule held back is checked against what is left of it.
+            foreach (var held in items.Where(i => i.AwaitingCheck == true).ToArray()) Release(held.Id, copy: false);
+            return;
+        }
+        if (applyingTo is not Guid id || Item(id) is not ShelfItem item) return;
         Update(id, (ref ShelfItem i) => i.Guarded = true);
         if (item.PrivacyStep(level) != ShelfItem.PrivacySteps.Show) TogglePrivateDetails(id, level);
     }
