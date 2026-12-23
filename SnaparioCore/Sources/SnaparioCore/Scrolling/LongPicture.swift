@@ -331,20 +331,20 @@ public final class LongPicture {
         for at in 0..<cells where arrived[at] > 0 { alone[at] += arrived[at]; stayed[at] += arrived[at] }
         var isThing = alone.map { $0 > 0 }
         // A plain stretch between two edges is part of the thing, unless the page is seen to pass.
-        // The shadow of a bar is no such edge.
+        // The shadow of a bar is no such edge. A scroll bar is one piece whatever passes under it.
         let inside = inside(open), from = inside.lowerBound / Self.cell, to = max(from, (inside.upperBound + Self.cell - 1) / Self.cell)
-        func fill(_ count: Int, _ cell: (Int) -> Int) {
+        func fill(_ count: Int, through: Bool = false, _ cell: (Int) -> Int) {
             var last: Int?
             for i in 0..<count {
                 let at = cell(i)
                 if alone[at] > 0 {
                     if let last { for inside in last + 1..<max(last + 1, i) { isThing[cell(inside)] = true } }
                     last = i
-                } else if along[at] > 0 { last = nil }
+                } else if along[at] > 0, !through { last = nil }
             }
         }
         for k in 0..<edge { fill(to - from) { (from + $0) * blocks + k } }
-        for k in edge..<blocks { fill(cellRows) { $0 * blocks + k } }
+        for k in edge..<blocks { fill(cellRows, through: true) { $0 * blocks + k } }
         for row in 0..<cellRows { fill(blocks) { row * blocks + $0 } }
 
         reach = Array(repeating: Self.middle, count: cells)
@@ -495,9 +495,12 @@ public final class LongPicture {
             for x in (range.lowerBound + step - 1) / step..<min(columns, (range.upperBound + step - 1) / step) { line[x] = row[x * step] }
         }
         let whole = finished ? shownWhole(from: from) : []
+        let asItWas = finished && from == 0 ? changedTop(above: part.rows.upperBound) : 0
         for line in 0..<lines {
             let y = line * step, into = out + line * columns
-            if y < part.rows.lowerBound {
+            if y < asItWas {
+                copy(first.pixels + y * width, 0..<width, to: into)
+            } else if y < part.rows.lowerBound {
                 copy(top.pixels + y * width, 0..<width, to: into)
             } else if y >= part.rows.upperBound + grown {
                 copy(bottom.pixels + (y - grown) * width, 0..<width, to: into)
@@ -557,6 +560,37 @@ public final class LongPicture {
                 }
             }
         }
+    }
+
+    /// How far down the first screenful is shown just as it was: past the last row that came out
+    /// another from side to side, as where a menu slid away under a logo that got smaller. What was
+    /// kept there is a little of each. A picture that had yet to load is no such row.
+    private func changedTop(above end: Int) -> Int {
+        let differs = ScrollFrame.differs, block = ScrollFrame.block
+        var last = 0
+        for row in 1..<max(1, min(end, height / 2) / Self.cell) {
+            var same = 0, other = 0, from = blocks, to = 0
+            for k in 0..<edge {
+                var was = 0, now = 0, apart = 0, above = 0
+                for y in row * Self.cell..<(row + 1) * Self.cell {
+                    let (slice, at) = slice(at: y), pixels = slice.pixels + at * width + k * block
+                    var tone = 0
+                    for x in stride(from: 0, to: block, by: 2) {
+                        let pixel = pixels[x]
+                        tone += Int(pixel & 0xFF) + Int((pixel >> 7) & 0x1FE) + Int((pixel >> 16) & 0xFF)
+                    }
+                    let seen = Int(first.tones[y * blocks + k])
+                    was += abs(seen - Int(first.tones[(y - 1) * blocks + k]))
+                    if y > row * Self.cell { now += abs(tone - above) }
+                    apart = max(apart, abs(tone - seen))
+                    above = tone
+                }
+                guard was > differs, was * 2 > now else { continue }
+                if apart > differs { (other, from, to) = (other + 1, min(from, k), k) } else { same += 1 }
+            }
+            if other > same, (to - from) * 5 > blocks * 2 { last = (row + 1) * Self.cell }
+        }
+        return last
     }
 
     /// Cells of what lay over the first screenful and hid some of the page for good. Such a thing

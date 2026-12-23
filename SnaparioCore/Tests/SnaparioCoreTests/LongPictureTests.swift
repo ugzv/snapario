@@ -10,6 +10,8 @@ private struct Window {
     var header = 0, footer = 0, side = 0
     /// A round button that floats over the page, and a scroll bar that shows while it moves.
     var button = false, scrollBar = false
+    /// Wide gray stretches that go all the way across, as where an ad is to come.
+    var bands = false
     /// Each line of the page looks like the next but for a number.
     var alike = false
     var page = 3000
@@ -28,6 +30,7 @@ private struct Window {
         let canvas = context(height), width = CGFloat(Self.size.width)
         func fill(_ gray: CGFloat, _ rect: CGRect) { canvas.setFillColor(gray: gray, alpha: 1); canvas.fill(rect) }
         fill(1, CGRect(x: 0, y: 0, width: width, height: CGFloat(height)))
+        if bands { for band in 0..<page / 300 { fill(0.9, CGRect(x: 0, y: CGFloat(band * 300 + 120 + header - offset), width: width, height: 130)) } }
         for line in 0..<page / 24 {
             let y = CGFloat(line * 24 + 8 + header - offset)
             if lit == line { fill(0.9, CGRect(x: CGFloat(side), y: y - 8, width: width, height: 24)) }
@@ -52,7 +55,9 @@ private struct Window {
         if button { fill(0.45, CGRect(x: width - 80, y: CGFloat(height - footer - 90), width: 40, height: 40)); fill(1, CGRect(x: width - 68, y: CGFloat(height - footer - 74), width: 16, height: 8)) }
         if scrollBar, moving {
             let room = CGFloat(height - header - footer), long = room * room / CGFloat(page)
-            fill(0.55, CGRect(x: width - 9, y: CGFloat(header) + CGFloat(offset) / CGFloat(page) * room, width: 6, height: long))
+            // What passes under it shows through.
+            canvas.setFillColor(gray: 0, alpha: 0.45)
+            canvas.fill(CGRect(x: width - 9, y: CGFloat(header) + CGFloat(offset) / CGFloat(page) * room, width: 6, height: long))
         }
         if drawer > 0 {
             let left = width - CGFloat(drawer)
@@ -105,6 +110,12 @@ private func rowsApart(_ image: CGImage?, _ other: CGImage) -> [Int] {
     }
 
     /// A scroll bar that comes up as the page starts to move left its tip on the page.
+    @Test func leavesNoTraceOfTheScrollBarOverSomethingWide() {
+        let window = Window(header: 56, scrollBar: true, bands: true, page: 1500), picture = window.start()
+        window.scroll(picture, through: Array(stride(from: 9, through: 900, by: 11)))
+        #expect(rowsApart(picture.picture(), window.draw(Window.size.height + 900, at: 0)) == [])
+    }
+
     @Test func leavesNoTraceOfTheScrollBar() {
         let window = Window(header: 56, scrollBar: true), picture = window.start()
         window.scroll(picture, through: [40, 150, 270, 400, 520, 600])
@@ -190,6 +201,50 @@ private func rowsApart(_ image: CGImage?, _ other: CGImage) -> [Int] {
         let end = 1200 - (Window.size.height - 56)
         window.scroll(picture, through: Array(stride(from: 30, to: end, by: 40)) + [end + 30, end + 60, end + 40, end + 12, end])
         #expect(rowsApart(picture.picture(), window.draw(Window.size.height + end, at: 0)) == [])
+    }
+
+    /// A page that changed fits nowhere, and then one button that looked like another far away was
+    /// taken for a jump there. All that followed was written over the top of the page.
+    @Test func aFewSpotsThatFitFarAwayAreNoJump() {
+        func frame(_ strength: CGFloat, buttonAt y: Int) -> ScrollFrame {
+            let canvas = Window().context(Window.size.height), page = Window(page: 360).draw(at: -60)
+            canvas.setFillColor(gray: 1, alpha: 1)
+            canvas.fill(CGRect(x: 0, y: 0, width: Window.size.width, height: Window.size.height))
+            canvas.setAlpha(strength)
+            canvas.draw(page, in: CGRect(x: 0, y: 0, width: Window.size.width, height: Window.size.height))
+            canvas.setAlpha(1)
+            canvas.setFillColor(gray: 0.2, alpha: 1)
+            canvas.fill(CGRect(x: 32, y: y, width: 320, height: 12))
+            // Something at the very top that went as well.
+            if strength == 1 { canvas.fill(CGRect(x: 400, y: 2, width: 40, height: 4)) }
+            return ScrollFrame(canvas.makeImage()!, space: Window.space)!
+        }
+        let step = frame(0.5, buttonAt: 456).step(since: frame(1, buttonAt: 40), expected: 4)
+        if case .moved(let far) = step { Issue.record("It jumped by \(far)") }
+    }
+
+    /// A menu that stays at first, and then slides away under a logo that gets smaller, left bits of
+    /// both where the menu had been.
+    @Test func keepsAMenuThatShrinksAsItWas() {
+        func image(_ offset: Int) -> CGImage {
+            let window = Window(), height = Window.size.height, canvas = window.context(height), width = Window.size.width
+            let gone = max(0, offset - 100), bar = max(48, 70 - gone / 4)
+            canvas.translateBy(x: 0, y: CGFloat(height)); canvas.scaleBy(x: 1, y: -1)
+            canvas.draw(window.draw(at: offset - 250), in: CGRect(x: 0, y: 0, width: width, height: height))
+            canvas.scaleBy(x: 1, y: -1); canvas.translateBy(x: 0, y: -CGFloat(height))
+            func fill(_ gray: CGFloat, _ x: Int, _ y: Int, _ wide: Int, _ high: Int) { canvas.setFillColor(gray: gray, alpha: 1); canvas.fill(CGRect(x: x, y: y, width: wide, height: high)) }
+            fill(0.95, 0, 140 - offset, width, 100)
+            fill(1, 0, -gone, width, 140)
+            for x in stride(from: 40, to: 560, by: 90) { fill(0.3, x, 80 - gone, 60, 14); fill(0.5, x + 20, 112 - gone, 50, 10) }
+            fill(1, 0, 0, width, bar)
+            for x in [20, 290, 540] { fill(0.1, x, bar / 2 - 14, 70, 28) }
+            return canvas.makeImage()!
+        }
+        func frame(_ offset: Int) -> ScrollFrame { ScrollFrame(image(offset), space: Window.space)! }
+        let picture = LongPicture(first: frame(0), scale: 1, space: Window.space)!
+        for step in 1...80 { _ = picture.add(frame(step * 9), at: Double(step) / 60) }
+        _ = picture.add(frame(720), at: 3)
+        #expect(rowsApart(picture.picture()?.cropping(to: CGRect(x: 0, y: 0, width: Window.size.width, height: 480)), image(0)) == [])
     }
 
     @Test func takesAPictureThatLoadsLate() {

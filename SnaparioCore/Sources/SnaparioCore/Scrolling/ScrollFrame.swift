@@ -141,7 +141,9 @@ extension ScrollFrame {
             }
             // The further it went, the less there is to go by, and one table looks much like the next.
             let least = max(expected == nil ? 0.9 : 0, 0.55 + 0.45 * Double(abs(shift)) / Double(height))
-            guard matched >= (expected == nil ? 150 : 16), Double(matched) >= Double(matched + missed) * least else { continue }
+            // A handful that fits far away is chance: half of what would still be in sight has to.
+            let inSight = Double(probes.count) * max(0, 1 - Double(abs(shift)) / Double(last - first + 1))
+            guard matched >= max(expected == nil ? 150 : 16, probes.count / 12, Int(inSight / 2)), Double(matched) >= Double(matched + missed) * least else { continue }
             // A miss weighs more than a match: a long move has fewer rows left to match, and lines
             // that are nearly alike miss only here and there.
             let value = matched * 2 - missed * 3
