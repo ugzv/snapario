@@ -270,6 +270,7 @@ final class DragSurfaceView: NSView, NSDraggingSource {
         guard !operation.isEmpty else { return }
         // A drop back onto the shelf is not a use.
         if let window, window.frame.contains(screenPoint) { return }
+        Trackpad.delivered()
         store?.selected.removeAll { id in dragged.contains { $0.id == id } }
         store?.didDragOut(dragged, into: WindowProbe.app(at: screenPoint))
     }
