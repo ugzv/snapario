@@ -213,9 +213,8 @@ public sealed partial class ShelfStore
         rules = [.. saved.Rules];
         StartupNotice = saved.Notice;
         sites = this.disk.Sites();
-        var again = DropOutdatedFinds();
         Purge();
-        foreach (var (id, wasHidden) in again) SearchForPrivate(id, PrivacyLevel.Details, wasHidden);
+        SearchOutdated();
         RecoverRecordings();
         // A check that was cut off by quitting is made again.
         foreach (var item in items.Where(i => i.AwaitingCheck == true).ToArray()) Release(item.Id, copy: false);
@@ -239,27 +238,23 @@ public sealed partial class ShelfStore
 
     /// <summary>
     /// Pictures searched under older rules are searched again when their details are next asked
-    /// for, so they gain what the newer rules find. Returns those to search right away, each
-    /// with whether its details were hidden.
+    /// for, so they gain what the newer rules find. Those with finds on file are searched right
+    /// away, since what older rules found may be the wrong size, or the wrong person's photo.
+    /// The old finds, and their covers, stay until that search has succeeded.
     /// </summary>
-    Dictionary<Guid, bool> DropOutdatedFinds()
+    void SearchOutdated()
     {
-        var again = new Dictionary<Guid, bool>();
-        if (settings.GetInt(SettingKeys.PrivateSearchRules) >= SearchRules) return again;
-        var copy = Cloned();
-        for (var index = 0; index < copy.Length; index++)
+        if (settings.GetInt(SettingKeys.PrivateSearchRules) < SearchRules)
         {
-            copy[index].Searched &= ~PrivacyLevel.Details;
-            // What older rules found may be the wrong size, or the wrong person's photo.
-            // It is dropped and looked for again right away, and hidden again if it was.
-            if ((copy[index].Hidden ?? []).At(PrivacyLevel.Details, onlyFound: true).Length == 0) continue;
-            again[copy[index].Id] = copy[index].PrivacyStep(null, onlyFound: true) == ShelfItem.PrivacySteps.Show;
-            copy[index].Hidden = copy[index].Hidden!.Where(a => !(a.WasFound && a.Level == PrivacyLevel.Details)).ToArray();
+            var copy = Cloned();
+            for (var index = 0; index < copy.Length; index++) copy[index].Searched &= ~PrivacyLevel.Details;
+            items = copy;
+            settings.SetInt(SettingKeys.PrivateSearchRules, SearchRules);
+            Save();
         }
-        items = copy;
-        settings.SetInt(SettingKeys.PrivateSearchRules, SearchRules);
-        Save();
-        return again;
+        // Also those whose search failed or was cut off by quitting.
+        foreach (var item in items.Where(i => (i.Hidden ?? []).At(PrivacyLevel.Details, onlyFound: true).Length != 0).ToArray())
+            SearchForPrivate(item.Id);
     }
 
     public ShelfItem? Item(Guid id)

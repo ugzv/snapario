@@ -90,6 +90,19 @@ public static class HiddenAreas
         return found.Where(area => !list.Any(k => k.Overlaps(area))).ToArray();
     }
 
+    /// <summary>
+    /// The list once <paramref name="level"/> has been searched again: what an earlier search found
+    /// there gives way to <paramref name="found"/>, covered when anything at that level was. Boxes
+    /// drawn by hand stay.
+    /// </summary>
+    public static HiddenArea[] SearchedAgain(this IReadOnlyList<HiddenArea> areas, PrivacyLevel level, IEnumerable<HiddenArea> found)
+    {
+        var outdated = areas.At(level, onlyFound: true).Select(a => a.Id).ToHashSet();
+        var kept = areas.Where(a => !outdated.Contains(a.Id)).ToArray();
+        var fresh = kept.New(found);
+        return [.. kept, .. fresh.Switching(fresh, off: areas.At(level).Covered().Length == 0)];
+    }
+
     /// <summary>The areas that are covered right now.</summary>
     public static HiddenArea[] Covered(this IEnumerable<HiddenArea> areas) => areas.Where(a => a.Off != true).ToArray();
 

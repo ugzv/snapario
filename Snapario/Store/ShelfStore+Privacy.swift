@@ -51,17 +51,14 @@ extension ShelfStore {
                 if thenHide { show(toast: "Couldn’t check the picture. Nothing new was hidden.") }
                 return
             }
-            let known = current.hidden ?? []
-            let fresh = known.new(in: found)
-            // New finds join the state the picture is in: covered when its level already is.
-            let hiding = current.privacyStep(level) == .show
+            let areas = (current.hidden ?? []).searchedAgain(for: level, finding: found)
             record(id) {
                 $0.searched.insert(level)
-                if !fresh.isEmpty { $0.hidden = known + fresh.switching(fresh, off: !hiding) }
+                $0.hidden = areas.isEmpty ? nil : areas
             }
             if thenHide {
                 hidePrivateDetails(in: id, level, onlyFound: true)
-            } else if hiding, !fresh.isEmpty {
+            } else if areas.covered != current.covered {
                 refreshExport(id)
             }
         }

@@ -108,9 +108,8 @@ final class ShelfStore {
         hideRules = saved.rules
         startupNotice = saved.notice
         sites = ShelfDisk.sites()
-        let again = dropOutdatedFinds()
         purge()
-        for (id, wasHidden) in again { searchForPrivate(id, thenHide: wasHidden) }
+        searchOutdated()
         recoverRecordings()
         // A check that was cut off by quitting is made again.
         for item in items where item.awaitingCheck == true { release(item.id, copy: false) }
@@ -120,23 +119,18 @@ final class ShelfStore {
         placeItems()
     }
 
-    /// Pictures searched under older rules are searched again when their details are next
-    /// asked for, so they gain what the newer rules find. Returns those to search right away,
-    /// each with whether its details were hidden.
-    private func dropOutdatedFinds() -> [UUID: Bool] {
-        var again: [UUID: Bool] = [:]
-        guard UserDefaults.standard.integer(forKey: Self.searchRulesKey) < Self.searchRules else { return again }
-        for index in items.indices {
-            items[index].searched.remove(.details)
-            // What older rules found may be the wrong size, or the wrong person's photo.
-            // It is dropped and looked for again right away, and hidden again if it was.
-            guard !(items[index].hidden ?? []).at(.details, onlyFound: true).isEmpty else { continue }
-            again[items[index].id] = items[index].privacyStep(onlyFound: true) == .show
-            items[index].hidden?.removeAll { $0.wasFound && $0.level == .details }
+    /// Pictures searched under older rules are searched again when their details are next asked
+    /// for, so they gain what the newer rules find. Those with finds on file are searched right
+    /// away, since what older rules found may be the wrong size, or the wrong person's photo.
+    /// The old finds, and their covers, stay until that search has succeeded.
+    func searchOutdated() {
+        if UserDefaults.standard.integer(forKey: Self.searchRulesKey) < Self.searchRules {
+            for index in items.indices { items[index].searched.remove(.details) }
+            UserDefaults.standard.set(Self.searchRules, forKey: Self.searchRulesKey)
+            save()
         }
-        UserDefaults.standard.set(Self.searchRules, forKey: Self.searchRulesKey)
-        save()
-        return again
+        // Also those whose search failed or was cut off by quitting.
+        for item in items where !(item.hidden ?? []).at(.details, onlyFound: true).isEmpty { searchForPrivate(item.id) }
     }
 
     func item(_ id: UUID) -> ShelfItem? {

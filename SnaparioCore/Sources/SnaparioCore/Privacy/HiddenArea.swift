@@ -64,6 +64,15 @@ public extension [HiddenArea] {
         found.filter { area in !contains { $0.overlaps(area) } }
     }
 
+    /// The list once `level` has been searched again: what an earlier search found there gives
+    /// way to `found`, covered when anything at that level was. Boxes drawn by hand stay.
+    func searchedAgain(for level: PrivacyLevel, finding found: [HiddenArea]) -> [HiddenArea] {
+        let outdated = Set(at(level, onlyFound: true).map(\.id))
+        let kept = filter { !outdated.contains($0.id) }
+        let fresh = kept.new(in: found)
+        return kept + fresh.switching(fresh, off: at(level).covered.isEmpty)
+    }
+
     /// The areas that are covered right now.
     var covered: [HiddenArea] { filter { $0.off != true } }
 

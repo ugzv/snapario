@@ -519,6 +519,23 @@ extension SelfCheck {
         guard let item = store.item(id) else { return }
         MarkupModel(item: item, store: store).toggleHiding()
         expect(store.item(id)?.covered == [drawn], "the editor shows found details and keeps a cover drawn by hand")
+
+        // As after an update that finds more, first with a picture that cannot be read right now.
+        let defaults = UserDefaults.standard, rules = defaults.object(forKey: "privateSearchRules")
+        defer { defaults.set(rules, forKey: "privateSearchRules") }
+        store.setMarkup(markers: [], hidden: [found, drawn], for: id)
+        let away = item.url.appendingPathExtension("away")
+        try? FileManager.default.moveItem(at: item.url, to: away)
+        defaults.set(0, forKey: "privateSearchRules")
+        store.searchOutdated()
+        expect(store.item(id)?.covered == [found, drawn], "a new search keeps the covers while it looks")
+        await pause(0.5)
+        expect(store.item(id)?.covered == [found, drawn], "a new search that fails keeps the covers")
+        try? FileManager.default.moveItem(at: away, to: item.url)
+        store.searchOutdated()
+        _ = await wait { self.store.item(id)?.searched == .details }
+        expect(store.item(id)?.searched == .details && store.item(id)?.hidden == [drawn],
+               "the next search makes up for it, and what it no longer finds goes")
         store.remove([id])
     }
 

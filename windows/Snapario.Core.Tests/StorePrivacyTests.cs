@@ -109,6 +109,49 @@ public class StorePrivacyTests
         Assert.True(f.Settings.GetInt(SettingKeys.PrivateSearchRules) >= 9);
     });
 
+    /// Prevents: an update taking the covers off pictures it then fails to search.
+    [Fact]
+    public Task CoversStayUntilANewSearchHasSucceeded() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var old = Found(0.3, 0.3);
+        var item = f.Add(store, "old rules", tweak: (ref ShelfItem i) => (i.Hidden, i.Searched) = ([old], PrivacyLevel.Details));
+        await store.Idle();
+        f.Settings.SetInt(SettingKeys.PrivateSearchRules, 0);
+        f.Find = (_, _) => Task.FromResult<List<HiddenArea>?>(null);
+        var failing = f.Open();
+        // An agent reads the saved list, also while the search is under way.
+        Assert.Equal([old], f.Disk.Items().Single().Covered);
+        await failing.Idle();
+        Assert.Equal([old], failing.Item(item.Id)!.Value.Covered);
+        Assert.Equal([old], f.Disk.Items().Single().Covered);
+
+        // The next launch makes up for it.
+        var better = Found(0.5, 0.5);
+        f.Find = (_, _) => Task.FromResult<List<HiddenArea>?>([better]);
+        var reopened = f.Open();
+        await reopened.Idle();
+        Assert.Equal([better], reopened.Item(item.Id)!.Value.Hidden!);
+    });
+
+    /// Prevents: details the person had revealed being covered again by an update.
+    [Fact]
+    public Task ANewSearchLeavesRevealedDetailsRevealed() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var item = f.Add(store, "revealed", tweak: (ref ShelfItem i) =>
+            (i.Hidden, i.Searched) = ([new HiddenArea(new Rect(0.3, 0.3, 0.2, 0.1), "name@example.com", off: true)], PrivacyLevel.Details));
+        await store.Idle();
+        f.Settings.SetInt(SettingKeys.PrivateSearchRules, 0);
+        var better = Found(0.31, 0.3);
+        f.Find = (_, _) => Task.FromResult<List<HiddenArea>?>([better]);
+        var reopened = f.Open();
+        await reopened.Idle();
+        var now = reopened.Item(item.Id)!.Value;
+        Assert.Equal(better.Id, Assert.Single(now.Hidden!).Id);
+        Assert.Empty(now.Covered);
+    });
+
     [Fact]
     public Task ACaptureFromARuleSourceIsHeldCheckedAndOnlyThenCopied() => StoreFixture.Run(async f =>
     {
