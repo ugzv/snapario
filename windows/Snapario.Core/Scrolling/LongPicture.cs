@@ -450,10 +450,10 @@ public sealed class LongPicture
         }
         var isThing = alone.Select(a => a > 0).ToArray();
         // A plain stretch between two edges is part of the thing, unless the page is seen to pass.
-        // The shadow of a bar is no such edge.
+        // The shadow of a bar is no such edge. A scroll bar is one piece whatever passes under it.
         var inside = Inside(open);
         int insideFrom = inside.Lo / Cell, insideTo = Math.Max(insideFrom, (inside.Hi + Cell - 1) / Cell);
-        void Fill(int count, Func<int, int> cell)
+        void Fill(int count, Func<int, int> cell, bool through = false)
         {
             int? last = null;
             for (var i = 0; i < count; i++)
@@ -465,7 +465,7 @@ public sealed class LongPicture
                         for (var between = before + 1; between < i; between++) isThing[cell(between)] = true;
                     last = i;
                 }
-                else if (along[at] > 0) last = null;
+                else if (along[at] > 0 && !through) last = null;
             }
         }
         var edge = Edge;
@@ -477,7 +477,7 @@ public sealed class LongPicture
         for (var k = Math.Max(0, edge); k < blocks; k++)
         {
             var column = k;
-            Fill(cellRows, i => i * blocks + column);
+            Fill(cellRows, i => i * blocks + column, through: true);
         }
         for (var row = 0; row < cellRows; row++)
         {
@@ -716,11 +716,13 @@ public sealed class LongPicture
             for (var x = (start + every - 1) / every; x < stop; x++) line[x] = pixels[row * Width + x * every];
         }
         var whole = finished ? ShownWhole() : [];
+        var asItWas = finished && from == 0 ? ChangedTop(partRows.Hi) : 0;
         for (var drawn = 0; drawn < shown; drawn++)
         {
             var y = (skipped + drawn) * every;
             var into = output.Slice(drawn * columns, columns);
-            if (y < partRows.Lo) Copy(above.Pixels, y, 0, Width, into);
+            if (y < asItWas) Copy(first.Pixels, y, 0, Width, into);
+            else if (y < partRows.Lo) Copy(above.Pixels, y, 0, Width, into);
             else if (y >= partRows.Hi + grown) Copy(below.Pixels, y - grown, 0, Width, into);
             else
             {
@@ -754,6 +756,47 @@ public sealed class LongPicture
             }
         }
         return new PixelImage(columns, shown, bytes);
+    }
+
+    /// <summary>
+    /// How far down the first screenful is shown just as it was: past the last row that came out
+    /// another from side to side, as where a menu slid away under a logo that got smaller. What was
+    /// kept there is a little of each. A picture that had yet to load is no such row.
+    /// </summary>
+    int ChangedTop(int end)
+    {
+        const int differs = ScrollFrame.Differs, block = ScrollFrame.Block;
+        var last = 0;
+        var edge = Edge;
+        for (var row = 1; row < Math.Max(1, Math.Min(end, Height / 2) / Cell); row++)
+        {
+            int same = 0, other = 0, from = blocks, to = 0;
+            for (var k = 0; k < edge; k++)
+            {
+                int was = 0, now = 0, apart = 0, above = 0;
+                for (var y = row * Cell; y < (row + 1) * Cell; y++)
+                {
+                    var (slice, at) = SliceAt(y);
+                    var pixels = slice.Pixels.AsSpan(at * Width + k * block, block);
+                    var tone = 0;
+                    for (var x = 0; x < block; x += 2)
+                    {
+                        var pixel = pixels[x];
+                        tone += (int)((pixel & 0xFF) + ((pixel >> 7) & 0x1FE) + ((pixel >> 16) & 0xFF));
+                    }
+                    int seen = first.Tones[y * blocks + k];
+                    was += Math.Abs(seen - first.Tones[(y - 1) * blocks + k]);
+                    if (y > row * Cell) now += Math.Abs(tone - above);
+                    apart = Math.Max(apart, Math.Abs(tone - seen));
+                    above = tone;
+                }
+                if (was <= differs || was * 2 <= now) continue;
+                if (apart > differs) (other, from, to) = (other + 1, Math.Min(from, k), k);
+                else same++;
+            }
+            if (other > same && (to - from) * 5 > blocks * 2) last = (row + 1) * Cell;
+        }
+        return last;
     }
 
     /// <summary>

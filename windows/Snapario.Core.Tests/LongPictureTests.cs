@@ -10,6 +10,8 @@ internal sealed record ScrollWindow
     public int Header, Footer, Side;
     /// <summary>A round button that floats over the page, and a scroll bar that shows while it moves.</summary>
     public bool Button, ScrollBar;
+    /// <summary>Wide gray stretches that go all the way across, as where an ad is to come.</summary>
+    public bool Bands;
     /// <summary>Each line of the page looks like the next but for a number.</summary>
     public bool Alike;
     public int Page = 3000;
@@ -31,6 +33,8 @@ internal sealed record ScrollWindow
                 canvas.DrawRect(SKRect.Create((float)x, (float)y, (float)wide, (float)high), paint);
             }
             Fill(1, 0, 0, width, height);
+            if (Bands)
+                for (var band = 0; band < Page / 300; band++) Fill(0.9, 0, band * 300 + 120 + Header - offset, width, 130);
             for (var line = 0; line < Page / 24; line++)
             {
                 double y = line * 24 + 8 + Header - offset;
@@ -59,7 +63,9 @@ internal sealed record ScrollWindow
             if (ScrollBar && moving)
             {
                 double room = height - Header - Footer, length = room * room / Page;
-                Fill(0.55, width - 9, Header + offset / (double)Page * room, 6, length);
+                // What passes under it shows through.
+                paint.Color = new SKColor(0, 0, 0, 115);
+                canvas.DrawRect(SKRect.Create(width - 9, (float)(Header + offset / (double)Page * room), 6, (float)length), paint);
             }
             if (drawer > 0)
             {
@@ -129,6 +135,15 @@ public class LongPictureTests
         Assert.Empty(RowsApart(picture.Picture(), window.Draw(Height + end, 0)));
     }
 
+    [Fact]
+    public void LeavesNoTraceOfTheScrollBarOverSomethingWide()
+    {
+        var window = new ScrollWindow { Header = 56, ScrollBar = true, Bands = true, Page = 1500 };
+        var picture = window.Start();
+        window.Scroll(picture, Through(9, 900, 11));
+        Assert.Empty(RowsApart(picture.Picture(), window.Draw(Height + 900, 0)));
+    }
+
     /// <summary>A scroll bar that comes up as the page starts to move left its tip on the page.</summary>
     [Fact]
     public void LeavesNoTraceOfTheScrollBar()
@@ -171,6 +186,55 @@ public class LongPictureTests
         picture.Add(window.Frame(870, drawer: 90), time + 1);
         var rows = RowsApart(picture.Picture(), window.Draw(Height + 870, 0));
         Assert.True(rows.Count > 200 && rows.All(y => y >= 870 + 130 && y < 870 + 350), $"{rows.Count} rows, {rows.FirstOrDefault()}...{rows.LastOrDefault()}");
+    }
+
+    /// <summary>
+    /// A page that changed fits nowhere, and then one button that looked like another far away was
+    /// taken for a jump there. All that followed was written over the top of the page.
+    /// </summary>
+    [Fact]
+    public void AFewSpotsThatFitFarAwayAreNoJump()
+    {
+        static ScrollFrame Frame(double strength, int buttonAt)
+        {
+            using var page = new ScrollWindow { Page = 360 }.Draw(Height, -60).ToSkImage();
+            return new ScrollFrame(PixelImage.Draw(ScrollWindow.Width, Height, canvas =>
+            {
+                canvas.Clear(SKColors.White);
+                using var paint = new SKPaint { Color = SKColors.White.WithAlpha((byte)(255 * strength)) };
+                canvas.DrawImage(page, 0, 0, paint);
+                paint.Color = new SKColor(51, 51, 51);
+                canvas.DrawRect(SKRect.Create(32, buttonAt, 320, 12), paint);
+                // Something at the very top that went as well.
+                if (strength == 1) canvas.DrawRect(SKRect.Create(400, 2, 40, 4), paint);
+            }));
+        }
+        var step = Frame(0.5, 456).Step(Frame(1, 40), 4);
+        Assert.False(step.Kind == ScrollStep.Kinds.Moved, $"It jumped by {step.Shift}");
+    }
+
+    /// <summary>
+    /// A menu that stays at first, and then slides away under a logo that gets smaller, left bits of
+    /// both where the menu had been.
+    /// </summary>
+    [Fact]
+    public void KeepsAMenuThatShrinksAsItWas()
+    {
+        PixelImage Image(int offset) => new ScrollWindow().Draw(Height, offset - 250, over: fill =>
+        {
+            int gone = Math.Max(0, offset - 100), bar = Math.Max(48, 70 - gone / 4);
+            fill(0.95, 0, 140 - offset, ScrollWindow.Width, 100);
+            fill(1, 0, -gone, ScrollWindow.Width, 140);
+            for (var x = 40; x <= 560; x += 90) { fill(0.3, x, 80 - gone, 60, 14); fill(0.5, x + 20, 112 - gone, 50, 10); }
+            fill(1, 0, 0, ScrollWindow.Width, bar);
+            foreach (var x in new[] { 20, 290, 540 }) fill(0.1, x, bar / 2 - 14, 70, 28);
+        });
+        ScrollFrame Frame(int offset) => new(Image(offset));
+        var picture = new LongPicture(Frame(0), 1);
+        for (var step = 1; step <= 80; step++) picture.Add(Frame(step * 9), step / 60.0);
+        picture.Add(Frame(720), 3);
+        var first = new Rect(0, 0, ScrollWindow.Width, 480);
+        Assert.Empty(RowsApart(picture.Picture().Cropping(first)!, Image(0)));
     }
 
     /// <summary>A side menu that goes along at first and then sticks was there twice at the top.</summary>

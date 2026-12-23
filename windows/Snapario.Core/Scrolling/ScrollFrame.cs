@@ -169,7 +169,10 @@ public sealed class ScrollFrame
             }
             // The further it went, the less there is to go by, and one table looks much like the next.
             var least = Math.Max(expected == null ? 0.9 : 0, 0.55 + 0.45 * Math.Abs(shift) / height);
-            if (matched < (expected == null ? 150 : 16) || matched < (matched + missed) * least) continue;
+            // A handful that fits far away is chance: half of what would still be in sight has to.
+            var inSight = probes.Count * Math.Max(0, 1 - (double)Math.Abs(shift) / (last - first + 1));
+            var fewest = Math.Max(expected == null ? 150 : 16, Math.Max(probes.Count / 12, (int)(inSight / 2)));
+            if (matched < fewest || matched < (matched + missed) * least) continue;
             // A miss weighs more than a match: a long move has fewer rows left to match, and lines
             // that are nearly alike miss only here and there.
             var value = matched * 2 - missed * 3;
