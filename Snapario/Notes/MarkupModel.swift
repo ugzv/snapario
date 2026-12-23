@@ -54,7 +54,9 @@ final class MarkupModel {
     /// What is in the picture: the things a click can mean. Found once, at `scanned` size.
     @ObservationIgnored private var things: [ScreenBox] = []
     @ObservationIgnored private var scanned = CGSize.zero
-    @ObservationIgnored private var scaled: (size: CGSize, targets: SmartSelect.Targets)?
+    @ObservationIgnored private var scaled: (size: CGSize, targets: SmartSelect.Targets, content: [CGRect])?
+    /// The arrow last shown under the pointer.
+    @ObservationIgnored private var shown: Marker?
 
     func learn(_ boxes: [ScreenBox], at size: CGSize) {
         (things, scanned) = (boxes, size)
@@ -79,7 +81,7 @@ final class MarkupModel {
             box.cornerRadius = box.cornerRadius.map { $0 * min(fit.a, fit.d) }
             return box
         })
-        scaled = (size, targets)
+        scaled = (size, targets, ArrowPlan.content(of: targets.boxes))
         return targets
     }
 
@@ -227,7 +229,13 @@ final class MarkupModel {
             // An arrow can point anywhere, so after a written note only a click on something is
             // sure to mean another one.
             let written = markers.contains { $0.id == editing && !$0.note.isEmpty }
-            return written && !free && target() == nil ? .finish : .arrow(.pointing(to: point, in: size, note: Self.noteRoom))
+            let thing = target()
+            if written, !free, thing == nil { return .finish }
+            let plan = plan(in: size), at = thing?.rect ?? CGRect(origin: point, size: .zero)
+            let arrow = plan.arrow(at: at, spot: thing == nil || !plan.stopsAtEdge(of: at) ? point : nil,
+                                   note: CGSize(width: Self.noteRoom, height: Self.radius * 2), shown: shown)
+            shown = arrow
+            return .arrow(arrow)
         case .hide:
             let spot = point.shares(of: size)
             if let known = hidden.first(where: { $0.off == true && $0.rect.contains(spot) }) { return .hideAgain(known.id) }
@@ -277,8 +285,24 @@ final class MarkupModel {
     /// About how much room a note takes beside an arrow's tail, on screen.
     private static let noteRoom: CGFloat = 120
 
+    /// Half a number's size on screen, which the rest is measured from.
+    static let radius: CGFloat = 13
+
+    /// How to point at things on this picture, clear of what is in it and of the other marks.
+    private func plan(in size: CGSize) -> ArrowPlan {
+        _ = targets(in: size)
+        return ArrowPlan(size: size, unit: Self.radius, content: scaled?.content ?? [], markers: markers, numbered: showsNumbers)
+    }
+
+    /// The arrow a drag leaves, tidied unless ⌘ is held.
+    func arrow(from start: CGPoint, to tip: CGPoint, in size: CGSize) -> Marker {
+        guard !NSEvent.modifierFlags.contains(.command) else { return .pointing(to: tip, from: start, in: size) }
+        let thing = Marker.target(at: tip, in: targets(in: size).boxes, picture: CGRect(origin: .zero, size: size))
+        return plan(in: size).arrow(from: start, to: tip, on: thing?.rect)
+    }
+
     func addArrow(to tip: CGPoint, from start: CGPoint, in size: CGSize) {
-        place(Marker.pointing(to: tip, from: start, in: size))
+        place(arrow(from: start, to: tip, in: size))
     }
 
     func addBox(_ rect: CGRect, corner: CGFloat?, in size: CGSize) {

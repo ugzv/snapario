@@ -51,6 +51,8 @@ nonisolated struct NoteLayout {
         min(max(width * scale / 52, finishedFont.lowerBound), finishedFont.upperBound) / scale
     }
 
+    static func widest(width: CGFloat, fontSize: CGFloat) -> CGFloat { max(width * 0.42, min(width * 0.8, fontSize * 12)) }
+
     /// `image` may be a small copy of the picture: it is only looked at, not drawn on.
     /// `width` and `height` are the full picture's pixels; `scale` is how much the finished
     /// picture is shrunk, 1 for not at all.
@@ -70,7 +72,7 @@ nonisolated struct NoteLayout {
         // A note right up against other words looks as bad as one on top of them.
         let air = radius * 0.4
         // A small picture gives its notes a larger share of its width, or they wrap to slivers.
-        widest = max(width * 0.42, min(width * 0.8, fontSize * 12))
+        widest = Self.widest(width: width, fontSize: fontSize)
         var taken = spots.map { spot in
             CGRect(origin: spot.center, size: .zero).insetBy(dx: -max(spot.badge, 1), dy: -max(spot.badge, 1))
         }

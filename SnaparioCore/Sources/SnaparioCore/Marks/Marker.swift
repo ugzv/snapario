@@ -166,13 +166,13 @@ public extension Marker {
 
     /// Match the toolbar icon unless the tail would fall outside the picture, or the note at its
     /// end, about `note` wide, has more room on the other side.
-    static func pointing(to end: CGPoint, from start: CGPoint? = nil, in size: CGSize, note: CGFloat = 0) -> Marker {
+    static func pointing(to end: CGPoint, from start: CGPoint? = nil, in size: CGSize, note: CGFloat = 0, shortest: CGFloat? = nil) -> Marker {
         let tip = CGPoint(x: min(max(0, end.x), size.width), y: min(max(0, end.y), size.height))
         let length = min(size.width, size.height) * 0.13
         let tail: CGPoint
         if let start, start != tip {
             // Extend a short drag along its own line so the number clears the tip.
-            tail = clippedTail(from: tip, to: start, in: CGRect(origin: .zero, size: size), minimum: length)
+            tail = clippedTail(from: tip, to: start, in: CGRect(origin: .zero, size: size), minimum: shortest ?? length)
         } else {
             let clearance = length * 1.4, right = size.width - tip.x
             let cramped = tip.x < length + note && right > tip.x && right >= clearance
@@ -186,40 +186,7 @@ public extension Marker {
         return mark
     }
 
-    /// How far off a thing an arrow at its edge stops.
-    private static let clearance: CGFloat = 4
-
-    /// Whether an arrow stops at the edge of this, so as not to lie across it. Something
-    /// larger, such as a photo, is pointed into.
-    static func stopsAtEdge(of thing: CGRect) -> Bool { min(thing.width, thing.height) <= 64 }
-
-    /// Where an arrow drawn from `start` and let go at `end` points, when it ended on `thing`.
-    static func tip(from start: CGPoint, to end: CGPoint, on thing: CGRect) -> CGPoint {
-        let near = thing.insetBy(dx: -clearance, dy: -clearance)
-        guard stopsAtEdge(of: thing), near.contains(end), !near.contains(start) else { return end }
-        return clippedTail(from: end, to: start, in: near)
-    }
-
-    /// An arrow to the side of `thing` where it, and a note about `note` wide at its end, has
-    /// room. A thing as wide as the picture is pointed at from below or above.
-    static func pointing(at thing: CGRect, in size: CGSize, note: CGFloat = 0) -> Marker {
-        let length = min(size.width, size.height) * 0.13, needed = length + clearance
-        let left = thing.minX, right = size.width - thing.maxX
-        let tip: CGPoint, tail: CGPoint
-        if max(left, right) >= needed {
-            let toLeft = left >= needed + note || left >= right
-            tip = CGPoint(x: toLeft ? thing.minX - clearance : thing.maxX + clearance, y: thing.midY)
-            tail = CGPoint(x: tip.x + (toLeft ? -length : length),
-                           y: tip.y + (size.height - tip.y < length * 1.4 ? -length : length))
-        } else {
-            let below = size.height - thing.maxY >= min(needed, thing.minY)
-            tip = CGPoint(x: thing.midX, y: below ? thing.maxY + clearance : thing.minY - clearance)
-            tail = CGPoint(x: tip.x - length, y: tip.y + (below ? length : -length))
-        }
-        return pointing(to: tip, from: tail, in: size)
-    }
-
-    private static func clippedTail(from tip: CGPoint, to tail: CGPoint, in bounds: CGRect, minimum: CGFloat = 0) -> CGPoint {
+    static func clippedTail(from tip: CGPoint, to tail: CGPoint, in bounds: CGRect, minimum: CGFloat = 0) -> CGPoint {
         let dx = tail.x - tip.x, dy = tail.y - tip.y
         guard dx != 0 || dy != 0 else { return tip }
         var scale = max(1, minimum / hypot(dx, dy))

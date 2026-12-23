@@ -326,12 +326,22 @@ extension SelfCheck {
     // MARK: Made-up captures
 
     /// One mark of each shape, with and without a note, and what a click would add.
-    private static let marking = SelectionState.Marking(
-        rect: CGRect(x: 20, y: 10, width: 860, height: 540), marks: [
-            .init(rect: CGRect(x: 746, y: 34, width: 120, height: 40), cornerRadius: 10, note: "Make this green"),
-            .init(rect: CGRect(x: 34, y: 278, width: 200, height: 40), style: .highlight),
-            .init(rect: CGRect(x: 236, y: 150, width: 160, height: 34), style: .outline, note: "Who is this?"),
-        ], hover: .init(rect: CGRect(x: 236, y: 342, width: 150, height: 34)))
+    private static let marking: SelectionState.Marking = {
+        var marking = SelectionState.Marking(
+            rect: CGRect(x: 20, y: 10, width: 860, height: 540), marks: [
+                .init(rect: CGRect(x: 746, y: 34, width: 120, height: 40), cornerRadius: 10, note: "Make this green"),
+                .init(rect: CGRect(x: 34, y: 278, width: 200, height: 40), style: .highlight),
+                .init(rect: CGRect(x: 236, y: 150, width: 160, height: 34), style: .outline, note: "Who is this?"),
+            ], hover: .init(rect: CGRect(x: 236, y: 342, width: 150, height: 34)))
+        @MainActor func pointed(_ mark: SelectionState.Mark) -> Marker {
+            marking.plan(over: [], without: 0).arrow(at: mark.rect.offsetBy(dx: -marking.rect.minX, dy: -marking.rect.minY), note: marking.fewWords)
+        }
+        let (first, next) = (pointed(marking.marks[0]), pointed(marking.hover!))
+        marking.marks[0].arrow = first
+        marking.marks[0].side = first.side
+        marking.hover?.arrow = next
+        return marking
+    }()
 
     private static func notes() -> [Marker] {
         let page = CGRect(x: 0, y: 0, width: 900, height: 620)

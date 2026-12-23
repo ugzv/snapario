@@ -235,7 +235,7 @@ extension SelfCheck {
         press(view, CGPoint(x: 200, y: 215), to: middle)
         typing()?.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         let arrow = sent?.last
-        expect(sent?.map(\.note) == ["Hi", ""] && arrow?.arrowTail == CGPoint(x: 0.25, y: 0.43) && arrow.map { abs($0.x * 800 - 396) < 0.01 } == true,
+        expect(sent?.map(\.note) == ["Hi", ""] && arrow?.arrowTail == CGPoint(x: 0.25, y: 0.43) && arrow.map { (390...398).contains($0.x * 800) && abs($0.y - 0.43) < 0.001 } == true,
                "a dragged arrow starts at the hand and stops at the thing, and Return copies both")
 
         let (quick, _) = open()

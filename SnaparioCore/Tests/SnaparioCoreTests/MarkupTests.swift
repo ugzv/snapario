@@ -206,14 +206,43 @@ func aBoxesNoteStaysClearOfIt(numbered: Bool, corner: CGPoint) {
 }
 
 /// An arrow let go on a word lay across it, and one let go on a face in a photo must not be
-/// pulled out to the photo's edge.
+/// moved to the photo's edge.
 @Test func anArrowStopsAtASmallThingAndGoesIntoALargeOne() {
+    let size = CGSize(width: 1000, height: 600), plan = ArrowPlan(size: size, unit: 10, content: [])
     let word = CGRect(x: 200, y: 100, width: 120, height: 20), photo = CGRect(x: 200, y: 100, width: 300, height: 200)
-    let start = CGPoint(x: 100, y: 110), end = CGPoint(x: 260, y: 110)
-    #expect(Marker.tip(from: start, to: end, on: word) == CGPoint(x: 196, y: 110))
-    #expect(Marker.tip(from: start, to: end, on: photo) == end)
+    func tip(from start: CGPoint, to end: CGPoint, on thing: CGRect) -> CGPoint { plan.arrow(from: start, to: end, on: thing).tip.scaled(to: size) }
+    let start = CGPoint(x: 60, y: 110), end = CGPoint(x: 260, y: 110)
+    #expect(tip(from: start, to: end, on: word).isNear(CGPoint(x: 196.5, y: 110)))
+    #expect(tip(from: start, to: end, on: photo).isNear(end))
     // Drawn within the thing, it goes where it was let go.
-    #expect(Marker.tip(from: CGPoint(x: 210, y: 110), to: end, on: word) == end)
+    #expect(tip(from: CGPoint(x: 210, y: 110), to: end, on: word).isNear(end))
+}
+
+/// A hand is a few degrees off level. A clear slant is meant.
+@Test func aNearlyLevelArrowIsMadeLevel() throws {
+    let size = CGSize(width: 1000, height: 600), plan = ArrowPlan(size: size, unit: 10, content: [])
+    let level = plan.arrow(from: CGPoint(x: 100, y: 310), to: CGPoint(x: 300, y: 300), on: nil)
+    #expect(level.arrowTail.map { Double($0.y) } == level.y)
+    let slanted = plan.arrow(from: CGPoint(x: 100, y: 350), to: CGPoint(x: 300, y: 300), on: nil)
+    #expect(try #require(slanted.arrowTail).scaled(to: size).isNear(CGPoint(x: 100, y: 350)))
+}
+
+/// Arrows lay across the words beside what they pointed at, and across each other.
+@Test func anArrowGoesRoundWhatIsInTheWay() throws {
+    let size = CGSize(width: 1000, height: 600), thing = CGRect(x: 450, y: 280, width: 100, height: 30), note = CGSize(width: 80, height: 20)
+    // Words everywhere but to the right.
+    let words = [CGRect(x: 0, y: 0, width: 1000, height: 270), CGRect(x: 0, y: 320, width: 1000, height: 280), CGRect(x: 0, y: 280, width: 440, height: 30)]
+    let arrow = ArrowPlan(size: size, unit: 10, content: words).arrow(at: thing, note: note)
+    #expect(try #require(arrow.arrowTail).x > 0.55 && arrow.side == .right)
+
+    let first = ArrowPlan(size: size, unit: 10, content: []).arrow(at: thing, note: note)
+    let second = ArrowPlan(size: size, unit: 10, content: [], markers: [first]).arrow(at: thing.offsetBy(dx: -20, dy: 40), note: note)
+    let a = try #require(first.arrowPath(in: size, unit: 10)), b = try #require(second.arrowPath(in: size, unit: 10))
+    #expect(!a.intersects(b))
+}
+
+private extension CGPoint {
+    func isNear(_ other: CGPoint) -> Bool { hypot(x - other.x, y - other.y) < 0.01 }
 }
 
 /// A clicked thing's arrow ran across the thing or off the picture.
@@ -224,7 +253,7 @@ func aBoxesNoteStaysClearOfIt(numbered: Bool, corner: CGPoint) {
 ])
 func anArrowAtAThingStaysClearOfIt(thing: CGRect) throws {
     let size = CGSize(width: 1000, height: 600)
-    let arrow = Marker.pointing(at: thing, in: size, note: 120)
+    let arrow = ArrowPlan(size: size, unit: 11, content: []).arrow(at: thing, note: CGSize(width: 120, height: 22))
     let shaft = try #require(arrow.arrowPath(in: size, unit: 11)?.boundingBoxOfPath)
     #expect(CGRect(origin: .zero, size: size).contains(shaft) && !shaft.intersects(thing))
 }

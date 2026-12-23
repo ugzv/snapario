@@ -69,13 +69,23 @@ final class SelectionState {
     }
 
     struct Marking {
-        /// A number's circle, as drawn while marking.
-        static let numberRadius: CGFloat = 11
+        /// The size words have in the finished picture, in points here. Everything drawn while
+        /// marking is measured from it, so what is seen is what the picture gets.
+        var font: CGFloat {
+            let pixels = CGSize(width: rect.width * scale, height: rect.height * scale)
+            return NoteLayout.fontSize(width: pixels.width, scale: Annotator.finishedScale(capture: pixels)) / scale
+        }
+        /// A number's circle.
+        var radius: CGFloat { font * 0.95 }
         /// Room left between a note and the picture's edge.
-        private static let margin: CGFloat = 5
+        private var margin: CGFloat { font * 0.4 }
+        /// The room a note of a few words takes, before there are any.
+        var fewWords: CGSize { CGSize(width: font * 8, height: bubble("").height) }
 
         /// Where the picked picture is.
         var rect: CGRect
+        /// How many pixels a point is.
+        var scale: CGFloat = 2
         /// A picked window, drawn over whatever else was in front of it.
         var picture: CGImage?
         var marks: [Mark] = []
@@ -93,17 +103,35 @@ final class SelectionState {
         /// The shape in force: the open mark's, or else the next one's.
         var shape: Marker.Style { editing.map { marks[$0].style } ?? style }
 
+        /// The bubble round these words.
+        func bubble(_ note: String) -> CGSize {
+            NoteField.size(for: note, font: font, widest: NoteLayout.widest(width: rect.width, fontSize: font))
+        }
+
         func spot(of mark: Mark) -> NoteSpot {
-            NoteSpot(mark.marker(on: rect), in: rect.size, radius: Self.numberRadius, numbered: numbers)
+            NoteSpot(mark.marker(on: rect), in: rect.size, radius: radius, numbered: numbers)
+        }
+
+        /// How to point at things on this picture, clear of what is in it and of every mark but
+        /// the one at `index`.
+        func plan(over content: [CGRect], without index: Int? = nil) -> ArrowPlan {
+            let others = marks.indices.filter { $0 != index }.map { marks[$0] }
+            return ArrowPlan(
+                size: rect.size, unit: radius, content: content, markers: others.map { $0.marker(on: rect) },
+                notes: others.filter { !$0.note.isEmpty }.map { place(of: bubble($0.note), on: $0).offsetBy(dx: -rect.minX, dy: -rect.minY) },
+                numbered: numbers)
         }
 
         func side(of mark: Mark, for note: CGSize) -> Marker.Side {
-            mark.side ?? spot(of: mark).side(for: note, margin: Self.margin)
+            mark.side ?? spot(of: mark).side(for: note, margin: margin)
         }
+
+        /// Whether a note there stays off its own mark.
+        func fits(_ note: CGSize, on side: Marker.Side, of mark: Mark) -> Bool { spot(of: mark).fits(note, on: side, margin: margin) }
 
         /// Where a mark's note goes, in the overlay's points.
         func place(of note: CGSize, on mark: Mark) -> CGRect {
-            spot(of: mark).place(note, on: side(of: mark, for: note), margin: Self.margin).offsetBy(dx: rect.minX, dy: rect.minY)
+            spot(of: mark).place(note, on: side(of: mark, for: note), margin: margin).offsetBy(dx: rect.minX, dy: rect.minY)
         }
     }
 
@@ -112,25 +140,23 @@ final class SelectionState {
         /// The thing it is about, or the box drawn, in the overlay's points.
         var rect: CGRect
         var cornerRadius: CGFloat?
-        /// The arrow as it was drawn. Nil finds its own way to `rect`.
+        /// The arrow as it was drawn or planned. Nil until the mark is one.
         var arrow: Marker?
         var style = Marker.Style.arrow
         var note = ""
         /// The side its note was opened on, so it does not jump while it is typed.
         var side: Marker.Side?
 
-        /// About how much room a note takes beside an arrow's tail.
-        static let noteRoom: CGFloat = 120
-
         /// The mark as it is saved with a picture that lies at `picture`.
         func marker(on picture: CGRect) -> Marker {
             var marker: Marker
-            if style == .arrow {
-                marker = arrow ?? .pointing(at: rect.offsetBy(dx: -picture.minX, dy: -picture.minY), in: picture.size, note: Self.noteRoom)
+            if style == .arrow, let arrow {
+                marker = arrow
             } else {
                 marker = Marker(rect, on: picture, cornerRadius: cornerRadius)
                 marker.style = style
             }
+            marker.side = side
             marker.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
             return marker
         }

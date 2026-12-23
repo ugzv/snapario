@@ -353,7 +353,7 @@ final class SelectionView: NSView {
         state.drag(to: nil)
         let defaults = UserDefaults.standard
         state.marking = SelectionState.Marking(
-            rect: rect, style: defaults.string(forKey: Setting.markStyle).flatMap(Marker.Style.init) ?? .arrow,
+            rect: rect, scale: window?.backingScaleFactor ?? 2, style: defaults.string(forKey: Setting.markStyle).flatMap(Marker.Style.init) ?? .arrow,
             numbers: defaults.bool(forKey: Setting.markNumbers))
         marking = SelectionMarking(
             state: state, view: self, boxes: boxes.filter { rect.insetBy(dx: -3, dy: -3).contains($0.rect) },

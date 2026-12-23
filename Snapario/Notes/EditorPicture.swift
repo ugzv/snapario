@@ -29,8 +29,7 @@ struct EditorPicture: View {
     /// Where a mark was when it was picked up, so it does not jump to the pointer.
     @State private var grabbed: CGPoint?
     @Environment(\.accessibilityReduceMotion) private var calm
-    /// Half a number's size, which the rest is measured from.
-    private static let radius: CGFloat = 13
+    private static let radius = MarkupModel.radius
     private nonisolated static let margin: CGFloat = 5
     /// The colour and side of each note, chosen from the picture as they will be when sent.
     @State private var layout: NoteLayout?
@@ -122,7 +121,7 @@ struct EditorPicture: View {
         .gesture(DragGesture(minimumDistance: 6)
             .onChanged { drag in
                 switch model.tool {
-                case .arrow: drawn = .pointing(to: drag.location, from: drag.startLocation, in: size)
+                case .arrow: drawn = model.arrow(from: drag.startLocation, to: drag.location, in: size)
                 case .mark, .crop: draft = fitted(drag, in: size)
                 // Never fitted to what is there: a cover must reach as far as it was drawn.
                 case .hide: draft = CGRect(from: drag.startLocation, to: drag.location)

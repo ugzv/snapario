@@ -54,6 +54,11 @@ nonisolated enum Annotator {
         return CGFloat(maxLongSide) / CGFloat(max(item.pixelWidth ?? maxLongSide, item.pixelHeight ?? maxLongSide))
     }
 
+    /// The same for a capture of so many pixels that is not on the shelf yet.
+    static func finishedScale(capture pixels: CGSize) -> CGFloat {
+        UserDefaults.standard.on(Setting.shrinkCaptures) ? min(1, CGFloat(maxLongSide) / max(pixels.width, pixels.height, 1)) : 1
+    }
+
     /// The colour and side of each note, worked out from a `small` copy of the picture, for
     /// the editor to show notes the way they will be sent.
     static func noteLayout(for markers: [Marker], numbered: Bool, on item: ShelfItem, small: CGImage, _ options: Options) -> NoteLayout? {

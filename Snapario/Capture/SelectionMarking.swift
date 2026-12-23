@@ -6,7 +6,9 @@ import SnaparioCore
 /// to the next one leaves it without.
 final class SelectionMarking: NSObject, NSTextFieldDelegate {
     /// What was seen on the picture, in the overlay's points.
-    var targets: SmartSelect.Targets
+    var targets: SmartSelect.Targets { didSet { content = ArrowPlan.content(of: targets.boxes) } }
+    /// What arrows and notes keep off, in the same points.
+    private var content: [CGRect] = []
     private let state: SelectionState
     private unowned let view: NSView
     private let onCopy: () -> Void
@@ -29,6 +31,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         self.state = state
         self.view = view
         targets = SmartSelect.Targets(boxes)
+        content = ArrowPlan.content(of: boxes)
         self.onCopy = onCopy
         self.onOpen = onOpen
     }
@@ -103,9 +106,9 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         var mark = thing ?? around(point)
         mark.style = marking.style
         if marking.style == .arrow {
-            if thing.map({ Marker.stopsAtEdge(of: $0.rect) }) != true {
-                mark.arrow = .pointing(to: local(point), in: marking.rect.size, note: SelectionState.Mark.noteRoom)
-            }
+            let plan = plan(), at = local(mark.rect)
+            mark.arrow = plan?.arrow(at: at, spot: thing == nil || plan?.stopsAtEdge(of: at) == false ? local(point) : nil, note: marking.fewWords)
+            mark.side = mark.arrow?.side
         } else if thing == nil {
             return nil
         }
@@ -118,9 +121,10 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         if marking.style == .arrow {
             guard hypot(point.x - press.x, point.y - press.y) >= Self.shortestArrow else { return nil }
             let found = snapping ? Marker.target(at: point, in: targets.boxes, picture: rect) : nil
-            let tip = found.map { Marker.tip(from: press, to: point, on: $0.rect) } ?? point
             var mark = found.map { SelectionState.Mark(rect: $0.rect, cornerRadius: $0.cornerRadius) } ?? around(point)
-            mark.arrow = .pointing(to: local(tip), from: local(press), in: rect.size)
+            // With ⌘ held the arrow stays exactly as drawn.
+            mark.arrow = snapping ? plan()?.arrow(from: local(press), to: local(point), on: found.map { local($0.rect) })
+                                  : .pointing(to: local(point), from: local(press), in: rect.size)
             return mark
         }
         let meant = (snapping ? SmartSelect.crop(from: press, to: point, in: targets, window: rect).rect : CGRect(from: press, to: point)).intersection(rect)
@@ -139,14 +143,21 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         return CGPoint(x: point.x - origin.x, y: point.y - origin.y)
     }
 
+    private func local(_ rect: CGRect) -> CGRect { CGRect(origin: local(rect.origin), size: rect.size) }
+
+    private func plan(without index: Int? = nil) -> ArrowPlan? {
+        guard let marking = state.marking else { return nil }
+        return marking.plan(over: content.map(local), without: index)
+    }
+
     /// The mark a click at `point` is about: by its note, its number, its line, or the thing it
     /// is already on.
     private func mark(at point: CGPoint) -> Int? {
         guard let marking = state.marking else { return nil }
-        let marks = marking.marks, spot = local(point), reach = SelectionState.Marking.numberRadius + 3
+        let marks = marking.marks, spot = local(point), reach = marking.radius + 3
         if let index = marks.indices.last(where: { index in
             let center = marking.spot(of: marks[index]).center
-            return !marks[index].note.isEmpty && marking.place(of: NoteField.size(for: marks[index].note), on: marks[index]).contains(point)
+            return !marks[index].note.isEmpty && marking.place(of: marking.bubble(marks[index].note), on: marks[index]).contains(point)
                 || marking.numbers && hypot(spot.x - center.x, spot.y - center.y) <= reach
         }) { return index }
         let markers = marks.map { $0.marker(on: marking.rect) }
@@ -154,9 +165,9 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
             return markers.firstIndex { $0.id == hit.id }
         }
         guard let there = Marker.target(at: point, in: targets.boxes, picture: marking.rect)?.rect else { return nil }
-        return marks.lastIndex {
-            $0.arrow == nil && ($0.style == .arrow) == (marking.style == .arrow) && $0.rect.isClose(to: there, within: 3)
-        }
+        // Something large can take many arrows, each at its own spot.
+        if marking.style == .arrow, plan()?.stopsAtEdge(of: there) == false { return nil }
+        return marks.lastIndex { ($0.style == .arrow) == (marking.style == .arrow) && $0.rect.isClose(to: there, within: 3) }
     }
 
     // MARK: Marks and notes
@@ -183,7 +194,12 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         state.marking?.style = style
         state.marking?.hover = nil
         UserDefaults.standard.set(style.rawValue, forKey: Setting.markStyle)
-        if let index = state.marking?.editing { state.marking?.marks[index].style = style }
+        if let index = state.marking?.editing {
+            state.marking?.marks[index].style = style
+            if style == .arrow, let marking = state.marking, marking.marks[index].arrow == nil {
+                state.marking?.marks[index].arrow = plan(without: index)?.arrow(at: local(marking.marks[index].rect), note: marking.fewWords)
+            }
+        }
         moveField()
     }
 
@@ -209,7 +225,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         closeNote()
         guard let marking = state.marking else { return }
         state.marking?.editing = index
-        let field = NoteField(text: marking.marks[index].note)
+        let field = NoteField(text: marking.marks[index].note, size: marking.bubble(marking.marks[index].note), font: marking.font)
         field.text.delegate = self
         view.addSubview(field)
         self.field = field
@@ -221,14 +237,14 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     /// Puts the open note on the side of its mark with room for a few words, and keeps it there.
     private func moveField() {
         guard let field, var marking = state.marking, let index = marking.editing else { return }
-        var mark = marking.marks[index]
-        mark.side = nil
-        let size = NoteField.size(for: mark.note)
-        let room = CGSize(width: max(size.width, SelectionState.Mark.noteRoom), height: size.height)
-        marking.marks[index].side = marking.side(of: mark, for: room)
+        let mark = marking.marks[index]
+        let size = marking.bubble(mark.note)
+        let room = CGSize(width: max(size.width, marking.fewWords.width), height: size.height)
+        let planned = mark.style == .arrow && mark.note.isEmpty ? mark.arrow?.side : nil
+        marking.marks[index].side = planned ?? plan(without: index)?.side(for: mark.marker(on: marking.rect), note: room)
         state.marking = marking
         let marker = mark.marker(on: marking.rect)
-        let shape = marker.arrowPath(in: marking.rect.size, unit: SelectionState.Marking.numberRadius)?.boundingBoxOfPath
+        let shape = marker.arrowPath(in: marking.rect.size, unit: marking.radius)?.boundingBoxOfPath
             .offsetBy(dx: marking.rect.minX, dy: marking.rect.minY) ?? mark.rect
         onOpen(shape.union(marking.place(of: room, on: marking.marks[index])))
         fit(field, to: index)
@@ -236,7 +252,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
 
     private func fit(_ field: NoteField, to index: Int) {
         guard let marking = state.marking else { return }
-        let place = marking.place(of: NoteField.size(for: marking.marks[index].note), on: marking.marks[index])
+        let place = marking.place(of: marking.bubble(marking.marks[index].note), on: marking.marks[index])
         // The overlay counts from the top.
         field.frame = NSRect(x: place.minX, y: view.bounds.height - place.maxY, width: place.width, height: place.height)
     }
@@ -244,6 +260,11 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     private func closeNote() {
         guard let field else { return }
         self.field = nil
+        // Words that outgrew their side of the mark find a better one now that they are done.
+        if let marking = state.marking, let index = marking.editing, case let mark = marking.marks[index], let side = mark.side, !mark.note.isEmpty,
+           case let size = marking.bubble(mark.note), !marking.fits(size, on: side, of: mark) {
+            state.marking?.marks[index].side = plan(without: index)?.side(for: mark.marker(on: marking.rect), note: size)
+        }
         state.marking?.editing = nil
         view.window?.makeFirstResponder(view)
         field.removeFromSuperview()
@@ -281,29 +302,24 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
 /// The field a note is typed in: a caret alone until there are words, then the bubble the
 /// finished note has, as wide as they are.
 final class NoteField: NSView {
-    private static let inset = CGSize(width: 10, height: 6)
-    /// Words past this width scroll.
-    static let widest: CGFloat = 280
-    private static let font = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .callout).pointSize, weight: .semibold)
-
     let text = NSTextField(string: "")
     /// Stands in for the field's own, which is thin and easily lost on a picture.
     private let caret = CALayer()
 
-    /// The bubble round these words, on one line.
-    static func size(for note: String) -> CGSize {
-        let words = NSAttributedString(string: note.isEmpty ? " " : note, attributes: [.font: font]).size()
+    /// The bubble round these words, on one line. Words past the widest scroll.
+    static func size(for note: String, font: CGFloat, widest: CGFloat) -> CGSize {
+        let words = NSAttributedString(string: note.isEmpty ? " " : note, attributes: [.font: NSFont.systemFont(ofSize: font, weight: .semibold)]).size()
         // The field keeps a little room of its own beside the words.
-        return CGSize(width: min(ceil(words.width) + 4 + inset.width * 2, widest), height: ceil(words.height) + inset.height * 2)
+        return CGSize(width: min(ceil(words.width) + 4, widest) + font * 1.2, height: max(ceil(words.height) + font * 0.7, font * 1.9))
     }
 
-    init(text value: String) {
-        super.init(frame: NSRect(origin: .zero, size: Self.size(for: value)))
+    init(text value: String, size: CGSize, font: CGFloat) {
+        super.init(frame: NSRect(origin: .zero, size: size))
         wantsLayer = true
-        layer?.cornerRadius = 10
+        layer?.cornerRadius = font * 0.57
         layer?.borderColor = .white
         text.stringValue = value
-        text.font = Self.font
+        text.font = NSFont.systemFont(ofSize: font, weight: .semibold)
         text.textColor = .white
         text.isBordered = false
         text.drawsBackground = false
@@ -313,10 +329,10 @@ final class NoteField: NSView {
         text.setAccessibilityLabel("Note")
         // As wide as it gets, so the words never scroll while the bubble grows round them.
         let height = text.intrinsicContentSize.height
-        text.frame = NSRect(x: Self.inset.width - 2, y: (bounds.height - height) / 2,
-                            width: Self.widest - Self.inset.width * 2 + 4, height: height)
+        text.frame = NSRect(x: font * 0.6 - 2, y: (bounds.height - height) / 2, width: font * 30, height: height)
         addSubview(text)
-        caret.frame = CGRect(x: Self.inset.width, y: (bounds.height - 19) / 2, width: 2.5, height: 19)
+        let tall = font * 1.35
+        caret.frame = CGRect(x: font * 0.6, y: (bounds.height - tall) / 2, width: max(2.5, font * 0.14), height: tall)
         caret.cornerRadius = 1.25
         caret.backgroundColor = Annotator.markerColor.cgColor
         layer?.addSublayer(caret)

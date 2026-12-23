@@ -39,18 +39,18 @@ struct MarkingOverlay: View {
             ForEach(Array(marking.marks.enumerated()), id: \.offset) { index, mark in
                 if marking.numbers {
                     let center = marking.spot(of: mark).center
-                    NumberBadge(number: index + 1, color: red, radius: SelectionState.Marking.numberRadius)
+                    NumberBadge(number: index + 1, color: red, radius: marking.radius)
                         .position(x: rect.minX + center.x, y: rect.minY + center.y)
                         .transition(.scale(scale: 0.2).combined(with: .opacity))
                 }
                 // The note being typed is the field's to show.
                 if !mark.note.isEmpty, marking.editing != index {
-                    let place = marking.place(of: NoteField.size(for: mark.note), on: mark)
+                    let place = marking.place(of: marking.bubble(mark.note), on: mark)
                     Text(mark.note)
                         .fontDesign(.default)
                         .lineLimit(1)
-                        .noteBubble(red)
-                        .frame(maxWidth: NoteField.widest)
+                        .noteBubble(red, size: marking.font)
+                        .frame(maxWidth: place.width)
                         .position(x: place.midX, y: place.midY)
                 }
             }
@@ -63,8 +63,8 @@ struct MarkingOverlay: View {
     @ViewBuilder private func shape(of mark: SelectionState.Mark, color: Color, faint: Bool = false) -> some View {
         if mark.style != .arrow {
             MarkShape(rect: mark.rect, bounds: marking.rect, style: mark.style, color: color,
-                      unit: SelectionState.Marking.numberRadius, corner: mark.cornerRadius ?? 4, faint: faint)
-        } else if let path = mark.marker(on: marking.rect).arrowPath(in: marking.rect.size, unit: SelectionState.Marking.numberRadius) {
+                      unit: marking.radius, corner: mark.cornerRadius ?? 4, faint: faint)
+        } else if let path = mark.marker(on: marking.rect).arrowPath(in: marking.rect.size, unit: marking.radius) {
             ArrowShape(path: path, color: color)
                 .offset(x: marking.rect.minX, y: marking.rect.minY)
         }

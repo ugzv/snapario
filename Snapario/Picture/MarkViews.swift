@@ -81,15 +81,17 @@ struct NumberBadge: View {
 }
 
 extension View {
-    /// The red label a note is shown in, on the picture, while marking and in the editor.
-    func noteBubble(_ color: Color) -> some View {
-        font(.callout.weight(.semibold))
+    /// The red label a note is shown in, on the picture, while marking and in the editor. With
+    /// `size`, the size its words have in the finished picture; without, one that suits a window.
+    func noteBubble(_ color: Color, size: CGFloat? = nil) -> some View {
+        let corner = size.map { $0 * 0.57 } ?? 10
+        return font(size.map { .system(size: $0, weight: .semibold) } ?? .callout.weight(.semibold))
             .foregroundStyle(.white)
             .tint(.white)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(color, in: .rect(cornerRadius: 10))
-            .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(.white, lineWidth: 1.5) }
+            .padding(.horizontal, size.map { $0 * 0.6 } ?? 10)
+            .padding(.vertical, size.map { $0 * 0.35 } ?? 6)
+            .background(color, in: .rect(cornerRadius: corner))
+            .overlay { RoundedRectangle(cornerRadius: corner).strokeBorder(.white, lineWidth: 1.5) }
             .shadow(color: .black.opacity(0.3), radius: 4, y: 1)
     }
 }
