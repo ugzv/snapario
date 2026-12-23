@@ -277,20 +277,38 @@ public sealed partial class ShelfStore
     public void Add(ShelfItem item)
     {
         if (items.Any(i => PathText.Same(i.Url, item.Url))) return;
-        var twin = Array.FindIndex(items, i => Grouper.IsSameCapture(i, item));
-        if (twin >= 0)
+        if (items.Any(i => Grouper.MayBeSameCapture(i, item))) ui.Track(AddUnlessTwin(item));
+        else Insert(item);
+    }
+
+    /// <summary>Adds an item that may be a capture already here, once their pixels have been compared.</summary>
+    async Task AddUnlessTwin(ShelfItem item)
+    {
+        var compared = new HashSet<Guid>();
+        // Another one may arrive during a comparison, so the shelf is asked again each time.
+        while (items.Where(i => !compared.Contains(i.Id) && Grouper.MayBeSameCapture(i, item)).Take(1).ToArray() is [var twin])
         {
+            compared.Add(twin.Id);
+            // False also when one cannot be opened, so that both are kept.
+            var same = await Task.Run(() => Upright.Image(twin.Url) is { } first && Upright.Image(item.Url) is { } second && first.LooksSame(second))
+                .ConfigureAwait(false);
+            await ui.Switch();
+            if (!same || Item(twin.Id) is null) continue;
             // The same capture arrived as a clipboard copy and a saved file: keep the saved file.
             if (item.Source == ShelfItem.Sources.Clipboard)
             {
                 DeleteOwnedFile(item);
                 return;
             }
-            var replaced = items[twin];
-            items = items.Where((_, i) => i != twin).ToArray();
-            selected = selected.Where(s => s != replaced.Id).ToList();
-            DeleteOwnedFile(replaced);
+            items = items.Where(i => i.Id != twin.Id).ToArray();
+            selected = selected.Where(s => s != twin.Id).ToList();
+            DeleteOwnedFile(twin);
         }
+        Insert(item);
+    }
+
+    void Insert(ShelfItem item)
+    {
         DismissTask();
         item.FileName = FileNameFor(item);
         items = [.. items, item];

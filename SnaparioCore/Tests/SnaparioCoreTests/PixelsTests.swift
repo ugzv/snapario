@@ -27,3 +27,24 @@ func drawsInColourOnAnyPicture(model: CGColorSpaceModel) throws {
     #expect(drawn[0] > 200 && drawn[1] < 80 && drawn[2] < 80)
     #expect(picture.scaled(by: 0.5)?.width == 4)
 }
+
+/// Prevents a screenshot being deleted as a copy of another one, and one that was both copied and
+/// saved showing twice because its colours were rounded on the way.
+@Test("Two pictures are the same only when every pixel is", arguments: [
+    (CGRect.zero, 0.5, true),
+    (CGRect(x: 3, y: 4, width: 1, height: 1), 0.505, true),
+    (CGRect(x: 3, y: 4, width: 1, height: 1), 0.6, false),
+])
+func looksSame(changed: CGRect, gray: CGFloat, same: Bool) throws {
+    func picture(_ size: Int, changed: CGRect) throws -> CGImage {
+        let canvas = try #require(CGContext.rgba(size, size, space: CGColorSpace(name: CGColorSpace.sRGB)))
+        canvas.setFillColor(CGColor(srgbRed: 0.5, green: 0.5, blue: 0.5, alpha: 1))
+        canvas.fill(CGRect(x: 0, y: 0, width: size, height: size))
+        canvas.setFillColor(CGColor(srgbRed: gray, green: gray, blue: gray, alpha: 1))
+        canvas.fill(changed)
+        return try #require(canvas.makeImage())
+    }
+    let first = try picture(8, changed: .zero)
+    #expect(first.looksSame(as: try picture(8, changed: changed)) == same)
+    #expect(!first.looksSame(as: try picture(9, changed: .zero)))
+}

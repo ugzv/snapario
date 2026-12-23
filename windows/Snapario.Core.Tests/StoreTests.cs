@@ -62,9 +62,51 @@ public class StoreTests
         // And the other way round: the saved file replaces the clipboard copy.
         var older = f.Add(store, "early", ShelfItem.Sources.Clipboard, now.AddMinutes(5), tweak: (ref ShelfItem i) => (i.PixelWidth, i.PixelHeight) = (12, 12));
         var replacing = f.Add(store, "late", ShelfItem.Sources.ScreenshotFolder, now.AddMinutes(5).AddSeconds(2), tweak: (ref ShelfItem i) => (i.PixelWidth, i.PixelHeight) = (12, 12));
+        await store.Idle();
         Assert.DoesNotContain(store.Items, i => i.Id == older.Id);
         Assert.Contains(store.Items, i => i.Id == replacing.Id);
         Assert.False(File.Exists(older.Url));
+    });
+
+    /// Prevents: the first of two full-screen screenshots taken in a row being deleted for good.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task TwoDifferentScreenshotsOfOneSizeAreBothKept(bool copiedFirst) => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        ShelfItem Arrive(string name, ShelfItem.Sources source, SkiaSharp.SKColor color)
+        {
+            var item = new ShelfItem(f.Picture(name, color: color), ShelfItem.Kinds.Image, source, DateTimeOffset.Now, pixelWidth: 64, pixelHeight: 40, ownsFile: true);
+            store.Add(item);
+            return item;
+        }
+        var sources = new[] { ShelfItem.Sources.Clipboard, ShelfItem.Sources.ScreenshotFolder };
+        if (!copiedFirst) Array.Reverse(sources);
+        var first = Arrive("first", sources[0], SkiaSharp.SKColors.Red);
+        var second = Arrive("second", sources[1], SkiaSharp.SKColors.Blue);
+        await store.Idle();
+        Assert.Equal(new[] { first.Id, second.Id }, store.Items.Select(i => i.Id));
+        Assert.True(File.Exists(first.Url) && File.Exists(second.Url));
+        // The real twin of the second one is still told apart from the first.
+        var twin = Arrive("twin", sources[0], SkiaSharp.SKColors.Blue);
+        await store.Idle();
+        Assert.Equal(2, store.Items.Count);
+        Assert.Equal(!copiedFirst, File.Exists(twin.Url));
+    });
+
+    /// Prevents: a picture that cannot be opened being taken for another one and deleted.
+    [Fact]
+    public Task APictureThatCannotBeComparedIsKept() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var copied = f.Add(store, "copied", ShelfItem.Sources.Clipboard);
+        var broken = Path.Combine(f.Disk.Captures, "broken.png");
+        File.WriteAllText(broken, "not a picture");
+        store.Add(new ShelfItem(broken, ShelfItem.Kinds.Image, ShelfItem.Sources.ScreenshotFolder, DateTimeOffset.Now, pixelWidth: 64, pixelHeight: 40));
+        await store.Idle();
+        Assert.Equal(2, store.Items.Count);
+        Assert.True(File.Exists(copied.Url));
     });
 
     [Fact]

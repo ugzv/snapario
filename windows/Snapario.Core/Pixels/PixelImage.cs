@@ -31,6 +31,19 @@ public sealed class PixelImage
 
     static SKImageInfo Info(int width, int height) => new(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
 
+    /// <summary>
+    /// True when both show the same, pixel for pixel. A copy that went through the clipboard can be
+    /// off by a rounding of its colours, which does not count.
+    /// </summary>
+    public bool LooksSame(PixelImage other)
+    {
+        if ((Width, Height) != (other.Width, other.Height)) return false;
+        if (Pixels.AsSpan().SequenceEqual(other.Pixels)) return true;
+        for (var i = 0; i < Pixels.Length; i++)
+            if (Math.Abs(Pixels[i] - other.Pixels[i]) > 3) return false;
+        return true;
+    }
+
     /// <summary>A copy SkiaSharp can draw with.</summary>
     public SKBitmap ToBitmap()
     {

@@ -175,9 +175,10 @@ public enum Grouper {
         return folded
     }
 
-    /// True when `a` and `b` are the same capture: one from the clipboard, one saved to a
-    /// folder, same pixel size, moments apart.
-    public static func isSameCapture(_ a: ShelfItem, _ b: ShelfItem) -> Bool {
+    /// True when `a` and `b` may be the same capture: one from the clipboard, one saved to a
+    /// folder, same pixel size, moments apart. Two screenshots of the whole screen fit that too,
+    /// so compare them with `CGImage.looksSame` before either is let go.
+    public static func mayBeSameCapture(_ a: ShelfItem, _ b: ShelfItem) -> Bool {
         let sources: Set<ShelfItem.Source> = [a.source, b.source]
         guard sources == [.clipboard, .screenshotFolder] else { return false }
         guard let aw = a.pixelWidth, let ah = a.pixelHeight, aw == b.pixelWidth, ah == b.pixelHeight

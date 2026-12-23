@@ -17,6 +17,7 @@ extension SelfCheck {
         checkBoard()
         await checkFrames()
         await checkStyles()
+        await checkTwins()
         await checkCovers()
         checkEditorTools()
         checkEditorLifetime()
@@ -465,6 +466,41 @@ extension SelfCheck {
 
     /// Prevents a capture of one terminal tab being filed under the project of another.
     /// A cover drawn by hand stays through anything that looks for private details.
+    /// A tool that copies a screenshot and saves it too gives one item, but two screenshots of the
+    /// same size taken in a row are two.
+    func checkTwins() async {
+        let files = Self.folder.appendingPathComponent("Twins", isDirectory: true)
+        try? FileManager.default.createDirectory(at: files, withIntermediateDirectories: true)
+        func arrive(_ picture: Data, _ source: ShelfItem.Source, _ name: String) -> ShelfItem? {
+            let file = files.appendingPathComponent(name + ".png")
+            guard (try? picture.write(to: file)) != nil, let size = Upright.pixelSize(at: file) else { return nil }
+            let item = ShelfItem(url: file, kind: .image, source: source, createdAt: Date(),
+                                 pixelWidth: size.width, pixelHeight: size.height, ownsFile: source == .clipboard)
+            store.add(item)
+            return item
+        }
+        func kept(_ item: ShelfItem) -> Bool {
+            store.item(item.id) != nil && FileManager.default.fileExists(atPath: item.url.path)
+        }
+        let picture = Self.picture(wide: true)
+        // The same size, with one thing changed on it.
+        guard let canvas = NSBitmapImageRep(data: picture)?.cgImage?.canvas() else { return expect(false, "twin fixture renders") }
+        canvas.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+        canvas.fill(CGRect(x: 700, y: 200, width: 12, height: 12))
+        guard let changed = canvas.makeImage()?.encoded(as: .png),
+              let copied = arrive(picture, .clipboard, "copied"), let other = arrive(changed, .screenshotFolder, "other")
+        else { return expect(false, "twin fixtures are added") }
+        _ = await wait { kept(other) }
+        expect(kept(copied) && kept(other), "two different screenshots of one size are both kept")
+        guard let saved = arrive(picture, .screenshotFolder, "saved") else { return expect(false, "twin fixtures are added") }
+        _ = await wait { kept(saved) }
+        expect(kept(saved) && kept(other) && !kept(copied), "a screenshot both copied and saved is one item, the saved one")
+        guard let late = arrive(picture, .clipboard, "late") else { return expect(false, "twin fixtures are added") }
+        _ = await wait { !FileManager.default.fileExists(atPath: late.url.path) }
+        expect(kept(saved) && !kept(late), "a copy that comes after its saved file is left out")
+        store.remove([copied.id, other.id, saved.id, late.id], forGood: true)
+    }
+
     func checkCovers() async {
         guard let image = NSBitmapImageRep(data: Self.picture(wide: true))?.cgImage,
               let id = store.addCapture(Capture(image: image, scale: 1, area: .zero, windowID: nil, marks: []), window: nil, hold: false)

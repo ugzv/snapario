@@ -147,16 +147,36 @@ final class ShelfStore {
 
     func add(_ item: ShelfItem) {
         guard !items.contains(where: { $0.url == item.url }) else { return }
-        if let twin = items.firstIndex(where: { Grouper.isSameCapture($0, item) }) {
-            // The same capture arrived as a clipboard copy and a saved file: keep the saved file.
-            if item.source == .clipboard {
-                deleteOwnedFile(item)
-                return
-            }
-            let replaced = items.remove(at: twin)
-            selected.removeAll { $0 == replaced.id }
-            deleteOwnedFile(replaced)
+        if items.contains(where: { Grouper.mayBeSameCapture($0, item) }) {
+            Task { await addUnlessTwin(item) }
+        } else {
+            insert(item)
         }
+    }
+
+    /// Adds an item that may be a capture already here, once their pixels have been compared.
+    private func addUnlessTwin(_ item: ShelfItem) async {
+        var compared: Set<UUID> = []
+        // Another one may arrive during a comparison, so the shelf is asked again each time.
+        while let twin = items.first(where: { !compared.contains($0.id) && Grouper.mayBeSameCapture($0, item) }) {
+            compared.insert(twin.id)
+            guard await Self.looksSame(twin.url, item.url), self.item(twin.id) != nil else { continue }
+            // The same capture arrived as a clipboard copy and a saved file: keep the saved file.
+            if item.source == .clipboard { return deleteOwnedFile(item) }
+            items.removeAll { $0.id == twin.id }
+            selected.removeAll { $0 == twin.id }
+            deleteOwnedFile(twin)
+        }
+        insert(item)
+    }
+
+    /// False also when one cannot be opened, so that both are kept.
+    @concurrent private static func looksSame(_ first: URL, _ second: URL) async -> Bool {
+        guard let first = Upright.image(at: first), let second = Upright.image(at: second) else { return false }
+        return first.looksSame(as: second)
+    }
+
+    private func insert(_ item: ShelfItem) {
         dismissTask()
         var item = item
         item.fileName = fileName(for: item)
