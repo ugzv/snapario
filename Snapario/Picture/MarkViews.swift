@@ -7,7 +7,7 @@ import SwiftUI
 extension Marker.Style {
     var title: String {
         switch self {
-        case .outline: "Outline"
+        case .outline: "Box"
         case .arrow: "Arrow"
         case .highlight: "Highlight"
         }
@@ -15,7 +15,7 @@ extension Marker.Style {
 
     var icon: String {
         switch self {
-        case .outline: "rectangle.dashed"
+        case .outline: "rectangle"
         case .arrow: "arrow.up.right"
         case .highlight: "highlighter"
         }
@@ -30,7 +30,8 @@ struct MarkShape: View {
     var color: Color
     var unit: CGFloat
     var corner: CGFloat = 4
-    var pulse = false
+    /// Only a fine line, for what is not there yet.
+    var faint = false
 
     var body: some View {
         if !rect.isEmpty {
@@ -40,11 +41,8 @@ struct MarkShape: View {
             let highlighter = style == .highlight
             shape.fill(color.opacity(highlighter ? 0.34 : 0))
                 .blendMode(highlighter ? .multiply : .normal)
-                .overlay { if !highlighter { shape.stroke(.white, lineWidth: 5) } }
-                .overlay { shape.stroke(color.opacity(highlighter ? 0.85 : 1), lineWidth: highlighter ? 1.5 : 3) }
-                .overlay {
-                    if pulse { FocusPulse(radius: corner, color: color).id(rect) }
-                }
+                .overlay { if !highlighter, !faint { shape.stroke(.white, lineWidth: 5) } }
+                .overlay { shape.stroke(color.opacity(highlighter ? 0.85 : 1), lineWidth: highlighter || faint ? 1.5 : 3) }
                 .frame(width: rect.width, height: rect.height)
                 .offset(x: rect.minX, y: rect.minY)
                 .allowsHitTesting(false)

@@ -10,6 +10,7 @@ extension SelfCheck {
         store.onNewItem = nil
         checkMenuDot()
         checkBatch()
+        checkMarking()
         checkNaming()
         await checkScreenshotFolder()
         await checkFreeze()
@@ -176,6 +177,70 @@ extension SelfCheck {
         view.mouseUp(with: event(.leftMouseUp, end))
         expect(collection.picks.items.last?.rect == balanced && view.state.area == nil, "release keeps the fitted crop")
         expect(NSPasteboard.shelf.changeCount == board, "collecting a batch preserves the clipboard")
+    }
+
+    /// Marks a made-up window by clicks, drags and keys sent straight to a view that is not on
+    /// screen.
+    func checkMarking() {
+        let defaults = UserDefaults.standard, kept = [Setting.markStyle, Setting.markNumbers].map { ($0, defaults.object(forKey: $0)) }
+        defer { for (key, value) in kept { defaults.set(value, forKey: key) } }
+        for (key, _) in kept { defaults.removeObject(forKey: key) }
+
+        let bounds = CGRect(x: 0, y: 0, width: 800, height: 500), button = CGRect(x: 400, y: 200, width: 120, height: 30)
+        var sent: [Marker]?
+        func open() -> (SelectionView, NSWindow) {
+            let view = SelectionView(frame: bounds)
+            let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = view
+            view.screenFrame = bounds
+            view.windows = [WindowProbe.AppWindow(id: 1, bounds: bounds.offsetBy(dx: 0, dy: NSScreen.primaryHeight - bounds.height), pid: 0)]
+            view.boxes = [ScreenBox(button, .surface)]
+            view.events = SelectionEvents(chooseRecording: { _ in }, windowMode: { _ in }, toggleMarking: {}, marking: { _ in },
+                                          picture: { _ in nil }, done: { sent = $1 }, collect: { _ in }, finishBatch: {})
+            return (view, window)
+        }
+        func event(_ type: NSEvent.EventType, _ point: CGPoint, _ flags: NSEvent.ModifierFlags) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: CGPoint(x: point.x, y: bounds.height - point.y), modifierFlags: flags,
+                               timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+        }
+        func press(_ view: SelectionView, _ from: CGPoint, to: CGPoint? = nil, _ flags: NSEvent.ModifierFlags = []) {
+            view.mouseDown(with: event(.leftMouseDown, from, flags))
+            if let to { view.mouseDragged(with: event(.leftMouseDragged, to, flags)) }
+            view.mouseUp(with: event(.leftMouseUp, to ?? from, flags))
+        }
+        let middle = CGPoint(x: button.midX, y: button.midY)
+
+        let (view, window) = open()
+        func typing() -> NSTextView? { window.firstResponder as? NSTextView }
+        view.state.markChosen = true
+        press(view, middle)
+        expect(view.state.marking?.rect == bounds && view.state.marking?.marks.isEmpty == true, "with Mark on, the first click takes the window and marks nothing")
+        press(view, middle)
+        expect(view.state.marking?.marks.map(\.style) == [.arrow] && view.state.marking?.editing == 0 && view.state.marking?.numbers == false,
+               "the next click points an arrow at the thing, without a number")
+        typing()?.insertText("Hi", replacementRange: NSRange(location: NSNotFound, length: 0))
+        typing()?.doCommand(by: #selector(NSResponder.insertTab(_:)))
+        expect(view.state.marking?.marks.first?.style == .outline && view.state.marking?.marks.first?.note == "Hi", "Tab turns it into a box and keeps its note")
+        press(view, CGPoint(x: 100, y: 400))
+        expect(view.state.marking?.marks.count == 1 && view.state.marking?.editing == nil, "a click on nothing ends the note and leaves no mark")
+        press(view, CGPoint(x: 100, y: 400))
+        expect(view.state.marking?.marks.count == 1, "a box needs a thing or a drag")
+        press(view, middle)
+        expect(view.state.marking?.marks.count == 1 && view.state.marking?.editing == 0, "a click on a boxed thing opens its note again")
+        typing()?.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        view.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .shift, timestamp: 0, windowNumber: 0, context: nil,
+                                            characters: "\u{19}", charactersIgnoringModifiers: "\u{19}", isARepeat: false, keyCode: Key.tab)!)
+        expect(view.state.marking?.style == .arrow && view.state.marking?.marks.first?.style == .outline, "with no note open, Tab changes only the next shape")
+        press(view, CGPoint(x: 200, y: 215), to: middle)
+        typing()?.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        let arrow = sent?.last
+        expect(sent?.map(\.note) == ["Hi", ""] && arrow?.arrowTail == CGPoint(x: 0.25, y: 0.43) && arrow.map { abs($0.x * 800 - 396) < 0.01 } == true,
+               "a dragged arrow starts at the hand and stops at the thing, and Return copies both")
+
+        let (quick, _) = open()
+        press(quick, middle, .option)
+        expect(quick.state.marking?.rect == bounds && quick.state.marking?.marks.map(\.rect) == [button], "Option-click still takes the window and marks the thing")
     }
 
     /// Freezes and captures a small card that lies behind every window. Only that card is let into

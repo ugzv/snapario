@@ -30,7 +30,13 @@ public struct Marker: Identifiable, Codable, Hashable, Sendable {
     /// and freehand boxes use the renderer's default.
     private var cornerFraction: Double?
     public enum Style: String, Codable, CaseIterable, Sendable {
-        case outline, arrow, highlight
+        case arrow, outline, highlight
+
+        /// The next one round, or the one before.
+        public func next(back: Bool = false) -> Style {
+            let all = Self.allCases
+            return all[(all.firstIndex(of: self)! + (back ? all.count - 1 : 1)) % all.count]
+        }
     }
     /// Absent on old files and plain numbered points.
     public var style: Style?
@@ -178,6 +184,39 @@ public extension Marker {
         mark.style = .arrow
         mark.arrowTail = tail.shares(of: size)
         return mark
+    }
+
+    /// How far off a thing an arrow at its edge stops.
+    private static let clearance: CGFloat = 4
+
+    /// Whether an arrow stops at the edge of this, so as not to lie across it. Something
+    /// larger, such as a photo, is pointed into.
+    static func stopsAtEdge(of thing: CGRect) -> Bool { min(thing.width, thing.height) <= 64 }
+
+    /// Where an arrow drawn from `start` and let go at `end` points, when it ended on `thing`.
+    static func tip(from start: CGPoint, to end: CGPoint, on thing: CGRect) -> CGPoint {
+        let near = thing.insetBy(dx: -clearance, dy: -clearance)
+        guard stopsAtEdge(of: thing), near.contains(end), !near.contains(start) else { return end }
+        return clippedTail(from: end, to: start, in: near)
+    }
+
+    /// An arrow to the side of `thing` where it, and a note about `note` wide at its end, has
+    /// room. A thing as wide as the picture is pointed at from below or above.
+    static func pointing(at thing: CGRect, in size: CGSize, note: CGFloat = 0) -> Marker {
+        let length = min(size.width, size.height) * 0.13, needed = length + clearance
+        let left = thing.minX, right = size.width - thing.maxX
+        let tip: CGPoint, tail: CGPoint
+        if max(left, right) >= needed {
+            let toLeft = left >= needed + note || left >= right
+            tip = CGPoint(x: toLeft ? thing.minX - clearance : thing.maxX + clearance, y: thing.midY)
+            tail = CGPoint(x: tip.x + (toLeft ? -length : length),
+                           y: tip.y + (size.height - tip.y < length * 1.4 ? -length : length))
+        } else {
+            let below = size.height - thing.maxY >= min(needed, thing.minY)
+            tip = CGPoint(x: thing.midX, y: below ? thing.maxY + clearance : thing.minY - clearance)
+            tail = CGPoint(x: tip.x - length, y: tip.y + (below ? length : -length))
+        }
+        return pointing(to: tip, from: tail, in: size)
     }
 
     private static func clippedTail(from tip: CGPoint, to tail: CGPoint, in bounds: CGRect, minimum: CGFloat = 0) -> CGPoint {

@@ -59,21 +59,22 @@ struct SelectionBar: View {
 /// What the bar offers once the pick is made and is being marked.
 struct MarkingBar: View {
     let state: SelectionState
+    let onStyle: (Marker.Style) -> Void
+    let onNumbers: () -> Void
     let onUndo: () -> Void
     let onDone: () -> Void
     let onCancel: () -> Void
 
     var body: some View {
-        BarGlass {
+        let shape = state.marking?.shape ?? .arrow, numbers = state.marking?.numbers == true
+        BarGlass(hint: hint(shape)) {
             ForEach(Marker.Style.allCases, id: \.self) { style in
-                Choice(style.title, symbol: style.icon, key: "", on: state.marking?.style == style, tint: Brand.orange) {
-                    state.marking?.style = style
-                    if let index = state.marking?.editing {
-                        state.marking?.marks[index].style = style
-                    }
+                Choice(style.title, symbol: style.icon, key: style == shape.next() ? "tab" : "", on: style == shape, tint: Brand.orange) {
+                    onStyle(style)
                 }
             }
             BarSeparator()
+            Choice("Numbers", symbol: "number", key: numbers ? "on" : "off", on: numbers, tint: Brand.orange, action: onNumbers)
             Choice("Undo", symbol: "arrow.uturn.backward", key: "⌫", on: false, action: onUndo)
                 .disabled(state.marking?.marks.isEmpty != false)
                 .opacity(state.marking?.marks.isEmpty != false ? 0.35 : 1)
@@ -81,14 +82,25 @@ struct MarkingBar: View {
             Choice("Cancel", symbol: "xmark", key: "esc", on: false, action: onCancel)
         }
     }
+
+    private func hint(_ shape: Marker.Style) -> String {
+        if state.marking?.editing != nil { return "Type a note, or carry on. Tab changes the shape." }
+        return shape == .arrow ? "Click a thing, or drag to it." : "Click a thing, or drag around it."
+    }
 }
 
-/// The dark glass both bars sit on.
+/// The dark glass both bars sit on, with a line under the buttons where there is one to say.
 private struct BarGlass<Content: View>: View {
+    var hint: String?
     @ViewBuilder let content: Content
 
     var body: some View {
-        HStack(spacing: 4) { content }
+        VStack(spacing: 5) {
+            HStack(spacing: 4) { content }
+            if let hint {
+                Text(hint).font(.caption).foregroundStyle(.white.opacity(0.7)).padding(.bottom, 3)
+            }
+        }
             .padding(6)
             // Backed in black, so a highlighted window behind it does not colour the glass.
             .background(.black.opacity(0.55), in: .rect(cornerRadius: 20))
@@ -141,7 +153,8 @@ private struct Choice: View {
                     .frame(height: 20)
                 Text(title)
                     .font(.caption.weight(on || main ? .semibold : .regular))
-                Text(key)
+                // A line is kept for a key it may get, so the names stay level.
+                Text(key.isEmpty ? " " : key)
                     .font(.system(size: 9, weight: .medium))
                     .foregroundStyle(.white.opacity(main ? 0.8 : 0.5))
             }

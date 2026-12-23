@@ -14,8 +14,9 @@ struct Capture {
     var windowID: CGWindowID?
     /// The window it was picked in, when the pick says: for a menu, not the window under it.
     var source: WindowProbe.AppWindow?
-    /// The boxes drawn while capturing.
+    /// What was marked while capturing, and whether with numbers.
     var marks: [Marker] = []
+    var numbering: Numbering?
     var frame: CaptureFrame?
     var batch: UUID?
     var correction: PickHistory.Choice?

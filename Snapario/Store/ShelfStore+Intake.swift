@@ -26,6 +26,7 @@ extension ShelfStore {
         item.capturedWindow = capture.windowID
         item.frame = StyleLibrary.shared.frame(for: capture)
         item.markers = marks.isEmpty ? nil : marks
+        item.numbering = capture.numbering
         item.setID = capture.batch
 
         if capture.batch != nil {

@@ -107,12 +107,25 @@ final class SelectionView: NSView {
     /// Puts a bar in the middle, along the bottom or the top, in place of the one there.
     func add<Bar: View>(bar host: SelectionBarHost<Bar>, atTop: Bool) {
         bar?.removeFromSuperview()
-        let size = host.fittingSize
-        host.frame = NSRect(
-            x: (bounds.width - size.width) / 2, y: atTop ? bounds.height - size.height - 40 : barBottom,
-            width: size.width, height: size.height)
+        host.frame = place(ofBar: host.fittingSize, atTop: atTop)
         addSubview(host)
         bar = host
+    }
+
+    private func place(ofBar size: CGSize, atTop: Bool) -> NSRect {
+        NSRect(x: (bounds.width - size.width) / 2, y: atTop ? bounds.height - size.height - 40 : barBottom,
+               width: size.width, height: size.height)
+    }
+
+    /// Moves the bar to the other end of the screen when it lies on `mark`, if it is clear there.
+    private func keepBar(off mark: CGRect) {
+        guard let bar, bar.frame.intersects(flipped(mark)) else { return }
+        let other = place(ofBar: bar.frame.size, atTop: bar.frame.midY < bounds.midY)
+        guard !other.intersects(flipped(mark)) else { return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.2
+            bar.animator().frame = other
+        }
     }
 
     /// A video has to see the screen live, so the frozen one is put aside for it.
@@ -175,7 +188,12 @@ final class SelectionView: NSView {
             ? window.map { [ScreenBox($0, .surface)] } ?? []
             : SmartSelect.levels(at: point, in: boxes, window: window)
         var preference: Int?
-        if !state.recording, !state.windowMode, let hovered, hovered.isOrdinary,
+        var learned = false
+        if state.marksNext, !state.optionHeld, window != nil {
+            // The Mark button is about a picture to mark, so it starts from the whole window.
+            // Scrolling still goes to a part of it.
+            preference = levels.count - 1
+        } else if !state.recording, !state.windowMode, let hovered, hovered.isOrdinary,
            windows.first(where: { $0.pid == hovered.pid && $0.isOrdinary })?.id == hovered.id {
             let pid = hovered.pid
             if requestedScopes.insert(pid).inserted {
@@ -186,6 +204,7 @@ final class SelectionView: NSView {
                 }
             }
             preference = SelectionLearning.preferred(levels, source: scopes[pid])
+            learned = true
         }
         guard let index = cursor.index(in: levels, step: step, preferred: preference) else {
             state.target = nil
@@ -214,7 +233,7 @@ final class SelectionView: NSView {
             source: source, sourceRect: source == nil ? nil : hovered.map { local($0.bounds) },
             frame: .selection(levels[index]),
             correction: cursor.adjusted && window != nil ? PickHistory.Choice(levels, selected: index) : nil,
-            learned: preference == index, stepped: step != 0)
+            learned: learned && preference == index, stepped: step != 0)
         (state.thing, state.hasLevels) = (Thing(levels[index]), levels.count > 1)
         sure = whole || SmartSelect.isSure(levels[index])
         // At the last level a step changes nothing, and is not felt.
@@ -272,7 +291,7 @@ final class SelectionView: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         if state.marking != nil {
-            marking?.moved(to: place(of: event))
+            marking?.moved(to: place(of: event), snapping: snaps(event))
         } else {
             pointerMoved(to: place(of: event))
         }
@@ -304,7 +323,7 @@ final class SelectionView: NSView {
 
     // MARK: Picking
 
-    /// Hands the pick over, or holds it to be marked first, with a box round `thing` if given.
+    /// Hands the pick over, or holds it to be marked first, starting with `thing` if given.
     func take(_ pick: AreaCapture.Pick, pointingAt thing: SelectionState.Mark? = nil) {
         guard state.marksNext else {
             events?.done(pick, [])
@@ -332,13 +351,17 @@ final class SelectionView: NSView {
         picked = pick
         state.target = nil
         state.drag(to: nil)
-        state.marking = SelectionState.Marking(rect: rect)
+        let defaults = UserDefaults.standard
+        state.marking = SelectionState.Marking(
+            rect: rect, style: defaults.string(forKey: Setting.markStyle).flatMap(Marker.Style.init) ?? .arrow,
+            numbers: defaults.bool(forKey: Setting.markNumbers))
         marking = SelectionMarking(
             state: state, view: self, boxes: boxes.filter { rect.insetBy(dx: -3, dy: -3).contains($0.rect) },
-            onCopy: { [weak self] in self?.copyMarked() })
+            onCopy: { [weak self] in self?.copyMarked() }, onOpen: { [weak self] in self?.keepBar(off: $0) })
         events?.marking(self)
         let bar = SelectionBarHost(rootView: MarkingBar(
-            state: state, onUndo: { [weak self] in self?.marking?.undo() }, onDone: { [weak self] in self?.copyMarked() },
+            state: state, onStyle: { [weak self] in self?.marking?.choose($0) },
+            onNumbers: { [weak self] in self?.marking?.toggleNumbers() }, onUndo: { [weak self] in self?.marking?.undo() }, onDone: { [weak self] in self?.copyMarked() },
             onCancel: { [weak self] in self?.events?.done(nil, []) }))
         // Along the far side from what is pointed at, or else along the bottom unless the
         // pick reaches down there.
@@ -348,16 +371,12 @@ final class SelectionView: NSView {
 
     private func copyMarked() {
         guard let picked, let marking = state.marking else { return }
-        events?.done(picked, marking.marks.map { mark in
-            var marker = Marker(mark.rect, on: marking.rect, cornerRadius: mark.cornerRadius)
-            marker.style = mark.style
-            marker.note = mark.note.trimmingCharacters(in: .whitespacesAndNewlines)
-            return marker
-        })
+        self.marking?.finish()
+        events?.done(picked, marking.marks.map { $0.marker(on: marking.rect) })
     }
 
-    /// A click without a drag takes what is highlighted. With ⌥ or Mark, it points at it:
-    /// the window around it is taken, with a box round the thing and its note ready to type.
+    /// A click without a drag takes what is highlighted. With ⌥ it points at it: the window
+    /// around it is taken, with the thing marked and its note ready to type.
     private func click() {
         guard let target = state.target else {
             if !state.batch.collecting && !state.recording { events?.done(nil, []) }
@@ -375,7 +394,7 @@ final class SelectionView: NSView {
         if !state.marksNext { acceptedCorrection = target.correction }
         if let id = target.window?.id, let hovered, hovered.id == id, hovered.isOrdinary || !state.recording {
             take(.window(id, hovered.bounds))
-        } else if state.marksNext, let hovered {
+        } else if state.optionHeld, !state.recording, let hovered {
             take(.window(hovered.id, hovered.bounds), pointingAt: .init(rect: target.rect, cornerRadius: target.cornerRadius))
         } else {
             take(.area(flipped(target.rect), target.frame, target.source?.id))
@@ -587,6 +606,7 @@ final class SelectionView: NSView {
         if finished, event.modifierFlags.contains(.command) { window?.orderOut(nil) }
         guard !settling else { return }
         state.optionHeld = event.modifierFlags.contains(.option)
+        if state.markChosen { updateHover() }
         guard state.area != nil, let drag else { return }
         let snapping = snaps(event)
         guard drag.snapping != snapping else { return }
@@ -619,7 +639,9 @@ final class SelectionView: NSView {
         } else if state.batch.collecting && undoes {
             state.batch.picks.undo()
         } else if state.marking != nil {
-            if Key.returns.contains(event.keyCode) { copyMarked() } else if undoes { marking?.undo() }
+            if Key.returns.contains(event.keyCode) { copyMarked() } else if undoes { marking?.undo() } else if event.keyCode == Key.tab {
+                marking?.nextShape(back: event.modifierFlags.contains(.shift))
+            }
         } else if event.keyCode == Key.space {
             // Pressed during a drag it moves the area, as it does in macOS. Repeats count:
             // Space may have gone down before the screen was frozen.

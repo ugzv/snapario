@@ -407,8 +407,10 @@ extension SelfCheck {
         let area = card.frame(in: overlay).insetBy(dx: 20, dy: 20)
         await drag(in: overlay, from: NSPoint(x: area.minX, y: area.maxY), to: NSPoint(x: area.maxX, y: area.minY), with: .option)
         expect(await wait { capture.isMarking }, "⌥ as you let go holds the pick to be marked")
-        // A box 100 by 40, 60 in and 50 down from the pick's top left, then a spot to take back.
+        // A box 100 by 40, 60 in and 50 down from the pick's top left, then an arrow to take back.
+        expect(await click("Box"), "Box can be clicked")
         await drag(in: overlay, from: NSPoint(x: area.minX + 60, y: area.maxY - 50), to: NSPoint(x: area.minX + 160, y: area.maxY - 90))
+        expect(await click("Arrow"), "Arrow can be clicked")
         let spot = NSPoint(x: area.minX + 300, y: area.minY + 30)
         await drag(in: overlay, from: spot, to: spot)
         await snapshot("marking")
@@ -418,7 +420,7 @@ extension SelfCheck {
         guard await wait(until: { store.items.count > count }), let item = store.items.last else {
             return expect(false, "a marked area lands on the shelf")
         }
-        expect(item.markers?.count == 1 && item.markers?.first?.width != nil, "one box is kept, and Backspace took the spot back")
+        expect(item.markers?.count == 1 && item.markers?.first?.width != nil, "one box is kept, and Backspace took the arrow back")
         let scale = overlay.backingScaleFactor
         expect(colour(in: item.url, at: 10 * scale, 10 * scale).map { $0.brightnessComponent > 0.9 } == true, "the picture is of the screen as it was at the shortcut")
         let sent = await copiedFile()
@@ -442,6 +444,7 @@ extension SelfCheck {
         await pause(0.8)
         capture.markForTesting(window: card.asAppWindow)
         expect(await wait { capture.isMarking }, "a picked window can be marked")
+        expect(await click("Box"), "Box can be clicked")
         let frame = card.frame(in: overlay)
         await drag(in: overlay, from: NSPoint(x: frame.minX + 60, y: frame.maxY - 50), to: NSPoint(x: frame.minX + 160, y: frame.maxY - 90))
         await snapshot("marking-window")

@@ -196,11 +196,14 @@ extension SelfCheck {
         }
         await shoot("selection-marking", size) {
             overlay(state {
-                $0.marking = .init(rect: CGRect(x: 60, y: 20, width: 780, height: 520), marks: [
-                    .init(rect: CGRect(x: 746, y: 34, width: 90, height: 40), cornerRadius: 10, note: "Make this green"),
-                    .init(rect: CGRect(x: 100, y: 240, width: 300, height: 30), note: "", style: .highlight),
-                    .init(rect: CGRect(x: 300, y: 420, width: 0, height: 0), note: "Too much room here"),
-                ])
+                $0.marking = Self.marking
+            })
+        }
+        await shoot("selection-marking-numbers", size) {
+            overlay(state {
+                $0.marking = Self.marking
+                $0.marking?.numbers = true
+                $0.marking?.hover = nil
             })
         }
         func bar(_ state: SelectionState) -> some View {
@@ -218,7 +221,7 @@ extension SelfCheck {
             })
         }
         await shoot("bar-marking", wide) {
-            MarkingBar(state: state { $0.marking = .init(rect: .zero) }, onUndo: {}, onDone: {}, onCancel: {})
+            MarkingBar(state: state { $0.marking = .init(rect: .zero) }, onStyle: { _ in }, onNumbers: {}, onUndo: {}, onDone: {}, onCancel: {})
         }
         await shoot("bar-recording", wide) {
             RecordingBarView(session: RecordingSession(area: .zero, window: nil, source: { nil }, onChange: {}, onEnd: { _, _ in }))
@@ -321,6 +324,14 @@ extension SelfCheck {
     }
 
     // MARK: Made-up captures
+
+    /// One mark of each shape, with and without a note, and what a click would add.
+    private static let marking = SelectionState.Marking(
+        rect: CGRect(x: 20, y: 10, width: 860, height: 540), marks: [
+            .init(rect: CGRect(x: 746, y: 34, width: 120, height: 40), cornerRadius: 10, note: "Make this green"),
+            .init(rect: CGRect(x: 34, y: 278, width: 200, height: 40), style: .highlight),
+            .init(rect: CGRect(x: 236, y: 150, width: 160, height: 34), style: .outline, note: "Who is this?"),
+        ], hover: .init(rect: CGRect(x: 236, y: 342, width: 150, height: 34)))
 
     private static func notes() -> [Marker] {
         let page = CGRect(x: 0, y: 0, width: 900, height: 620)

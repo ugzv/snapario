@@ -204,3 +204,27 @@ func aBoxesNoteStaysClearOfIt(numbered: Bool, corner: CGPoint) {
     let free = try #require(Marker.pointing(to: CGPoint(x: 500, y: 300), in: size, note: 120).arrowTail)
     #expect(free.x < 0.5)
 }
+
+/// An arrow let go on a word lay across it, and one let go on a face in a photo must not be
+/// pulled out to the photo's edge.
+@Test func anArrowStopsAtASmallThingAndGoesIntoALargeOne() {
+    let word = CGRect(x: 200, y: 100, width: 120, height: 20), photo = CGRect(x: 200, y: 100, width: 300, height: 200)
+    let start = CGPoint(x: 100, y: 110), end = CGPoint(x: 260, y: 110)
+    #expect(Marker.tip(from: start, to: end, on: word) == CGPoint(x: 196, y: 110))
+    #expect(Marker.tip(from: start, to: end, on: photo) == end)
+    // Drawn within the thing, it goes where it was let go.
+    #expect(Marker.tip(from: CGPoint(x: 210, y: 110), to: end, on: word) == end)
+}
+
+/// A clicked thing's arrow ran across the thing or off the picture.
+@Test(arguments: [
+    CGRect(x: 400, y: 200, width: 120, height: 30), CGRect(x: 0, y: 0, width: 120, height: 30),
+    CGRect(x: 880, y: 570, width: 120, height: 30), CGRect(x: 0, y: 570, width: 1000, height: 30),
+    CGRect(x: 0, y: 0, width: 1000, height: 30), CGRect(x: 10, y: 300, width: 980, height: 30),
+])
+func anArrowAtAThingStaysClearOfIt(thing: CGRect) throws {
+    let size = CGSize(width: 1000, height: 600)
+    let arrow = Marker.pointing(at: thing, in: size, note: 120)
+    let shaft = try #require(arrow.arrowPath(in: size, unit: 11)?.boundingBoxOfPath)
+    #expect(CGRect(origin: .zero, size: size).contains(shaft) && !shaft.intersects(thing))
+}

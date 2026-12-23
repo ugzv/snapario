@@ -71,46 +71,69 @@ final class SelectionState {
     struct Marking {
         /// A number's circle, as drawn while marking.
         static let numberRadius: CGFloat = 11
+        /// Room left between a note and the picture's edge.
+        private static let margin: CGFloat = 5
 
         /// Where the picked picture is.
         var rect: CGRect
         /// A picked window, drawn over whatever else was in front of it.
         var picture: CGImage?
-        /// Boxes drawn so far, and spots clicked, which have no size.
         var marks: [Mark] = []
-        var style: Marker.Style = .outline
-        var draft: CGRect?
-        /// What a click would put a box round.
+        /// The shape the next mark gets.
+        var style = Marker.Style.arrow
+        /// Whether marks carry numbers, here and in the finished picture.
+        var numbers = false
+        /// What the drag under way would leave.
+        var draft: Mark?
+        /// What a click would leave, once the hand has stopped.
         var hover: Mark?
-        var stepped = false
         /// The mark whose note is being typed.
         var editing: Int?
 
-        /// Which side of its number a note goes, and how high: right of it, or left near the
-        /// picture's right edge, and raised so it never lies across its own box.
-        func notePlace(of mark: CGRect, height: CGFloat) -> (right: Bool, centre: CGPoint) {
-            let number = numberCentre(of: mark)
-            let right = number.x < rect.minX + rect.width * 0.62
-            let clear = mark.minY - 5 - height / 2
-            return (right, CGPoint(
-                x: number.x + (right ? 18 : -18),
-                y: mark.width > 0 && clear - height / 2 > 0 ? min(number.y, clear) : number.y))
+        /// The shape in force: the open mark's, or else the next one's.
+        var shape: Marker.Style { editing.map { marks[$0].style } ?? style }
+
+        func spot(of mark: Mark) -> NoteSpot {
+            NoteSpot(mark.marker(on: rect), in: rect.size, radius: Self.numberRadius, numbered: numbers)
         }
 
-        /// Where a mark's number sits, as in the finished picture: off a box's corner.
-        func numberCentre(of mark: CGRect) -> CGPoint {
-            let off = mark.width > 0 ? Self.numberRadius * NoteSpot.numberOffset : 0
-            return CGPoint(
-                x: max(mark.minX - off, rect.minX + Self.numberRadius),
-                y: max(mark.minY - off, rect.minY + Self.numberRadius))
+        func side(of mark: Mark, for note: CGSize) -> Marker.Side {
+            mark.side ?? spot(of: mark).side(for: note, margin: Self.margin)
+        }
+
+        /// Where a mark's note goes, in the overlay's points.
+        func place(of note: CGSize, on mark: Mark) -> CGRect {
+            spot(of: mark).place(note, on: side(of: mark, for: note), margin: Self.margin).offsetBy(dx: rect.minX, dy: rect.minY)
         }
     }
 
+    /// One mark, which can take any shape and go back to the one it had.
     struct Mark: Equatable {
+        /// The thing it is about, or the box drawn, in the overlay's points.
         var rect: CGRect
         var cornerRadius: CGFloat?
+        /// The arrow as it was drawn. Nil finds its own way to `rect`.
+        var arrow: Marker?
+        var style = Marker.Style.arrow
         var note = ""
-        var style: Marker.Style = .outline
+        /// The side its note was opened on, so it does not jump while it is typed.
+        var side: Marker.Side?
+
+        /// About how much room a note takes beside an arrow's tail.
+        static let noteRoom: CGFloat = 120
+
+        /// The mark as it is saved with a picture that lies at `picture`.
+        func marker(on picture: CGRect) -> Marker {
+            var marker: Marker
+            if style == .arrow {
+                marker = arrow ?? .pointing(at: rect.offsetBy(dx: -picture.minX, dy: -picture.minY), in: picture.size, note: Self.noteRoom)
+            } else {
+                marker = Marker(rect, on: picture, cornerRadius: cornerRadius)
+                marker.style = style
+            }
+            marker.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+            return marker
+        }
     }
 
     struct Target: Equatable {

@@ -7,7 +7,7 @@ import os
 /// captured.
 ///
 /// The screen is frozen as the selection opens, and a picture is cut from that. With ⌥ held,
-/// or the Mark button, the pick stays up to have boxes drawn on it before it is copied.
+/// or the Mark button, the pick stays up to be marked before it is copied.
 final class AreaCapture {
     /// What the user picked in the overlay.
     enum Pick {
@@ -304,6 +304,7 @@ final class AreaCapture {
         guard !panels.isEmpty else { return }
         let chosen = panels.first { $0.selectionView.state.display == screen.displayID }
         let correction = chosen?.selectionView.acceptedCorrection
+        let numbering: Numbering? = marks.isEmpty ? nil : chosen?.selectionView.state.marking?.numbers == true ? .always : .never
         let forRecording = selectingForRecording
         // What was picked stays in sight until its picture is there to lift off it.
         let staying = pick == nil || forRecording ? nil : chosen
@@ -325,6 +326,7 @@ final class AreaCapture {
                 return NSSound.beep()
             }
             taken.marks = marks
+            taken.numbering = numbering
             taken.correction = correction
             taken.release = release
             taken.selection = staying
