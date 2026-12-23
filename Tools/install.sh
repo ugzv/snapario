@@ -5,7 +5,6 @@
 set -euo pipefail
 ROOT=${0:A:h:h}
 APP=/Applications/Snapario.app
-ID=com.futuristica.snapario
 TREE=$ROOT/.build/install/tree
 
 rm -rf $TREE
@@ -22,7 +21,8 @@ BUILT=$ROOT/.build/install/build/Build/Products/Release/Snapario.app
 running() { pgrep -fx "$APP/Contents/MacOS/Snapario" }
 WAS=$(running || true)
 if [[ -n "$WAS" ]]; then
-    osascript -e "tell application id \"$ID\" to quit"
+    # By process: a debug build has the same ID, and would be asked to quit in its place.
+    osascript -l JavaScript -e "ObjC.import('AppKit'); \$.NSRunningApplication.runningApplicationWithProcessIdentifier($WAS).terminate" >/dev/null
     for _ in {1..50}; do running >/dev/null || break; sleep 0.2; done
     running >/dev/null && { echo "Snapario did not quit. It may be saving a recording." >&2; exit 1 }
 fi
