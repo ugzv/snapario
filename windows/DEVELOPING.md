@@ -85,12 +85,14 @@ differs from the Mac:
   one goes in this app.
 - Its own turns are marked `0x534E4150` in `dwExtraInfo`, which raw input hands back, so they are
   not taken for the person's.
-- The wheel goes to the window under the pointer, which stays where the person left it. Off the
-  page, scrolling waits and says so. A page of an app run as administrator does not take the turns,
+- The wheel goes to the window under the pointer, which only the strip's button moves, onto the
+  page. Off the page, scrolling waits and says so. A page of an app run as administrator does not take the turns,
   and the strip says it has to be scrolled by hand.
 - Enter and Escape are system hotkeys only while the strip is up.
-- Scrolling by itself is off until **Scroll pages for me** is turned on, and nothing about it shows
-  before that, apart from a line said a few times after a long scroll by hand.
+- Scrolling by itself is off until **Scroll pages for me** is turned on. Nothing about it shows
+  before that but the switch in Settings and the welcome, and a **Scroll for me** button in the
+  strip after three screens scrolled by hand, three times at most.
+- A hard flick is not slowed down, as it is on the Mac. The page says which way to scroll back.
 
 Under `SNAPARIO_CHECK`, `check.log` has a `[scroll]` line with the frames taken in and how long each
 took. Stitching on an Apple M5 Max (not yet measured on a PC): 3 ms a frame at 1920×1000 and 9 ms

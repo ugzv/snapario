@@ -524,13 +524,6 @@ sealed class AreaCapture
             Frame = null,
             Longer = new Taken.Growth(made.Png, shelved, made.Small, made.Place),
         });
-        // Said a few times ever, to someone who has just scrolled a long way by hand.
-        var said = Setting.Get<int>(Setting.AutoScrollHints);
-        if (made.ByHand >= 1.5 && !LongCapture.StartsItself && said < 3)
-        {
-            Setting.Set(Setting.AutoScrollHints, said + 1);
-            store.Show("Snapario can scroll for you. Turn it on in Settings.");
-        }
     }
 
     /// <summary>The app that had the keyboard before the selection has it again, as it never lost it on a Mac.</summary>

@@ -23,8 +23,7 @@ sealed class LongCapture
     public enum Phase { Waiting, Growing, Lost, Full, Saving }
 
     /// <summary>The finished picture, and the small one as it was last shown, with where.</summary>
-    /// <param name="ByHand">How far it was scrolled by hand, in screenfuls.</param>
-    public sealed record Result(PixelImage Image, byte[] Png, PixelImage? Small, Rect Place, double ByHand);
+    public sealed record Result(PixelImage Image, byte[] Png, PixelImage? Small, Rect Place);
 
     /// <summary>How long after a screenshot scrolling still belongs to it, in seconds.</summary>
     const double Grace = 2.5;
@@ -36,6 +35,8 @@ sealed class LongCapture
     const double Least = 40;
     /// <summary>The first few screenshots say that it can be done.</summary>
     const int Hints = 5;
+    /// <summary>Scrolling by itself is offered this many times in all.</summary>
+    const int Offers = 3;
     const int ReturnKey = 0x100, EscapeKey = 0x101;
 
     /// <summary>In desktop pixels.</summary>
@@ -55,7 +56,7 @@ sealed class LongCapture
     AutoScroll? auto;
     /// <summary>True when the screenshot it grows from was not put on the shelf.</summary>
     readonly bool heldBack;
-    bool follows, scrolledItself;
+    bool follows, growsUp;
     LongCaptureStrip? strip;
     RecordingOutline? outline;
     LongCaptureHint? hint;
@@ -78,9 +79,14 @@ sealed class LongCapture
     public bool ScrollsItself => auto is not null;
     /// <summary>It tried, and the page would not move for it.</summary>
     public bool CannotScroll { get; private set; }
+    /// <summary>The strip offers to scroll, to someone who has come a long way by hand.</summary>
+    public bool OffersItself { get; private set; }
 
     /// <summary>Whether Snapario scrolls a page asked for by itself.</summary>
     public static bool StartsItself => Setting.Get<bool>(Setting.AutoScroll);
+
+    /// <summary>Never to one who has answered already, by switching it on or off.</summary>
+    static bool MayOffer => !Setting.Has(Setting.AutoScroll) && Setting.Get<int>(Setting.AutoScrollOffers) < Offers;
 
     /// <summary>True while it shows, or puts the picture together.</summary>
     public bool IsBusy => !over && (WasAsked || State != Phase.Waiting);
@@ -236,6 +242,14 @@ sealed class LongCapture
         }
         var time = Clock.Now;
         if (auto is { IsHeld: false }) scrolledAt = time;
+        // One frame that is not followed is often made good by the next.
+        if (strip is not null && auto is null && lostAt is double since && time - since > 0.3) SetHint(TooFast);
+        if (strip is not null && State == Phase.Growing && !OffersItself && auto is null && grown > area.Height * 3 && MayOffer)
+        {
+            OffersItself = true;
+            Setting.Set(Setting.AutoScrollOffers, Setting.Get<int>(Setting.AutoScrollOffers) + 1);
+            strip.Update();
+        }
         if ((scrolledAt ?? (WasAsked ? began : null)) is not double at)
         {
             if (time - began > Grace) Cancel();
@@ -267,7 +281,7 @@ sealed class LongCapture
             Show();
         }
         Preview = update.Preview;
-        (grown, place) = (update.Grown, update.Place);
+        (grown, place, growsUp) = (update.Grown, update.Place, update.GrowsUp);
         if (State == Phase.Waiting && grown == 0)
         {
             strip?.Update();
@@ -288,16 +302,18 @@ sealed class LongCapture
                 (State, lostAt) = (Phase.Growing, null);
                 break;
         }
-        // Scrolling by itself starts before there was time to read what it says.
-        if (auto is null || Clock.Now - began > 3.5)
-            SetHint(State switch
-            {
-                Phase.Lost when auto is null => "Too fast. Scroll back a little.",
-                Phase.Full => TakesKeys ? "That’s as long as it gets. Press Enter to save it." : "That’s as long as it gets. Click Done to save it.",
-                _ => null,
-            });
+        // Scrolling by itself starts before there was time to read what it says. A page lost
+        // is told of a moment later, by the watch.
+        if (State != Phase.Lost && (auto is null || Clock.Now - began > 3.5))
+            SetHint(State == Phase.Full
+                ? TakesKeys ? "That’s as long as it gets. Press Enter to save it." : "That’s as long as it gets. Click Done to save it."
+                : null);
         strip?.Update();
     }
+
+    /// <summary>The way back to what was last seen.</summary>
+    string Back => growsUp ? "down" : "up";
+    string TooFast => $"Too fast. Scroll back {Back} a little.";
 
     /// <summary>One line on what to do next.</summary>
     public string Message => State switch
@@ -306,7 +322,7 @@ sealed class LongCapture
         _ when auto is { IsHeld: true } => "Point at the page to go on.",
         Phase.Full => "One picture can’t get longer. " + (TakesKeys ? "Press Enter to save it." : "Click Done to save it."),
         _ when auto is not null => TakesKeys ? "Scrolling to the end. Enter stops here." : "Scrolling to the end.",
-        Phase.Lost => "Too fast to follow. Scroll back a little.",
+        Phase.Lost => $"Too fast to follow. Scroll back {Back} a little.",
         _ when CannotScroll => "This page has to be scrolled by hand.",
         Phase.Waiting => "Scroll down the page.",
         _ => TakesKeys ? "Keep scrolling, then press Enter." : "Keep scrolling, then click Done.",
@@ -329,12 +345,19 @@ sealed class LongCapture
     {
         // From here on it is theirs to end.
         WasAsked = true;
+        // Taking up the offer switches it on for good.
+        if (OffersItself)
+        {
+            OffersItself = false;
+            Setting.Set(Setting.AutoScroll, true);
+        }
         scrolledAt = Clock.Now;
         if (auto is not null) StopScrolling();
         else
         {
             // Enter and Escape are wanted again, if something had been typed.
             if (!TakesKeys) TakeKeys();
+            PointAtPage();
             ScrollItself();
         }
         strip?.Update();
@@ -343,7 +366,7 @@ sealed class LongCapture
     void ScrollItself()
     {
         if (over || !follows || auto is not null || State is Phase.Saving or Phase.Full) return;
-        (CannotScroll, scrolledItself) = (false, true);
+        CannotScroll = false;
         auto = new AutoScroll(area.Height / scale, window,
             whereabouts: () => ((int)(place / scale), State == Phase.Lost),
             isOnPage: IsOnPage,
@@ -370,6 +393,15 @@ sealed class LongCapture
     }
 
     /// <summary>The pointer is on the page itself, with nothing of Snapario's or of another app over it.</summary>
+    /// <summary>Only what is under the pointer scrolls, and it was just on the strip's button.</summary>
+    void PointAtPage()
+    {
+        if (IsOnPage()) return;
+        SetCursorPos((int)area.MidX, (int)area.MidY);
+        // The shelf may lie over the middle.
+        if (!IsOnPage()) SetCursorPos((int)(area.MinX + area.Width / 4), (int)area.MidY);
+    }
+
     bool IsOnPage()
     {
         GetCursorPos(out var at);
@@ -383,7 +415,7 @@ sealed class LongCapture
     {
         if (text == hintText && (hint is not null) == (text is not null)) return;
         hint?.Dispose();
-        (hint, hintText) = (text is null ? null : new LongCaptureHint(area, text), text);
+        (hint, hintText) = (text is null ? null : new LongCaptureHint(area, text, text == TooFast && !growsUp), text);
     }
 
     // Keys
@@ -436,7 +468,6 @@ sealed class LongCapture
             Trail.Note($"[scroll] The long picture could not be made: {e.Message}");
         }
         var from = strip?.PicturePlace ?? Rect.Null;
-        var screenfuls = scrolledItself ? 0 : (double)grown / area.Height;
         Close();
         if (made is null)
         {
@@ -444,7 +475,7 @@ sealed class LongCapture
             if (heldBack) onShort();
             return;
         }
-        onDone(new Result(made.Image, made.Png, from.IsNull ? null : Preview, from, screenfuls));
+        onDone(new Result(made.Image, made.Png, from.IsNull ? null : Preview, from));
     }
 
     /// <summary>Something else is going on now. What was asked for is kept as far as it got.</summary>

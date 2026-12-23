@@ -136,7 +136,7 @@ sealed class SelectionOverlay
         (string What, string More)[] steps =
         [
             ("Click a window", "or drag over just the page"),
-            itself ? ("Snapario scrolls it", "keep the pointer on the page") : ("Scroll down", "at an easy pace"),
+            itself ? ("Snapario scrolls it", "keep the pointer on the page") : ("Scroll down", "not too fast"),
             itself ? ("Saved at the end", "Enter stops sooner") : ("Press Enter", "when it has it all"),
         ];
         var head = Drawing.Font(13, SKFontStyleWeight.SemiBold);

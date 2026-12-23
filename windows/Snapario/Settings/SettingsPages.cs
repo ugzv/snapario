@@ -28,6 +28,15 @@ static class SettingsPages
         return page;
     }
 
+    /// <summary>Switches on scrolling pages by itself. Off until someone wants it. The welcome shows it too.</summary>
+    public static RowView AutoScrollRow()
+    {
+        var keys = HotKeys.Shared.ShortcutFor(ShortcutAction.CaptureLong)?.Label;
+        return Form.Switch("Scroll pages for me",
+            $"Captures a whole page without you scrolling: press {keys ?? "Scroll in the capture bar"} and click it.",
+            Setting.Get<bool>(Setting.AutoScroll), on => Setting.Set(Setting.AutoScroll, on));
+    }
+
     /// <summary>Whether Snapario opens when the person signs in to Windows. The welcome shows it too.</summary>
     public static RowView LoginRow()
     {
@@ -98,12 +107,9 @@ static class SettingsPages
         page.Add(selecting.Root);
 
         var scrolling = new Section("Scrolling pages");
-        var scrollKeys = HotKeys.Shared.ShortcutFor(ShortcutAction.CaptureLong)?.Label;
         scrolling.Add(Form.SettingSwitch(Setting.KeepScrolling, "Scroll on for a longer picture",
             "Scroll right after a screenshot and it grows with the page. Press Enter when it has it all."));
-        scrolling.Add(Form.Switch("Scroll pages for me",
-            $"With Scroll in the capture bar{(scrollKeys is null ? "" : $" ({scrollKeys})")}, Snapario scrolls the page to its end.",
-            Setting.Get<bool>(Setting.AutoScroll), on => Setting.Set(Setting.AutoScroll, on)));
+        scrolling.Add(AutoScrollRow());
         page.Add(scrolling.Root);
 
         var video = new Section("Video");

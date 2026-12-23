@@ -154,9 +154,13 @@ sealed class LongCaptureStrip : Window
         ring.IsActive = saving;
         ring.Visibility = saving ? Visibility.Visible : Visibility.Collapsed;
         doneKey.Visibility = now.TakesKeys ? Visibility.Visible : Visibility.Collapsed;
-        // Nothing about scrolling by itself shows until it is turned on in Settings.
-        scroll.Visibility = LongCapture.StartsItself && !saving ? Visibility.Visible : Visibility.Collapsed;
-        scrollWords.Text = now.ScrollsItself ? "Pause" : "Auto-scroll";
+        // Nothing about scrolling by itself shows until it is turned on, but for the offer.
+        scroll.Visibility = (LongCapture.StartsItself || now.OffersItself) && !saving ? Visibility.Visible : Visibility.Collapsed;
+        scrollWords.Text = now.ScrollsItself ? "Pause" : now.OffersItself ? "Scroll for me" : "Auto-scroll";
+        // The offer goes under the words, out of the way of what is being done.
+        var place = now.OffersItself ? body.Children.Count - 1 : 1;
+        var at = body.Children.IndexOf(scroll);
+        if (at != place) body.Children.Move((uint)at, (uint)place);
         scroll.IsEnabled = now.State != LongCapture.Phase.Full;
         AutomationProperties.SetName(scroll, scrollWords.Text);
         var hint = now.WasAsked ? "Cancel" : "Keep only the short screenshot";
@@ -203,13 +207,13 @@ sealed class LongCaptureHint : IDisposable
 {
     readonly LayeredWindow layer = new();
 
-    public LongCaptureHint(Core.Rect area, string text)
+    public LongCaptureHint(Core.Rect area, string text, bool up = false)
     {
         // Out of the picture even under a check, as it lies on the very page being followed.
         SetWindowDisplayAffinity(layer.Handle, WDA_EXCLUDEFROMCAPTURE);
         var scale = RecordingPlace.ScreenOf(area)?.Scale ?? 1;
         var font = Drawing.Font(13, SkiaSharp.SKFontStyleWeight.Medium);
-        var line = "↓  " + text;
+        var line = (up ? "↑  " : "↓  ") + text;
         double width = Drawing.Width(line, font) + 32, height = 34, room = 8;
         int pixelsWide = (int)Math.Ceiling((width + room * 2) * scale), pixelsHigh = (int)Math.Ceiling((height + room * 2) * scale);
         layer.Draw(pixelsWide, pixelsHigh, (int)(area.MidX - pixelsWide / 2.0), (int)(area.MinY + (12 - room) * scale), 1, canvas =>

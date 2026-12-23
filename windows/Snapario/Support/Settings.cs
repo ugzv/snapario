@@ -29,8 +29,8 @@ static class Setting
     public const string AutoScroll = "autoScroll";
     /// <summary>How many times it was said that scrolling on makes a screenshot longer.</summary>
     public const string ScrollHints = "scrollHints";
-    /// <summary>How many times it was said that Snapario can scroll. Windows only.</summary>
-    public const string AutoScrollHints = "autoScrollHints";
+    /// <summary>How many times it was offered that Snapario can scroll.</summary>
+    public const string AutoScrollOffers = "autoScrollOffers";
     public const string ShowCursor = "recordCursor";
     public const string RecordingLimit = "recordingLimit";
     /// <summary>The system-wide shortcuts the person changed, by ShortcutAction. See HotKeys.</summary>
