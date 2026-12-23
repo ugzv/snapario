@@ -54,6 +54,8 @@ final class AreaCapture {
     private var selectingForRecording = false
     /// True when the selection being opened starts with the Mark button on.
     private var startsMarking = false
+    /// True when it starts with the Scroll button on.
+    private var startsScrolling = false
 
     var isRecording: Bool { if case .recording = session?.phase { true } else { false } }
 
@@ -67,7 +69,7 @@ final class AreaCapture {
     /// the look-up of what is on screen, so that is done by the time the capture needs it.
     private func ready() -> Bool {
         guard panels.isEmpty, freezing == nil else { return false }
-        long?.cancel()
+        long?.leaveOff()
         guard CGPreflightScreenCaptureAccess() else {
             Self.log.error("No Screen Recording access")
             onNoAccess?()
@@ -98,17 +100,24 @@ final class AreaCapture {
     /// True once there is a place to capture again.
     var canRepeat: Bool { last != nil }
 
-    /// `marking` starts with the Mark button on.
-    func begin(forRecording: Bool = false, marking: Bool = false) {
+    /// Picks a page to follow while it is scrolled. While following one it is done.
+    func beginLong() {
+        if let long, long.wasAsked, long.isBusy { return long.done() }
+        begin(scrolling: true)
+    }
+
+    /// `marking` starts with the Mark button on, and `scrolling` with the Scroll button.
+    func begin(forRecording: Bool = false, marking: Bool = false, scrolling: Bool = false) {
         // Already picking: ⌘3 and ⌘4 switch between a picture and a video.
         guard panels.isEmpty, freezing == nil else {
             choose(recording: forRecording)
             if marking { markNext() }
+            if scrolling { scrollNext(true) }
             return
         }
         guard ready() else { return }
         selectingForRecording = forRecording
-        startsMarking = marking
+        (startsMarking, startsScrolling) = (marking, scrolling)
         let turn = UUID()
         freezing = turn
         // Windows cannot move under the overlay, so one reading serves every hover.
@@ -149,6 +158,7 @@ final class AreaCapture {
         NSCursor.crosshair.push()
         choose(recording: selectingForRecording)
         if startsMarking { markNext() }
+        if startsScrolling { scrollNext(true) }
         for panel in panels {
             panel.selectionView.state.markFirst = !startsMarking && UserDefaults.standard.bool(forKey: Setting.markFirst)
             panel.selectionView.state.optionHeld = NSEvent.modifierFlags.contains(.option)
@@ -192,6 +202,10 @@ final class AreaCapture {
             chooseRecording: { [weak self] recording in self?.choose(recording: recording) },
             windowMode: { [weak self] on in self?.panels.forEach { $0.selectionView.setWindowMode(on) } },
             toggleMarking: { [weak self] in self?.panels.forEach { $0.selectionView.state.toggleMarking() } },
+            toggleScrolling: { [weak self] in
+                guard let self, let on = panels.first?.selectionView.state.scrollChosen else { return }
+                scrollNext(!on)
+            },
             marking: { [weak self] view in self?.keepOnly(view) },
             picture: { [weak self, weak frozen] id in
                 guard let self, let frozen, self.frozen === frozen else { return nil }
@@ -208,7 +222,17 @@ final class AreaCapture {
     private func markNext() {
         guard !panels.contains(where: { $0.selectionView.state.marking != nil || $0.selectionView.state.batch.collecting }) else { return }
         for panel in panels {
+            panel.selectionView.state.setScrolling(false)
             panel.selectionView.state.markChosen = true
+            panel.selectionView.setWindowMode(false)
+        }
+    }
+
+    /// Turns the Scroll button on or off, unless something is being marked or gathered already.
+    private func scrollNext(_ on: Bool) {
+        guard !selectingForRecording, !panels.contains(where: { $0.selectionView.state.marking != nil || $0.selectionView.state.batch.collecting }) else { return }
+        for panel in panels {
+            panel.selectionView.state.setScrolling(on)
             panel.selectionView.setWindowMode(false)
         }
     }
@@ -219,6 +243,7 @@ final class AreaCapture {
         batch.collecting = on
         for panel in panels {
             panel.selectionView.state.markChosen = false
+            panel.selectionView.state.setScrolling(false)
             panel.selectionView.setWindowMode(false)
         }
     }
@@ -257,7 +282,10 @@ final class AreaCapture {
         guard !recording || session == nil,
               !panels.contains(where: { $0.selectionView.state.marking != nil || $0.selectionView.state.batch.collecting }) else { return }
         selectingForRecording = recording
-        panels.forEach { $0.selectionView.setRecording(recording) }
+        for panel in panels {
+            if recording { panel.selectionView.state.setScrolling(false) }
+            panel.selectionView.setRecording(recording)
+        }
     }
 
     /// Once a pick is being marked the other screens are let go, so a click there cannot
@@ -329,7 +357,9 @@ final class AreaCapture {
         let numbering: Numbering? = marks.isEmpty ? nil : chosen?.selectionView.state.marking?.numbers == true ? .always : .never
         let forRecording = selectingForRecording
         // What was picked stays in sight until its picture is there to lift off it.
-        let staying = pick == nil || forRecording ? nil : chosen
+        // A page to scroll has to be seen live, so there it goes at once.
+        let scrolling = chosen?.selectionView.state.scrollChosen == true
+        let staying = pick == nil || forRecording || scrolling ? nil : chosen
         NSCursor.pop()
         for panel in panels where panel !== staying { panel.orderOut(nil) }
         panels = []
@@ -352,7 +382,7 @@ final class AreaCapture {
             taken.correction = correction
             taken.release = release
             taken.selection = staying
-            deliver(taken)
+            deliver(taken, scrolling: scrolling)
         }
     }
 
@@ -380,7 +410,8 @@ final class AreaCapture {
         }
     }
 
-    private func deliver(_ capture: Capture) {
+    /// `scrolling` holds it back until its page has been scrolled.
+    private func deliver(_ capture: Capture, scrolling: Bool = false) {
         let area = capture.area
         if let screen = NSScreen.screens.first(where: { $0.frame.intersects(area.flippedOnMainScreen) }) {
             last = (capture.windowID.map { .window($0, area) } ?? .area(screen.local(area), capture.frame), screen)
@@ -388,14 +419,14 @@ final class AreaCapture {
         Self.log.notice("Captured \(capture.image.width)x\(capture.image.height)\(capture.windowID == nil ? "" : " (window)", privacy: .public) with \(capture.marks.count) marks")
         var shelved: UUID?
         // Watching from here on, as saving the picture takes a moment and the hand may be quicker.
-        if let base = capture.windowID == nil ? capture.ground : capture.image { watch(capture, base: base) { shelved } }
-        shelved = onCapture(capture)
+        let watching = (capture.windowID == nil ? capture.ground : capture.image).map { watch(capture, base: $0, asked: scrolling) { shelved } } ?? false
+        if !scrolling || !watching { shelved = onCapture(capture) }
     }
 
-    /// Lets the picture just taken grow if its page is scrolled on.
-    private func watch(_ capture: Capture, base: CGImage, shelved: @escaping () -> UUID?) {
-        guard LongCapture.fits(capture), let last else { return }
-        long = LongCapture(after: capture, base: base, source: { [shooter] in
+    /// Lets the picture just taken grow if its page is scrolled on. True when it does.
+    private func watch(_ capture: Capture, base: CGImage, asked: Bool, shelved: @escaping () -> UUID?) -> Bool {
+        guard LongCapture.fits(capture, asked: asked), let last else { return false }
+        long = LongCapture(after: capture, base: base, asked: asked, source: { [shooter] in
             switch last.pick {
             case .area(let rect, _, _): await shooter.recordingSource(of: rect, on: last.screen)
             case .window(let id, _): await shooter.recordingSource(ofWindow: id)
@@ -404,7 +435,8 @@ final class AreaCapture {
             var longer = Capture(image: made.image, scale: capture.scale, area: capture.area, windowID: capture.windowID, source: capture.source)
             longer.longer = .init(png: made.png, replaces: shelved(), small: made.small, place: made.place)
             _ = onCapture(longer)
-        })
+        }, onShort: { [onCapture] in _ = onCapture(capture) })
+        return long != nil
     }
 
     // MARK: Recording

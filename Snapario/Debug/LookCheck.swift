@@ -212,10 +212,11 @@ extension SelfCheck {
             })
         }
         func bar(_ state: SelectionState) -> some View {
-            SelectionBar(state: state, onKind: { _ in }, onWindowMode: { _ in }, onScreen: {}, onMark: {}, onCollect: { _ in }, onSave: {}, onCancel: {})
+            SelectionBar(state: state, onKind: { _ in }, onWindowMode: { _ in }, onScreen: {}, onScroll: {}, onMark: {}, onCollect: { _ in }, onSave: {}, onCancel: {})
         }
-        let wide = CGSize(width: 780, height: 110)
+        let wide = CGSize(width: 850, height: 110)
         await shoot("bar-screenshot", wide) { bar(state { _ in }) }
+        await shoot("bar-scroll", wide) { bar(state { $0.setScrolling(true) }) }
         await shoot("bar-video", wide) { bar(state { $0.recording = true }) }
         await shoot("bar-multiple", wide) { bar(state { $0.batch.collecting = true }) }
         await shoot("bar-multiple-picked", wide) {
@@ -261,13 +262,14 @@ extension SelfCheck {
         let area = CGRect(x: 0, y: 0, width: screen.width / 2, height: screen.height / 2)
         if let long = LongCapture(after: Capture(image: screen, scale: 2, area: area), base: screen, source: { nil }, onDone: { _ in }) {
             func piece(_ share: CGFloat) -> CGImage { whole.cropping(to: CGRect(x: 0, y: 0, width: whole.width, height: Int(CGFloat(whole.height) * share)))!.scaled(by: 0.2)! }
-            for (name, phase, share) in [("growing", LongCapture.Phase.growing, 0.12), ("longer", .growing, 0.6), ("lost", .lost, 0.2), ("saving", .saving, 0.6)] {
+            for (name, phase, share) in [("waiting", LongCapture.Phase.waiting, 0.111), ("growing", LongCapture.Phase.growing, 0.12), ("longer", .growing, 0.6), ("lost", .lost, 0.2), ("saving", .saving, 0.6)] {
                 long.pose(phase, showing: piece(share))
                 await shoot("long-strip-\(name)", CGSize(width: 148, height: 560)) { LongCaptureView(capture: long, height: 560) }
             }
             long.cancel()
         }
         await shoot("long-hint", CGSize(width: 340, height: 70)) { LongCaptureHintView() }
+        await shoot("long-hint-asked", CGSize(width: 340, height: 70)) { LongCaptureHintView(asked: true) }
 
         var taken = Capture(image: whole, scale: 2, area: area)
         taken.longer = .init(png: png, replaces: nil, small: screen, place: area)

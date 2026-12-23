@@ -18,6 +18,7 @@ struct ShortcutSettings: View {
         Section {
             ShortcutRow(action: .capture)
             ShortcutRow(action: .captureToMark)
+            ShortcutRow(action: .captureLong)
             ShortcutRow(action: .captureScreen)
             ShortcutRow(action: .captureAgain)
         } header: {
@@ -49,6 +50,7 @@ struct ShortcutSettings: View {
             LabeledContent("Move an area while dragging", value: "Hold Space")
             LabeledContent("Select multiple areas", value: "⇧ Click")
             LabeledContent("Mark an item in its window", value: "⌥ Click")
+            LabeledContent("Capture a scrolling page", value: "S")
         }
         Section("On the shelf") {
             LabeledContent("Quick Preview", value: "Point and press Space")

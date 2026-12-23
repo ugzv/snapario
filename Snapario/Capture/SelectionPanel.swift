@@ -9,6 +9,8 @@ struct SelectionEvents {
     var windowMode: (Bool) -> Void
     /// The Mark button was pressed.
     var toggleMarking: () -> Void
+    /// The Scroll button was pressed.
+    var toggleScrolling: () -> Void
     /// This screen's pick is now being marked.
     var marking: (SelectionView) -> Void
     /// The same isolated window for hover, marking and capture.
@@ -63,7 +65,7 @@ final class SelectionPanel: NSPanel {
             onScreen: { [weak selectionView] in
                 selectionView?.take(.area(NSRect(origin: .zero, size: screen.frame.size)))
             },
-            onMark: events.toggleMarking, onCollect: events.collect, onSave: events.finishBatch,
+            onScroll: events.toggleScrolling, onMark: events.toggleMarking, onCollect: events.collect, onSave: events.finishBatch,
             onCancel: { events.done(nil, []) }))
         selectionView.barBottom = screen.visibleFrame.minY - screen.frame.minY + 16
         selectionView.add(bar: bar, atTop: false)

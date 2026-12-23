@@ -137,7 +137,7 @@ extension SelfCheck {
         view.boxes = frames.map { ScreenBox($0, .surface) }
         let collection = view.state.batch
         var chosen: [CGRect] = []
-        view.events = SelectionEvents(chooseRecording: { _ in }, windowMode: { _ in }, toggleMarking: {},
+        view.events = SelectionEvents(chooseRecording: { _ in }, windowMode: { _ in }, toggleMarking: {}, toggleScrolling: {},
             marking: { _ in }, picture: { _ in nil }, done: { _, _ in },
             collect: { collection.collecting = $0 }, finishBatch: { chosen = collection.picks.items.map(\.rect) })
         // Direct delivery to an offscreen view leaves the user's keyboard and mouse alone.
@@ -198,7 +198,7 @@ extension SelfCheck {
             view.screenFrame = bounds
             view.windows = [WindowProbe.AppWindow(id: 1, bounds: bounds.offsetBy(dx: 0, dy: NSScreen.primaryHeight - bounds.height), pid: 0)]
             view.boxes = [ScreenBox(button, .surface)]
-            view.events = SelectionEvents(chooseRecording: { _ in }, windowMode: { _ in }, toggleMarking: {}, marking: { _ in },
+            view.events = SelectionEvents(chooseRecording: { _ in }, windowMode: { _ in }, toggleMarking: {}, toggleScrolling: {}, marking: { _ in },
                                           picture: { _ in nil }, done: { sent = $1 }, collect: { _ in }, finishBatch: {})
             return (view, window)
         }

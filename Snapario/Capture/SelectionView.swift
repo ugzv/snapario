@@ -186,8 +186,9 @@ final class SelectionView: NSView {
             : SmartSelect.levels(at: point, in: boxes, window: window)
         var preference: Int?
         var learned = false
-        if state.markChosen, !state.recording, !state.optionHeld, window != nil {
-            // The Mark button is about a picture to mark, so it starts from the whole window.
+        if state.markChosen && !state.optionHeld || state.scrollChosen, !state.recording, window != nil {
+            // The Mark button is about a picture to mark, and Scroll about a page, so both start
+            // from the whole window.
             // Scrolling still goes to a part of it.
             preference = levels.count - 1
         } else if !state.recording, !state.windowMode, let hovered, hovered.isOrdinary,
@@ -644,6 +645,8 @@ final class SelectionView: NSView {
             } else if !state.windowMode {
                 events?.windowMode(true)
             }
+        } else if event.charactersIgnoringModifiers?.lowercased() == "s", !state.recording, !state.batch.collecting, drag == nil {
+            events?.toggleScrolling()
         } else if event.keyCode == Key.up {
             step(1)
         } else if event.keyCode == Key.down {

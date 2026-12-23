@@ -16,7 +16,7 @@ Snapario takes screenshots and screen recordings, and keeps them on a small shel
 2. Click what you want to capture or drag to select an area.
 3. Drag your screenshot from the shelf into a chat or email. To add a note or cover a name first, double-click it.
 
-On Mac, a screenshot can grow past the window. Take it, then keep scrolling, and press **↩** when it has everything you want. If you just carry on with something else, the first screenshot stays as it was.
+On Mac, a screenshot can hold a whole page. Press **⌃⌥3**, or **S** while selecting, and click a window or drag over the page. Then scroll down and press **↩** when it has everything you want. You can also take a normal screenshot and just keep scrolling: it grows with the page, and if you carry on with something else, it stays as it was.
 
 To keep a PNG of every new Snapario screenshot, go to **Settings → Capture → Screenshots → Choose Folder**. Each copy includes marks and privacy covers applied during capture. Later edits and clearing the shelf leave the file alone. Choose **Stop Saving Copies** to go back to the shelf only.
 

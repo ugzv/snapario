@@ -10,6 +10,7 @@ struct SelectionBar: View {
     let onKind: (_ recording: Bool) -> Void
     let onWindowMode: (Bool) -> Void
     let onScreen: () -> Void
+    let onScroll: () -> Void
     let onMark: () -> Void
     let onCollect: (Bool) -> Void
     let onSave: () -> Void
@@ -35,17 +36,18 @@ struct SelectionBar: View {
                 Choice("Area", symbol: "rectangle.dashed", key: "click or drag", on: !state.windowMode) { onWindowMode(false) }
                 Choice("Window", symbol: "macwindow", key: "hold Space", on: state.windowMode) { onWindowMode(true) }
                 Choice("Screen", symbol: "inset.filled.rectangle", key: Shortcut.chosen(state.recording ? .recordScreen : .captureScreen)?.label ?? "", on: false, action: onScreen)
+                    // A whole screen has no page to follow.
+                    .disabled(state.scrollChosen)
+                    .opacity(state.scrollChosen ? 0.35 : 1)
                 if state.recording {
-                    VStack(spacing: 4) {
-                        Text(state.windowMode ? "Click a window" : "Click or drag an area")
-                            .font(.callout.weight(.semibold))
-                        Text("Then press ↩ to start")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .foregroundStyle(.white)
-                    .frame(width: 136)
+                    BarSteps(first: state.windowMode ? "Click a window" : "Click or drag an area", then: "Then press ↩ to start", width: 206)
                 } else {
+                    Choice("Scroll", symbol: "arrow.down.to.line", key: "S", on: state.scrollChosen, tint: Brand.orange, action: onScroll)
+                }
+                // In the place of the two buttons it does not go with, so nothing moves.
+                if state.scrollChosen {
+                    BarSteps(first: state.windowMode ? "Click a window" : "Click or drag", then: "Then scroll down", width: 136)
+                } else if !state.recording {
                     Choice("Multiple", symbol: "square.stack", key: "⇧ click", on: false) { onCollect(true) }
                     Choice("Mark", symbol: "pencil.and.outline", key: "⌥", on: state.marksNext, action: onMark)
                 }
@@ -163,6 +165,22 @@ private struct BarGlass<Content: View, Below: View>: View {
             .fontDesign(.rounded)
             // Clear room round the glass for its shadow.
             .padding(12)
+    }
+}
+
+/// What to do now, and what comes after it.
+private struct BarSteps: View {
+    let first: String
+    let then: String
+    let width: CGFloat
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Text(first).font(.callout.weight(.semibold))
+            Text(then).font(.caption).foregroundStyle(.secondary)
+        }
+        .foregroundStyle(.white)
+        .frame(width: width)
     }
 }
 

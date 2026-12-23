@@ -95,8 +95,8 @@ struct LongCaptureView: View {
                         .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .help("Keep only the short screenshot")
-                .accessibilityLabel("Keep only the short screenshot")
+                .help(capture.wasAsked ? "Cancel" : "Keep only the short screenshot")
+                .accessibilityLabel(capture.wasAsked ? "Cancel" : "Keep only the short screenshot")
                 .checkpoint("longCancel")
             }
             .frame(width: 108, height: 34)
@@ -118,6 +118,7 @@ struct LongCaptureView: View {
             }
             if let message {
                 Text(message)
+                    .contentTransition(.opacity)
                     .font(.caption.weight(.medium))
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
@@ -137,20 +138,23 @@ struct LongCaptureView: View {
 
     private var message: String? {
         switch capture.phase {
+        case .waiting: "Scroll down the page."
+        case .growing: capture.takesKeys ? "Keep scrolling, then press ↩." : "Keep scrolling, then click Done."
         case .lost: "Too fast to follow. Scroll back a little."
         case .full: "This is as long as it gets."
-        default: nil
+        case .saving: "Putting it together…"
         }
     }
 }
 
-/// Says, after the first few screenshots, that scrolling on makes them longer. It takes no clicks.
+/// Says over the page that scrolling makes the picture longer: after the first few screenshots,
+/// and each time a scrolling one was asked for. It takes no clicks.
 final class LongCaptureHint: NSWindow {
-    init(in area: CGRect) {
+    init(in area: CGRect, asked: Bool = false) {
         super.init(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
         makeOverlay()
         ignoresMouseEvents = true
-        let host = NSHostingView(rootView: LongCaptureHintView())
+        let host = NSHostingView(rootView: LongCaptureHintView(asked: asked))
         host.leaveWindowAlone()
         contentView = host
         let size = host.fittingSize
@@ -168,8 +172,11 @@ final class LongCaptureHint: NSWindow {
 }
 
 struct LongCaptureHintView: View {
+    var asked = false
+
     var body: some View {
-        Label("Scroll on for a longer picture", systemImage: "arrow.down")
+        Label(asked ? "Now scroll down the page" : "Scroll on for a longer picture", systemImage: "arrow.down")
+            .symbolEffect(.wiggle.down, options: .repeat(.periodic(delay: 1.2)), isActive: asked && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
             .font(.callout.weight(.medium))
             .foregroundStyle(.white)
             .padding(.horizontal, 14)

@@ -6,12 +6,46 @@ import WebKit
 
 /// Scrolls a made-up web page in a window under the desktop picture, where nobody sees it, and
 /// checks that following it gives the whole page. `SNAPARIO_LOOK` is a folder to keep the pictures in.
+/// With `SNAPARIO_SCROLL_PAGE=<address>` it scrolls that page instead, in stops and starts as a
+/// hand does, for you to look at what comes of it.
 extension SelfCheck {
     func checkScrolling() async {
+        if let address = ProcessInfo.processInfo.environment["SNAPARIO_SCROLL_PAGE"].flatMap(URL.init(string:)) {
+            return await followsPage("own", at: address, through: "const p = t / 7, n = 6, i = Math.floor(Math.min(p, 0.9999) * n), f = Math.min(1, (p * n - i) * 1.6); return p >= 1 ? 1e6 : (i + f * f * (3 - 2 * f)) / n * Math.min(end, 9000)", size: CGSize(width: 1728, height: 1040), seconds: 7.5)
+        }
         await followsPage("page", Self.page(sidebar: false), through: Self.down)
         await followsPage("sidebar", Self.page(sidebar: true), through: Self.down)
         await followsPage("chat", Self.chat, through: Self.up)
         await longTakesThePlaceOfShort()
+        await askedForKeepsWhatThereIs()
+    }
+
+    /// A scrolling screenshot that was asked for: nothing is on the shelf before its end, and only
+    /// Cancel leaves nothing.
+    private func askedForKeepsWhatThereIs() async {
+        guard let page = await open(Self.page(sidebar: false), at: "scrollTo(0, 0)") else { return expect(false, "a page opens") }
+        defer { page.window.orderOut(nil) }
+        let shooter = ScreenShooter(), id = CGWindowID(page.window.windowNumber)
+        shooter.lookUp()
+        guard let shot = await shooter.shot(ofWindow: id) else { return expect(false, "the page can be captured") }
+        let short = Capture(shot, area: CGRect(origin: CGPoint(x: -9000, y: 0), size: page.window.frame.size))
+        for (name, scrolls, ends, wanted) in [
+            ("ended before any scrolling", false, { $0.done() }, "short"), ("cancelled", false, { $0.cancel() }, "nothing"),
+            ("left for something else", true, { $0.leaveOff() }, "long"),
+        ] as [(String, Bool, (LongCapture) -> Void, String)] {
+            var kept = "nothing"
+            let long = LongCapture(after: short, base: shot.image, asked: true, source: { await shooter.recordingSource(ofWindow: id) },
+                                   onDone: { kept = $0.image.height > shot.image.height ? "long" : "no longer" }, onShort: { kept = "short" })
+            await pause(0.5)
+            expect(long?.isBusy == true && kept == "nothing", "asked for, it is on from the start")
+            if scrolls {
+                _ = try? await page.web.evaluateJavaScript("{ let n = 0; const f = () => { scrollTo(0, ++n * 20); if (n < 30) requestAnimationFrame(f) }; f() } 0")
+                await pause(1)
+            }
+            if let long { ends(long) }
+            _ = await wait { kept == wanted }
+            expect(kept == wanted && long?.isBusy == false, "\(name), it keeps \(kept)")
+        }
     }
 
     /// From a screenshot on the shelf to the longer one in its place, and the other way out.
@@ -47,7 +81,7 @@ extension SelfCheck {
                 expect(item?.pixelHeight == shot.image.height + Int(1500 * shot.scale), "it is as long as was scrolled: \(item?.pixelHeight ?? 0)")
                 expect(shortID.flatMap(store.item) == nil && store.items.count == before + 1, "it takes the place of the short one")
                 expect(NSPasteboard.shelf.pasteboardItems?.isEmpty == false, "it is copied")
-                if let item, let found = await PrivateDetails.text(in: item.url) { expect(found.contains("Part 9"), "all of it is read") }
+                if let item, let found = PrivateDetails.text(in: item.url) { expect(found.contains("Part 9"), "all of it is read") }
             } else {
                 long?.cancel()
                 expect(long?.isBusy == false && shortID.flatMap(store.item) != nil && store.items.count == before + 1, "leaving it keeps the short one alone")
@@ -60,8 +94,7 @@ extension SelfCheck {
     private static let up = "return 6000 - Math.min(1, t / 2.4) ** 1.5 * 3000"
 
     /// The page in a window of its own, once it is drawn.
-    private func open(_ html: String, at start: String) async -> (window: NSWindow, web: WKWebView)? {
-        let size = CGSize(width: 820, height: 640)
+    private func open(_ html: String, address: URL? = nil, at start: String, size: CGSize = CGSize(width: 820, height: 640)) async -> (window: NSWindow, web: WKWebView)? {
         let window = NSWindow(contentRect: NSRect(x: 120, y: 120, width: size.width, height: size.height), styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.level = NSWindow.Level(Int(CGWindowLevelForKey(.desktopWindow)) - 1)
@@ -73,18 +106,16 @@ extension SelfCheck {
             unsafeBitCast(web.method(for: draws), to: Set.self)(web, draws, false) }
         window.contentView = web
         window.orderFrontRegardless()
-        web.loadHTMLString(html, baseURL: nil)
-        await pause(1.2)
+        if let address { web.load(URLRequest(url: address)) } else { web.loadHTMLString(html, baseURL: nil) }
+        await pause(address == nil ? 1.2 : 4)
         _ = try? await web.evaluateJavaScript(start + "; 0")
         await pause(1)
         return (window, web)
     }
 
-    private func followsPage(_ name: String, _ html: String, through path: String) async {
-        guard let (window, web) = await open(html, at: "path = t => { \(path) }; scrollTo(0, path(0))") else { return }
+    private func followsPage(_ name: String, _ html: String = "", at address: URL? = nil, through path: String, size: CGSize = CGSize(width: 820, height: 640), seconds: Double = 3) async {
+        guard let (window, web) = await open(html, address: address, at: "end = document.documentElement.scrollHeight - innerHeight; path = t => { \(path) }; scrollTo(0, path(0))", size: size) else { return }
         defer { window.orderOut(nil) }
-        let size = window.frame.size
-
         let shooter = ScreenShooter(), id = CGWindowID(window.windowNumber)
         shooter.lookUp()
         guard let base = await shooter.shot(ofWindow: id), let source = await shooter.recordingSource(ofWindow: id),
@@ -94,14 +125,14 @@ extension SelfCheck {
         reader.onUpdate = { seen.add($0) }
         do { try await reader.start(source) } catch { return expect(false, "\(name): the page can be followed: \(error)") }
         await pause(0.3)
-        _ = try? await web.evaluateJavaScript("{ const b = performance.now(); const f = () => { const t = (performance.now() - b) / 1000; scrollTo(0, path(t)); if (t < 3) requestAnimationFrame(f) }; f() } 0")
-        await pause(3.2)
+        _ = try? await web.evaluateJavaScript("{ const b = performance.now(); const f = () => { const t = (performance.now() - b) / 1000; scrollTo(0, path(t)); if (t < \(seconds)) requestAnimationFrame(f) }; f() } 0")
+        await pause(seconds + 0.2)
         let began = Date()
         let made = await reader.finish()
         reader.stop()
         let wanted = (try? await web.evaluateJavaScript("Math.abs(path(9) - path(0))")) as? Double ?? 0
         let grown = made.map { CGFloat($0.image.height - base.image.height) / base.scale } ?? -1
-        expect(abs(grown - wanted) < 1, "\(name): it grew by \(grown) of \(wanted) points, in \(seen.count) updates, \(seen.lost) of them lost, \(String(format: "%.1f", Date().timeIntervalSince(began))) s to finish")
+        expect(address != nil ? grown > 1000 : abs(grown - wanted) < 1, "\(name): it grew by \(grown) of \(wanted) points, in \(seen.count) updates, \(seen.lost) of them lost, \(String(format: "%.1f", Date().timeIntervalSince(began))) s to finish")
         if let folder = ProcessInfo.processInfo.environment["SNAPARIO_LOOK"], let made {
             try? made.png.write(to: URL(fileURLWithPath: folder).appendingPathComponent("scroll-\(name).png"))
         }

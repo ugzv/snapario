@@ -5,10 +5,13 @@ import SnaparioCore
 import SwiftUI
 @preconcurrency import ScreenCaptureKit
 
-/// Makes a screenshot longer when the page under it is scrolled right after it was taken. There
-/// is nothing to switch on: the screenshot is on the shelf as always, and scrolling on is what
-/// asks for more. Nothing shows until the page has really moved, and nothing is kept until Done.
+/// Makes a screenshot longer while the page under it is scrolled. It starts in one of two ways:
+/// - Scrolling on right after a screenshot. That one is on the shelf as always, and nothing
+///   shows until the page has really moved.
+/// - Asked for, with the Scroll button or its shortcut. Then it says at once what to do, and
+///   the screenshot is kept back until it ends.
 @Observable final class LongCapture {
+    /// Waiting is for the page to move for the first time.
     enum Phase { case waiting, growing, lost, full, saving }
 
     /// The finished picture, already as a file's worth of data, for a long one takes a while to
@@ -24,6 +27,8 @@ import SwiftUI
     private(set) var preview: CGImage?
     /// It is growing at its top, as when scrolling up through a chat.
     private(set) var growsUp = false
+    /// The person asked for it, so it shows from the start and only they end it.
+    let wasAsked: Bool
     /// Return and Escape belong to it, until something else is typed.
     var takesKeys: Bool { !keys.isEmpty }
 
@@ -33,6 +38,8 @@ import SwiftUI
     private let window: (id: CGWindowID, bounds: CGRect, pid: pid_t)?
     @ObservationIgnored private let source: Task<RecordingSession.Source?, Never>
     @ObservationIgnored private let onDone: (Result) -> Void
+    /// Keeps the screenshot as it was, where it was held back.
+    @ObservationIgnored private let onShort: () -> Void
     @ObservationIgnored private var reader: ScrollReader?
     @ObservationIgnored private var strip: LongCaptureStrip?
     @ObservationIgnored private var outline: PlaceOutline?
@@ -45,12 +52,15 @@ import SwiftUI
     private let began = Date()
     @ObservationIgnored private var scrolledAt: Date?
     @ObservationIgnored private var lostAt: Date?
+    @ObservationIgnored private var grown = 0
     private var over = false
 
     /// How long after a screenshot scrolling still belongs to it.
     private static let grace: TimeInterval = 2.5
     /// Without a scroll for this long, the page is being read, not captured.
     private static let idle: TimeInterval = 20
+    /// The same where it was asked for. Then what there is gets kept.
+    private static let askedIdle: TimeInterval = 90
     /// The page has to move this many points before anything shows.
     private static let least: CGFloat = 40
     /// The first few screenshots say that it can be done.
@@ -58,34 +68,39 @@ import SwiftUI
     private static let log = Logger.snapario("capture")
 
     /// True while it shows, or puts the picture together.
-    var isBusy: Bool { !over && phase != .waiting }
+    var isBusy: Bool { !over && (wasAsked || phase != .waiting) }
 
     /// Whether a screenshot of this place could go on. One of a whole screen has no page to follow.
-    static func fits(_ capture: Capture) -> Bool {
+    static func fits(_ capture: Capture, asked: Bool) -> Bool {
         #if DEBUG
         // Your own scrolling is no business of a check's.
         if SelfCheck.isOn { return false }
         #endif
-        return UserDefaults.standard.on(Setting.keepScrolling) && capture.batch == nil && capture.marks.isEmpty
+        return (asked || UserDefaults.standard.on(Setting.keepScrolling)) && capture.batch == nil && capture.marks.isEmpty
             && capture.area.width >= 160 && capture.area.height >= 160
             && !NSScreen.screens.contains { $0.frame.size == capture.area.size }
             && capture.source?.isOrdinary != false
     }
 
     /// `base` is the picture of the place as it was, square corners and all.
-    init?(after capture: Capture, base: CGImage, source: @escaping () async -> RecordingSession.Source?, onDone: @escaping (Result) -> Void) {
+    init?(after capture: Capture, base: CGImage, asked: Bool = false, source: @escaping () async -> RecordingSession.Source?,
+          onDone: @escaping (Result) -> Void, onShort: @escaping () -> Void = {}) {
         area = capture.area
         scale = capture.scale
         let under = capture.windowID.flatMap(WindowProbe.window(id:)) ?? WindowProbe.window(under: capture.area)
         window = under.flatMap { found in WindowProbe.bounds(of: found.id).map { (found.id, $0, found.pid) } }
         self.source = Task { await source() }
-        self.onDone = onDone
+        (wasAsked, self.onDone, self.onShort) = (asked, onDone, onShort)
         guard let reader = ScrollReader(base: base, scale: capture.scale, area: capture.area) else { return nil }
         self.reader = reader
         reader.onUpdate = { [weak self] update in Task { @MainActor in self?.take(update) } }
 
         watch = Task { [weak self] in
             while (try? await Task.sleep(for: .milliseconds(150))) != nil, let self, !self.over { self.look() }
+        }
+        if asked {
+            show()
+            start()
         }
         #if DEBUG
         // What you do meanwhile is no business of a check's.
@@ -100,10 +115,10 @@ import SwiftUI
         observers = [
             center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
                 let pid = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.processIdentifier
-                MainActor.assumeIsolated { if let self, pid != self.window?.pid { self.cancel() } }
+                MainActor.assumeIsolated { if let self, pid != self.window?.pid { self.leaveOff() } }
             },
             center.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.cancel() }
+                MainActor.assumeIsolated { self?.leaveOff() }
             },
         ]
     }
@@ -114,7 +129,7 @@ import SwiftUI
         let pointer = NSEvent.mouseLocation.flippedOnMainScreen
         guard !over, area.contains(pointer), event.scrollingDeltaY != 0 else { return }
         // What still runs on from a flick before the screenshot asks for nothing.
-        if scrolledAt == nil {
+        if scrolledAt == nil, !wasAsked {
             guard event.momentumPhase.isEmpty, Date().timeIntervalSince(began) < Self.grace else { return }
             start()
         }
@@ -125,16 +140,17 @@ import SwiftUI
         hint?.leave()
         hint = nil
         Task {
-            guard let source = await source.value, !over, let reader else { return cancel() }
+            guard let source = await source.value, !over, let reader else { return leaveOff() }
             do { try await reader.start(source) } catch {
                 Self.log.error("Could not follow the page: \(error.localizedDescription, privacy: .public)")
-                cancel()
+                leaveOff()
             }
         }
     }
 
     /// A click in the same window may open a thread or press “Show more”. Anywhere else it is over.
     private func clicked() {
+        guard !wasAsked else { return }
         guard let window, window.bounds.contains(NSEvent.mouseLocation.flippedOnMainScreen) else { return cancel() }
         if phase == .waiting { cancel() }
     }
@@ -142,7 +158,7 @@ import SwiftUI
     private func look() {
         guard phase != .saving else { return }
         let now = Date()
-        guard let scrolledAt else {
+        guard let scrolledAt = scrolledAt ?? (wasAsked ? began : nil) else {
             if now.timeIntervalSince(began) > Self.grace { return cancel() }
             if hint == nil, now.timeIntervalSince(began) > 0.4, Self.hintsLeft > 0 {
                 Self.hintsLeft -= 1
@@ -151,11 +167,12 @@ import SwiftUI
             return
         }
         // A page that never moved has nothing to add.
-        if now.timeIntervalSince(scrolledAt) > (phase == .waiting ? 2 : Self.idle) { return cancel() }
-        if let lostAt, now.timeIntervalSince(lostAt) > 8 { return cancel() }
-        if let window, WindowProbe.bounds(of: window.id) != window.bounds { return cancel() }
-        // Typing means Return is wanted elsewhere: in a chat it sends the message.
-        if takesKeys, Self.keysPressed != typed { releaseKeys() }
+        if now.timeIntervalSince(scrolledAt) > (wasAsked ? Self.askedIdle : phase == .waiting ? 2 : Self.idle) { return leaveOff() }
+        if !wasAsked, let lostAt, now.timeIntervalSince(lostAt) > 8 { return cancel() }
+        if let window, WindowProbe.bounds(of: window.id) != window.bounds { return leaveOff() }
+        // Typing means Return is wanted elsewhere: in a chat it sends the message. Where it was
+        // asked for, keys scroll the page.
+        if !wasAsked, takesKeys, Self.keysPressed != typed { releaseKeys() }
     }
 
     private static var hintsLeft: Int {
@@ -175,13 +192,16 @@ import SwiftUI
 
     private func take(_ update: ScrollReader.Update) {
         guard !over, phase != .saving else { return }
-        if update.stopped { return cancel() }
-        if phase == .waiting {
+        if update.stopped { return leaveOff() }
+        if phase == .waiting, !wasAsked {
             guard CGFloat(update.grown) >= Self.least * scale else { return }
             show()
         }
         if let small = update.preview { preview = small }
-        growsUp = update.growsUp
+        (grown, growsUp) = (update.grown, update.growsUp)
+        if phase == .waiting, grown == 0 { return }
+        hint?.leave()
+        hint = nil
         switch update.progress {
         case .lost:
             phase = .lost
@@ -192,7 +212,7 @@ import SwiftUI
     }
 
     private func show() {
-        phase = .growing
+        if !wasAsked { phase = .growing }
         #if DEBUG
         // A check has nothing to show, and must not take your keys.
         if SelfCheck.isOn { return }
@@ -205,6 +225,7 @@ import SwiftUI
             HotKey(Shortcut(keyCode: kVK_Escape, key: "\u{1B}", modifiers: [])) { [weak self] in self?.cancel() },
         ]
         strip = LongCaptureStrip(beside: place, capture: self)
+        if wasAsked { hint = LongCaptureHint(in: place, asked: true) }
     }
 
     private func releaseKeys() {
@@ -229,12 +250,16 @@ import SwiftUI
     // MARK: Ending
 
     func done() {
-        guard !over, phase != .waiting, phase != .saving, let reader else { return }
+        guard !over, phase != .saving, let reader else { return }
+        guard grown > 0 else {
+            close()
+            return onShort()
+        }
         phase = .saving
         releaseKeys()
         outline?.orderOut(nil)
         // It has been found, so it need not be pointed out again.
-        Self.hintsLeft = 0
+        if !wasAsked { Self.hintsLeft = 0 }
         Task {
             let made = await reader.finish()
             let place = strip?.picturePlace ?? area
@@ -245,7 +270,12 @@ import SwiftUI
         }
     }
 
-    /// Leaves the screenshot as it was.
+    /// Something else is going on now. What was asked for is kept as far as it got.
+    func leaveOff() {
+        if wasAsked { done() } else { cancel() }
+    }
+
+    /// Drops the long picture. A screenshot that is on the shelf stays there.
     func cancel() {
         guard !over, phase != .saving else { return }
         close()

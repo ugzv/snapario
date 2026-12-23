@@ -41,11 +41,18 @@ final class SelectionState {
     var markChosen = false
     var markFirst = false
     var optionHeld = false
-    var marksNext: Bool { !recording && (markChosen || markFirst != optionHeld) }
+    var marksNext: Bool { !recording && !scrollChosen && (markChosen || markFirst != optionHeld) }
+    /// The Scroll button is on: what is picked next is followed while its page is scrolled.
+    private(set) var scrollChosen = false
 
     func toggleMarking() {
-        let on = markChosen || markFirst
-        (markChosen, markFirst) = (!on, false)
+        let on = !scrollChosen && (markChosen || markFirst)
+        (markChosen, markFirst, scrollChosen) = (!on, false, false)
+    }
+
+    func setScrolling(_ on: Bool) {
+        scrollChosen = on
+        if on { markChosen = false }
     }
     /// The pick being marked, once made.
     var marking: Marking?
