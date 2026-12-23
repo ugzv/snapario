@@ -94,6 +94,10 @@ extension SelfCheck {
         await shoot("shelf-dark", size, dark: true) { shelf() }
         await shoot("shelf-small", size) { shelf(small: true) }
         await shoot("shelf-pointed-at", size, pointing: true) { shelf() }
+        Updater.state.news = "0.1.340"
+        await shoot("shelf-updated", size) { shelf() }
+        await shoot("shelf-updated-small", size, dark: true) { shelf(small: true) }
+        Updater.state.news = nil
         store.selected = store.items.suffix(2).map(\.id)
         await shoot("shelf-selected", size) { shelf() }
         store.selected = []

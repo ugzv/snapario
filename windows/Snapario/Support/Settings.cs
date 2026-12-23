@@ -39,6 +39,8 @@ static class Setting
     public const string ShrinkCaptures = "shrinkCaptures";
     public const string AutomaticUpdates = "automaticUpdates";
     public const string LastUpdateCheck = "lastUpdateCheck";
+    /// <summary>The version to announce once it runs. See Updater.</summary>
+    public const string UpdateNews = "updateNews";
 
     static readonly SettingsFile file = new(Folders.Data);
     static JsonObject values => file.Values;

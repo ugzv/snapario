@@ -31,10 +31,21 @@ extension AppDelegate {
             actionItem(store.items.contains(where: { $0.pinned == true }) ? "Clear Shelf Including Pinned Sets" : "Clear Shelf", symbol: "trash", subtitle: store.items.removalSummary, enabled: !store.items.isEmpty) { [store] in store.clearAll() },
             .separator(),
             actionItem("Settings…", symbol: "gearshape", shortcut: .settings) { [weak self] in self?.showSettings() },
-        ] + (Updater.isOn ? [actionItem("Check for Updates…", symbol: "arrow.down.circle") { Updater.check() }] : []) + [
+            actionItem("What’s New", symbol: "sparkles") { Updater.openNotes() },
+        ] + (Updater.isOn ? [updateItem()] : []) + [
             actionItem("Quit Snapario", symbol: "power", shortcut: .quit) { NSApp.terminate(nil) },
         ]
         return menu
+    }
+
+    /// Sparkle ignores a check while it looks by itself or has a version waiting, so the item
+    /// says which it is.
+    private func updateItem() -> NSMenuItem {
+        if let version = Updater.state.ready {
+            return actionItem("Restart to Update", symbol: "arrow.down.circle.fill", tint: NSColor(Brand.orange), subtitle: "Version \(version) is ready") { Updater.restart() }
+        }
+        guard Updater.state.canCheck else { return actionItem("Checking for Updates…", symbol: "arrow.down.circle", enabled: false) {} }
+        return actionItem("Check for Updates…", symbol: "arrow.down.circle") { Updater.check() }
     }
 
     /// What can be done about video right now: pick a place, start, or stop.

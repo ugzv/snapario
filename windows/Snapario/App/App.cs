@@ -337,13 +337,16 @@ public partial class App : Application, IXamlMetadataProvider
             .Add(Store.Items.Any(i => i.Pinned == true) ? "Clear Shelf Including Pinned Sets" : "Clear Shelf", Store.ClearAll,
                 enabled: Store.Items.Count > 0)
             .Line()
-            .Add("Settings…", ShowSettings);
-        if (Updater.IsOn) menu.Add("Check for Updates…", () => _ = Updater.Check());
-        menu.Add("Quit Snapario", Quit);
+            .Add("Settings…", ShowSettings)
+            .Add("What’s New", Updater.OpenNotes);
+        if (Updater.IsOn && Updater.Ready is not null) menu.Add("Restart to Update", () => Quit(restart: true));
+        else if (Updater.IsOn) menu.Add("Check for Updates…", Settings.SettingsWindow.CheckForUpdates);
+        menu.Add("Quit Snapario", () => Quit());
         menu.Show();
     }
 
-    public async void Quit()
+    /// <summary>Quits, with an update that is waiting. <paramref name="restart"/> opens Snapario again after it.</summary>
+    public async void Quit(bool restart = false)
     {
         if (quitting) return;
         quitting = true;
@@ -359,7 +362,7 @@ public partial class App : Application, IXamlMetadataProvider
             quitting = false;
             return;
         }
-        Updater.InstallOnQuit();
+        Updater.InstallOnQuit(restart);
         tray?.Dispose();
         Exit();
     }

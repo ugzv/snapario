@@ -55,21 +55,28 @@ static class SettingsPages
         section.Add(Form.Switch("Update automatically",
             "Looks for a new version once a day and installs it when you lock your PC or quit Snapario.",
             Updater.IsAutomatic, on => Updater.IsAutomatic = on));
-        var check = new Button { Content = "Check Now" };
-        var row = new RowView("Check for updates", LastChecked(), check);
-        // Start, the running state, and what came of it.
-        check.Click += async (_, _) =>
+        var button = new Button();
+        var row = new RowView("Check for updates", null, button);
+        void Rest(string? help)
         {
-            var before = Updater.LastCheck;
-            check.IsEnabled = false;
-            check.Content = "Checking…";
+            button.IsEnabled = true;
+            button.Content = Updater.Ready is null ? "Check Now" : "Restart Now";
+            row.SetHelp(Updater.Ready is string version ? $"Version {version} is ready. It goes in when you lock your PC or quit Snapario." : help);
+        }
+        // Start, the running state, and what came of it.
+        async void Check()
+        {
+            button.IsEnabled = false;
+            button.Content = "Checking…";
             row.SetHelp("Looking for a new version…");
-            var ready = await Updater.Check();
-            check.Content = "Check Now";
-            check.IsEnabled = true;
-            row.SetHelp(ready ? "An update is ready. It goes in when you lock your PC or quit Snapario."
-                : Updater.LastCheck != before ? "Snapario is up to date." : "Couldn’t reach the update server. Try again later.");
+            Rest(await Updater.Check() == Updater.Found.Nothing ? "Snapario is up to date." : "Couldn’t get the update. Try again later.");
+        }
+        button.Click += (_, _) =>
+        {
+            if (Updater.Ready is null) Check();
+            else App.Current!.Quit(restart: true);
         };
+        if (Updater.IsChecking) Check(); else Rest(LastChecked());
         section.Add(row);
         return section.Root;
     }

@@ -40,7 +40,7 @@ sealed class ShelfView
     readonly StackPanel rowList = new() { Spacing = 6, Margin = new Thickness(ShelfLayout.Inset, 0, ShelfLayout.Inset, 0) };
     readonly ScrollViewer scroller = new();
     readonly ProjectBar projectBar = new();
-    readonly Grid taskSlot = new(), projectSlot = new(), bodySlot = new(), selectionSlot = new(), toastSlot = new(), footerSlot = new();
+    readonly Grid taskSlot = new(), newsSlot = new(), projectSlot = new(), bodySlot = new(), selectionSlot = new(), toastSlot = new(), footerSlot = new();
     readonly Dictionary<Grid, string> keys = [];
     readonly DispatcherQueueTimer clock;
     Button? capture, record;
@@ -137,7 +137,7 @@ sealed class ShelfView
         rows.Clear();
         rowList.Children.Clear();
         keys.Clear();
-        foreach (var slot in new[] { taskSlot, projectSlot, bodySlot, selectionSlot, toastSlot, footerSlot }) slot.Children.Clear();
+        foreach (var slot in new[] { taskSlot, newsSlot, projectSlot, bodySlot, selectionSlot, toastSlot, footerSlot }) slot.Children.Clear();
         Build();
         Refresh();
     }
@@ -149,7 +149,7 @@ sealed class ShelfView
         root.Width = layout.Width;
         column.Background = Glass.Surface();
         column.Children.Add(Header());
-        foreach (var slot in new[] { taskSlot, projectSlot, bodySlot, selectionSlot, toastSlot, footerSlot }) column.Children.Add(slot);
+        foreach (var slot in new[] { taskSlot, newsSlot, projectSlot, bodySlot, selectionSlot, toastSlot, footerSlot }) column.Children.Add(slot);
         root.Children.Add(column);
         root.Children.Add(new Border
         {
@@ -218,6 +218,7 @@ sealed class ShelfView
 
         var related = project is null && store.Selected.Count == 0 ? store.TaskSuggestion(now) : null;
         Slot(taskSlot, related is null ? "" : "task " + string.Join(",", related.Select(r => r.Id)), () => TaskBar(related!));
+        Slot(newsSlot, Updater.News is null ? "" : $"news {layout.Small}", () => NewsBar(Updater.News!));
         Slot(projectSlot, projects.Count == 0 ? "" : "projects", () => projectBar);
         if (projects.Count != 0) projectBar.Update(projects, project, layout.Small);
 
@@ -351,10 +352,6 @@ sealed class ShelfView
 
     Grid TaskBar(List<ShelfItem> related)
     {
-        var bar = new Grid { Padding = new Thickness(ShelfLayout.Inset, 0, ShelfLayout.Inset, 6), ColumnSpacing = 6 };
-        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var review = Chrome.Pill(Ui.Labelled(ShelfGlyphs.Stack, $"Review {related.Count} related captures"), () =>
         {
             // Inspect the exact images before grouping or dragging them.
@@ -363,9 +360,35 @@ sealed class ShelfView
             store.DismissTask();
         });
         ToolTipService.SetToolTip(review, string.Join(" · ", related.Select(i => i.SourceApp).Where(a => a is not null)));
-        var dismiss = RoundButton("Dismiss", ShelfGlyphs.Close, store.DismissTask);
+        return Offer(review, store.DismissTask);
+    }
+
+    /// <summary>An update goes in where nobody sees it, so the shelf says so once, until it is answered.</summary>
+    Grid NewsBar(string version)
+    {
+        var open = Chrome.Pill(Ui.Labelled(ShelfGlyphs.Sparkle, layout.Small ? "What’s new" : $"What’s new in {version}"), () =>
+        {
+            Updater.OpenNotes();
+            Invalidate();
+        });
+        ToolTipService.SetToolTip(open, $"Snapario was updated to {version}. Open the release notes.");
+        return Offer(open, () =>
+        {
+            Updater.DismissNews();
+            Invalidate();
+        });
+    }
+
+    /// <summary>Something to take up on the left, and the button that turns it down.</summary>
+    Grid Offer(FrameworkElement button, Action turnDown)
+    {
+        var bar = new Grid { Padding = new Thickness(ShelfLayout.Inset, 0, ShelfLayout.Inset, 6), ColumnSpacing = 6 };
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var dismiss = RoundButton("Dismiss", ShelfGlyphs.Close, turnDown);
         Grid.SetColumn(dismiss, 2);
-        bar.Children.Add(review);
+        bar.Children.Add(button);
         bar.Children.Add(dismiss);
         return bar;
     }

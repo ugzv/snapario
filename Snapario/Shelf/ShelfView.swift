@@ -65,6 +65,7 @@ struct ShelfView: View {
                     }
                     .padding(.horizontal, ShelfLayout.inset).padding(.bottom, 6)
                 }
+                if let version = Updater.state.news { news(of: version) }
                 if !projects.isEmpty {
                     ProjectBar(projects: projects, chosen: $project, narrow: layout.small, joined: store.joined)
                 }
@@ -160,6 +161,20 @@ struct ShelfView: View {
         .frame(height: long ? layout.listHeight : nil)
         .frame(maxHeight: layout.listHeight)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// An update goes in where nobody sees it, so the shelf says so once, until it is answered.
+    private func news(of version: String) -> some View {
+        HStack(spacing: 6) {
+            Button(action: Updater.openNotes) {
+                Label(layout.small ? "What’s new" : "What’s new in \(version)", systemImage: "sparkles")
+            }
+            .buttonStyle(.pill)
+            .help("Snapario was updated to \(version). Open the release notes.")
+            Spacer(minLength: 0)
+            ShelfButton(title: "Dismiss", symbol: "xmark", action: Updater.dismissNews)
+        }
+        .padding(.horizontal, ShelfLayout.inset).padding(.bottom, 6)
     }
 
     /// The exact items a drag from any selected thumbnail will take, in drag order.

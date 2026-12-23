@@ -15,11 +15,21 @@ struct GeneralSettings: View {
                     Text("Looks for a new version once a day and installs it when you lock your Mac or quit Snapario.")
                 }
                 .onChange(of: updates) { Updater.isAutomatic = updates }
-                LabeledContent {
-                    Button("Check Now") { Updater.check() }
-                } label: {
-                    Text("Check for updates")
-                    if let last = Updater.lastCheck { Text("Last checked \(last.formatted(.relative(presentation: .named))).") }
+                if let version = Updater.state.ready {
+                    LabeledContent {
+                        Button("Restart Now") { Updater.restart() }
+                    } label: {
+                        Text("Version \(version) is ready")
+                        Text("It goes in when you lock your Mac or quit Snapario.")
+                    }
+                } else {
+                    LabeledContent {
+                        Button(Updater.state.canCheck ? "Check Now" : "Checking…") { Updater.check() }
+                            .disabled(!Updater.state.canCheck)
+                    } label: {
+                        Text("Check for updates")
+                        if let last = Updater.lastCheck { Text("Last checked \(last.formatted(.relative(presentation: .named))).") }
+                    }
                 }
             }
         }

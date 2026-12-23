@@ -16,7 +16,7 @@ sealed class Tray : IDisposable
         menu.Items.Add(Item("Show Shelf", app.ShowShelf));
         menu.Items.Add(Item("Settings…", app.ShowSettings));
         menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(Item("Quit Snapario", app.Quit));
+        menu.Items.Add(Item("Quit Snapario", () => app.Quit()));
 
         icon = new TaskbarIcon
         {

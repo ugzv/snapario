@@ -5,9 +5,10 @@
 #   Tools/ship.sh publish [tag]   publish the draft once its release notes are pushed
 #
 # GitHub Actions builds, signs and checks Windows (windows-release.yml) while this Mac builds,
-# signs and notarises the Mac app (Tools/release.sh). Publishing deploys the website with the
-# notes, makes the release the latest, checks both platforms' update feeds and has the previous
-# Windows release update itself through the real feed (windows-live.yml).
+# signs and notarises the Mac app (Tools/release.sh). Publishing puts the notes in both update
+# feeds (Tools/notes.py), deploys the website with them, makes the release the latest, checks
+# that both feeds offer it and has the previous Windows release update itself through the real
+# feed (windows-live.yml).
 set -euo pipefail
 cd "${0:A:h}/.."
 REPO=ugzv/snapario
@@ -64,6 +65,12 @@ check_assets $tag
 grep -q "<article id=\"$tag\"" site/release-notes.html || { echo "Add the release notes for $tag first." >&2; exit 1 }
 clean_and_pushed
 previous=$(gh release view -R $REPO --json tagName --jq .tagName)
+
+# The feeds were made before the notes were written.
+feeds=$(mktemp -d)
+gh release download "$tag" -R $REPO -D $feeds -p appcast.xml -p 'releases.win-*.json'
+Tools/notes.py "$tag" $feeds
+gh release upload "$tag" -R $REPO $feeds/* --clobber
 
 python3 Tools/deploy-site.py >/dev/null
 for i in {1..24}; do

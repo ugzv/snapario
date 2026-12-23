@@ -52,7 +52,7 @@ spctl --assess --type open --context context:primary-signature $DMG
 VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" $APP/Contents/Info.plist)
 TAG=v$VERSION
 RELEASES=https://github.com/ugzv/snapario/releases
-NOTES="https://snapario.com/release-notes#$TAG"
+NOTES="https://snapario.com/release-notes?platform=mac#$TAG"
 mkdir $OUT/feed
 ln $DMG $OUT/feed/
 .build/release-build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast $OUT/feed \

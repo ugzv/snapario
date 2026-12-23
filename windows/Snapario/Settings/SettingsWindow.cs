@@ -50,6 +50,17 @@ static class SettingsWindow
         Chrome.MakeRoom(window);
     }
 
+    /// <summary>Looks for an update and shows on the General page how that goes.</summary>
+    public static void CheckForUpdates()
+    {
+        _ = Updater.Check();
+        Show();
+        // A default being styled keeps its draft: the page is there after it.
+        if (settings?.Content is not NavigationView { IsPaneVisible: true } nav) return;
+        nav.SelectedItem = nav.MenuItems[0];
+        nav.Content = Build(Tab.General);
+    }
+
     /// <summary>
     /// Shows the welcome on a PC that has not set Snapario up. True when it was set up already.
     /// Closing it finishes the set-up and starts watching the clipboard and the folders, so
