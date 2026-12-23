@@ -15,3 +15,36 @@ func salvage(json: String, kept: Int, complete: Bool) {
     #expect(read.kept.count == kept)
     #expect(read.complete == complete)
 }
+
+/// Prevents a shelf that could not be opened being taken for an empty one and written over.
+@Test func aListThatCannotBeOpenedIsMovedAsideBeforeASave() throws {
+    let files = FileManager.default
+    let folder = files.temporaryDirectory.appendingPathComponent("saved-\(UUID().uuidString)", isDirectory: true)
+    try files.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer {
+        try? files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        try? files.removeItem(at: folder)
+    }
+    var file = SavedFile(folder.appendingPathComponent("items.json"))
+    func isComplete() -> Bool {
+        let list: (kept: [Marker], complete: Bool) = file.list()
+        return list.complete
+    }
+    func save(_ data: Data) -> Bool { file.write(data) }
+    #expect(isComplete() && !file.isUnreadable, "one that is not there is empty")
+    let old = Data("[]".utf8), new = Data("[ ]".utf8)
+    #expect(save(old))
+
+    try files.setAttributes([.posixPermissions: 0], ofItemAtPath: file.url.path)
+    #expect(!isComplete() && file.isUnreadable)
+    // While it cannot be moved either, nothing is written.
+    try files.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+    #expect(!save(new))
+    try files.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+    #expect(save(new))
+    #expect(try Data(contentsOf: file.url) == new)
+    let aside = try #require(try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        .first { $0.lastPathComponent.hasPrefix("items (unreadable ") })
+    try files.setAttributes([.posixPermissions: 0o600], ofItemAtPath: aside.path)
+    #expect(try Data(contentsOf: aside) == old)
+}

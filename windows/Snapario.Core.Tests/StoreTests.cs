@@ -25,7 +25,7 @@ public class StoreTests
         var item = f.Add(store, "kept", tweak: (ref ShelfItem i) => i.Frame = new CaptureFrame(CaptureFrame.Backgrounds.Studio) { Footer = false });
         await store.Idle();
         // The list is on disk as the next launch, and the agent server, read it.
-        Assert.Equal(item.Frame, f.Disk.Items().Single().Frame);
+        Assert.Equal(item.Frame, f.Disk.Items()!.Single().Frame);
         var reopened = f.Open();
         Assert.Equal(item.Id, reopened.Items.Single().Id);
         Assert.Equal(item.Frame, reopened.Items.Single().Frame);
@@ -45,6 +45,35 @@ public class StoreTests
         Assert.Equal(item.Id, reopened.Items.Single().Id);
         Assert.NotNull(reopened.StartupNotice);
         Assert.Single(Directory.GetFiles(f.Disk.Folder, "items (unreadable *).json"));
+    });
+
+    /// Prevents: a list another program holds for a moment being taken for an empty one and written over.
+    [Fact]
+    public Task AShelfListThatCannotBeOpenedIsNeverWrittenOver() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        f.Add(store, "kept");
+        await store.Idle();
+        var file = Path.Combine(f.Disk.Folder, "items.json");
+        var before = File.ReadAllText(file);
+        // Known only from the list, so without the list nobody can say what it shows.
+        File.WriteAllText(Path.Combine(f.Disk.Captures, "Recording.mp4"), "video");
+        f.Recordings.Known["Recording.mp4"] = (new Size(10, 10), 1);
+        ShelfStore blind;
+        using (File.Open(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            blind = f.Open();
+            await blind.Idle();
+            Assert.Empty(blind.Items);
+            Assert.NotNull(blind.StartupNotice);
+            f.Add(blind, "while locked");
+            await blind.Idle();
+        }
+        f.Add(blind, "later");
+        await blind.Idle();
+        Assert.Contains(before, Directory.GetFiles(f.Disk.Folder, "items*.json").Select(File.ReadAllText));
+        // Once the old list is out of the way, what is on the shelf now is saved.
+        Assert.Equal(new[] { "while locked", "later" }, f.Open().Items.Select(i => i.Title));
     });
 
     [Fact]
@@ -122,7 +151,7 @@ public class StoreTests
         Assert.True(File.Exists(downloaded.Url));
         Assert.Empty(store.Items);
         Assert.Empty(store.Selected);
-        Assert.Empty(f.Disk.Items());
+        Assert.Empty(f.Disk.Items()!);
     });
 
     [Fact]

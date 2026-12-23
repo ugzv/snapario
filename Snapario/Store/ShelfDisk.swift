@@ -19,21 +19,30 @@ enum ShelfDisk {
     static let captures = folder.appendingPathComponent("Captures", isDirectory: true)
     static let copies = ScreenshotCopies(directory: folder)
     private static let exports = folder.appendingPathComponent("Exports", isDirectory: true)
-    private static let itemsFile = folder.appendingPathComponent("items.json")
-    private static let rulesFile = folder.appendingPathComponent("hide-rules.json")
-    private static let sitesFile = folder.appendingPathComponent("project-sites.json")
+    private static var itemsFile = SavedFile(folder.appendingPathComponent("items.json"))
+    private static var rulesFile = SavedFile(folder.appendingPathComponent("hide-rules.json"))
+    private static var sitesFile = SavedFile(folder.appendingPathComponent("project-sites.json"))
 
     // MARK: The lists
 
-    /// The items as last saved.
-    static func items() -> [ShelfItem] { read(itemsFile).kept }
-    static func rules() -> [HideRule] { read(rulesFile).kept }
+    /// The items as last saved, or nil when none of them could be read.
+    static func items() -> [ShelfItem]? {
+        let items: (kept: [ShelfItem], complete: Bool) = itemsFile.list()
+        return items.kept.isEmpty && !items.complete ? nil : items.kept
+    }
 
-    /// Both lists as the app starts from them. A list that could not be read in full is
-    /// copied aside first, since the next save writes over it, and `notice` says so.
-    static func load() -> (items: [ShelfItem], rules: [HideRule], notice: String?) {
-        let items: (kept: [ShelfItem], complete: Bool) = read(itemsFile)
-        let rules: (kept: [HideRule], complete: Bool) = read(rulesFile)
+    /// The rules as last saved, or nil when any of them could not be read.
+    static func rules() -> [HideRule]? {
+        let rules: (kept: [HideRule], complete: Bool) = rulesFile.list()
+        return rules.complete ? rules.kept : nil
+    }
+
+    /// Both lists as the app starts from them. A list that could not be read in full is kept
+    /// aside, since the next save writes over it, and `notice` says so. With `isBlind` the items
+    /// could not be read at all, so the shelf only looks empty.
+    static func load() -> (items: [ShelfItem], rules: [HideRule], notice: String?, isBlind: Bool) {
+        let items: (kept: [ShelfItem], complete: Bool) = itemsFile.list()
+        let rules: (kept: [HideRule], complete: Bool) = rulesFile.list()
         var notice: String?
         if keptUnreadable(itemsFile, complete: items.complete) {
             notice = "Couldn’t load some items. Snapario kept a copy of the shelf list."
@@ -41,35 +50,27 @@ enum ShelfDisk {
         if keptUnreadable(rulesFile, complete: rules.complete) {
             notice = "Some privacy rules didn’t load. Check Settings → Privacy."
         }
-        return (items.kept, rules.kept, notice)
+        return (items.kept, rules.kept, notice, itemsFile.isUnreadable)
     }
 
     /// The sites the person has given to a project, by lower-case host.
     static func sites() -> [String: String] {
-        (try? Data(contentsOf: sitesFile)).flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
+        sitesFile.read().flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
     }
 
-    static func save(sites: [String: String]) {
-        if let data = try? JSONEncoder().encode(sites) { try? data.write(to: sitesFile, options: .atomic) }
+    static func save(sites: [String: String]) { write(sites, to: &sitesFile) }
+    static func save(_ items: [ShelfItem]) { write(items, to: &itemsFile) }
+    static func save(_ rules: [HideRule]) { write(rules, to: &rulesFile) }
+
+    private static func write(_ list: some Encodable, to file: inout SavedFile) {
+        if let data = try? JSONEncoder().encode(list) { file.write(data) }
     }
 
-    static func save(_ items: [ShelfItem]) { write(items, to: itemsFile) }
-    static func save(_ rules: [HideRule]) { write(rules, to: rulesFile) }
-
-    private static func read<Entry: Decodable>(_ file: URL) -> (kept: [Entry], complete: Bool) {
-        guard let data = try? Data(contentsOf: file) else { return ([], true) }
-        return [Entry].salvaged(from: data)
-    }
-
-    private static func write(_ list: [some Encodable], to file: URL) {
-        if let data = try? JSONEncoder().encode(list) { try? data.write(to: file, options: .atomic) }
-    }
-
-    /// Returns true when a copy of an unreadable list was needed.
-    private static func keptUnreadable(_ file: URL, complete: Bool) -> Bool {
+    /// Returns true when part of a list could not be read. One that could not be opened cannot be
+    /// copied either, and is moved aside by the next save.
+    private static func keptUnreadable(_ file: SavedFile, complete: Bool) -> Bool {
         guard !complete else { return false }
-        let copy = file.deletingPathExtension().path + " (" + ShelfItem.timeName("unreadable", at: Date()) + ").json"
-        try? FileManager.default.copyItem(atPath: file.path, toPath: copy)
+        if !file.isUnreadable { try? FileManager.default.copyItem(at: file.url, to: file.aside) }
         return true
     }
 

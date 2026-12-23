@@ -584,7 +584,7 @@ extension SelfCheck {
         style.footer = false
         model.look = style
         model.keepLook()
-        expect(ShelfDisk.items().first(where: { $0.id == item.id })?.frame == style, "framing survives a shelf reload")
+        expect(ShelfDisk.items()?.first(where: { $0.id == item.id })?.frame == style, "framing survives a shelf reload")
         model.undo()
         expect(store.item(item.id)?.frame == item.frame, "Undo restores a legacy capture with no frame")
         model.look = style
@@ -850,7 +850,7 @@ extension SelfCheck {
         expect(look?.background != store.item(first.id)?.frame?.background &&
                store.item(first.id)?.frame == store.item(second.id)?.frame, "Next Background moves a group on together")
         library.setDefault(nil, for: .window)
-        library.cleanUp(items: ShelfDisk.items())
+        library.cleanUp(items: ShelfDisk.items() ?? [])
         expect(FileManager.default.fileExists(atPath: library.url(logo).path), "referenced artwork survives cleanup")
     }
 }

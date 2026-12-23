@@ -108,8 +108,11 @@ public sealed class ShelfDisk
 
     // MARK: The lists
 
-    /// <summary>The items as last saved.</summary>
-    public List<ShelfItem> Items() => ReadItems().Kept;
+    /// <summary>The lists that were there at the last read and could not be opened.</summary>
+    readonly HashSet<string> unreadable = [];
+
+    /// <summary>The items as last saved, or null when none of them could be read.</summary>
+    public List<ShelfItem>? Items() => ReadItems() is var items && items.Kept.Count == 0 && !items.Complete ? null : items.Kept;
 
     (List<ShelfItem> Kept, bool Complete) ReadItems()
     {
@@ -121,20 +124,22 @@ public sealed class ShelfDisk
         return items;
     }
 
-    public List<HideRule> Rules() => Read<HideRule>(RulesFile).Kept;
+    /// <summary>The rules as last saved, or null when any of them could not be read.</summary>
+    public List<HideRule>? Rules() => Read<HideRule>(RulesFile) is { Complete: true } rules ? rules.Kept : null;
 
     /// <summary>
-    /// Both lists as the app starts from them. A list that could not be read in full is copied
-    /// aside first, since the next save writes over it, and <c>Notice</c> says so.
+    /// Both lists as the app starts from them. A list that could not be read in full is kept
+    /// aside, since the next save writes over it, and <c>Notice</c> says so. With <c>IsBlind</c>
+    /// the items could not be read at all, so the shelf only looks empty.
     /// </summary>
-    public (List<ShelfItem> Items, List<HideRule> Rules, string? Notice) Load()
+    public (List<ShelfItem> Items, List<HideRule> Rules, string? Notice, bool IsBlind) Load()
     {
         var items = ReadItems();
         var rules = Read<HideRule>(RulesFile);
         string? notice = null;
         if (KeepUnreadable(ItemsFile, items.Complete)) notice = "Couldn’t load some items. Snapario kept a copy of the shelf list.";
         if (KeepUnreadable(RulesFile, rules.Complete)) notice = "Some privacy rules didn’t load. Check Settings → Privacy.";
-        return (items.Kept, rules.Kept, notice);
+        return (items.Kept, rules.Kept, notice, IsUnreadable(ItemsFile));
     }
 
     /// <summary>The sites the person has given to a project, by lower-case host.</summary>
@@ -153,15 +158,22 @@ public sealed class ShelfDisk
     (List<T> Kept, bool Complete) Read<T>(string file)
     {
         var data = ReadAll(file);
-        return data is null ? ([], true) : Salvage.Salvaged<T>(data);
+        return data is null ? ([], !IsUnreadable(file)) : Salvage.Salvaged<T>(data);
+    }
+
+    bool IsUnreadable(string file)
+    {
+        lock (unreadable) return unreadable.Contains(file);
     }
 
     /// <summary>
-    /// The file's bytes, or null when there is none. It is opened so that the app can replace it
-    /// while this reads: a plain read would make that replacement fail.
+    /// The file's bytes, or null when there is none or it cannot be read: see <see cref="unreadable"/>.
+    /// It is opened so that the app can replace it while this reads: a plain read would make that
+    /// replacement fail.
     /// </summary>
-    static byte[]? ReadAll(string file)
+    byte[]? ReadAll(string file)
     {
+        lock (unreadable) unreadable.Remove(file);
         for (var attempt = 0; ; attempt++)
         {
             try
@@ -175,15 +187,25 @@ public sealed class ShelfDisk
             // The app may be replacing the file this very moment: try again before giving up.
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
-                if (attempt >= 4) return null;
-                Thread.Sleep(15);
+                if (attempt < 4) { Thread.Sleep(15); continue; }
+                lock (unreadable) unreadable.Add(file);
+                return null;
             }
         }
     }
 
-    /// <summary>Writes beside the file, then renames over it, so a reader sees the old list or the new one.</summary>
+    /// <summary>
+    /// Writes beside the file, then renames over it, so a reader sees the old list or the new one.
+    /// A list that could not be read is moved aside first, and nothing is written while it cannot be moved.
+    /// </summary>
     void Write(string file, string text)
     {
+        if (IsUnreadable(file))
+        {
+            try { if (File.Exists(file)) File.Move(file, Aside(file)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
+            lock (unreadable) unreadable.Remove(file);
+        }
         var temp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -229,16 +251,22 @@ public sealed class ShelfDisk
     [DllImport("kernel32.dll")]
     static extern bool SetFileInformationByHandle(SafeFileHandle file, uint kind, byte[] info, int size);
 
-    /// <summary>Returns true when a copy of an unreadable list was needed.</summary>
-    static bool KeepUnreadable(string file, bool complete)
+    /// <summary>
+    /// Returns true when part of a list could not be read. One that could not be opened cannot be
+    /// copied either, and is moved aside by the next save.
+    /// </summary>
+    bool KeepUnreadable(string file, bool complete)
     {
         if (complete) return false;
-        var copy = Path.Combine(Path.GetDirectoryName(file)!, Path.GetFileNameWithoutExtension(file)
-            + " (" + ShelfItem.TimeName("unreadable", DateTimeOffset.Now) + ").json");
-        try { File.Copy(file, copy, overwrite: false); }
+        if (IsUnreadable(file)) return true;
+        try { File.Copy(file, Aside(file), overwrite: false); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         return true;
     }
+
+    /// <summary>Where a list that could not be read is kept, beside the one in use.</summary>
+    static string Aside(string file) => Path.Combine(Path.GetDirectoryName(file)!, Path.GetFileNameWithoutExtension(file)
+        + " (" + ShelfItem.TimeName("unreadable", DateTimeOffset.Now) + ").json");
 
     // MARK: Files
 

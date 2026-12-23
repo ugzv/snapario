@@ -121,10 +121,10 @@ public class StorePrivacyTests
         f.Find = (_, _) => Task.FromResult<List<HiddenArea>?>(null);
         var failing = f.Open();
         // An agent reads the saved list, also while the search is under way.
-        Assert.Equal([old], f.Disk.Items().Single().Covered);
+        Assert.Equal([old], f.Disk.Items()!.Single().Covered);
         await failing.Idle();
         Assert.Equal([old], failing.Item(item.Id)!.Value.Covered);
-        Assert.Equal([old], f.Disk.Items().Single().Covered);
+        Assert.Equal([old], f.Disk.Items()!.Single().Covered);
 
         // The next launch makes up for it.
         var better = Found(0.5, 0.5);
@@ -293,8 +293,8 @@ public class StorePrivacyTests
         Assert.Equal([found], store.Item(item.Id)!.Value.Covered);
         Assert.True(store.Item(item.Id)!.Value.Guarded);
         // The rule outlives the launch.
-        Assert.Single(f.Disk.Rules());
+        Assert.Single(f.Disk.Rules()!);
         store.SetRule(PrivacyLevel.Details, on: false, source, name);
-        Assert.Empty(f.Disk.Rules());
+        Assert.Empty(f.Disk.Rules()!);
     });
 }

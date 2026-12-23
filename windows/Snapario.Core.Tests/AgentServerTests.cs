@@ -302,6 +302,43 @@ public class AgentServerTests
         Assert.Contains(Items(withheld), i => i!["type"]!.GetValue<string>() == "image");
     }
 
+    /// Prevents: a recording a rule keeps from agents going out because the rules could not be read.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RecordingsAreWithheldWhileTheRulesCannotBeRead(bool damaged)
+    {
+        using var shelf = new Shelf(withRecording: true);
+        var rules = Path.Combine(shelf.F.Disk.Folder, "hide-rules.json");
+        File.WriteAllText(rules, damaged ? "[{\"source\"" : "[]");
+        using var held = damaged ? null : File.Open(rules, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        var answer = shelf.Call("""{"sets":5}""");
+        Assert.DoesNotContain(Items(answer), i => i!["type"]!.GetValue<string>() == "video");
+        Assert.Contains("1 recording withheld because Snapario couldn\u2019t read the privacy rules.", Text(answer));
+        Assert.Contains(Items(answer), i => i!["type"]!.GetValue<string>() == "image");
+    }
+
+    /// Prevents: an agent being told there is nothing when the list could not be read.
+    [Fact]
+    public void AShelfThatCannotBeReadIsNotCalledEmpty()
+    {
+        using var shelf = new Shelf();
+        using var held = File.Open(Path.Combine(shelf.F.Disk.Folder, "items.json"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        Assert.Equal("Snapario couldn\u2019t read the shelf. Try again.", Text(shelf.Call(null)));
+    }
+
+    /// Prevents: a recording nobody was given counting as used, which has it deleted after a day.
+    [Fact]
+    public void WhatIsWithheldIsNotReportedAsFetched()
+    {
+        using var shelf = new Shelf(withRecording: true);
+        shelf.F.Disk.Save([new HideRule(new HideRule.Sources.App("contoso.exe"), "Contoso", PrivacyLevel.Details)]);
+        shelf.Call("""{"sets":5}""");
+        var fetched = AgentServer.CollectFetched(shelf.F.Disk.Folder);
+        Assert.Contains(shelf.Capture.Id, fetched);
+        Assert.DoesNotContain(shelf.Recording.Id, fetched);
+    }
+
     [Fact]
     public void KeyFramesCanComeFromAnotherPlaceWhenTheAppSaysSo()
     {

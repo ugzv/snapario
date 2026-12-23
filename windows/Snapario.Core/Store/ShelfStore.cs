@@ -214,8 +214,12 @@ public sealed partial class ShelfStore
         StartupNotice = saved.Notice;
         sites = this.disk.Sites();
         Purge();
-        SearchOutdated();
-        RecoverRecordings();
+        // Without its list a recording would come back without its app, and so without its rules.
+        if (!saved.IsBlind)
+        {
+            SearchOutdated();
+            RecoverRecordings();
+        }
         // A check that was cut off by quitting is made again.
         foreach (var item in items.Where(i => i.AwaitingCheck == true).ToArray()) Release(item.Id, copy: false);
         // Exports are remade from the items, so stale ones never pile up.

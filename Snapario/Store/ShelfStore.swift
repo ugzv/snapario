@@ -109,8 +109,11 @@ final class ShelfStore {
         startupNotice = saved.notice
         sites = ShelfDisk.sites()
         purge()
-        searchOutdated()
-        recoverRecordings()
+        // Without its list a recording would come back without its app, and so without its rules.
+        if !saved.isBlind {
+            searchOutdated()
+            recoverRecordings()
+        }
         // A check that was cut off by quitting is made again.
         for item in items where item.awaitingCheck == true { release(item.id, copy: false) }
         // Exports are remade from the items, so stale ones never pile up.
