@@ -12,6 +12,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="FlaUI.UIA3" Version="5.0.0" />
-    <None Include="../../site/assets/photos/*.jpg" Link="photos/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <!-- By name, so that the build fails when the website drops one. -->
+    <None Include="../../site/assets/photos/flat.jpg;../../site/assets/photos/room.jpg;../../site/assets/photos/sardines.jpg;../../site/assets/photos/tram.jpg;../../site/assets/photos/viewpoint.jpg" Link="photos/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="photos/*.jpg" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
