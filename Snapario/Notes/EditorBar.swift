@@ -42,7 +42,10 @@ struct EditorActions: View {
                 .labelStyle(.iconOnly)
                 .disabled(pending)
                 .help("Save as a file")
-            Button(pending ? "Close" : "Copy & Close") { window?.close() }
+            Button(pending ? "Close" : "Copy & Close") {
+                if !pending { model.copyOnClose() }
+                window?.close()
+            }
                 .keyboardShortcut(.return, modifiers: .command)
                 .buttonStyle(.brand)
         }

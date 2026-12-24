@@ -14,10 +14,16 @@ extension ShelfStore {
         let files = picked.compactMap { item in fileURL(for: item).map { (id: item.id, url: $0) } }
         guard !files.isEmpty else { return show(toast: "Not ready yet. Try again in a moment.") }
         if files.count < picked.count { show(toast: "Copied \(files.count) of \(picked.count). The rest aren’t ready yet.") }
-        let pasteboard = NSPasteboard.shelf
-        pasteboard.clearContents()
-        pasteboard.writeObjects(files.map { $0.url as NSURL })
+        selected.removeAll { id in picked.contains { $0.id == id } }
+        if picked.count == 1, let item = item(files[0].id), files[0].url.pathExtension.lowercased() == "png" {
+            // Says so on the picture itself, and goes in as a picture where files are not taken.
+            putOnClipboard(item, file: files[0].url)
+        } else {
+            NSPasteboard.shelf.clearContents()
+            NSPasteboard.shelf.writeObjects(files.map { $0.url as NSURL })
+        }
         markUsed(files.map(\.id))
+        if picked.count > 1, files.count == picked.count { show(toast: "\(files.count) copied.") }
     }
 
     /// What will go out for this item, small, to show in the hand during a drag. Nil when
@@ -212,6 +218,7 @@ extension ShelfStore {
         let id = item.id
         // The shelf never comes to the front, so the app in front is the one that pasted.
         let pasted: () -> Void = { [weak self] in
+            self?.copied = nil
             self?.markUsed([id], in: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
         }
         clipboard.put(file, of: id, forAgent: forAgent, onPaste: pasted)

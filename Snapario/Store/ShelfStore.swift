@@ -316,7 +316,10 @@ final class ShelfStore {
         let gone = items.enumerated().filter { ids.contains($0.element.id) }
         guard !gone.isEmpty else { return }
         let trashed = remove(ids)
-        show(toast: gone.count == 1 ? "Removed." : "\(gone.count) removed.") { [weak self] in
+        // Files in your own folders stay there, so not all of them are in the Trash.
+        let place = trashed.count == gone.count ? "oved to the Trash." : "emoved from the shelf."
+        let first = trashed.count == gone.count ? ("M", "m") : ("R", "r")
+        show(toast: gone.count == 1 ? first.0 + place : "\(gone.count) \(first.1)\(place)") { [weak self] in
             self?.putBack(gone.map { ($0.offset, $0.element) }, from: trashed)
         }
     }
@@ -327,6 +330,7 @@ final class ShelfStore {
             if let file = trashed[item.id] { try? FileManager.default.moveItem(at: file, to: item.url) }
             guard FileManager.default.fileExists(atPath: item.url.path) else { continue }
             items.insert(item, at: min(place, items.count))
+            if item.awaitingCheck == true { release(item.id, copy: false) }
         }
         save()
         prepareCurrentExports()

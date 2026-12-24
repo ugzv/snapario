@@ -170,10 +170,12 @@ final class DragSurfaceView: NSView, NSDraggingSource {
         guard let down = mouseDownEvent, let store else { return }
         mouseDownEvent = nil
         let hit = item(at: convert(event.locationInWindow, from: nil))
-        if let hit, hit.kind == .video {
-            if event.clickCount == 1, item(at: convert(down.locationInWindow, from: nil))?.id == hit.id {
-                store.onPreview?(hit)
-            }
+        let clicked = event.clickCount == 1 && hit != nil && item(at: convert(down.locationInWindow, from: nil))?.id == hit?.id
+        if let hit, clicked, !store.selected.isEmpty {
+            // With one picked, a plain click picks more.
+            store.toggleSelection(hit.id)
+        } else if let hit, hit.kind == .video {
+            if clicked { store.onPreview?(hit) }
         } else if event.clickCount == 2, let first = hit ?? pressed.first {
             MarkerEditor.open(store.item(first.id) ?? first, store: store)
         }
@@ -284,6 +286,7 @@ final class DragSurfaceView: NSView, NSDraggingSource {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         guard let store, !items.isEmpty else { return nil }
-        return ItemMenu.of(item(at: convert(event.locationInWindow, from: nil)).map { [$0] } ?? items, store: store)
+        guard let hit = item(at: convert(event.locationInWindow, from: nil)) else { return ItemMenu.of(items, store: store) }
+        return ItemMenu.of(store.selected.contains(hit.id) ? store.selection : [hit], store: store)
     }
 }

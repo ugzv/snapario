@@ -100,7 +100,7 @@ struct ShelfView: View {
                 if clearable {
                     clearBar
                 } else {
-                    Color.clear.frame(height: shown.isEmpty ? 0 : ShelfLayout.inset)
+                    Color.clear.frame(height: shown.isEmpty && store.toast == nil ? 0 : ShelfLayout.inset)
                 }
             }
             .frame(width: width)

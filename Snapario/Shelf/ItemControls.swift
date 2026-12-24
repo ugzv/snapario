@@ -77,7 +77,7 @@ struct ItemControls: View {
             },
         ]
         if item.isReadyPicture {
-            list.insert(Action(title: "Next Background", symbol: "sparkles") { store.nextBackground([item.id]) }, at: 0)
+            list.insert(Action(title: "Next Background", symbol: "paintpalette") { store.nextBackground([item.id]) }, at: 0)
         }
         // Only captures that remember where they were taken can be taken again.
         if item.capturedArea != nil {

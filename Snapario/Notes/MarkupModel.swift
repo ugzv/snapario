@@ -125,6 +125,7 @@ final class MarkupModel {
     var processing = false
     /// True once anything was changed here, so the finished picture is copied on the way out.
     private(set) var changed = false
+    func copyOnClose() { changed = true }
     /// The notes and hidden parts as they were before each change, newest last.
     private var history: [Step] = []
     /// Leaves a cropped copy for the picture it was cut from. Undo does this once there is

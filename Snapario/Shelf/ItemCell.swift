@@ -135,11 +135,11 @@ struct ItemCell: View {
                 }
             }
             .overlay(alignment: .topTrailing) {
-                if item.usedAt != nil && !lifted {
+                if store.copied == item.id && !lifted {
+                    CopiedMark(store: store).transition(.opacity)
+                } else if item.usedAt != nil && !lifted {
                     UsedMark(app: item.usedIn)
                         .transition(.scale(scale: 0.4, anchor: .topTrailing).combined(with: .opacity))
-                } else if store.copied == item.id && !lifted {
-                    CopiedMark(store: store).transition(.opacity)
                 }
             }
             // It pops in as the drop or the paste lands.

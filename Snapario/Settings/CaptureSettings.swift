@@ -79,17 +79,17 @@ struct CaptureSettings: View {
             Toggle("Magnify the corner while dragging", isOn: $magnifier)
             Toggle(isOn: $keepScrolling) {
                 Text("Keep scrolling for a longer screenshot")
-                Text("Scroll right after you take one. Press ↩ when you have it all.")
+                Text("Take one, then just scroll. Press ↩ when you have it all.")
             }
             AutoScrollRow()
             Toggle(isOn: $haptics) {
-                Text("Trackpad feedback")
-                if reduceMotion { Text("Paused while Reduce Motion is on.") }
+                Text("Feel a light tap on the trackpad")
+                Text(reduceMotion ? "Paused while Reduce Motion is on." : "When something is found, taken or dropped.")
             }
             .disabled(reduceMotion)
             Toggle(isOn: $learn) {
                 Text("Remember what I pick")
-                Text("Scroll to select more or less. Do it twice in a place, and it’s the first pick there.")
+                Text("Scroll while pointing to pick more or less. After the same pick twice, it comes first.")
             }
             if hasLearned {
                 LabeledContent("Picks it remembers") {

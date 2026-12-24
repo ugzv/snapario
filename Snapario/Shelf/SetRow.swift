@@ -24,7 +24,7 @@ struct SetRow: View {
     }
 
     private func ringed(_ item: ShelfItem) -> Bool {
-        store.selected.contains(item.id) || wholeSetTargeted || hoveredItem == item.id
+        store.selected.contains(item.id) || wholeSetTargeted || hoveredItem == item.id && store.selected.isEmpty
     }
 
     private var hoveringRow: Bool { hover != .outside }
@@ -92,7 +92,8 @@ struct SetRow: View {
         // Above the drag surface, so the buttons take their own clicks.
         .overlayPreferenceValue(CellBoundsKey.self) { bounds in
             GeometryReader { proxy in
-                if store.dragging.isEmpty, let id = hoveredItem, let anchor = bounds[id],
+                // While picking several, a click anywhere on a picture picks it.
+                if store.dragging.isEmpty, store.selected.isEmpty, let id = hoveredItem, let anchor = bounds[id],
                    let item = group.items.first(where: { $0.id == id }) {
                     let frame = proxy[anchor]
                     // The shelf shows pictures bare. One whose background was just changed is shown

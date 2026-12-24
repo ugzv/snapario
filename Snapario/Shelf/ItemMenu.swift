@@ -22,7 +22,7 @@ enum ItemMenu {
             }
         }
         if !items.isEmpty, items.allSatisfy(\.isReadyPicture) {
-            menu.addItem(actionItem("Next Background", symbol: "sparkles") { store.nextBackground(items.map(\.id)) })
+            menu.addItem(actionItem("Next Background", symbol: "paintpalette") { store.nextBackground(items.map(\.id)) })
             menu.addItem(actionItem("Choose Background…", symbol: "photo.artframe") { SetLooks.open(items, store: store) })
         }
         if PictureBoard.available(items) {
@@ -40,6 +40,10 @@ enum ItemMenu {
         }
         if let one, one.capturedArea != nil {
             menu.addItem(actionItem("Take Again", symbol: "arrow.clockwise") { store.onCaptureAgain?(one) })
+        }
+
+        if let one, store.items.count > 1, !store.selected.contains(one.id) {
+            menu.addItem(actionItem("Select", symbol: "checkmark.circle") { store.toggleSelection(one.id) })
         }
 
         // Then where it belongs on the shelf.
