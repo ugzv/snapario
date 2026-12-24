@@ -7,6 +7,9 @@ namespace Snapario.Core;
 /// </summary>
 sealed class ScrollGutter
 {
+    /// <summary>How wide a window's own edge may be, which runs along its title bar too.</summary>
+    const int Edge = 2;
+
     /// <summary>The first of the columns looked at. They go on to the right edge.</summary>
     public int Start { get; }
     /// <summary>Rows at the top and at the bottom where the strip may be round, with its surroundings to see.</summary>
@@ -69,6 +72,7 @@ sealed class ScrollGutter
     public void Take(ScrollFrame frame, int shift)
     {
         int width = frame.Width, height = frame.Height;
+        var seen = new int[height];
         for (var i = 0; i < bare.Length; i++)
         {
             if (bare[i] is not uint color) continue;
@@ -86,7 +90,7 @@ sealed class ScrollGutter
                 if (Same(frame.Pixels[y * width + x], color))
                 {
                     clear++;
-                    wasBare[y] = true;
+                    if (++seen[y] > Edge) wasBare[y] = true;
                 }
                 else if (next == stuck[i].Count || y < stuck[i][next].Lo) (from, to) = (Math.Min(from, y), y + 1);
             }
