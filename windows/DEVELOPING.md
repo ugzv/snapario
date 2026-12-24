@@ -80,8 +80,9 @@ differs from the Mac:
 
 - The person's scrolling is seen with raw input (`Platform/RawInput.cs`), not a hook: a precision
   touchpad scrolls many apps without any wheel message a hook would get.
-- Frames come from Windows Graphics Capture, and the capture starts with the first scroll, so a
-  screenshot that is not scrolled costs nothing and draws no capture border.
+- Frames come from Windows Graphics Capture. It is made ready in the background after each
+  screenshot, for opening the graphics device takes a while, and starts with the first scroll, so a
+  screenshot that is not scrolled draws no capture border.
 - Windows has no scrolling by points. `WheelPacer` turns notches and learns from the frames how far
   one goes in this app.
 - Its own turns are marked `0x534E4150` in `dwExtraInfo`, which raw input hands back, so they are

@@ -128,6 +128,7 @@ sealed class LongCapture
         reader = new ScrollReader(first, scale, area, LongCaptureStrip.Room(area));
         reader.Updated += update => App.Current!.Queue.TryEnqueue(() => Take(update));
         reader.Stopped += () => App.Current!.Queue.TryEnqueue(() => LeaveOff());
+        reader.Prepare(alone);
 
         input = new RawInput();
         input.Wheel += own => { if (!own) Scrolled(); };
@@ -176,7 +177,7 @@ sealed class LongCapture
         scrolledAt = Clock.Now;
     }
 
-    /// <summary>Following starts now, so a screenshot that is not scrolled costs nothing.</summary>
+    /// <summary>Following starts now, and not with every screenshot.</summary>
     void Start()
     {
         if (started) return;
@@ -186,7 +187,7 @@ sealed class LongCapture
 
         async Task Follow()
         {
-            try { await reader.Start(alone); }
+            try { await reader.Start(); }
             catch (Exception e)
             {
                 Trail.Note($"[scroll] Could not follow the page: {e.Message}");
