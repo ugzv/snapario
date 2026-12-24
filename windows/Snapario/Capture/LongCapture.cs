@@ -62,10 +62,10 @@ sealed class LongCapture
     LongCaptureHint? hint;
     string? hintText;
 
-    readonly double began = Clock.Now;
+    double began = Clock.Now;
     double? scrolledAt, lostAt;
     int grown, place;
-    bool started, over;
+    bool started, looked, over;
     /// <summary>The window in front when it was last looked at.</summary>
     IntPtr? front;
 
@@ -177,7 +177,7 @@ sealed class LongCapture
         scrolledAt = Clock.Now;
     }
 
-    /// <summary>Following starts now, and not with every screenshot.</summary>
+    /// <summary>The page is being scrolled, or is about to be.</summary>
     void Start()
     {
         if (started) return;
@@ -230,6 +230,8 @@ sealed class LongCapture
     void Look()
     {
         if (over || State == Phase.Saving) return;
+        // While the picture was being lifted the app may not have heard the wheel, so the wait begins here.
+        if (!looked) (looked, began) = (true, Clock.Now);
         // Another app came to the front: what was asked for is kept as far as it got.
         var now = GetForegroundWindow();
         if (now != IntPtr.Zero && now != front)
@@ -280,7 +282,7 @@ sealed class LongCapture
         if (over || State == Phase.Saving) return;
         if (State == Phase.Waiting && !WasAsked)
         {
-            if (update.Grown < Least * scale) return;
+            if (scrolledAt is null || update.Grown < Least * scale) return;
             Show();
         }
         Preview = update.Preview;

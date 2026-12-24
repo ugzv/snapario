@@ -180,6 +180,7 @@ sealed class AreaCapture
             foreach (var each in panels) each.View.PlaceBar();
             foreach (var each in panels) LookAt(each);
             Watch();
+            if (panels.Count > 0) ScrollReader.Warm(panels[0].Screen.Bounds);
         }
         catch (Exception e)
         {
