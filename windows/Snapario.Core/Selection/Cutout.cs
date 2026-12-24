@@ -387,15 +387,18 @@ public partial record struct CaptureFrame
                 {
                     foreach (var (along, inward) in new[] { (dx, dy), (dy, dx) })
                     {
+                        // Past the edge, the page's colour is the card's own.
+                        byte covered = 0;
                         for (var i = 0; i <= d; i++)
                         {
                             var j = corner + d * along + i * inward;
-                            if (pixels[j] == page) { pixels[j] = Pixel.Zero; continue; }
+                            if (pixels[j] == page && covered == 0) { pixels[j] = Pixel.Zero; continue; }
                             if (pixels[j].A != 255) break;
                             var next = rim ?? pixels[j + dx + dy];
                             var recovered = Unblend(pixels[j], page, next);
-                            if (recovered == pixels[j]) break;
+                            if (recovered == pixels[j] || recovered.A < covered && rim != null) break;
                             pixels[j] = recovered;
+                            covered = recovered.A;
                         }
                     }
                 }

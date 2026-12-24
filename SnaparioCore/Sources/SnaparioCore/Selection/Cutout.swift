@@ -293,14 +293,17 @@ public extension CaptureFrame {
                 let corner = y * w + x
                 for d in 0..<reach {
                     for (along, inward) in [(dx, dy), (dy, dx)] {
+                        // Past the edge, the page's colour is the card's own.
+                        var covered: UInt8 = 0
                         for i in 0...d {
                             let j = corner + d * along + i * inward
-                            if pixels[j] == page { pixels[j] = .zero; continue }
+                            if pixels[j] == page, covered == 0 { pixels[j] = .zero; continue }
                             guard pixels[j].w == 255 else { break }
                             let next = rim ?? pixels[j + dx + dy]
                             let recovered = Self.unblend(pixels[j], from: page, toward: next)
-                            if recovered == pixels[j] { break }
+                            if recovered == pixels[j] || recovered.w < covered && rim != nil { break }
                             pixels[j] = recovered
+                            covered = recovered.w
                         }
                     }
                 }
