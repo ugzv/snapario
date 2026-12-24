@@ -12,8 +12,8 @@ extension ShelfStore {
     /// Puts the files on the clipboard, the non-drag way to use a set.
     func copy(_ picked: [ShelfItem]) {
         let files = picked.compactMap { item in fileURL(for: item).map { (id: item.id, url: $0) } }
-        guard !files.isEmpty else { return show(toast: "Nothing copied. Try again when ready.") }
-        if files.count < picked.count { show(toast: "Copied \(files.count) of \(picked.count). The rest aren’t ready.") }
+        guard !files.isEmpty else { return show(toast: "Not ready yet. Try again in a moment.") }
+        if files.count < picked.count { show(toast: "Copied \(files.count) of \(picked.count). The rest aren’t ready yet.") }
         let pasteboard = NSPasteboard.shelf
         pasteboard.clearContents()
         pasteboard.writeObjects(files.map { $0.url as NSURL })
@@ -34,7 +34,7 @@ extension ShelfStore {
         if current.contains(where: { ($0.markers ?? []).contains { !$0.note.isEmpty } }) {
             NSPasteboard.shelf.clearContents()
             NSPasteboard.shelf.setString(Self.details(for: current), forType: .string)
-            show(toast: "Notes copied. Press ⌘V to paste them.")
+            show(toast: "Press ⌘V to add your notes as text.")
         }
         markUsed(picked.map(\.id), in: app)
     }
@@ -42,7 +42,7 @@ extension ShelfStore {
     func copyDetails(of picked: [ShelfItem]) {
         NSPasteboard.shelf.clearContents()
         NSPasteboard.shelf.setString(Self.details(for: picked), forType: .string)
-        show(toast: "Details copied.")
+        show(toast: "Notes and source copied.")
     }
 
     /// The same information as text, for pasting next to the pictures: what each one shows,
@@ -76,16 +76,16 @@ extension ShelfStore {
     /// Puts the moments of a recording on the clipboard as pictures.
     func copyKeyFrames(of id: UUID) {
         guard let item = item(id), item.kind == .video else { return }
-        show(toast: "Finding key frames…")
+        show(toast: "Picking the best moments…")
         Task {
             let folder = ShelfDisk.newExportFolder(for: id)
             let frames = await KeyFrames.write(of: item.url, into: folder)
-            guard !frames.isEmpty else { return show(toast: "Couldn’t extract key frames.") }
+            guard !frames.isEmpty else { return show(toast: "Couldn’t get pictures from this video.") }
             let pasteboard = NSPasteboard.shelf
             pasteboard.clearContents()
             pasteboard.writeObjects(frames.map { $0.file as NSURL })
             markUsed([id])
-            show(toast: frames.count == 1 ? "1 key frame copied." : "\(frames.count) key frames copied.")
+            show(toast: frames.count == 1 ? "1 picture copied." : "\(frames.count) pictures copied.")
         }
     }
 
@@ -117,6 +117,7 @@ extension ShelfStore {
         exports.remake(item) { made, desktop in
             if let desktop, item.desktopImage == nil { self.record(id) { $0.desktopImage = desktop } }
             self.exportMade(made, of: id)
+            if self.restyling == id, made != nil, let face = self.exports.face(of: id) { self.restyled = (id, face) }
         }
     }
 
@@ -142,7 +143,7 @@ extension ShelfStore {
         } else if made == nil, stillOurs, current.keepsWordsIn {
             // What is on the clipboard still shows what was just hidden.
             NSPasteboard.shelf.clearContents()
-            show(toast: "Couldn’t hide private details. Clipboard cleared.")
+            show(toast: "Couldn’t hide private details, so the clipboard was cleared.")
         } else if made == nil, asked {
             show(toast: "Couldn’t copy the edited picture.")
         }
@@ -153,7 +154,7 @@ extension ShelfStore {
         let track = ScreenshotCopies.periods.contains(defaults.integer(forKey: Setting.copyDays))
             && defaults.string(forKey: Setting.screenshotFolder) == folder.path
         let saved = await ShelfDisk.saveCopy(file, in: folder, tracking: track ? ShelfDisk.copies : nil, beforeMove: ignoreCopy)
-        if !saved { show(toast: "Saved to the shelf only. Check your screenshot folder in Settings → Capture.") }
+        if !saved { show(toast: "On the shelf, but not in your folder. Check it in Settings → Capture.") }
     }
 
     /// The folder watcher may report our own file after the save returns.
@@ -202,7 +203,7 @@ extension ShelfStore {
                 return
             }
             putOnClipboard(item, file: file, forAgent: true)
-            if !refreshing { show(toast: "PNG copied for your agent.") }
+            if !refreshing { show(toast: "Copied for your agent.") }
         }
     }
 
@@ -214,6 +215,7 @@ extension ShelfStore {
             self?.markUsed([id], in: NSWorkspace.shared.frontmostApplication?.bundleIdentifier)
         }
         clipboard.put(file, of: id, forAgent: forAgent, onPaste: pasted)
+        copied = id
     }
 
     /// Call before quitting: the system then asks for what is on the clipboard, which is

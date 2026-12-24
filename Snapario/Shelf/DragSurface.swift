@@ -37,9 +37,11 @@ struct DragSurface: NSViewRepresentable {
         view.items = items
         view.store = store
         view.onHover = onHover
-        view.toolTip = items.count > 1
-            ? "Drag an item on its own or drag the heading for all \(items.count)."
-            : "Drag to another app. ⌘-click to select multiple items."
+        // Said until it has been done once.
+        let known = UserDefaults.standard.bool(forKey: items.count > 1 ? Setting.draggedSet : Setting.draggedOne)
+        view.toolTip = known ? nil : items.count > 1
+            ? "Drag one into any app, or drag the heading for all \(items.count)."
+            : items.first?.kind == .image ? "Drag it into any app. Double-click to edit." : "Drag it into any app."
     }
 }
 
@@ -191,7 +193,7 @@ final class DragSurfaceView: NSView, NSDraggingSource {
             store.item(entry.id).flatMap { item in store.fileURL(for: item).map { (item: item, url: $0) } }
         }
         guard handed.count == pressed.count else {
-            store.show(toast: "Some items aren’t ready. Try dragging again.")
+            store.show(toast: "Not ready yet. Try again in a moment.")
             return
         }
         pressed = handed.map(\.item)
@@ -273,6 +275,7 @@ final class DragSurfaceView: NSView, NSDraggingSource {
         // A drop back onto the shelf is not a use.
         if let window, window.frame.contains(screenPoint) { return }
         Trackpad.delivered()
+        UserDefaults.standard.set(true, forKey: dragged.count > 1 ? Setting.draggedSet : Setting.draggedOne)
         store?.selected.removeAll { id in dragged.contains { $0.id == id } }
         store?.didDragOut(dragged, into: WindowProbe.app(at: screenPoint))
     }

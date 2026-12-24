@@ -116,7 +116,7 @@ struct ItemCell: View {
                         let at = marker.tip.scaled(to: picture.size)
                         let spot = CGPoint(x: picture.minX + at.x, y: picture.minY + at.y)
                         let color = Color(nsColor: marker.color.map(NoteLayout.color) ?? Annotator.markerColor)
-                        if let drawn = marker.strokePath(in: picture.size) {
+                        if let drawn = marker.strokePath(in: picture.size) ?? marker.arrowPath(in: picture.size, unit: 5) {
                             Path(drawn).stroke(color, lineWidth: 1.5).offset(x: picture.minX, y: picture.minY)
                         } else if let box = marker.box?.scaled(to: picture.size).offsetBy(dx: picture.minX, dy: picture.minY).intersection(cell), !box.isEmpty {
                             Rectangle()
@@ -124,7 +124,7 @@ struct ItemCell: View {
                                 .frame(width: box.width, height: box.height)
                                 .position(x: box.midX, y: box.midY)
                         }
-                        if marker.style != .pencil, cell.contains(spot) {
+                        if marker.style != .pencil, marker.arrowTail == nil, cell.contains(spot) {
                             Circle()
                                 .fill(color)
                                 .strokeBorder(.white, lineWidth: 1)
@@ -138,6 +138,8 @@ struct ItemCell: View {
                 if item.usedAt != nil && !lifted {
                     UsedMark(app: item.usedIn)
                         .transition(.scale(scale: 0.4, anchor: .topTrailing).combined(with: .opacity))
+                } else if store.copied == item.id && !lifted {
+                    CopiedMark(store: store).transition(.opacity)
                 }
             }
             // It pops in as the drop or the paste lands.

@@ -6,86 +6,87 @@ enum ItemMenu {
     /// What can be done with these items: one picture, or a whole set.
     static func of(_ items: [ShelfItem], store: ShelfStore) -> NSMenu {
         let menu = NSMenu()
-        menu.addItem(actionItem(items.count > 1 ? "Copy \(items.count) Items" : "Copy", symbol: "doc.on.doc") {
+        let one = items.count == 1 ? store.item(items[0].id) : nil
+        menu.addItem(actionItem(items.count > 1 ? "Copy All \(items.count)" : "Copy", symbol: "doc.on.doc") {
             store.copy(items)
         })
+        // First what is done to a picture before it is sent, as on the picture itself.
+        if let one, one.kind == .image {
+            menu.addItem(actionItem("Edit", symbol: "square.and.pencil") { MarkerEditor.open(one, store: store) })
+            for level in PrivacyLevel.each {
+                let privacy = PrivacyToggle(level, hiding: one.privacyStep(level) == .show)
+                menu.addItem(actionItem(privacy.title, symbol: privacy.symbol) { store.togglePrivateDetails(in: one.id, level) })
+            }
+            if one.source == .snapario, let origin = HideRule.source(of: one) {
+                menu.addItem(hideAlways(on: origin.source, named: origin.name, from: one, store: store))
+            }
+        }
         if !items.isEmpty, items.allSatisfy(\.isReadyPicture) {
             menu.addItem(actionItem("Next Background", symbol: "sparkles") { store.nextBackground(items.map(\.id)) })
             menu.addItem(actionItem("Choose Background…", symbol: "photo.artframe") { SetLooks.open(items, store: store) })
         }
         if PictureBoard.available(items) {
             if items.count == 2 {
-                menu.addItem(actionItem("Compare Pictures…", symbol: "rectangle.split.2x1") {
+                menu.addItem(actionItem("Compare…", symbol: "rectangle.split.2x1") {
                     PictureBoardView.open(items, store: store, compare: true)
                 })
             }
-            menu.addItem(actionItem("Combine Pictures…", symbol: "square.grid.2x2") {
+            menu.addItem(actionItem("Combine…", symbol: "square.grid.2x2") {
                 PictureBoardView.open(items, store: store, compare: false)
             })
         }
-        menu.addItem(actionItem("Copy Details", symbol: "text.quote") {
-            store.copyDetails(of: items.map { store.item($0.id) ?? $0 })
-        })
+        if let one, one.kind == .video {
+            menu.addItem(actionItem("Copy as Pictures", symbol: "photo.stack") { store.copyKeyFrames(of: one.id) })
+        }
+        if let one, one.capturedArea != nil {
+            menu.addItem(actionItem("Take Again", symbol: "arrow.clockwise") { store.onCaptureAgain?(one) })
+        }
+
+        // Then where it belongs on the shelf.
+        menu.addItem(.separator())
         let set = items.first.flatMap { first in store.sets.first { $0.items.contains { $0.id == first.id } } }
         if let set {
-            menu.addItem(actionItem(set.isPinned ? "Unpin Set" : "Pin Set", symbol: set.isPinned ? "pin.slash" : "pin") {
+            menu.addItem(actionItem(set.isPinned ? "Unpin" : "Pin", symbol: set.isPinned ? "pin.slash" : "pin") {
                 store.pin(set)
             })
         }
         if let group = set, items.allSatisfy({ $0.source.isCapture }) {
             if group.items.first?.setID != nil {
-                menu.addItem(actionItem("Group Automatically", symbol: "rectangle.split.2x1") {
+                menu.addItem(actionItem("Ungroup", symbol: "rectangle.split.2x1") {
                     store.group(group.items, together: false)
                 })
             }
             if let earlier = store.sets.last(where: { Grouper.suggestsMerge($0.items, with: group.items) }) {
-                let name = earlier.items.last?.sourceHost ?? earlier.items.last?.sourceApp ?? "earlier set"
-                menu.addItem(actionItem("Merge with \(name) (\(earlier.items.count))", symbol: "square.stack.3d.up") {
+                let name = earlier.items.last?.sourceHost ?? earlier.items.last?.sourceApp ?? "the ones before"
+                menu.addItem(actionItem("Group with \(name) (\(earlier.items.count))", symbol: "square.stack.3d.up") {
                     store.group(earlier.items + group.items, together: true)
                 })
             }
         }
         if let project = projectChoice(for: items.compactMap { store.item($0.id) }, store: store) { menu.addItem(project) }
-        if items.count == 1, let item = store.item(items[0].id) {
-            menu.addItem(.separator())
-            if item.kind == .image {
-                if item.isReadyPicture {
-                    menu.addItem(actionItem("Quick Preview", symbol: "eye", shortcut: .preview) { store.onPreview?(item) })
-                    menu.addItem(actionItem("Copy for Agent", symbol: "terminal") { store.copyForAgent(item.id) })
-                }
-                menu.addItem(actionItem("Edit Picture…", symbol: "square.and.pencil") {
-                    MarkerEditor.open(item, store: store)
-                })
-                for level in PrivacyLevel.each {
-                    let privacy = PrivacyToggle(level, hiding: item.privacyStep(level) == .show)
-                    menu.addItem(actionItem(privacy.title, symbol: privacy.symbol) {
-                        store.togglePrivateDetails(in: item.id, level)
-                    })
-                }
+
+        // Last what few ask for.
+        menu.addItem(.separator())
+        if let one {
+            if one.isReadyPicture {
+                menu.addItem(actionItem("Look Closer", symbol: "eye", shortcut: .preview) { store.onPreview?(one) })
             }
-            if item.kind == .video {
-                menu.addItem(actionItem("Copy Key Frames", symbol: "photo.stack") {
-                    store.copyKeyFrames(of: item.id)
-                })
-            }
-            if item.capturedArea != nil {
-                menu.addItem(actionItem("Capture Again", symbol: "arrow.clockwise") {
-                    store.onCaptureAgain?(item)
-                })
-            }
-            if item.source == .snapario, item.kind == .image, let origin = HideRule.source(of: item) {
-                menu.addItem(hideAlways(on: origin.source, named: origin.name, from: item, store: store))
-            }
-            menu.addItem(actionItem(item.kind == .image ? "Open Original" : "Open", symbol: "arrow.up.forward.app", subtitle: item.keepsWordsIn ? "Opens without privacy covers" : nil) {
-                NSWorkspace.shared.open(item.url)
+            menu.addItem(actionItem(one.kind == .image ? "Open Original" : "Open", symbol: "arrow.up.forward.app", subtitle: one.keepsWordsIn ? "Shows what you’ve hidden" : nil) {
+                NSWorkspace.shared.open(one.url)
             })
         }
-        menu.addItem(actionItem("Show in Finder", symbol: "folder", subtitle: items.contains(where: \.keepsWordsIn) ? "Shows original files without privacy covers" : nil) {
+        menu.addItem(actionItem("Show in Finder", symbol: "folder", subtitle: items.contains(where: \.keepsWordsIn) ? "Shows what you’ve hidden" : nil) {
             NSWorkspace.shared.activateFileViewerSelecting(items.map(\.url))
         })
+        menu.addItem(actionItem("Copy Notes and Source", symbol: "text.quote") {
+            store.copyDetails(of: items.map { store.item($0.id) ?? $0 })
+        })
+        if let one, one.isReadyPicture {
+            menu.addItem(actionItem("Copy for Coding Agent", symbol: "terminal") { store.copyForAgent(one.id) })
+        }
         menu.addItem(.separator())
-        menu.addItem(actionItem("Remove from Shelf", symbol: "xmark", subtitle: items.removalSummary) {
-            store.remove(items.map(\.id))
+        menu.addItem(actionItem("Remove from Shelf", symbol: "xmark") {
+            store.clear(items.map(\.id))
         })
         return menu
     }
@@ -185,13 +186,4 @@ struct PrivacyToggle {
 
 extension PrivacyLevel {
     var title: String { self == .people ? "Other People’s Names" : "Private Details" }
-}
-
-extension [ShelfItem] {
-    /// Only files Snapario owns go to the Trash.
-    var removalSummary: String? {
-        let count = self.count(where: \.ownsFile)
-        guard count > 0 else { return nil }
-        return count == 1 ? "Moves 1 file to the Trash" : "Moves \(count) files to the Trash"
-    }
 }

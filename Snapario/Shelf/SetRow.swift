@@ -74,7 +74,8 @@ struct SetRow: View {
             } else {
                 JustifiedLayout(rows: thumbnailRows, maxHeight: thumbnailHeight, spacing: 5) {
                     // Newest first, like the sets themselves: the picture just taken is top left.
-                    ForEach(visible.reversed()) { item in
+                    // Pictures put together by hand stand in the order they are sent.
+                    ForEach(group.items[0].setID == nil ? visible.reversed() : visible) { item in
                         ItemCell(item: item, store: store, ringed: ringed(item), lifted: hoveredItem == item.id, showsSource: mixedApps)
                             .transition(.scale(scale: 0.6).combined(with: .opacity))
                     }
@@ -87,13 +88,26 @@ struct SetRow: View {
         .overlay { DragSurface(items: group.items, store: store) { hover = $0 } }
         // A pointer on the row may be about to drag it: get its pictures ready to hand out.
         .onChange(of: hoveringRow) { if hoveringRow { store.prepareExports(for: group.items) } }
+        .onChange(of: hoveredItem) { (store.restyled, store.restyling) = (nil, nil) }
         // Above the drag surface, so the buttons take their own clicks.
         .overlayPreferenceValue(CellBoundsKey.self) { bounds in
             GeometryReader { proxy in
                 if store.dragging.isEmpty, let id = hoveredItem, let anchor = bounds[id],
                    let item = group.items.first(where: { $0.id == id }) {
                     let frame = proxy[anchor]
-                    ItemControls(item: item, store: store, size: frame.size, isLine: listsByName, offersActions: item.kind != .file)
+                    // The shelf shows pictures bare. One whose background was just changed is shown
+                    // as it will be sent, for as long as the pointer stays.
+                    if let restyled = store.restyled, restyled.id == id {
+                        let face = Image(decorative: restyled.face, scale: 1).resizable()
+                        face.scaledToFill().blur(radius: 10)
+                            .frame(width: frame.width, height: frame.height)
+                            .overlay { face.scaledToFit() }
+                            .clipShape(.rect(cornerRadius: 7))
+                            .allowsHitTesting(false)
+                            .position(x: frame.midX, y: frame.midY)
+                    }
+                    ItemControls(item: item, store: store, size: frame.size, isLine: listsByName, offersActions: item.kind != .file,
+                                 room: (frame.minX, proxy.size.width - frame.maxX))
                         .position(x: frame.midX, y: frame.midY)
                         .transition(.opacity)
                 }
@@ -103,8 +117,8 @@ struct SetRow: View {
         // Removing one thing is on the thing itself; this removes the whole set.
         .overlay(alignment: .topTrailing) {
             if showsClear {
-                Button("Clear") { store.remove(group.items.map(\.id)) }
-                    .help(group.items.removalSummary ?? "Remove this set from the shelf")
+                Button("Clear") { store.clear(group.items.map(\.id)) }
+                    .help("Remove all \(group.items.count) from the shelf")
                     .buttonStyle(.pill)
                     .padding(.top, 8)
                     .padding(.trailing, 8)
@@ -206,19 +220,19 @@ struct SetRow: View {
         if let one = pointed ?? (items.count == 1 ? items[0] : nil) {
             if let title = one.title { return title }
             if !group.isCapture { return one.url.lastPathComponent }
-            return one.kind == .video ? "Recording" : "Screenshot"
+            return one.kind == .video ? "Video" : "Screenshot"
         }
         if items.count == 2, Grouper.sameFrame(items[0], items[1]) { return "Before & After" }
         if !group.isCapture { return "\(items.count) files" }
         let kinds = Set(items.map(\.kind))
-        let noun = kinds == [.image] ? "screenshots" : kinds == [.video] ? "recordings" : "captures"
+        let noun = kinds == [.image] ? "screenshots" : kinds == [.video] ? "videos" : "items"
         return "\(items.count) \(noun)"
     }
 
     /// How old the set is.
     private var age: String {
         let minutes = Int(now.timeIntervalSince(group.newest) / 60)
-        return minutes < 1 ? "now" : minutes < 60 ? "\(minutes)m" : minutes < 1440 ? "\(minutes / 60)h" : "\(minutes / 1440)d"
+        return minutes < 1 ? "now" : minutes < 60 ? "\(minutes) min" : minutes < 1440 ? "\(minutes / 60) hr" : minutes < 2880 ? "1 day" : "\(minutes / 1440) days"
     }
 
     /// The one site or app the set, or the item pointed at, came from.

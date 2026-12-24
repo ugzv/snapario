@@ -12,6 +12,10 @@ struct ItemControls: View {
     /// True for a file's line, where there is only removal, at the line's end.
     let isLine: Bool
     let offersActions: Bool
+    /// The room to the left and right of the item, for a button's name to reach into.
+    let room: (left: CGFloat, right: CGFloat)
+    @State private var named: String?
+    @State private var nameWidth: CGFloat = 0
 
     private struct Action: Identifiable {
         let title: String
@@ -24,6 +28,7 @@ struct ItemControls: View {
 
     /// Shorter than this, the corner button would sit on the bottom ones.
     private static let cornerHeight: CGFloat = 56
+    private static let again = "Take Again"
 
     var body: some View {
         let cornered = !offersActions || size.height >= Self.cornerHeight
@@ -39,22 +44,34 @@ struct ItemControls: View {
         }
         .padding(isLine ? 6 : 3)
         .frame(width: size.width, height: size.height)
+        .overlay(alignment: .bottom) {
+            if let named {
+                // Above the buttons, and no further out than the row goes.
+                let over = max(0, (nameWidth - size.width) / 2)
+                let shift = max(0, over - room.left) - max(0, over - room.right)
+                CornerMark { Text(named).font(.system(size: 11, weight: .medium)).padding(.horizontal, 3).padding(.vertical, 2) }
+                    .fixedSize()
+                    .onGeometryChange(for: CGFloat.self, of: \.size.width) { nameWidth = $0 }
+                    .offset(x: shift, y: isLine ? 0 : -(ControlButton.height + 8))
+                    .allowsHitTesting(false)
+            }
+        }
     }
 
     private var remove: Action {
-        Action(title: item.ownsFile ? "Move to Trash" : "Remove from Shelf", symbol: "xmark", width: ControlButton.height) { store.remove([item.id]) }
+        Action(title: "Remove from Shelf", symbol: "xmark", width: ControlButton.height) { store.clear([item.id]) }
     }
 
     private var actions: [Action] {
         if item.kind == .video {
             return [
                 Action(title: "Play", symbol: "play.fill") { store.onPreview?(item) },
-                Action(title: "Copy Key Frames", symbol: "photo.stack") { store.copyKeyFrames(of: item.id) },
+                Action(title: "Copy as Pictures", symbol: "photo.stack") { store.copyKeyFrames(of: item.id) },
             ]
         }
         let privacy = PrivacyToggle(hiding: item.privacyStep() == .show)
         var list = [
-            Action(title: "Edit Picture", symbol: "pencil") { MarkerEditor.open(store.item(item.id) ?? item, store: store) },
+            Action(title: "Edit", symbol: "pencil") { MarkerEditor.open(store.item(item.id) ?? item, store: store) },
             Action(title: privacy.title, symbol: privacy.symbol, dimmed: item.privacyStep() == .nothing) {
                 store.togglePrivateDetails(in: item.id)
             },
@@ -64,7 +81,7 @@ struct ItemControls: View {
         }
         // Only captures that remember where they were taken can be taken again.
         if item.capturedArea != nil {
-            list.append(Action(title: "Capture Again", symbol: "arrow.clockwise") { store.onCaptureAgain?(item) })
+            list.append(Action(title: Self.again, symbol: "arrow.clockwise") { store.onCaptureAgain?(item) })
         }
         return list
     }
@@ -74,7 +91,7 @@ struct ItemControls: View {
     private func fitting(_ wanted: [Action]) -> [Action] {
         let room = Int((size.width - 10) / ControlButton.width)
         if wanted.count <= room { return wanted }
-        let main = wanted.filter { $0.title != "Capture Again" }
+        let main = wanted.filter { $0.title != Self.again }
         if main.count <= room { return main }
         let more = Action(title: "More", symbol: "ellipsis") {
             ItemMenu.of([item], store: store).popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
@@ -83,7 +100,9 @@ struct ItemControls: View {
     }
 
     private func button(_ action: Action) -> some View {
-        ControlButton(title: action.title, symbol: action.symbol, dimmed: action.dimmed, width: action.width, run: action.run)
+        ControlButton(title: action.title, symbol: action.symbol, dimmed: action.dimmed, width: action.width, run: action.run) { inside in
+            if inside { named = action.title } else if named == action.title { named = nil }
+        }
     }
 }
 
@@ -95,6 +114,8 @@ private struct ControlButton: View {
     var dimmed = false
     var width = ControlButton.width
     let run: () -> Void
+    /// Told as the pointer comes and goes, to show the name at once: a hint of the system's comes late.
+    let onPoint: (Bool) -> Void
 
     @State private var hovering = false
 
@@ -110,8 +131,7 @@ private struct ControlButton: View {
                 .animation(.easeOut(duration: 0.12), value: hovering)
         }
         .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help(title)
+        .onHover { hovering = $0; onPoint($0) }
         .accessibilityLabel(title)
     }
 }
@@ -153,7 +173,27 @@ struct UsedMark: View {
                 if let icon { Image(nsImage: icon).resizable().frame(width: 11, height: 11) } else { Image(systemName: "checkmark") }
             }
         }
-        .help(name.map { "Used in \($0)" } ?? "Used in a copy, paste, drag or agent request")
+        .help(name.map { "Used in \($0)" } ?? "Already used")
+    }
+}
+
+/// Says a picture is on the clipboard, until something else is.
+struct CopiedMark: View {
+    let store: ShelfStore
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            CornerMark {
+                Image(systemName: "doc.on.clipboard")
+                Text("Copied")
+            }
+            .frame(minWidth: 110, alignment: .trailing)
+            CornerMark(round: true) { Image(systemName: "doc.on.clipboard") }
+        }
+        .task {
+            while store.clipboard.holds, (try? await Task.sleep(for: .seconds(1))) != nil {}
+            if !Task.isCancelled { store.copied = nil }
+        }
     }
 }
 

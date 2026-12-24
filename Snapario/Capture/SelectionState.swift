@@ -37,7 +37,7 @@ final class SelectionState {
     /// Where the choices along the edge of the screen are, when they show.
     var bar: CGRect?
     /// What is picked next is marked first: with the Mark button on, by the setting, or while
-    /// ⌥ is held. With the setting on, ⌥ takes one straight away instead. The button also starts from whole windows; the setting leaves picking as it is.
+    /// ⌥ is held. With the setting on, ⌥ takes one straight away instead.
     var markChosen = false
     var markFirst = false
     var optionHeld = false

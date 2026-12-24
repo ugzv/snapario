@@ -14,6 +14,8 @@ nonisolated enum Setting {
     static let shelfDelay = "shelfDelay"
     static let keepDays = "shelfKeepDays"
     static let flight = "captureFlight"
+    static let draggedOne = "draggedOne"
+    static let draggedSet = "draggedSet"
     static let snapEdges = "snapEdges"
     static let magnifier = "magnifier"
     /// Whether scrolling right after a screenshot makes it longer, and how often that was said.
