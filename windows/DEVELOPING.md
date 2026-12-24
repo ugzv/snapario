@@ -48,6 +48,7 @@ Investigate any failed or incomplete run before making the draft public.
 For x64 software emulation on an Arm host, set `SNAPARIO_EMULATED=1` for ClickCheck.
 It gives the driver eight times as long to wait and doubles pauses between actions.
 The checks and app timeouts stay the same. Keep this variable unset for native timing checks.
+To run only some of the steps, name them: `SNAPARIO_ONLY="scroll on,scrolling page"`.
 
 The Windows workflow also runs ClickCheck with `SNAPARIO_TILE_CHECK=1`. It restores photos and
 documents together, checks the rendered previews and icons, and hovers over both photos.
@@ -79,8 +80,10 @@ differs from the Mac:
 
 - The person's scrolling is seen with raw input (`Platform/RawInput.cs`), not a hook: a precision
   touchpad scrolls many apps without any wheel message a hook would get.
-- Frames come from Windows Graphics Capture, and the capture starts with the first scroll, so a
-  screenshot that is not scrolled costs nothing and draws no capture border.
+- Frames come from Windows Graphics Capture. What it needs is loaded while the first selection is
+  open. It reads from right after each screenshot, for the page may be a screen further by the time
+  the app hears of the wheel. Where Windows cannot leave out its capture border, it starts with the
+  first scroll, so other screenshots draw none.
 - Windows has no scrolling by points. `WheelPacer` turns notches and learns from the frames how far
   one goes in this app.
 - Its own turns are marked `0x534E4150` in `dwExtraInfo`, which raw input hands back, so they are

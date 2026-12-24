@@ -39,6 +39,7 @@ sealed class ScrollReader : IDisposable
     readonly Rect area;
     readonly System.Threading.Timer rest;
 
+    Task ready = Task.CompletedTask;
     Direct3D? d3d;
     Direct3D11CaptureFramePool? pool;
     GraphicsCaptureSession? session;
@@ -49,7 +50,7 @@ sealed class ScrollReader : IDisposable
     ScrollFrame? latest;
     double movedAt, shownAt;
     LongPicture.Progress shown, going;
-    bool closed;
+    bool closed, reads;
     /// <summary>How many frames it has taken in, and the finished picture as it was after so many of them.</summary>
     int frames;
     (int Frames, Task<Finished?> Picture)? made;
@@ -70,13 +71,43 @@ sealed class ScrollReader : IDisposable
         rest = new System.Threading.Timer(_ => AtRest(), null, Timeout.Infinite, Timeout.Infinite);
     }
 
+    static int warmed;
+
     /// <summary>
-    /// Starts following: the window by itself when one was picked, as its picture was, or else
-    /// the part of the display.
+    /// Loads what following needs while a place is still being picked. The first time takes so long
+    /// that the page could be a screen further by then. Nothing is captured.
     /// </summary>
-    public async Task Start(IntPtr? window)
+    public static void Warm(Rect screen)
+    {
+        if (Interlocked.Exchange(ref warmed, 1) == 1) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var size = new Rect(screen.X, screen.Y, 320, 320);
+                using var reader = new ScrollReader(new PixelImage(320, 320, new byte[320 * 320 * 4]), 1, size, 5);
+                await reader.Open(null);
+            }
+            catch (Exception e) { Trail.Note($"[scroll] Could not get ready early: {e.Message}"); }
+        });
+    }
+
+    /// <summary>
+    /// Gets ready to follow, in the background, for opening the graphics device takes longer than the
+    /// first turn of the wheel: the window by itself when one was picked, as its picture was, or
+    /// else the part of the display. It reads from then on, so a quick scroll is not missed while the
+    /// app is busy. Where Windows draws a line round what is captured, it waits for <see cref="Start"/>.
+    /// </summary>
+    public void Prepare(IntPtr? window) => ready = Task.Run(async () =>
+    {
+        if (await Open(window)) Begin();
+    });
+
+    /// <summary>Whether it can read without a line round the place.</summary>
+    async Task<bool> Open(IntPtr? window)
     {
         if (!GraphicsCaptureSession.IsSupported()) throw new NotSupportedException("This PC cannot capture the screen.");
+        var from = Clock.Now;
         GraphicsCaptureItem? found = null;
         if (window is IntPtr hwnd && CaptureInterop.ForWindow(hwnd) is { } own
             && own.Size.Width >= width && own.Size.Height >= height && own.Size.Width - width <= 1 && own.Size.Height - height <= 1)
@@ -88,23 +119,44 @@ sealed class ScrollReader : IDisposable
             found = CaptureInterop.ForMonitor(screen.Handle) ?? throw new InvalidOperationException("The display cannot be captured.");
         }
 
+        // Not under the gate, where closing would have to wait for it.
+        var device = new Direct3D();
+        GraphicsCaptureSession opened;
         lock (gate)
         {
-            if (closed) return;
+            if (closed)
+            {
+                device.Dispose();
+                return false;
+            }
+            d3d = device;
             item = found;
             item.Closed += (_, _) => Stopped?.Invoke();
-            d3d = new Direct3D();
             staging = d3d.CreateStaging(width, height);
             pool = Direct3D11CaptureFramePool.CreateFreeThreaded(d3d.Device, DirectXPixelFormat.B8G8R8A8UIntNormalized, 2, item.Size);
             pool.FrameArrived += OnFrame;
-            session = pool.CreateCaptureSession(item);
+            session = opened = pool.CreateCaptureSession(item);
             session.IsCursorCaptureEnabled = false;
         }
-        var starting = session;
-        await Recorder.HideBorder(starting);
+        var unseen = await Recorder.HideBorder(opened);
+        Trail.Note($"[scroll] Ready to follow in {(Clock.Now - from) * 1000:0} ms");
+        return unseen;
+    }
+
+    /// <summary>Starts following.</summary>
+    public Task Start() => Task.Run(async () =>
+    {
+        await ready;
+        Begin();
+    });
+
+    void Begin()
+    {
         lock (gate)
         {
-            if (!closed) starting.StartCapture();
+            if (closed || reads) return;
+            reads = true;
+            session?.StartCapture();
         }
     }
 
@@ -143,6 +195,9 @@ sealed class ScrollReader : IDisposable
                     finally { Direct3D.Release(texture); }
                 }
                 if (frame is null) return;
+                // Painted again with nothing new, so the finished picture still holds. A page that was
+                // lost is looked for with each frame.
+                if (latest is not null && going != LongPicture.Progress.Lost && frame.Same(latest)) return;
                 var now = Clock.Now;
                 var progress = picture.Add(frame, now, Pointer());
                 (latest, frames, going) = (frame, frames + 1, progress);
@@ -235,7 +290,6 @@ sealed class ScrollReader : IDisposable
             lock (gate)
             {
                 if (closed) return Task.FromResult<Finished?>(null);
-                Trail.Note($"[scroll] {frames} frames, {followed} followed, {(frames == 0 ? 0 : spent / frames * 1000):0.0} ms each, {slowest * 1000:0} ms at most");
                 return Make();
             }
         });
@@ -247,6 +301,7 @@ sealed class ScrollReader : IDisposable
         {
             if (closed) return;
             closed = true;
+            if (frames > 0) Trail.Note($"[scroll] {frames} frames, {followed} followed, {spent / frames * 1000:0.0} ms each, {slowest * 1000:0} ms at most");
             rest.Dispose();
             try
             {

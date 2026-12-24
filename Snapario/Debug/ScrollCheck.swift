@@ -33,11 +33,11 @@ extension SelfCheck {
         shooter.lookUp()
         guard let shot = await shooter.shot(ofWindow: id), let end = try? await web.evaluateJavaScript("document.documentElement.scrollHeight - innerHeight") as? Double
         else { return expect(false, "the page can be captured") }
-        var tall = 0
+        var tall = 0, picture: CGImage?
         let began = Date()
         let long = LongCapture(after: Capture(shot, area: CGRect(origin: CGPoint(x: -9000, y: 0), size: page.window.frame.size)), base: shot.image, asked: true,
                                source: { await shooter.recordingSource(ofWindow: id, known: true) }, onDone: {
-            tall = $0.image.height
+            (tall, picture) = ($0.image.height, $0.image)
             if let folder = ProcessInfo.processInfo.environment["SNAPARIO_SCROLL_ITSELF"] { try? $0.png.write(to: URL(fileURLWithPath: folder).appending(path: "itself.png")) }
         })
         var isFull = false
@@ -49,6 +49,51 @@ extension SelfCheck {
         // A real page gets longer or shorter as it loads, so there it counts that its end was reached.
         let left = (try? await web.evaluateJavaScript("document.documentElement.scrollHeight - innerHeight - scrollY")) as? Double ?? 0
         expect(CGFloat(tall - shot.image.height) / shot.scale == end || address != nil && left < 2 || isFull, "it scrolls to \(isFull ? "the longest a picture gets" : "the end") by itself: \(CGFloat(tall - shot.image.height) / shot.scale) of \(end) points in \(String(format: "%.1f", Date().timeIntervalSince(began))) s, \(left) short of the end")
+        if address != nil, let picture { await compare(picture, with: web, shooter, id, scale: shot.scale) }
+    }
+
+    /// Goes back to places all along a real page, lets it rest there, and says how much of what is
+    /// in the middle of the window is the same in the picture. What plays or has changed since is not.
+    private func compare(_ picture: CGImage, with web: WKWebView, _ shooter: ScreenShooter, _ id: CGWindowID, scale: CGFloat) async {
+        let across = picture.width / 16
+        func tones(_ image: CGImage) -> [Int] {
+            let bytes = image.rgbaBytes(width: across, height: image.height, quality: .medium) ?? []
+            return stride(from: 0, to: bytes.count - 3, by: 4).map { Int(bytes[$0]) + Int(bytes[$0 + 1]) + Int(bytes[$0 + 2]) }
+        }
+        let long = tones(picture), rows = long.count / across
+        var said: [String] = [], worst = 1.0, down = 0
+        for top in stride(from: 0, to: CGFloat(rows) / scale - web.bounds.height, by: web.bounds.height / 2) {
+            _ = try? await web.evaluateJavaScript("scrollTo({ top: \(top), behavior: 'instant' }); 0")
+            await pause(0.35)
+            guard let shot = await shooter.shot(ofWindow: id) else { return expect(false, "the page can be compared") }
+            let there = tones(shot.image), high = there.count / across, at = Int(top * scale)
+            // The words and edges, which are what goes wrong.
+            let edges = (high / 4..<high * 3 / 4).flatMap { y in (0..<across - 2).filter { abs(there[y * across + $0] - there[(y - 1) * across + $0]) > 40 }.map { (y, $0) } }
+            guard edges.count > 200 else { continue }
+            func share(_ off: Int, _ every: Int) -> Double {
+                var same = 0, all = 0
+                for i in stride(from: 0, to: edges.count, by: every) {
+                    let (y, k) = edges[i], row = at + y + off
+                    all += 1
+                    if row > 0, row < rows, abs(long[row * across + k] - there[y * across + k]) < 36 { same += 1 }
+                }
+                return Double(same) / Double(all)
+            }
+            // The page may be longer or shorter by now than it was.
+            let every = max(1, edges.count / 300)
+            down = (-1600...1600).max { (share($0, every), -abs($0 - down)) < (share($1, every), -abs($1 - down)) }!
+            let same = share(down, 1)
+            worst = min(worst, same)
+            // The page and the picture side by side, to see what is different.
+            if same < 0.9, let folder = ProcessInfo.processInfo.environment["SNAPARIO_SCROLL_ITSELF"] ?? ProcessInfo.processInfo.environment["SNAPARIO_LOOK"],
+               let part = picture.cropping(to: CGRect(x: 0, y: at + down, width: picture.width, height: high)),
+               let canvas = CGContext.rgba(picture.width, high / 2, space: picture.colorSpace) {
+                for (i, image) in [shot.image, part].enumerated() { canvas.draw(image, in: CGRect(x: i * picture.width / 2, y: 0, width: picture.width / 2, height: high / 2)) }
+                try? canvas.makeImage()?.png(scale: 1)?.write(to: URL(fileURLWithPath: folder).appending(path: "apart-\(Int(top)).png"))
+            }
+            said.append("\(Int(top)):\(Int(same * 100))%\(down == 0 ? "" : "(\(down))")")
+        }
+        print("      the same as the page at rest: \(said.joined(separator: " ")), least \(Int(worst * 100))%")
     }
 
     /// A scrolling screenshot that was asked for: nothing is on the shelf before its end, and only
@@ -185,6 +230,7 @@ extension SelfCheck {
         if let folder = ProcessInfo.processInfo.environment["SNAPARIO_LOOK"], let made {
             try? made.png.write(to: URL(fileURLWithPath: folder).appendingPathComponent("scroll-\(name).png"))
         }
+        if address != nil, let made { await compare(made.image, with: web, shooter, id, scale: base.scale) }
     }
 
     nonisolated private final class Seen: @unchecked Sendable {

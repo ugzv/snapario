@@ -66,7 +66,8 @@ public final class LongPicture {
     private var traces: [(offset: Int, frame: ScrollFrame)] = []
     private var tried = 0
     /// A page with little on it can be somewhere else entirely and yet look nearly the same, so
-    /// once the place is lost, only the very same is taken for standing still.
+    /// once the place is lost, only the very same is taken for standing still, and a few
+    /// words that fit are not enough.
     private var isLost = false
     private static let nearlyNothing = 0.02
     private var highest = 0, lowest = 0
@@ -84,9 +85,13 @@ public final class LongPicture {
     /// Whether it has been at rest long enough for a scroll bar that comes and goes to have gone.
     private var settled = false
 
-    /// How often a piece of each row, and of each column, went along with the page, and how often
-    /// one did not though the page there asked for it. A bar or a panel does the second.
+    /// How often a piece of each row went along with the page, and how often one did not though the
+    /// page there asked for it. A bar does the second.
     private var rowMoves: [Int], rowStays: [Int]
+    /// Which pieces of a row have ever stayed over the page, as part of something wide, and the
+    /// widest gap between those. A bar hides the page all the way across. Between two panels it goes by.
+    private var stayed: [Bool], rowGap: [Int]
+    /// How far the page went with each column going along, and how far with it staying, as a panel does.
     private var columnMoves: [Int], columnStays: [Int]
     /// How many times the page moved.
     private var moves = 0
@@ -117,6 +122,9 @@ public final class LongPicture {
     /// The first frame, and the cells of it that were covered.
     private let first: ScrollFrame
     private var firstCovered = Set<Int>()
+    /// Down to where the page is still as it was in the first frame.
+    private var firstEnds = Int.max
+    private var gutter: ScrollGutter
     /// From here on across lies a scroll bar, which runs past everything and must not join it all together.
     private var edge: Int { blocks - (16 * scale + ScrollFrame.block - 1) / ScrollFrame.block }
     /// Pieces are judged together in cells as high as they are wide.
@@ -130,8 +138,11 @@ public final class LongPicture {
         self.space = space
         self.limit = max(height, min(limit, 80_000_000 / first.width))
         (self.first, latest, top, bottom, restedTop, restedBottom) = (first, first, first, first, first, first)
+        gutter = ScrollGutter(first, scale: self.scale)
         rowMoves = Array(repeating: 0, count: height)
         rowStays = rowMoves
+        stayed = Array(repeating: false, count: height * blocks)
+        rowGap = Array(repeating: blocks, count: height)
         columnMoves = Array(repeating: 0, count: blocks)
         columnStays = columnMoves
         cellRows = (height + Self.cell - 1) / Self.cell
@@ -154,7 +165,11 @@ public final class LongPicture {
     /// left: what lights up under a resting pointer is left out.
     public func add(_ frame: ScrollFrame, at time: TimeInterval, pointer: CGPoint? = nil) -> Progress {
         guard frame.width == width, frame.height == height else { return .lost }
-        let step = isLost ? frame.step(since: latest, expected: speed, restless: Self.nearlyNothing) : frame.step(since: latest, expected: speed)
+        let step = isLost ? frame.step(since: latest, expected: speed, restless: Self.nearlyNothing, isLost: true) : frame.step(since: latest, expected: speed)
+        let most = if case .moved(let shift) = step { shift } else { 0 }
+        if !isLost, let slip = frame.slip(since: latest, step: most, open: openRows), started || slip.above == 0 {
+            return makeRoom(slip, for: frame, at: time)
+        }
         isLost = false
         switch step {
         case .lost:
@@ -181,6 +196,7 @@ public final class LongPicture {
             let next = offset + shift
             guard max(lowest, next) - min(highest, next) + height <= limit else { return .full }
             learn(from: latest, to: frame, shift: shift)
+            gutter.take(frame, shift: shift)
             if !started {
                 started = true
                 look(at: latest, from: frame, shift: -shift)
@@ -200,6 +216,56 @@ public final class LongPicture {
             if !traces.contains(where: { abs($0.offset - offset) < height / 2 }) { traces.append((offset, frame.trace)) }
             return .followed
         }
+    }
+
+    /// The page made room, or took it back. What is known of the part below goes along, so the words
+    /// kept from before and those still to come are in the same place.
+    private func makeRoom(_ slip: PageSlip, for frame: ScrollFrame, at time: TimeInterval) -> Progress {
+        let next = offset + slip.above, room = slip.room, from = offset + slip.below + slip.firstBelow, end = lowest + height
+        let isAll = slip.blocks == 0..<blocks, isBack = lowest > offset
+        guard max(lowest + (isAll && isBack ? max(0, room) : 0), next) - min(highest, next) + height <= limit else { return .full }
+        firstEnds = min(firstEnds, next + slip.lastAbove + 1)
+        defer { latest = frame }
+        gutter.take(frame, shift: slip.above)
+        guard started else {
+            (top, bottom, restedTop, restedBottom) = (frame, frame, frame, frame)
+            return .still
+        }
+        let start = slip.blocks.lowerBound * ScrollFrame.block, count = min(width, slip.blocks.upperBound * ScrollFrame.block) - start
+        for i in 0..<max(0, end - from) {
+            let row = room > 0 ? end - 1 - i : from + i
+            let (old, at) = slice(at: row), (new, to) = slice(at: row + room)
+            memcpy(new.pixels + to * width + start, old.pixels + at * width + start, count * 4)
+            for k in slip.blocks { new.marks[to * blocks + k] = old.marks[at * blocks + k] }
+        }
+        // What was between the two parts is seen anew, and so is what came up from below.
+        let between = next + slip.lastAbove + 1, stale = room < 0 ? max(between, end + room)..<max(between, end) : between..<between
+        for rows in [between..<max(between, from + room), stale] {
+            for row in rows {
+                let (slice, at) = slice(at: row)
+                for k in slip.blocks { slice.marks[at * blocks + k] = 0 }
+            }
+        }
+        players = players.compactMap { player in
+            guard player.blocks.overlaps(slip.blocks), player.rows.upperBound > between else { return player }
+            guard player.rows.lowerBound >= from else { return nil }
+            var moved = player
+            moved.rows = player.rows.lowerBound + room..<player.rows.upperBound + room
+            moved.beyond = nil
+            return moved
+        }
+        traces.removeAll { $0.offset + height > between }
+        if isAll {
+            if isBack { lowest += room }
+            if restedLowest > offset { restedLowest += room }
+        }
+        if slip.above != 0 { (movedAt, glow, settled) = (time, [], false) }
+        (offset, speed) = (next, slip.above)
+        keep(frame)
+        if offset <= highest { (highest, top) = (offset, frame) }
+        if offset >= lowest { (lowest, bottom) = (offset, frame) }
+        traces.append((offset, frame.trace))
+        return .followed
     }
 
     /// Where on the page known so far a frame is that does not follow from the last one, as after a
@@ -227,19 +293,23 @@ public final class LongPicture {
 
     /// Notes what went along with the page and what did not.
     private func learn(from old: ScrollFrame, to new: ScrollFrame, shift: Int) {
-        let differs = ScrollFrame.differs
+        let differs = ScrollFrame.differs, open = openRows
+        var went = [Int](repeating: 0, count: blocks), stood = went
         for y in max(0, -shift)..<min(height, height - shift) {
             let row = new.tones + y * blocks, before = old.tones + y * blocks, source = old.tones + (y + shift) * blocks
             for k in 0..<blocks {
                 let tone = Int(row[k])
                 if abs(tone - Int(source[k])) > differs {
                     // Only what is written in a panel tells it from the plain ends of the bars.
-                    if y > 0, abs(tone - Int(before[k])) <= differs, abs(tone - Int(row[k - blocks])) > differs { columnStays[k] += 1 }
+                    if y > 0, open.contains(y), abs(tone - Int(before[k])) <= differs, abs(tone - Int(row[k - blocks])) > differs { stood[k] += 1 }
                 } else if abs(tone - Int(before[k])) > differs {
                     rowMoves[y] += 1
-                    columnMoves[k] += 1
+                    went[k] += 1
                 }
             }
+        }
+        for k in 0..<blocks {
+            if went[k] > stood[k] { columnMoves[k] += abs(shift) } else if stood[k] > 0 { columnStays[k] += abs(shift) }
         }
         for y in 0..<height {
             // The page came from there or went there. It is the place further from the edge, for the
@@ -252,24 +322,39 @@ public final class LongPicture {
                 (stays, first, last) = (stays + 1, min(first, k), k)
             }
             // A bar goes most of the way across, where a button or a small panel lies over the page.
-            if (last - first) * 5 > blocks * 2 { rowStays[y] += stays }
+            guard (last - first) * 5 > blocks * 2 else { continue }
+            rowStays[y] += stays
+            var isNew = false
+            for k in first...last where abs(Int(row[k]) - Int(before[k])) <= Self.same && abs(Int(row[k]) - Int(there[k])) > differs && !stayed[y * blocks + k] {
+                stayed[y * blocks + k] = true
+                isNew = true
+            }
+            guard isNew else { continue }
+            var gap = 0, end: Int?
+            for k in 0..<blocks where stayed[y * blocks + k] {
+                gap = max(gap, k - (end ?? k))
+                end = k
+            }
+            rowGap[y] = gap
         }
     }
 
     /// The rows between the bars at the top and the bottom.
     private var openRows: Range<Int> {
-        func isBar(_ y: Int) -> Bool { rowStays[y] >= 3 && rowStays[y] * 2 > rowMoves[y] }
+        func isBar(_ y: Int) -> Bool { rowStays[y] >= 3 && rowStays[y] * 2 > rowMoves[y] && rowGap[y] * 4 <= blocks }
         let above = (0..<height / 2).last(where: isBar).map { $0 + 1 } ?? 0
         let below = (height / 2..<height).first(where: isBar) ?? height
         return above..<below
     }
 
     /// The pieces across between the panels at the sides, which stay put from one end to the other.
-    /// A bare margin is not a panel: the page may yet reach into it.
+    /// One may go along for a little before it sticks. A bare margin is not a panel: the page may yet
+    /// reach into it.
     private var openBlocks: Range<Int> {
-        func scrolls(_ k: Int) -> Bool { columnMoves[k] > 0 && columnMoves[k] * 16 > columnStays[k] }
-        guard let from = columnMoves.indices.first(where: scrolls), let to = columnMoves.indices.last(where: scrolls) else { return 0..<blocks }
-        let left = columnStays[..<from].contains { $0 > 0 }, right = columnStays[(to + 1)...].contains { $0 > 0 }
+        let least = min(height, columnMoves.max() ?? 0) / 4
+        func isPanel(_ k: Int) -> Bool { columnStays[k] > columnMoves[k] * 4 }
+        guard let from = (0..<edge).first(where: { columnMoves[$0] > least }), let to = (0..<edge).last(where: { columnMoves[$0] > least }) else { return 0..<blocks }
+        let left = (0..<from).contains(where: isPanel), right = (to + 1..<max(to + 1, edge)).contains(where: isPanel)
         return (left ? from : 0)..<(right ? to + 1 : blocks)
     }
 
@@ -333,9 +418,10 @@ public final class LongPicture {
         // A plain stretch between two edges is part of the thing, unless the page is seen to pass.
         // The shadow of a bar is no such edge. A scroll bar is one piece whatever passes under it.
         let inside = inside(open), from = inside.lowerBound / Self.cell, to = max(from, (inside.upperBound + Self.cell - 1) / Self.cell)
-        func fill(_ count: Int, through: Bool = false, _ cell: (Int) -> Int) {
+        func fill(_ count: Int, through: Bool = false, apart: Range<Int>? = nil, _ cell: (Int) -> Int) {
             var last: Int?
             for i in 0..<count {
+                if i == apart?.lowerBound || i == apart?.upperBound { last = nil }
                 let at = cell(i)
                 if alone[at] > 0 {
                     if let last { for inside in last + 1..<max(last + 1, i) { isThing[cell(inside)] = true } }
@@ -345,7 +431,11 @@ public final class LongPicture {
         }
         for k in 0..<edge { fill(to - from) { (from + $0) * blocks + k } }
         for k in edge..<blocks { fill(cellRows, through: true) { $0 * blocks + k } }
-        for row in 0..<cellRows { fill(blocks) { row * blocks + $0 } }
+        // The page between two panels is not part of them, though they may have come to stick only now.
+        let ways = (0..<edge).map { k in stride(from: k, to: cells, by: blocks).reduce(into: (along: 0, stayed: 0)) { $0.along += along[$1]; $0.stayed += stayed[$1] } }
+        let moving = ways.indices.filter { ways[$0].along > ways[$0].stayed }
+        let page = (moving.first ?? 0)..<(moving.last ?? blocks - 1) + 1
+        for row in 0..<cellRows { fill(blocks, apart: page) { row * blocks + $0 } }
 
         reach = Array(repeating: Self.middle, count: cells)
         var seen = isThing.map { !$0 }
@@ -495,7 +585,7 @@ public final class LongPicture {
             for x in (range.lowerBound + step - 1) / step..<min(columns, (range.upperBound + step - 1) / step) { line[x] = row[x * step] }
         }
         let whole = finished ? shownWhole(from: from) : []
-        let asItWas = finished && from == 0 ? changedTop(above: part.rows.upperBound) : 0
+        let asItWas = finished && from == 0 ? changedTop(above: min(part.rows.upperBound, firstEnds)) : 0
         for line in 0..<lines {
             let y = line * step, into = out + line * columns
             if y < asItWas {
@@ -509,7 +599,7 @@ public final class LongPicture {
                 // Nothing has scrolled yet, so nothing was kept.
                 copy(started ? slice.pixels + at * width : top.pixels + y * width, left..<right, to: into)
                 if started { cover(slice, at, in: part.blocks, step: step, to: into) }
-                if !whole.isEmpty, (0..<height).contains(y + from) {
+                if !whole.isEmpty, (0..<min(height, firstEnds)).contains(y + from) {
                     for k in part.blocks where whole.contains((y + from) / Self.cell * blocks + k) {
                         copy(first.pixels + (y + from) * width, k * ScrollFrame.block..<min((k + 1) * ScrollFrame.block, width), to: into)
                     }
@@ -526,6 +616,11 @@ public final class LongPicture {
                 }
                 copy(side(leftGap), 0..<left, to: into)
                 copy(side(rightGap), right..<width, to: into)
+            }
+            // The rows at both ends may be those of a toolbar, which the strip does not reach into.
+            let seen = y < height / 2 ? y : y >= rows - height / 2 ? y - grown : nil
+            for x in (gutter.columns.lowerBound + step - 1) / step..<columns {
+                if let bare = gutter.color(x * step, at: seen) { into[x] = bare }
             }
         }
         return canvas.makeImage()

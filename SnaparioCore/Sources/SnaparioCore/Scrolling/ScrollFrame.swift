@@ -102,8 +102,17 @@ extension ScrollFrame {
     /// side panels that stay put have no say. Content that repeats fits in several places, and
     /// then the one nearest to `expected` is taken. With nothing to expect, for a place that may
     /// be anywhere, only a sure and single fit counts.
-    /// Up to `restless` of it may change by itself while it stands still.
-    func step(since earlier: ScrollFrame, expected: Int?, restless: Double = 0.12) -> ScrollStep {
+    /// Up to `restless` of it may change by itself while it stands still. After `isLost`, a few words
+    /// that fit may be others that look the same.
+    func step(since earlier: ScrollFrame, expected: Int?, restless: Double = 0.12, isLost: Bool = false) -> ScrollStep {
+        let step = step(since: earlier, expected: expected, restless: restless, isLost: isLost, isLoose: false)
+        guard step == .lost, expected != nil, !isLost else { return step }
+        return self.step(since: earlier, expected: expected, restless: restless, isLost: isLost, isLoose: true)
+    }
+
+    /// With `isLoose`, a piece may be a row off. While a page goes fast, browsers put each photo on the
+    /// row nearest to it, so some go a row further than others.
+    private func step(since earlier: ScrollFrame, expected: Int?, restless: Double, isLost: Bool, isLoose: Bool) -> ScrollStep {
         guard width == earlier.width, height == earlier.height, height > 64 else { return .lost }
         let old = earlier.tones, new = tones, blocks = blocks, differs = Self.differs
         // Only a piece that differs from the one above it says where it is.
@@ -120,15 +129,13 @@ extension ScrollFrame {
         let share = Double(changed) / Double(height * blocks)
         let unexplained: ScrollStep = share > restless ? .lost : .still
         guard found.count >= 24 else { return unexplained }
-        // Spread over the frame, and not in step with rows of the same height.
-        let every = max(1, Double(found.count) / Double(Self.probes))
-        let probes = stride(from: 0.0, to: Double(found.count), by: every).map { found[Int($0)] }
+        let probes = Self.spread(found)
 
         let furthest = height - 48
-        var values = [Int](repeating: .min, count: furthest * 2 + 1)
+        var values = [Int](repeating: .min, count: furthest * 2 + 1), matches = [Int](repeating: 0, count: furthest * 2 + 1)
         var best = Int.min
         for shift in -furthest...furthest where shift != 0 {
-            var matched = 0, missed = 0
+            var matched = 0, missed = 0, bands = 0, band = -1, exact = 0
             for (y, k) in probes {
                 let from = y + shift
                 // What came out from under a bar cannot be found, and is no argument against.
@@ -136,23 +143,119 @@ extension ScrollFrame {
                 let at = from * blocks + k
                 // The step to the row above has to be there too: a plain page has the right
                 // tone almost everywhere.
-                if abs(Int(new[y * blocks + k]) - Int(old[at])) < differs / 2,
-                   abs(Int(new[(y - 1) * blocks + k]) - Int(old[at - blocks])) < differs / 2 { matched += 1 } else { missed += 1 }
+                let isExact = abs(Int(new[y * blocks + k]) - Int(old[at])) < differs / 2
+                    && abs(Int(new[(y - 1) * blocks + k]) - Int(old[at - blocks])) < differs / 2
+                if isExact { exact += 1 }
+                if isExact || isLoose && (fits(earlier, y, k, shift - 1) || fits(earlier, y, k, shift + 1)) {
+                    matched += 1
+                    if y / Self.block != band { (bands, band) = (bands + 1, y / Self.block) }
+                } else { missed += 1 }
             }
+            matches[shift + furthest] = exact
             // The further it went, the less there is to go by, and one table looks much like the next.
             let least = max(expected == nil ? 0.9 : 0, 0.55 + 0.45 * Double(abs(shift)) / Double(height))
-            // A handful that fits far away is chance: half of what would still be in sight has to.
-            let inSight = Double(probes.count) * max(0, 1 - Double(abs(shift)) / Double(last - first + 1))
-            guard matched >= max(expected == nil ? 150 : 16, probes.count / 12, Int(inSight / 2)), Double(matched) >= Double(matched + missed) * least else { continue }
+            // A handful that fits far away is chance: half of what would still be in sight has to, or
+            // nearly all there is, in enough places, for what just came in may have the most in it.
+            let inSight = max(0, 1 - Double(abs(shift)) / Double(last - first + 1))
+            let isSpread = expected != nil && !isLost && matched > missed * 9 && bands >= max(4, Int(inSight * Double(height / Self.block / 8)))
+            guard matched >= max(expected == nil ? 150 : 16, probes.count / 12, isSpread ? 0 : Int(inSight * Double(probes.count) / 2)), Double(matched) >= Double(matched + missed) * least else { continue }
             // A miss weighs more than a match: a long move has fewer rows left to match, and lines
             // that are nearly alike miss only here and there.
             let value = matched * 2 - missed * 3
             values[shift + furthest] = value
             best = max(best, value)
         }
-        guard best > .min else { return unexplained }
+        func parted(from near: Int?) -> Int? {
+            pastWhatStuck(earlier, probes, first..<last, near.map { [$0] } ?? matches.indices.sorted { matches[$0] > matches[$1] }.prefix(6).map { $0 - furthest }, matches)
+        }
+        guard best > .min else {
+            guard expected != nil, !isLoose, unexplained == .lost, let shift = parted(from: nil) else { return unexplained }
+            return .moved(shift)
+        }
         let close = values.indices.filter { values[$0] != .min && Double(best - values[$0]) <= Double(abs(best)) * 0.03 }.map { $0 - furthest }
         guard let expected else { return close.count == 1 ? .moved(close[0]) : .lost }
-        return close.min { (abs($0 - expected), abs($0)) < (abs($1 - expected), abs($1)) }.map { .moved($0) } ?? unexplained
+        if isLoose {
+            // Most of it is on the right row.
+            guard let shift = close.max(by: { matches[$0 + furthest] < matches[$1 + furthest] }),
+                  !isWithin(earlier, probes.filter { p in (-1...1).contains { fits(earlier, p.y, p.k, shift + $0) } }) else { return .lost }
+            return .moved(shift)
+        }
+        guard let shift = close.min(by: { (abs($0 - expected), abs($0)) < (abs($1 - expected), abs($1)) }) else { return unexplained }
+        if isWithin(earlier, probes.filter { fits(earlier, $0.y, $0.k, shift) }) { return unexplained }
+        return .moved(parted(from: shift) ?? shift)
+    }
+
+    /// How far the page went in a frame in which a header or a list at its side came to stick, or to
+    /// go along again. Those went one of the `near` ways, less far than the page, and the two together
+    /// explain nearly all there is.
+    private func pastWhatStuck(_ earlier: ScrollFrame, _ probes: [(y: Int, k: Int)], _ changed: Range<Int>, _ near: [Int], _ matches: [Int]) -> Int? {
+        let furthest = matches.count / 2
+        for stuck in near where stuck != 0 {
+            let rest = probes.filter { !fits(earlier, $0.y, $0.k, stuck) }
+            // What sticks has a good part of it. The page may have only a few lines.
+            let least = max(20, probes.count / 14)
+            guard rest.count >= least, rest.count * 6 < probes.count * 5 else { continue }
+            let further = (abs(stuck) + 3..<max(abs(stuck) + 3, furthest)).map { stuck > 0 ? $0 : -$0 }.filter { matches[$0 + furthest] >= least }
+            var best = (matched: 0, shift: 0)
+            for shift in further {
+                let seen = rest.filter { $0.y + shift > changed.lowerBound && $0.y + shift <= changed.upperBound }
+                let matched = seen.count { fits(earlier, $0.y, $0.k, shift) }
+                // A line may have come out from under the header.
+                if matched * 4 >= seen.count * 3, matched >= least, matched > best.matched { best = (matched, shift) }
+            }
+            if best.matched > 0 { return best.shift }
+        }
+        return nil
+    }
+
+    /// Some of these pieces, as evenly down the frame as they can be: a photo has so many that the
+    /// words beside it would have no say.
+    private static func spread(_ found: [(y: Int, k: Int)]) -> [(y: Int, k: Int)] {
+        guard found.count > probes else { return found }
+        var bands: [ArraySlice<(y: Int, k: Int)>] = [], start = 0
+        for i in 1...found.count where i == found.count || found[i].y / block != found[start].y / block {
+            bands.append(found[start..<i])
+            start = i
+        }
+        // What a band with little in it does not use goes to the others.
+        var room = probes, most = 0
+        for (i, count) in bands.map(\.count).sorted().enumerated() {
+            most = max(1, room / (bands.count - i))
+            if count > most { break }
+            room -= count
+        }
+        // Not in step with rows of the same height, or every line would be known by the same words.
+        var next = 0.0
+        return bands.flatMap { band in
+            let every = max(1, Double(band.count) / (Double(most) - 0.38)), count = Double(band.count)
+            let taken = stride(from: next, to: count, by: every).map { band[band.startIndex + Int($0)] }
+            next = max(0, next + Double(taken.count) * every - count)
+            return taken
+        }
+    }
+
+    /// Whether a piece was `shift` rows further down in the other frame, with the step to the row above.
+    func fits(_ earlier: ScrollFrame, _ y: Int, _ k: Int, _ shift: Int) -> Bool {
+        let at = (y + shift) * blocks + k, here = y * blocks + k
+        guard y > 0, y + shift > 0, y + shift < height else { return false }
+        return abs(Int(tones[here]) - Int(earlier.tones[at])) < Self.differs / 2
+            && abs(Int(tones[here - blocks]) - Int(earlier.tones[at - blocks])) < Self.differs / 2
+    }
+
+    /// Whether what moved is only something on the page, such as a line of news that changes by
+    /// itself: a low thing, with the page above or below it standing still.
+    private func isWithin(_ earlier: ScrollFrame, _ moved: [(y: Int, k: Int)]) -> Bool {
+        guard let top = moved.first?.y, let bottom = moved.last?.y, (bottom - top) * 3 < height,
+              let left = moved.map(\.k).min(), let right = moved.map(\.k).max() else { return false }
+        let bands = height / Self.block
+        // More of it than a bar at the top or the bottom.
+        let still = (0..<bands).count { band in
+            (max(1, band * Self.block)..<(band + 1) * Self.block).contains { y in
+                !(top...bottom).contains(y) && (left...right).contains { k in
+                    abs(Int(tones[y * blocks + k]) - Int(tones[(y - 1) * blocks + k])) > Self.differs && fits(earlier, y, k, 0)
+                }
+            }
+        }
+        return still * 4 > bands
     }
 }

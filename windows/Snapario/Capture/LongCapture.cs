@@ -62,10 +62,10 @@ sealed class LongCapture
     LongCaptureHint? hint;
     string? hintText;
 
-    readonly double began = Clock.Now;
+    double began = Clock.Now;
     double? scrolledAt, lostAt;
     int grown, place;
-    bool started, over;
+    bool started, looked, over;
     /// <summary>The window in front when it was last looked at.</summary>
     IntPtr? front;
 
@@ -128,6 +128,7 @@ sealed class LongCapture
         reader = new ScrollReader(first, scale, area, LongCaptureStrip.Room(area));
         reader.Updated += update => App.Current!.Queue.TryEnqueue(() => Take(update));
         reader.Stopped += () => App.Current!.Queue.TryEnqueue(() => LeaveOff());
+        reader.Prepare(alone);
 
         input = new RawInput();
         input.Wheel += own => { if (!own) Scrolled(); };
@@ -176,17 +177,17 @@ sealed class LongCapture
         scrolledAt = Clock.Now;
     }
 
-    /// <summary>Following starts now, so a screenshot that is not scrolled costs nothing.</summary>
+    /// <summary>The page is being scrolled, or is about to be.</summary>
     void Start()
     {
         if (started) return;
         started = true;
-        SetHint(WasAsked ? hintText : null);
+        SetHint(null);
         _ = Follow();
 
         async Task Follow()
         {
-            try { await reader.Start(alone); }
+            try { await reader.Start(); }
             catch (Exception e)
             {
                 Trail.Note($"[scroll] Could not follow the page: {e.Message}");
@@ -194,7 +195,9 @@ sealed class LongCapture
                 return;
             }
             follows = true;
-            if (WasAsked && StartsItself) ScrollItself();
+            if (over || !WasAsked) return;
+            SetHint(StartsItself ? "Scrolling for you. Press Enter to stop." : "Now scroll down the page");
+            if (StartsItself) ScrollItself();
         }
     }
 
@@ -227,6 +230,8 @@ sealed class LongCapture
     void Look()
     {
         if (over || State == Phase.Saving) return;
+        // While the picture was being lifted the app may not have heard the wheel, so the wait begins here.
+        if (!looked) (looked, began) = (true, Clock.Now);
         // Another app came to the front: what was asked for is kept as far as it got.
         var now = GetForegroundWindow();
         if (now != IntPtr.Zero && now != front)
@@ -277,13 +282,16 @@ sealed class LongCapture
         if (over || State == Phase.Saving) return;
         if (State == Phase.Waiting && !WasAsked)
         {
-            if (update.Grown < Least * scale) return;
+            if (scrolledAt is null || update.Grown < Least * scale) return;
             Show();
         }
         Preview = update.Preview;
         (grown, place, growsUp) = (update.Grown, update.Place, update.GrowsUp);
-        if (State == Phase.Waiting && grown == 0)
+        // Still where it began. A page already lost from sight is told of below.
+        if (grown == 0 && update.Progress != LongPicture.Progress.Lost)
         {
+            if (State == Phase.Lost) SetHint(null);
+            (State, lostAt) = (Phase.Waiting, null);
             strip?.Update();
             return;
         }
@@ -335,7 +343,6 @@ sealed class LongCapture
         outline.Draw(dashed: false);
         TakeKeys();
         strip = LongCaptureStrip.Show(area, this);
-        if (WasAsked) SetHint(StartsItself ? "Scrolling for you. Press Enter to stop." : "Now scroll down the page");
     }
 
     // Scrolling by itself

@@ -125,9 +125,11 @@ sealed partial class Check(string exe, string look)
         Pause(0.3);
         Mouse.Click();
         Keyboard.Release(SPACE);
+        // Right away, as a person would: a little later it is only reading on.
+        Pause(0.5);
+        Scroll(10);
         var taken = WaitForNew(before);
         if (!Expect(taken is not null, "the screenshot lands as always")) return;
-        Scroll(10);
         var done = Wait(() => InApp("longDone"), 5);
         if (!Expect(done is not null, "scrolling on brings up the strip")) return;
         Shot("scrolling");
@@ -206,7 +208,9 @@ sealed partial class Check(string exe, string look)
         settings[setting] = on;
         File.WriteAllText(Path.Combine(data, "settings.json"), settings.ToJsonString());
         app = Process.Start(app.StartInfo)!;
-        Pause(3);
+        // The shelf comes up with what was kept, once the shortcuts are there.
+        Wait(() => AppWindow("Snapario") is not null, 15);
+        Pause(2);
     }
 
     // On the hosted ARM image a delayed WSL install prompt can steal a drag or accept
@@ -998,6 +1002,8 @@ sealed partial class Check(string exe, string look)
 
     void Scenario(string name, Action run)
     {
+        // The welcome has to be closed whatever comes next.
+        if (Environment.GetEnvironmentVariable("SNAPARIO_ONLY") is { Length: > 0 } only && name != "welcome" && !only.Split(',').Contains(name)) return;
         Say($"— {name}");
         try { run(); }
         catch (Exception e) { Expect(false, $"{name} stopped: {e.GetType().Name}: {e.Message}"); }

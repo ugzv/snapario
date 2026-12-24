@@ -234,7 +234,11 @@ import SwiftUI
         }
         if let small = update.preview { preview = small }
         (grown, place, growsUp) = (update.grown, update.place, update.growsUp)
-        if phase == .waiting, grown == 0 { return }
+        // Still where it began. A page gone before the first frame came is lost, and says so.
+        if grown == 0, update.progress != .lost {
+            (phase, lostAt) = (.waiting, nil)
+            return
+        }
         // Scrolling by itself starts before there was time to read it.
         if update.progress != .lost, !scrollsItself || Date().timeIntervalSince(began) > 3.5 {
             hint?.leave()

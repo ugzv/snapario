@@ -30,7 +30,7 @@ sealed class LongCaptureStrip : Window
     readonly StackPanel body = new() { Padding = new Thickness(8), Spacing = 8, Width = Wide, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     readonly Button done, cancel, scroll;
     readonly TextBlock scrollWords = new() { FontSize = 12 };
-    readonly TextBlock doneKey = new() { Text = "↵", FontSize = 12, Opacity = 0.75, VerticalAlignment = VerticalAlignment.Center };
+    readonly FontIcon doneKey = new() { Glyph = "\uE751", FontSize = 12, Opacity = 0.75 };
     readonly Image picture = new() { Width = Across, Stretch = Stretch.Fill };
     readonly Border frame;
     readonly TextBlock message = new() { FontSize = 12, TextWrapping = TextWrapping.WrapWholeWords, TextAlignment = TextAlignment.Center, Foreground = new SolidColorBrush(Microsoft.UI.Colors.White) };
@@ -99,6 +99,23 @@ sealed class LongCaptureStrip : Window
         root.Children.Add(body);
         Content = root;
         body.SizeChanged += (_, _) => Fit();
+        HideUntilDrawn();
+    }
+
+    /// <summary>A new window is a black box until its first frame, which on a slow PC takes a while.</summary>
+    void HideUntilDrawn()
+    {
+        void Hide(int hidden) => DwmSetWindowAttribute(this.Handle(), DWMWA_CLOAK, ref hidden, sizeof(int));
+        Hide(1);
+        var frames = 0;
+        void Drawn(object? sender, object args)
+        {
+            // It is asked for before the frame is drawn, so the third time round the first is out.
+            if (!body.IsLoaded || ++frames < 3) return;
+            CompositionTarget.Rendering -= Drawn;
+            Hide(0);
+        }
+        CompositionTarget.Rendering += Drawn;
     }
 
     void Attach(Core.Rect area, LongCapture capture)
