@@ -687,6 +687,8 @@ extension SelfCheck {
             return store.item(id)?.project
         }
         let plain = "Made-up capture 3", worded = "Made-up capture 1"
+        // Captures are also placed in the background, which would take the one being tried here.
+        _ = await wait { store.placing == nil }
         expect(await placed(plain, in: [harbour]) == "harbour.test", "a tab in a worktree gives its repository's project")
         expect(await placed(plain, in: [marigold, harbour]) == nil, "with two tabs that may be in front, a capture is in neither project")
         expect(await placed(worded, in: [marigold, harbour]) == "marigold.test", "the picture tells which of two tabs it is of")
