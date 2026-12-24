@@ -61,7 +61,8 @@
 .home .get:hover { background: rgb(28 10 3 / 0.34); }
 .home .get:first-child, .hero .get, .home .phone-send { background: #fff; color: #1c0a03; box-shadow: none; }
 .home .get:first-child:hover, .hero .get:hover { background: #fff; }
-.hero .note { margin: 0; font-size: 16px; font-weight: 580; }
+.hero .note { max-width: 18em; margin: 0; font-size: 16px; font-weight: 580; }
+.needs { display: block; }
 
 /* ---------- The edge of the screen ---------- */
 /* On a very wide screen they stay within reach of the column. */
@@ -332,9 +333,10 @@
 /* ---------- Private ---------- */
 .private { padding: clamp(100px, 11vw, 158px) var(--pad); background: var(--black); color: #fff; }
 .private .lead { max-width: 30em; margin-top: clamp(22px, 2.4vw, 35px); }
-.order { max-width: 17.6em; margin-top: clamp(36px, 5vw, 72px); color: #77777f; font-size: clamp(34px, 5.7vw, 82px); font-family: var(--display); font-weight: 600; letter-spacing: -0.02em; line-height: 1.1; }
+.order { max-width: 17.6em; margin-top: clamp(36px, 5vw, 72px); color: #77777f; font-size: clamp(34px, 5.7vw, 82px); font-family: var(--display); font-weight: 600; letter-spacing: -0.02em; line-height: 1.26; }
 .order mark { position: relative; background: none; color: #fff; }
-.order mark.covered { color: #ff7146; }
+.order mark { color: #ff7146; }
+.order mark.covered { padding: 0 0.12em; border-radius: 0.14em; background: #2b2b31; color: #a9a9b2; }
 .order mark.changed { animation: covered 0.5s ease-out; }
 @keyframes covered { from { filter: blur(0.22em); opacity: 0.2; } }
 .private-row { display: grid; grid-template-columns: auto 1fr 1fr; gap: clamp(24px, 4vw, 58px); align-items: start; margin-top: clamp(44px, 5.4vw, 78px); color: #a9a9b2; }
@@ -415,7 +417,7 @@
 .act-film b { position: absolute; left: 8px; top: 8px; display: flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 99px; background: rgb(20 20 22 / 0.82); color: #fff; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .act-film i { width: 9px; height: 9px; border-radius: 50%; background: #ff3b30; }
 .go .act-film i { animation: typing 1s 7 steps(1); }
-@keyframes creep { from { translate: 26% 0; scale: 1.25; } to { translate: -6% 0; scale: 1.25; } }
+@keyframes creep { from { translate: 12% 0; scale: 1.25; } to { translate: -12% 0; scale: 1.25; } }
 
 /* ---------- For people who build ---------- */
 .agents { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(32px, 4vw, 58px); align-items: center; padding: clamp(96px, 10vw, 144px) var(--pad); background: var(--lilac); color: #150a1e; }

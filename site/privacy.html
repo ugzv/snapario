@@ -38,11 +38,9 @@
     </a>
     <nav class="nav" aria-label="Main">
       <a href="/#how">How it works</a>
-      <a href="/#edit">Editing</a>
       <a href="/privacy" aria-current="page">Privacy</a>
       <a href="/#developers">Developers</a>
-      <a href="/#faq">FAQ</a>
-      <a href="/release-notes">Release notes</a>
+      <a href="/#faq">Questions</a>
     </nav>
     <a class="icon-link" href="https://github.com/ugzv/snapario" aria-label="Snapario on GitHub"><svg class="ico"><use href="#i-github"/></svg></a>
     <a class="btn btn-accent btn-small" href="/#download">Download</a>
@@ -60,7 +58,7 @@
 
     <h2>When Snapario contacts a website</h2>
     <p>Snapario looks for a website’s icon on your computer first. If it can’t find one, it may request the icon, load the site’s home page and follow an icon link to another host. Each host can see your IP address. These requests don’t include your screenshot.</p>
-    <p>To use only local and cached icons, turn off <strong>Download website icons</strong> in <strong>Settings&nbsp;→&nbsp;Privacy</strong>.</p>
+    <p>To use only local and cached icons, turn off <strong>Get website icons</strong> in <strong>Settings&nbsp;→&nbsp;Privacy</strong>.</p>
     <p>Once a day Snapario asks GitHub whether there is a new version, and downloads it if there is. GitHub can see your IP address. The request says nothing else about you or your computer. To stop it, turn off <strong>Update automatically</strong> in <strong>Settings&nbsp;→&nbsp;General</strong>.</p>
 
     <h2 id="count">How users are counted</h2>
@@ -75,13 +73,13 @@
     <p>Snapario tells you about this before the first count. To leave your computer out, turn off <strong>Count this Mac</strong> or <strong>Count this PC</strong> in <strong>Settings&nbsp;→&nbsp;Privacy</strong>. The code is public: <a href="https://github.com/ugzv/snapario/blob/main/functions/count.js">what the server keeps</a>.</p>
 
     <h2>What you share</h2>
-    <p>Snapario normally copies a new screenshot or recording to the clipboard, where other apps can read it. Screenshots you drag from the shelf can include notes and an info strip with the title, page, project and time. Double-click a picture to see it as others will.</p>
+    <p>Snapario copies each new screenshot or video to the clipboard, where other apps can read it. Screenshots you drag from the shelf can include your notes and a caption with the title, page, project and time. Double-click a picture to see it as others will.</p>
     <p>Right-click a Snapario screenshot and choose <strong>Always Hide on…</strong> to add a rule for an app or site. Snapario checks matching screenshots automatically before copying or sharing them through the shelf. It can miss details, so review the picture and your notes before sharing.</p>
     <p>Hidden areas stay covered in shared copies. The original file still contains them. <strong>Open Original</strong> and <strong>Show in Finder</strong> or <strong>Show in Explorer</strong> give you access to that file.</p>
     <p>Snapario can’t hide details in videos. It skips automatic copying if a rule might apply. You can still copy or drag the recording yourself.</p>
 
     <h2>What a connected agent can read</h2>
-    <p>A coding agent you connect through MCP can request shelf items, including downloads, without a separate attachment. It can read file paths, source details and notes. Agent copies of screenshots keep hidden areas covered and omit the decorative frame and info strip.</p>
+    <p>A coding agent you connect through MCP can request shelf items, including downloads, without a separate attachment. It can read file paths, source details and notes. Agent copies of screenshots keep hidden areas covered and leave out the background and caption.</p>
     <p>Agents can receive recording files and key frames. Snapario withholds recordings that match a privacy rule. Check your agent’s data policy before connecting it.</p>
 
     <h2>This website</h2>

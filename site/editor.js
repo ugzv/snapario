@@ -13,7 +13,7 @@ const hints = {
 };
 // Each background round the wide picture, and round the upright one on a phone.
 const looks = {
-  Adaptive: ["/assets/made/look-goose-adaptive.webp", "/assets/made/look-goose-tall-adaptive.webp"],
+  Auto: ["/assets/made/look-goose-adaptive.webp", "/assets/made/look-goose-tall-adaptive.webp"],
   Studio: ["/assets/made/look-goose-studio.webp", "/assets/made/look-goose-tall-studio.webp"],
   Ember: ["/assets/made/look-goose-ember.webp", "/assets/made/look-goose-tall-ember.webp"],
   Tide: ["/assets/made/look-goose-tide.webp", "/assets/made/look-goose-tall-tide.webp"],
@@ -164,7 +164,7 @@ export function startEditor({ done, hurry }) {
     const button = el("button", "", image, name);
     button.type = "button";
     button.dataset.look = name;
-    button.setAttribute("aria-pressed", String(name === "Adaptive"));
+    button.setAttribute("aria-pressed", String(name === "Auto"));
     button.addEventListener("click", () => useLook(name));
     choice.append(button);
   }

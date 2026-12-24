@@ -62,11 +62,9 @@
     </a>
     <nav class="nav" aria-label="Main">
       <a href="/#how">How it works</a>
-      <a href="/#edit">Editing</a>
       <a href="/#private">Privacy</a>
       <a href="/#developers">Developers</a>
-      <a href="/#faq">FAQ</a>
-      <a href="/release-notes">Release notes</a>
+      <a href="/#faq">Questions</a>
     </nav>
     <button class="shelf-link" type="button" aria-expanded="false" data-shelf-link hidden>Shelf<b data-count>0</b></button>
     <a class="icon-link" href="https://github.com/ugzv/snapario" aria-label="Snapario on GitHub"><svg class="ico"><use href="#i-github"/></svg></a>
@@ -91,7 +89,7 @@
         <a class="btn get on-mac" data-build="mac" href="https://github.com/ugzv/snapario/releases/latest/download/Snapario.dmg"><svg class="ico" aria-hidden="true"><use href="#i-apple"/></svg>Download for Mac</a>
         <a class="btn get on-win" data-build="x64" href="https://github.com/ugzv/snapario/releases/latest/download/Snapario-win-x64-Setup.exe"><svg class="ico" aria-hidden="true"><use href="#i-windows"/></svg>Download for Windows</a>
         <!--email_off--><a class="btn get phone-send" href="mailto:?subject=Snapario&amp;body=Snapario%20takes%20your%20screenshots%20and%20keeps%20them%20on%20a%20small%20shelf%20at%20the%20edge%20of%20your%20screen.%20Free%20for%20Mac%20and%20Windows%3A%0A%0Ahttps%3A%2F%2Fsnapario.com%2F" data-send><svg class="ico"><use href="#i-send"/></svg>Send it to my computer</a><!--/email_off-->
-        <p class="note">Free and open source, for <a href="#download">Mac and Windows</a>.</p>
+        <p class="note">Free and open source, for <a href="#download">Mac and Windows</a>.<span class="needs"><span class="on-mac"> Needs macOS 26 and Apple silicon.</span><span class="on-win"> Needs Windows 10 or 11.</span></span></p>
       </div>
     </div>
   </section>
@@ -100,9 +98,9 @@
   <section class="how" id="how" data-scene data-dock>
     <div class="beside">
       <h2>See it. Take&nbsp;it. Drop&nbsp;it.</h2>
-      <p class="lead with-mouse">Sam is still waiting for the goose. Click
+      <p class="lead with-mouse">Sam is still waiting for the goose. Press
         <button class="keys" type="button" data-freeze-now aria-label="Take a screenshot of this page"><span class="mac-keys"><kbd>⌘</kbd><kbd>3</kbd></span><span class="win-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>3</kbd></span></button>
-        and then the goose. Drag it into the chat.</p>
+        and click the goose. Then drag it into the chat.</p>
       <p class="lead with-touch">Sam is still waiting for the goose. Tap it, then tap it on the shelf to send it.</p>
       <ul class="lamps">
         <li data-thing="card" data-title="Gerald" data-says="That is a goose.|How much is the goose?"><button class="lamp" type="button" data-thing="image" data-cut="/assets/photos/goose-cut.webp" data-at=".3413 .1555 .6722 .8309" aria-label="Take a screenshot of Gerald"><img src="/assets/photos/goose.webp" width="1000" height="1000" alt="A lamp in the shape of a goose, lit from inside, on sky blue" loading="lazy" data-plain></button><p><b>Gerald</b> <span>€49</span></p></li>
@@ -112,15 +110,15 @@
         <li data-thing="card" data-title="Olga" data-says="My gran had this one.|She was right."><button class="lamp" type="button" data-thing="image" data-cut="/assets/photos/mushroom-cut.webp" data-at=".1595 .2026 1 .862" aria-label="Take a screenshot of Olga"><img src="/assets/photos/mushroom.webp" width="1000" height="1000" alt="A mushroom lamp with a warm glow under its cap, on butter yellow" loading="lazy" data-plain></button><p><b>Olga</b> <span>€59</span></p></li>
         <li data-thing="card" data-title="Lamp" data-says="Finally. A normal lamp.|I hate it."><button class="lamp" type="button" data-thing="image" data-cut="/assets/photos/plain-cut.webp" data-at=".2337 .1204 .7544 .9027" aria-label="Take a screenshot of Lamp"><img src="/assets/photos/plain.webp" width="1000" height="1000" alt="An ordinary table lamp with a white shade, on grey" loading="lazy" data-plain></button><p><b>Lamp</b> <span>€25</span></p></li>
       </ul>
-      <p class="aside" data-title="A whole sentence" data-says="Did you just send me a sentence?"><button type="button" data-thing="text" data-take>You can take anything on this page. Even this sentence.</button></p>
+      <p class="aside" data-title="A whole sentence" data-says="Did you just send me a sentence?"><button type="button" data-thing="text" data-take>Take anything on this page. Even this sentence.</button></p>
     </div>
   </section>
 
   <section class="before" data-scene data-before>
-    <p class="old on-mac"><s>Open the Desktop.</s> <s>Squint at forty files called Screenshot.</s> <s>Open the wrong one.</s> <s>Open another wrong one.</s> <s>Drag it over.</s> <s>Leave it there until spring.</s></p>
+    <p class="old on-mac"><s>Open the Desktop.</s> <s>Squint at forty files called Screenshot.</s> <s>Open the wrong one.</s> <s>Drag it over.</s> <s>Leave it there until spring.</s></p>
     <p class="old on-win"><s>Press Win + Shift + S.</s> <s>Paste it.</s> <s>Copy something else.</s> <s>Need the first one again.</s> <s>Dig through Pictures.</s> <s>Give up and take it again.</s></p>
     <p class="new">Just drop it.</p>
-    <p class="lead keep"><b>Keep the keys you know.</b> <span class="on-mac">Everything you take with ⇧⌘4 or CleanShot lands on the shelf too.</span><span class="on-win">Everything you snip with Win + Shift + S lands on the shelf too.</span></p>
+    <p class="lead keep"><b>Keep the keys you know.</b> <span class="on-mac">What you take with ⇧⌘4 lands on the shelf too.</span><span class="on-win">What you snip with Win + Shift + S lands on the shelf too.</span></p>
   </section>
 
   <section class="edit" id="edit" data-scene>
@@ -130,7 +128,7 @@
     </div>
     <div class="editor" data-editor role="group" aria-label="Try the picture editor">
       <div class="editor-top"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><b>Gerald</b>
-        <button type="button" data-undo aria-label="Undo" disabled><svg class="ico"><use href="#i-undo"/></svg></button><span class="spacer"></span><button type="button" class="done" data-done>Done</button></div>
+        <button type="button" data-undo aria-label="Undo" disabled><svg class="ico"><use href="#i-undo"/></svg></button><span class="spacer"></span><button type="button" class="done" data-done>Copy &amp; Close</button></div>
       <div class="editor-stage" data-stage>
         <picture>
           <source srcset="/assets/made/look-goose-tall-adaptive.webp" media="(max-width: 720px)" width="1000" height="1238">
@@ -147,7 +145,7 @@
           </div>
         </div>
       </div>
-      <p class="editor-say" data-editor-say aria-live="polite">Click anything in the picture.</p>
+      <p class="editor-say" data-editor-say aria-live="polite"><span class="with-mouse">Click anything in the picture.</span><span class="with-touch">Tap anything in the picture.</span></p>
       <div class="tools" role="group" aria-label="Tools">
         <button type="button" data-tool="mark" aria-pressed="true"><svg class="ico"><use href="#i-mark"/></svg>Mark</button>
         <button type="button" data-tool="arrow" aria-pressed="false"><svg class="ico"><use href="#i-arrow"/></svg>Arrow</button>
@@ -168,7 +166,7 @@
       <img src="/assets/made/on-mushroom.webp" width="360" height="640" alt="The mushroom lamp on a tall butter yellow background" loading="lazy" data-title="Olga, dressed up">
       <img src="/assets/made/on-plain.webp" width="512" height="640" alt="The ordinary lamp on an upright pink background" loading="lazy" data-title="Lamp, dressed up">
     </div>
-    <p class="lead">Dress it for a post, a story or a slide. Snapario takes the colours from the picture.</p>
+    <p class="lead">Ready for a post, a story or a slide, in the picture’s own colours.</p>
   </section>
 
   <section class="versus" data-scene data-versus aria-labelledby="versus-title">
@@ -191,15 +189,15 @@
 
   <section class="private" id="private" data-scene data-private-demo>
     <h2>Say no more.</h2>
-    <p class="lead">Snapario finds <span class="on-mac">names, </span>emails, phone and card numbers, and covers them before you share.</p>
+    <p class="lead">Snapario finds <span class="on-mac">names, </span>emails, phone and card numbers, and swaps them for made-up ones.</p>
     <p class="order">One goose for <mark data-names data-hidden="Person 1">Jane Cooper</mark>, please. Write to <!--email_off--><mark data-details data-hidden="name@example.com">jane@cooper.studio</mark><!--/email_off-->, call <mark data-details data-hidden="+00 00 0000 0000">+44 20 7946 0813</mark> and charge <mark data-details data-hidden="0000 0000 0000 0000">4539 1488 0343 6467</mark>.</p>
     <div class="private-row">
       <div class="switches" role="group" aria-label="What to hide">
         <button type="button" role="switch" aria-checked="false" data-toggle="details"><i></i>Private details</button>
         <button class="on-mac" type="button" role="switch" aria-checked="false" data-toggle="names"><i></i>Names</button>
       </div>
-      <p>It all happens on your computer. Have a quick look before you send. Videos can’t be covered.</p>
-      <p>No account. No tracking, just a count of users without IDs, which you can turn off. <a href="/privacy">How privacy works</a></p>
+      <p>It all happens on your computer. Have a quick look before you send, and mind that videos stay as they are.</p>
+      <p>No account, no tracking. Snapario only counts its users, without an ID, and you can turn that off. <a href="/privacy">How privacy works</a></p>
     </div>
   </section>
 
@@ -208,10 +206,10 @@
     <ul class="things" data-things>
       <li data-act-out="still"><h3>It holds still.</h3>
         <div class="act act-still" aria-hidden="true"><img src="/assets/photos/mushroom.webp" width="1000" height="1000" alt="" loading="lazy" data-plain></div>
-        <p>The screen freezes the moment you press the keys. Menus stay open, and a video waits on the right frame.</p></li>
+        <p>The screen freezes when you press the keys. Menus stay open, and a video waits on the right frame.</p></li>
       <li data-act-out="set"><h3>It keeps things together.</h3>
         <div class="act act-set" aria-hidden="true"><b>3 screenshots</b><img src="/assets/photos/snail.webp" width="1000" height="1000" alt="" loading="lazy" data-plain><img src="/assets/photos/croissant.webp" width="1000" height="1000" alt="" loading="lazy" data-plain><img src="/assets/photos/banana.webp" width="1000" height="1000" alt="" loading="lazy" data-plain></div>
-        <p>Pictures from the same place make one set. Drag them all out at once, or copy them and paste once.</p></li>
+        <p>Pictures from the same place stay together. Drag them all out at once.</p></li>
       <li data-act-out="read"><h3>It reads.</h3>
         <div class="act act-read" aria-hidden="true"><p><span>Guest Wi-Fi</span><br><span>honk-honk-1948</span></p><b>Copied</b></div>
         <p>Copy the text in a screenshot. Never type that password again.</p></li>
@@ -220,18 +218,17 @@
         <p>After what is in the picture, so you can find it by reading.</p></li>
       <li data-act-out="clean"><h3>It cleans up after itself.</h3>
         <div class="act act-clean" aria-hidden="true"><img src="/assets/photos/plain.webp" width="1000" height="1000" alt="" loading="lazy" data-plain><img src="/assets/photos/banana.webp" width="1000" height="1000" alt="" loading="lazy" data-plain><img src="/assets/photos/goose.webp" width="1000" height="1000" alt="" loading="lazy" data-plain><img src="/assets/photos/snail.webp" width="1000" height="1000" alt="" loading="lazy" data-plain></div>
-        <p>Used screenshots leave after a day, forgotten ones after a week. Pin the ones you love, or let it keep them all. Your own folders are left alone.</p></li>
+        <p>It deletes screenshots a day after you use them. Forgotten ones go after a week. Pin the ones you love, or let it keep them all.</p></li>
       <li data-act-out="film"><h3>It records too.</h3>
         <div class="act act-film" aria-hidden="true"><img src="/assets/photos/snail.webp" width="1000" height="1000" alt="" loading="lazy" data-plain><b><i></i><span data-clock>0:07</span></b></div>
-        <p>Press <span class="combo mac-keys"><kbd>⌘</kbd><kbd>4</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>4</kbd></span> for a video of a window, an area or the whole screen. It lands on the shelf as well.</p></li>
+        <p>Press <span class="combo mac-keys"><kbd>⌘</kbd><kbd>4</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>4</kbd></span> for a video. It lands on the shelf as well.</p></li>
     </ul>
   </section>
 
   <section class="agents" id="developers" data-scene>
     <div class="agents-words">
       <h2>Show, don’t tell.</h2>
-      <p class="lead">Connect Claude Code, Codex or another coding agent. It reads the screenshot, your notes and where it came from, so you never describe a bug again.</p>
-      <p>Snapario matches terminal tabs to their folders, local pages to their servers and GitHub pages to cloned repositories, so your agent can find captures by project.</p>
+      <p class="lead">Connect Claude Code, Codex or another coding agent. It sees the screenshot, your notes and the project they belong to, so you never describe a bug again.</p>
     </div>
     <div class="session" data-session>
       <p class="you"><span>❯</span> <b data-session-ask>look at my last screenshot</b></p>
@@ -247,7 +244,7 @@
       <code class="on-mac">claude mcp add --scope user snapario -- <wbr>/Applications/<wbr>Snapario.app/<wbr>Contents/<wbr>MacOS/<wbr>Snapario mcp</code>
       <button type="button" data-copy hidden>Copy</button>
       <span class="sr-only" role="status" data-copy-status></span>
-      <p>On Mac or Windows, open <strong>Settings → Advanced → Coding agents</strong> and choose <strong>Copy Command</strong>. Run it once in a terminal to connect Claude Code.</p>
+      <p>Run it once in a terminal. The command is in <strong>Settings → Developers</strong> too.</p>
     </div>
   </section>
 
@@ -258,40 +255,34 @@
         <label><input class="sr-only" type="radio" name="platform" value="mac" checked><span>Mac</span></label>
         <label><input class="sr-only" type="radio" name="platform" value="windows"><span>Windows</span></label>
       </div>
-      <p>The orange ones work right here. Change any of them in Settings&nbsp;→&nbsp;Shortcuts.</p>
+      <p>The orange ones work right here. <span class="mac-row">While Snapario is open, ⌘3 and ⌘4 don’t switch browser tabs. </span>Find more, or change them, in Settings&nbsp;→&nbsp;Shortcuts.</p>
     </div>
     <ul>
-      <li><button type="button" data-run="area">Capture an area or window<span class="combo mac-keys"><kbd>⌘</kbd><kbd>3</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>3</kbd></span></button></li>
-      <li><button type="button" data-run="screen">Capture the whole screen<span class="combo mac-keys"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>3</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>3</kbd></span></button></li>
-      <li><button type="button" data-run="again">Capture the same area again<span class="combo mac-keys"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>3</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>2</kbd></span></button></li>
-      <li class="mac-row"><span>Capture and mark</span><span class="combo mac-keys"><kbd>⌃</kbd><kbd>⌘</kbd><kbd>3</kbd></span></li>
-      <li class="mac-row"><span>Capture a scrolling page</span><span class="combo mac-keys"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>3</kbd></span></li>
-      <li><span>Start or stop recording</span><span class="combo mac-keys"><kbd>⌘</kbd><kbd>4</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>4</kbd></span></li>
-      <li><span>Record the whole screen</span><span class="combo mac-keys"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>4</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>4</kbd></span></li>
-      <li><span>Add notes to the latest picture</span><span class="combo mac-keys"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>A</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>A</kbd></span></li>
+      <li><button type="button" data-run="area">Area or window<span class="combo mac-keys"><kbd>⌘</kbd><kbd>3</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>3</kbd></span></button></li>
+      <li><button type="button" data-run="screen">Whole screen<span class="combo mac-keys"><kbd>⇧</kbd><kbd>⌘</kbd><kbd>3</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>3</kbd></span></button></li>
+      <li><button type="button" data-run="again">Same area again<span class="combo mac-keys"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>3</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>2</kbd></span></button></li>
+      <li><span>Long page</span><span class="combo mac-keys"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>3</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>5</kbd></span></li>
+      <li><span>Start or stop a video</span><span class="combo mac-keys"><kbd>⌘</kbd><kbd>4</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>4</kbd></span></li>
       <li><button type="button" data-run="shelf">Show or hide the shelf<span class="combo mac-keys"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>S</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>S</kbd></span></button></li>
-      <li><span>Copy the newest unused set</span><span class="combo mac-keys"><kbd>⌃</kbd><kbd>⌥</kbd><kbd>C</kbd></span><span class="combo win-keys"><kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Shift</kbd><kbd>C</kbd></span></li>
     </ul>
   </section>
 
   <section class="faq" id="faq" data-scene>
     <h2>Any questions?</h2>
     <div>
-      <details name="faq"><summary>What does Snapario cost?</summary><p>Snapario is free and open source under GPL-3.0. <a href="https://github.com/ugzv/snapario">View the source on GitHub</a>.</p></details>
-      <details name="faq"><summary>Do I have to change how I take screenshots?</summary><p>No. Keep using the Mac’s own keys, the Windows Snipping Tool or CleanShot. New screenshots and copied images land on the shelf by themselves. Change what it collects in Settings → Shelf.</p></details>
-      <details name="faq" class="on-mac"><summary>Can I capture a whole page?</summary><p>Yes. Press ⌃⌥3 and click a window or drag over the page. Then scroll down and press ↩ when it has everything, or turn on “Scroll pages for me” in Settings and Snapario does it for you. Or take a screenshot as always and keep scrolling: the picture grows with the page. It works in any app that scrolls up and down, and a menu that stays in place appears only once.</p></details>
-      <details name="faq"><summary>Does it delete my screenshots?</summary><p>Only the ones on its own shelf. Used ones are deleted a day after you last used them, and forgotten ones move to the <span class="on-mac">Trash</span><span class="on-win">Recycle Bin</span> after a week. Pin a set to keep it, or choose Never in Settings → Shelf → Automatic cleanup. Files in your own folders stay put.</p></details>
-      <details name="faq"><summary>Which download do I need?</summary><p>On Mac, you need Apple silicon (M1 or newer) and macOS 26 or later. The Windows app targets Windows 10 version 2004 or later, including Windows 11. Choose x64 for an Intel or AMD PC, or ARM64 for an Arm PC such as a Snapdragon laptop. Check System type in Settings → System → About. The verified publisher for both Windows installers is Futuristica d.o.o.</p></details>
-      <details name="faq" class="on-mac"><summary>What does macOS ask me to allow?</summary><p>Screen Recording lets Snapario take screenshots and record video. macOS may also ask for access to screenshot and download folders, or permission to read the active browser tab’s address and title. Accessibility is only for scrolling pages for you. Snapario asks for it only if you turn that on.</p></details>
-      <details name="faq"><summary>Does anything leave my computer?</summary><p>Snapario processes captures on your computer. Other apps can read the clipboard, and agents you connect can request shelf items. Snapario may contact websites to download their icons, and asks GitHub once a day for a new version. <a href="/privacy">How privacy works</a>.</p></details>
+      <details name="faq"><summary>What does it cost?</summary><p>Nothing. Snapario is free and <a href="https://github.com/ugzv/snapario">open source</a>.</p></details>
+      <details name="faq"><summary>Do I have to change how I take screenshots?</summary><p>No. What you take with your computer’s own keys, the Snipping Tool or CleanShot lands on the shelf by itself.</p></details>
+      <details name="faq"><summary>Can I capture a whole page?</summary><p>Yes. Press <span class="on-mac">⌃⌥3</span><span class="on-win">Ctrl+Shift+5</span> and click the page. Scroll down, and press <span class="on-mac">↩</span><span class="on-win">Enter</span> when you have it all. Snapario can also scroll for you: turn that on in Settings → Capture.</p></details>
+      <details name="faq"><summary>Does it delete my screenshots?</summary><p>Only the ones on its shelf. Used ones are deleted after a day, and forgotten ones go to the <span class="on-mac">Trash</span><span class="on-win">Recycle Bin</span> after a week. Pin what you want to keep, or choose Never in Settings → Shelf. Files in your own folders stay put.</p></details>
+      <details name="faq"><summary>Does anything leave my computer?</summary><p>Your screenshots stay on it until you share them, or an agent you connected asks for one. Snapario itself goes online for three things: website icons, a daily check for a new version, and a daily count of users without an ID. You can turn off each of them. <a href="/privacy">How privacy works</a>.</p></details>
+      <details name="faq"><summary>Which download do I need?</summary><p>On a Mac, you need Apple silicon (M1 or newer) and macOS 26 or later. On Windows 10 or 11, choose x64 for an Intel or AMD PC, and ARM64 for an Arm PC such as a Snapdragon laptop. Settings → System → About says which one you have.</p></details>
+      <details name="faq" class="on-mac"><summary>What does macOS ask me to allow?</summary><p>Screen Recording, to take screenshots and videos. It may also ask about your Desktop and Downloads, so new files there can join the shelf, and about your browser, so a screenshot knows which page it shows. Accessibility is only for scrolling long pages for you, if you turn that on.</p></details>
+      <details name="faq" class="on-mac"><summary>Do ⌘3 and ⌘4 still work in my browser?</summary><p>Not while Snapario is open. To get them back, choose other keys in Settings → Shortcuts.</p></details>
       <details class="faq-more"><summary>More questions</summary>
-      <details name="faq"><summary>Is it only for developers?</summary><p>No. Anyone can take screenshots, add notes and share them. Projects and coding agents are optional.</p></details>
-      <details name="faq"><summary>How does Snapario know what I’m pointing at?</summary><p>Snapario finds buttons, text and pictures in the frozen screen image on your computer. It works in terminals too.</p></details>
-      <details name="faq"><summary>How does it stay up to date?</summary><p>Snapario looks for a new version once a day and installs it when you lock your computer or quit the app. You can turn that off in Settings → General. Version 0.1.4 and older can’t do this yet, so download Snapario once more if you have one of those.</p></details>
-      <details name="faq"><summary>Does editing change my original?</summary><p>No. Notes, covers and backgrounds go on the copy you share, and a crop becomes a new picture. The original stays as it was, a full-size PNG.</p></details>
-      <details name="faq"><summary>Can I leave out the details under a picture?</summary><p>Yes. Turn off the info strip under Background → Adjust for one picture, or in Settings → Sharing for all new ones. You can also keep the strip and hide only the Snapario logo.</p></details>
-      <details name="faq"><summary>Which AI assistants can read the shelf?</summary><p>Claude Code, Codex and other assistants that support local MCP servers can run <code>Snapario mcp</code> on Mac or <code>snapario-mcp.exe</code> on Windows. You can also use Copy for Agent and paste a screenshot into a chat that accepts images.</p></details>
-      <details name="faq" class="on-mac"><summary>Do ⌘3 and ⌘4 still work in my browser?</summary><p>Not while Snapario has them: they open its capture controls instead of switching tabs. To keep them for your browser, pick other keys in Settings → Shortcuts.</p></details>
+      <details name="faq"><summary>Does editing change my original?</summary><p>No. Your notes and backgrounds go on the copy you share. The original stays as it was.</p></details>
+      <details name="faq"><summary>Can I leave out the caption under a picture?</summary><p>Yes. Turn it off for one picture under Background → Adjust, or for all new ones in Settings → Style. You can also hide only the Snapario logo.</p></details>
+      <details name="faq"><summary>How does it stay up to date?</summary><p>It looks for a new version once a day and installs it when you lock your computer or quit Snapario. You can turn that off in Settings → General. Version 0.1.4 and older can’t do this yet, so download Snapario once more if you have one of those.</p></details>
+      <details name="faq"><summary>Which AI assistants can read the shelf?</summary><p>Claude Code, Codex and others that support local MCP servers. They run <code>Snapario mcp</code> on Mac or <code>snapario-mcp.exe</code> on Windows. You can also right-click a screenshot, choose Copy for Coding Agent and paste it into a chat.</p></details>
       </details>
     </div>
   </section>
@@ -318,7 +309,7 @@
         <a class="btn get" data-build="arm64" href="https://github.com/ugzv/snapario/releases/latest/download/Snapario-win-arm64-Setup.exe"><svg class="ico" aria-hidden="true"><use href="#i-windows"/></svg><span><small>Download for</small> Windows ARM64</span></a>
         <!--email_off--><a class="btn get phone-send" href="mailto:?subject=Snapario&amp;body=Snapario%20takes%20your%20screenshots%20and%20keeps%20them%20on%20a%20small%20shelf%20at%20the%20edge%20of%20your%20screen.%20Free%20for%20Mac%20and%20Windows%3A%0A%0Ahttps%3A%2F%2Fsnapario.com%2F" data-send><svg class="ico"><use href="#i-send"/></svg>Send it to my computer</a><!--/email_off-->
       </div>
-      <p class="note">Mac needs Apple silicon and macOS 26 or later. On Windows, choose x64 for Intel or AMD and ARM64 for Arm PCs. Both installers are signed by Futuristica d.o.o.</p>
+      <p class="note">Mac: Apple silicon, macOS 26 or later. Windows 10 or 11: x64 for Intel or AMD, ARM64 for Arm PCs. Signed by Futuristica d.o.o.</p>
       <p class="note"><a data-release href="/release-notes">Release notes</a> · <a href="https://github.com/ugzv/snapario">View the source</a></p>
     </div>
   </section>
