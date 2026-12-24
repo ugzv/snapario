@@ -186,6 +186,7 @@ internal sealed class StoreFixture : IDisposable
         ShelfStore.SaveAgainDelay = TimeSpan.FromMilliseconds(20);
         ShelfStore.ToastShort = TimeSpan.FromSeconds(1);
         ShelfStore.ToastLong = TimeSpan.FromSeconds(1);
+        ShelfStore.ToastUndo = TimeSpan.FromSeconds(1);
     }
 
     public string Root { get; } = Path.Combine(Path.GetTempPath(), "snapario-store-" + Guid.NewGuid().ToString("N")[..10]);

@@ -67,14 +67,14 @@ sealed class SelectionBar
         if (state.Recording)
             parts.Add(new Words(state.WindowMode ? "Click a window" : "Click or drag an area", "Then press Enter to start", 150));
         else
-            parts.Add(new Choice("Scroll", "scroll", "S", state.ScrollChosen, events.ToggleScrolling, Drawing.Orange));
+            parts.Add(new Choice("Long Page", "scroll", "S", state.ScrollChosen, events.ToggleScrolling, Drawing.Orange));
         // In the place of the two buttons it does not go with, so nothing moves.
         if (state.ScrollChosen)
             parts.Add(new Words(state.WindowMode ? "Click a window" : "Click or drag",
                 LongCapture.StartsItself ? "Then it scrolls" : "Then scroll down", 2 * CellWidth + Gap));
         else if (!state.Recording)
         {
-            parts.Add(new Choice("Multiple", "stack", "Shift+click", false, () => events.Collect(true)));
+            parts.Add(new Choice("Several", "stack", "Shift+click", false, () => events.Collect(true)));
             parts.Add(new Choice("Mark", "mark", "Alt", state.MarksNext, events.ToggleMarking));
         }
         parts.Add(new Separator());
@@ -106,7 +106,8 @@ sealed class SelectionBar
         }, Drawing.Orange));
         parts.Add(new Choice("Undo", "undo", "Backspace", false, undo, Enabled: !none));
         parts.Add(new Choice("Copy", "check", "Ctrl+Enter", false, done, Main: true));
-        parts.Add(new Choice("Cancel", "xmark", "Esc", false, cancel));
+        // The picture goes with it, so it says so.
+        parts.Add(new Choice("Discard", "trash", "Esc", false, cancel));
         return parts;
     }
 

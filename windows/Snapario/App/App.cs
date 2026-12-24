@@ -156,7 +156,7 @@ public partial class App : Application, IXamlMetadataProvider
         };
 
         // Not in the middle of a capture or an edit, nor while changes are not saved.
-        Updater.Start(() => Capture.IsBusy || MarkerEditor.HasOpen || !Store.SaveUnsaved());
+        Updater.Start(() => Capture.IsBusy || MarkerEditor.HasOpen || Store.CanUndo || !Store.SaveUnsaved());
         UsageCount.Start();
     }
 
@@ -239,6 +239,15 @@ public partial class App : Application, IXamlMetadataProvider
         Timeout.HideAfter(ShelfTimeout.AskedFor);
     }
 
+    /// <summary>Clears from the menu. The shelf comes up to say what went, and to undo it.</summary>
+    void Clear(Action those)
+    {
+        those();
+        if (Panel.IsShown) return;
+        ToggleShelf();
+        Timeout.HideAfter(ShelfTimeout.AfterClearing);
+    }
+
     public void ShowShelf()
     {
         Store.Purge();
@@ -271,20 +280,20 @@ public partial class App : Application, IXamlMetadataProvider
     }
 
     /// <summary>
-    /// Puts the newest unused set on the clipboard, so one paste drops all of it. The shelf comes
-    /// up to show what was copied, then leaves on its own.
+    /// Puts the newest set on the clipboard, used or not, so one paste drops all of it. The shelf
+    /// comes up to show what was copied, then leaves on its own.
     /// </summary>
     public void CopyLatestSet()
     {
-        var unused = Store.Sets.Where(s => !s.IsUsed).ToList();
-        if (unused.Count == 0)
+        var sets = Store.Sets;
+        if (sets.Count == 0)
         {
             Beep();
             return;
         }
         // The copy below shortens the shelf's wait. The wait is here for a copy that is held back.
         ShowShelf();
-        Store.Copy(unused[^1].Items);
+        Store.Copy(sets[^1].Items);
     }
 
     /// <summary>True when the shelf holds a fresh set that has not been used yet.</summary>
@@ -309,9 +318,9 @@ public partial class App : Application, IXamlMetadataProvider
         var menu = new NativeMenu()
             .Section("Screenshot")
             .Add("Area or Window", () => Capture.Begin(), keys.ShortcutFor(ShortcutAction.Capture))
-            .Add("Scrolling Page", Capture.BeginLong, keys.ShortcutFor(ShortcutAction.CaptureLong))
             .Add("Whole Screen", Capture.CaptureScreen, keys.ShortcutFor(ShortcutAction.CaptureScreen))
-            .Add("Capture Again", Capture.RepeatLast, keys.ShortcutFor(ShortcutAction.CaptureAgain), Capture.CanRepeat)
+            .Add("Long Page", Capture.BeginLong, keys.ShortcutFor(ShortcutAction.CaptureLong))
+            .Add("Same Area Again", Capture.RepeatLast, keys.ShortcutFor(ShortcutAction.CaptureAgain), Capture.CanRepeat)
             .Section("Video");
         switch (Capture.Phase)
         {
@@ -324,20 +333,19 @@ public partial class App : Application, IXamlMetadataProvider
                     .Add("Cancel", Capture.CancelRecording);
                 break;
             case RecordingPhase.Recording:
-                menu.Add("Stop && Save", () => Capture.ToggleRecording(), keys.ShortcutFor(ShortcutAction.Record))
+                menu.Add("Stop & Save", () => Capture.ToggleRecording(), keys.ShortcutFor(ShortcutAction.Record))
                     .Add("Discard Recording", Capture.CancelRecording);
                 break;
             case RecordingPhase.Saving:
                 menu.Add("Saving…", () => { }, enabled: false);
                 break;
         }
-        menu.Section("Latest")
-            .Add("Add Notes", AnnotateLatest, keys.ShortcutFor(ShortcutAction.AddNotes), Store.Items.Any(i => i.Kind == ShelfItem.Kinds.Image))
-            .Add("Copy Newest Unused Set", CopyLatestSet, keys.ShortcutFor(ShortcutAction.CopyLatest), Store.Sets.Any(s => !s.IsUsed))
-            .Section("Shelf")
+        menu.Section("Shelf")
             .Add(Panel.IsShown ? "Hide Shelf" : "Show Shelf", ToggleShelf, keys.ShortcutFor(ShortcutAction.ToggleShelf))
-            .Add("Clear Used Items", Store.ClearUsed, enabled: used.Count > 0)
-            .Add(Store.Items.Any(i => i.Pinned == true) ? "Clear Shelf Including Pinned Sets" : "Clear Shelf", Store.ClearAll,
+            .Add("Edit Latest", AnnotateLatest, keys.ShortcutFor(ShortcutAction.AddNotes), Store.Items.Any(i => i.Kind == ShelfItem.Kinds.Image))
+            .Add("Copy Latest", CopyLatestSet, keys.ShortcutFor(ShortcutAction.CopyLatest), Store.Items.Count > 0)
+            .Add("Clear Used", () => Clear(Store.ClearUsed), enabled: used.Count > 0)
+            .Add(Store.Items.Any(i => i.Pinned == true) ? "Clear Shelf, Pinned Too" : "Clear Shelf", () => Clear(Store.ClearAll),
                 enabled: Store.Items.Count > 0)
             .Line()
             .Add("Settings…", ShowSettings)
@@ -359,6 +367,8 @@ public partial class App : Application, IXamlMetadataProvider
         catch (Exception) { }
         // The file is only whole once the recording has been stopped and saved.
         await Capture.FinishRecording();
+        // What can still be brought back goes for good now, or it would be back at the next start.
+        Store.EndUndo();
         await Store.Idle();
         if (!Store.SaveUnsaved() && !QuitsUnsaved())
         {
@@ -378,7 +388,7 @@ public partial class App : Application, IXamlMetadataProvider
         const uint yesNo = 0x4, warning = 0x30, secondButton = 0x100, toFront = 0x10000;
         const int yes = 6;
         return MessageBoxW(IntPtr.Zero,
-            "Snapario can’t write to your disk. If you quit now, new captures, notes and hidden areas may be lost.\n\nTo keep them, choose No, free up some space and quit again.\n\nQuit anyway?",
+            "Your disk may be full. Quit now and you could lose new screenshots, notes and what you’ve hidden. Free up some space first.\n\nQuit anyway?",
             "Your latest changes aren’t saved", yesNo | warning | secondButton | toFront) == yes;
     }
 

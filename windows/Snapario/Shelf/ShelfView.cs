@@ -61,6 +61,8 @@ sealed class ShelfView
         Ui.Dark = IsDark();
         reflection = Glass.Reflection(root);
         HotKeys.Shared.Changed += Invalidate;
+        // The picture marked as copied may no longer be the one on the clipboard.
+        Platform.MessageWindow.Shared.ClipboardChanged += Invalidate;
         projectBar.Chose = name =>
         {
             project = name;
@@ -234,8 +236,8 @@ sealed class ShelfView
         }
         if (store.Selected.Count == 0) Slot(selectionSlot, "", () => new Grid());
         else Selection(store.Selection);
-        Slot(toastSlot, store.Toast is null ? "" : "toast " + store.Toast, () => Toast(store.Toast!));
-        Slot(footerSlot, clearable ? $"clear {layout.Small}" : $"gap {shown.Count == 0}", () => clearable ? ClearBar() : new Grid { Height = shown.Count == 0 ? 0 : ShelfLayout.Inset });
+        Slot(toastSlot, store.Toast is null ? "" : $"toast {store.CanUndo} {store.Toast}", () => Toast(store.Toast!));
+        Slot(footerSlot, clearable ? "clear" : $"gap {shown.Count == 0}", () => clearable ? ClearBar() : new Grid { Height = shown.Count == 0 ? 0 : ShelfLayout.Inset });
         foreach (var row in rows.Values) row.RefreshCells();
     }
 
@@ -353,7 +355,7 @@ sealed class ShelfView
 
     Grid TaskBar(List<ShelfItem> related)
     {
-        var review = Chrome.Pill(Ui.Labelled(ShelfGlyphs.Stack, $"Review {related.Count} related captures"), () =>
+        var review = Chrome.Pill(Ui.Labelled(ShelfGlyphs.Stack, $"Select {related.Count} that go together"), () =>
         {
             // Inspect the exact images before grouping or dragging them.
             store.Selected = related.Select(i => i.Id).ToList();
@@ -372,7 +374,7 @@ sealed class ShelfView
             Updater.OpenNotes();
             Invalidate();
         });
-        ToolTipService.SetToolTip(open, $"Snapario was updated to {version}. Open the release notes.");
+        ToolTipService.SetToolTip(open, "Snapario was updated. See what changed.");
         return Offer(open, () =>
         {
             Updater.DismissNews();
@@ -393,7 +395,7 @@ sealed class ShelfView
             Answer();
             Settings.SettingsWindow.ShowPrivacy();
         });
-        ToolTipService.SetToolTip(open, "Without an ID, and nothing about your captures. See or turn it off in Settings › Privacy.");
+        ToolTipService.SetToolTip(open, "Without an ID, and nothing about you or your screenshots. Turn it off in Settings → Privacy.");
         return Offer(open, Answer);
     }
 
@@ -411,26 +413,34 @@ sealed class ShelfView
         return bar;
     }
 
-    /// <summary>Called by the store: what the toast says.</summary>
-    static TextBlock Toast(string text) => new()
+    /// <summary>What the shelf has to say, with Undo beside it after a removal.</summary>
+    Grid Toast(string text)
     {
-        Text = text,
-        FontSize = 13,
-        FontWeight = FontWeights.Medium,
-        Foreground = Ui.Ink(0.55),
-        TextWrapping = TextWrapping.Wrap,
-        Padding = new Thickness(ShelfLayout.Inset * 2, 8, ShelfLayout.Inset * 2, 0),
-    };
+        var bar = new Grid { Padding = new Thickness(ShelfLayout.Inset * 2, 8, store.CanUndo ? ShelfLayout.Inset : ShelfLayout.Inset * 2, 0), ColumnSpacing = 8 };
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        bar.Children.Add(new TextBlock
+        {
+            Text = text, FontSize = 13, FontWeight = FontWeights.Medium, Foreground = Ui.Ink(0.55),
+            TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center,
+        });
+        if (!store.CanUndo) return bar;
+        var undo = Chrome.Pill("Undo", store.TakeBack);
+        AutomationProperties.SetAutomationId(undo, "undo");
+        Grid.SetColumn(undo, 1);
+        bar.Children.Add(undo);
+        return bar;
+    }
 
     /// <summary>Clears what was used, so the list does not fill up with it. Shown once a used set is no longer fresh.</summary>
     Grid ClearBar()
     {
         var bar = new Grid { Height = Chrome.PillHeight + 2 * ShelfLayout.Inset, Padding = new Thickness(ShelfLayout.Inset, 0, ShelfLayout.Inset, 0), Background = Ui.Black(0.001) };
-        var button = Chrome.Pill(Ui.Labelled(ShelfGlyphs.Clear, layout.Small ? "Clear" : "Clear Used"), store.ClearUsed);
+        var button = Chrome.Pill(Ui.Labelled(ShelfGlyphs.Clear, "Clear Used"), store.ClearUsed);
         AutomationProperties.SetName(button, "Clear Used");
         button.HorizontalAlignment = HorizontalAlignment.Right;
         button.VerticalAlignment = VerticalAlignment.Center;
-        ToolTipService.SetToolTip(button, "Clear used items. Pinned sets stay.");
+        ToolTipService.SetToolTip(button, "Clears the ones with a tick. Pinned ones stay.");
         bar.Children.Add(button);
         bar.PointerPressed += (_, e) => BeginMove(e, bar);
         return bar;
@@ -451,7 +461,7 @@ sealed class ShelfView
         {
             var thumb = new SelectionThumbnail(item);
             var remove = Ui.Plain(thumb, () => store.ToggleSelection(item.Id));
-            ToolTipService.SetToolTip(remove, "Remove from selection");
+            ToolTipService.SetToolTip(remove, "Leave out");
             strip.Children.Add(remove);
         }
         var scrolling = new ScrollViewer
@@ -463,14 +473,9 @@ sealed class ShelfView
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
         };
         var deselect = RoundButton("Deselect All", ShelfGlyphs.Close, () => store.Selected = []);
-        var tools = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
-        if (PictureBoard.Available(picked))
-        {
-            tools.Children.Add(RoundButton("Choose a background for all selected pictures", ShelfGlyphs.Pictures, () => ItemMenu.OpenLooks?.Invoke(picked, store)));
-            tools.Children.Add(RoundButton(picked.Count == 2 ? "Compare or combine pictures" : "Combine pictures", ShelfGlyphs.Compare,
-                () => PictureBoardView.Open(picked, store, compare: picked.Count == 2)));
-        }
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        if (PictureBoard.Available(picked))
+            buttons.Children.Add(Chrome.Pill("Combine", () => PictureBoardView.Open(picked, store, compare: false)));
         if (picked.Count > 1 && picked.All(p => p.Source.IsCapture()))
             buttons.Children.Add(Chrome.Pill("Group", () => store.Group(picked, together: true)));
         buttons.Children.Add(Chrome.Pill(picked.Count > 1 ? $"Copy {picked.Count}" : "Copy", () => store.Copy(picked), lit: () => true));
@@ -495,10 +500,10 @@ sealed class ShelfView
             buttons.HorizontalAlignment = HorizontalAlignment.Right;
             var stack = new StackPanel { Spacing = 6, Padding = pad };
             stack.Children.Add(Line((deselect, auto), (scrolling, rest)));
-            stack.Children.Add(Line((tools, auto), (new Grid(), rest), (buttons, auto)));
+            stack.Children.Add(buttons);
             return stack;
         }
-        var bar = Line((deselect, auto), (scrolling, rest), (tools, auto), (buttons, auto));
+        var bar = Line((deselect, auto), (scrolling, rest), (buttons, auto));
         bar.Padding = pad;
         return bar;
     }

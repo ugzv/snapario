@@ -30,7 +30,7 @@ sealed class DefaultStyleEditor : Grid
         var thumbnail = sample.Scaled(0.3);
         looks = new LookTiles(() => draft, Update, () => thumbnail);
         controls = new StyleControls(() => draft, Update, isDefault: true);
-        save = Chrome.Primary("Set Default", () =>
+        save = Chrome.Primary("Use for New Ones", () =>
         {
             library.SetDefault(draft, slot);
             if (library.Error is null) close();
@@ -102,7 +102,7 @@ sealed class DefaultStyleEditor : Grid
         controls.Update();
         save.IsEnabled = false;
         var mine = ++version;
-        help.Text = "How new captures of this kind will look.";
+        help.Text = "How new ones will look.";
         // A slider can move many times before the last preview has finished.
         await Task.Delay(65);
         if (mine != version) return;
@@ -117,7 +117,7 @@ sealed class DefaultStyleEditor : Grid
         save.IsEnabled = picture is not null;
         if (picture is null) help.Text = "Check the canvas size and any imported images.";
         else if (frame.Background == CaptureFrame.Backgrounds.Desktop && options.Wallpaper is null)
-            help.Text = "Wallpaper unavailable. Showing Adaptive instead.";
+            help.Text = "Wallpaper unavailable. Showing Auto instead.";
     }
 
     // The Mac's sample, drawn here so a preview never needs someone's own screenshot.

@@ -30,19 +30,21 @@ static class SetupView
         // Room at the top for the close button, which sits over the welcome.
         var body = new StackPanel { Padding = new Thickness(28, 40, 28, 12), Background = Glow() };
         body.Children.Add(Welcome());
-        var keys = new Section("Shortcuts");
+        var keys = new Section();
         keys.Add(new ShortcutRow(ShortcutAction.Capture, "Take a screenshot", ShelfGlyphs.Camera).Root);
         keys.Add(new ShortcutRow(ShortcutAction.Record, "Record a video", ShelfGlyphs.Video).Root);
-        keys.Add(new ShortcutRow(ShortcutAction.ToggleShelf, "Show the shelf", ShelfGlyphs.Library).Root);
-        keys.AddNote("Click a shortcut to change it. Find more in Settings.");
+        var note = keys.AddNote("");
+        void Say() => note.Text = new[] { ShortcutAction.Capture, ShortcutAction.Record }.Any(a => HotKeys.Shared.ShortcutFor(a)?.SwitchesTabs == true)
+            ? "These keys won’t switch browser tabs any more. Click them to choose others." : "Click keys to change them.";
+        Say();
+        Form.WhileShown(keys.Root, () => HotKeys.Shared.Changed += Say, () => HotKeys.Shared.Changed -= Say);
         body.Children.Add(keys.Root);
 
         var startup = new Section();
         startup.Add(SettingsPages.AutoScrollRow());
         startup.Add(SettingsPages.LoginRow());
-        startup.AddNote("Snapario also adds Windows screenshots, copied images and downloads to your shelf. " +
-            "Choose what to include in Settings › Shelf.");
-        startup.AddNote("Snapario counts how many PCs it runs on, without an ID. To leave yours out, go to Settings › Privacy.");
+        startup.AddNote("New screenshots, downloads and images you copy join the shelf. Choose what does in Settings → Shelf.");
+        startup.AddNote("Snapario counts the PCs it runs on, without an ID. You can turn that off in Settings → Privacy.");
         body.Children.Add(startup.Root);
         root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
 
@@ -87,7 +89,7 @@ static class SetupView
         AutomationProperties.SetHeadingLevel(title, AutomationHeadingLevel.Level1);
         head.Children.Add(title);
         // Windows 11 puts a new tray icon out of sight under ^, so say where to look.
-        var about = Form.Secondary("Drag screenshots from your shelf into any app.\n" +
+        var about = Form.Secondary("Your screenshots wait on a shelf, ready to drop anywhere.\n" +
             "Snapario lives by the clock. Not there? Click ^ and drag its icon out.", 14);
         about.TextAlignment = TextAlignment.Center;
         head.Children.Add(about);

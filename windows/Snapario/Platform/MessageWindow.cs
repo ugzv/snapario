@@ -38,6 +38,7 @@ sealed class MessageWindow : IDisposable
         // A message-only window gets no broadcasts, so this one is an ordinary window that never shows.
         Handle = CreateWindowEx(WS_EX_TOOLWINDOW_U, wc.lpszClassName, null, 0, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, instance, IntPtr.Zero);
         WTSRegisterSessionNotification(Handle, 0);
+        AddClipboardFormatListener(Handle);
     }
 
     IntPtr Receive(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)

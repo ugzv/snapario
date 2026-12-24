@@ -28,7 +28,7 @@ static class SettingsWindow
     /// <summary>The window to put a file picker over.</summary>
     internal static IntPtr Handle => (settings ?? setup)?.Handle() ?? IntPtr.Zero;
 
-    enum Tab { General, Capture, Shelf, Sharing, Privacy, Shortcuts, Advanced }
+    enum Tab { General, Capture, Shelf, Style, Privacy, Shortcuts, Developers }
 
     /// <summary>Opens the settings, or brings them forward when they are open.</summary>
     public static void Show()
@@ -196,8 +196,8 @@ static class SettingsWindow
         NavigationViewItem? first = null;
         foreach (var tab in Enum.GetValues<Tab>())
         {
-            // Advanced is for what only some people need, so it stands apart.
-            if (tab == Tab.Advanced) nav.MenuItems.Add(new NavigationViewItemSeparator());
+            // What only developers need stands apart.
+            if (tab == Tab.Developers) nav.MenuItems.Add(new NavigationViewItemSeparator());
             var item = new NavigationViewItem { Content = tab.ToString(), Tag = tab, CornerRadius = new CornerRadius(10), Icon = new FontIcon { Glyph = Glyph(tab), FontSize = 17 } };
             AutomationProperties.SetAutomationId(item, "settings" + tab);
             nav.MenuItems.Add(item);
@@ -222,10 +222,10 @@ static class SettingsWindow
         Tab.General => SettingsPages.General(),
         Tab.Capture => SettingsPages.Capture(),
         Tab.Shelf => SettingsPages.Shelf(),
-        Tab.Sharing => SettingsPages.Sharing(),
+        Tab.Style => SettingsPages.Style(),
         Tab.Privacy => SettingsPages.Privacy(),
         Tab.Shortcuts => ShortcutsPage.Build(),
-        _ => SettingsPages.Advanced(),
+        _ => SettingsPages.Developers(),
     };
 
     /// <summary>Give the preview the whole window. The draft stays here until saved or cancelled.</summary>
@@ -236,7 +236,7 @@ static class SettingsWindow
         nav.Content = new DefaultStyleEditor(slot, () =>
         {
             nav.IsPaneVisible = true;
-            nav.Content = SettingsPages.Sharing();
+            nav.Content = SettingsPages.Style();
         });
     }
 
@@ -245,7 +245,7 @@ static class SettingsWindow
         Tab.General => "",
         Tab.Capture => "",
         Tab.Shelf => "",
-        Tab.Sharing => "",
+        Tab.Style => "",
         Tab.Privacy => "",
         Tab.Shortcuts => "",
         _ => "",

@@ -11,6 +11,8 @@ namespace Snapario;
 static class Setting
 {
     public const string Clipboard = "importClipboardImages";
+    /// <summary>Set once a picture, or a whole group, was dragged out: the tip that says it can be is done.</summary>
+    public const string DraggedOne = "draggedOne", DraggedSet = "draggedSet";
     public const string Downloads = "importDownloads";
     public const string Screenshots = "importScreenshots";
     public const string ScreenshotFolder = "screenshotFolder";

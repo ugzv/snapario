@@ -95,7 +95,6 @@ sealed class ShortcutRow
                 : "Windows takes these keys for its own screenshots.";
         if (shortcut?.IsPrintScreenAlone == true && Setting.Has(Setting.TookPrintScreen))
             return "The Snipping Tool is still on Win+Shift+S.";
-        if (shortcut?.SwitchesTabs == true) return "While Snapario has it, it won’t switch browser tabs.";
         return null;
     }
 

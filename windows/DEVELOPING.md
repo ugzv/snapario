@@ -89,7 +89,7 @@ differs from the Mac:
   page. Off the page, scrolling waits and says so. A page of an app run as administrator does not take the turns,
   and the strip says it has to be scrolled by hand.
 - Enter and Escape are system hotkeys only while the strip is up.
-- Scrolling by itself is off until **Scroll pages for me** is turned on. Nothing about it shows
+- Scrolling by itself is off until **Scroll long pages for me** is turned on. Nothing about it shows
   before that but the switch in Settings and the welcome, and a **Scroll for me** button in the
   strip after three screens scrolled by hand, three times at most.
 - A hard flick is not slowed down, as it is on the Mac. The page says which way to scroll back.

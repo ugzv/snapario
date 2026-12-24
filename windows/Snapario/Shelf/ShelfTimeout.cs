@@ -12,6 +12,8 @@ sealed class ShelfTimeout
 {
     /// <summary>How long the shelf stays after something was dropped or copied out of it, so it can be grabbed again for a second drop.</summary>
     public static readonly TimeSpan AfterUse = TimeSpan.FromSeconds(6);
+    /// <summary>Long enough to undo.</summary>
+    public static readonly TimeSpan AfterClearing = TimeSpan.FromSeconds(10);
     /// <summary>The same for a shelf the person opened: they wanted it there, so it gets much longer.</summary>
     public static readonly TimeSpan AskedFor = TimeSpan.FromSeconds(300);
     /// <summary>How long a shelf that opened by itself stays while nothing on it gets used.</summary>

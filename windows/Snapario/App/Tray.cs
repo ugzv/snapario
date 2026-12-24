@@ -20,7 +20,7 @@ sealed class Tray : IDisposable
 
         icon = new TaskbarIcon
         {
-            ToolTipText = "Snapario",
+            ToolTipText = "Snapario. Click for the shelf, right-click for more.",
             Icon = new System.Drawing.Icon(Path.Combine(AppContext.BaseDirectory, "Assets", "Snapario.ico")),
             ContextMenuMode = ContextMenuMode.PopupMenu,
             ContextFlyout = menu,

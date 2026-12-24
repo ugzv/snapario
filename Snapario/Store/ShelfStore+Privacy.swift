@@ -51,7 +51,7 @@ extension ShelfStore {
         Task {
             let found = await Self.find(level, in: item.url, priority: thenHide ? .userInitiated : .utility)
             guard let found, let current = self.item(id) else {
-                if thenHide { show(toast: "Couldn’t find private details. Hide them yourself with Edit.") }
+                if thenHide { show(toast: "Couldn’t check the picture. Hide private details yourself in Edit.") }
                 return
             }
             let areas = (current.hidden ?? []).searchedAgain(for: level, finding: found)

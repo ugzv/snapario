@@ -121,6 +121,21 @@ public sealed partial class ShelfStore
         private set { toast = value; Touch(); }
     }
 
+    /// <summary>What was just taken off by hand and the places it had, for as long as that can be undone.</summary>
+    (int Place, ShelfItem Item)[] removed = [];
+    /// <summary>True while the message on the shelf tells of a removal that can be taken back.</summary>
+    public bool CanUndo => removed.Length != 0;
+
+    /// <summary>
+    /// The picture whose background was just changed on the shelf, as it will be sent. The shelf
+    /// shows it so while it is pointed at.
+    /// </summary>
+    public (Guid Id, string File)? Restyled { get; private set; }
+    Guid? restyling;
+
+    /// <summary>The pointer moved on, so the picture shows bare again.</summary>
+    public void EndRestyling() => (Restyled, restyling) = (null, null);
+
     /// <summary>Something to tell the user once the shelf is up.</summary>
     public string? StartupNotice { get; }
 
@@ -368,22 +383,23 @@ public sealed partial class ShelfStore
     {
         if (ids.Count == 0 || Item(ids[0]) is not ShelfItem item) return;
         var frame = (item.Frame ?? new CaptureFrame()).Next;
-        if (ApplyStyle(frame, ids)) Show($"{BackgroundTitle(frame.Background)} background.");
+        if (ids.Count == 1) restyling = ids[0];
+        if (ApplyStyle(frame, ids) && ids.Count > 1) Show($"{BackgroundTitle(frame.Background)} background.");
     }
 
     /// <summary>What a background is called to the person.</summary>
     public static string BackgroundTitle(CaptureFrame.Backgrounds background) => background switch
     {
-        CaptureFrame.Backgrounds.Clean => "Clean",
-        CaptureFrame.Backgrounds.Adaptive => "Adaptive",
+        CaptureFrame.Backgrounds.Clean => "None",
+        CaptureFrame.Backgrounds.Adaptive => "Auto",
         CaptureFrame.Backgrounds.Studio => "Studio",
         CaptureFrame.Backgrounds.Ember => "Ember",
         CaptureFrame.Backgrounds.Tide => "Tide",
         CaptureFrame.Backgrounds.Summit => "Summit",
-        CaptureFrame.Backgrounds.Desktop => "Desktop",
+        CaptureFrame.Backgrounds.Desktop => "Wallpaper",
         CaptureFrame.Backgrounds.Transparent => "Transparent",
-        CaptureFrame.Backgrounds.Solid => "Solid",
-        _ => "Custom",
+        CaptureFrame.Backgrounds.Solid => "Color",
+        _ => "Imported",
     };
 
     /// <summary>Saves the notes and hidden areas on a picture. Returns false when nothing changed.</summary>
@@ -459,7 +475,14 @@ public sealed partial class ShelfStore
     public void Remove(IEnumerable<Guid> ids, bool forGood = false)
     {
         var wanted = ids.ToHashSet();
-        foreach (var item in items.Where(i => wanted.Contains(i.Id)).ToArray())
+        LetGo(items.Where(i => wanted.Contains(i.Id)).ToArray(), forGood);
+        TakeOff(wanted);
+        Save();
+    }
+
+    void LetGo(IEnumerable<ShelfItem> gone, bool forGood)
+    {
+        foreach (var item in gone)
         {
             if (forGood) DeleteOwnedFile(item);
             else if (item.OwnsFile) platform.Trash.MoveToTrash(item.Url);
@@ -467,14 +490,83 @@ public sealed partial class ShelfStore
             awaitingFolder.Remove(item.Id);
             DeleteFolder(disk.FramesFor(item.Id));
         }
+    }
+
+    void TakeOff(HashSet<Guid> wanted)
+    {
         selected = selected.Where(s => !wanted.Contains(s)).ToList();
         items = items.Where(i => !wanted.Contains(i.Id)).ToArray();
+    }
+
+    /// <summary>
+    /// Takes items off the shelf by hand, with a way back. A file is hard to fetch out of the
+    /// Recycle Bin, so files stay where they are until the offer ends. Until then the saved list
+    /// keeps the items too (see <see cref="Write"/>), so after a crash they are simply back.
+    /// </summary>
+    public void Clear(IEnumerable<Guid> ids)
+    {
+        var wanted = ids.ToHashSet();
+        var gone = items.Select((item, place) => (place, item)).Where(i => wanted.Contains(i.item.Id)).ToArray();
+        if (gone.Length == 0) return;
+        EndUndo();
+        removed = gone;
+        TakeOff(wanted);
+        // Files in your own folders stay there, so not all of them go to the Recycle Bin.
+        Show((gone.All(g => g.item.OwnsFile), gone.Length) switch
+        {
+            (true, 1) => "Moved to the Recycle Bin.",
+            (true, var many) => $"{many} moved to the Recycle Bin.",
+            (false, 1) => "Removed from the shelf.",
+            (false, var many) => $"{many} removed from the shelf.",
+        }, undo: true);
         Save();
     }
 
-    public void ClearUsed() => Remove(items.Where(i => i.UsedAt is not null && i.Pinned != true).Select(i => i.Id).ToList());
+    /// <summary>Puts what was just removed back in its old place.</summary>
+    public void TakeBack()
+    {
+        if (!CanUndo) return;
+        var back = removed.Select(r => r.Item.Id).ToArray();
+        items = WithRemoved();
+        removed = [];
+        Toast = null;
+        Save();
+        PrepareCurrentExports();
+        foreach (var id in back)
+        {
+            // What was cut off by the removal is taken up again.
+            if (Item(id) is not ShelfItem item) continue;
+            Release(id, copy: false);
+            MakeFrames(item);
+            if (awaitingFolder.ContainsKey(id)) RefreshExport(id);
+        }
+    }
 
-    public void ClearAll() => Remove(items.Select(i => i.Id).ToList());
+    /// <summary>
+    /// The removal stands: its files go to the Recycle Bin. Call before quitting. The list is saved
+    /// last, since a listed item whose file is gone is dropped at the next start, while a picture
+    /// that is on no list would stay on the disk for ever.
+    /// </summary>
+    public void EndUndo()
+    {
+        if (!CanUndo) return;
+        LetGo(removed.Select(r => r.Item), forGood: false);
+        removed = [];
+        Save();
+    }
+
+    /// <summary>The list with what was just removed in its old places. One whose file is gone, or is on the shelf again, is left out.</summary>
+    ShelfItem[] WithRemoved()
+    {
+        var all = items.ToList();
+        foreach (var (place, item) in removed)
+            if (File.Exists(item.Url) && !all.Any(i => PathText.Same(i.Url, item.Url))) all.Insert(Math.Min(place, all.Count), item);
+        return [.. all];
+    }
+
+    public void ClearUsed() => Clear(items.Where(i => i.UsedAt is not null && i.Pinned != true).Select(i => i.Id));
+
+    public void ClearAll() => Clear(items.Select(i => i.Id));
 
     /// <summary>
     /// Drops items past their lifetime and items whose file is gone. A capture that was never
@@ -506,21 +598,31 @@ public sealed partial class ShelfStore
     }
 
     /// <summary>Shows a message on the shelf for a few seconds.</summary>
-    public void Show(string toast)
+    public void Show(string toast) => Show(toast, undo: false);
+
+    int lastToast;
+
+    void Show(string toast, bool undo)
     {
+        // Undo stands beside the message about the removal, so another message ends the offer.
+        if (!undo) EndUndo();
         Toast = toast;
         platform.Toasts.Show(toast);
+        var turn = ++lastToast;
         _ = Task.Run(async () =>
         {
-            // Leave time to read messages that wrap on a narrow shelf.
-            await Task.Delay(SwiftSupport.Count(toast) > 40 ? ToastLong : ToastShort).ConfigureAwait(false);
+            // Leave time to read messages that wrap on a narrow shelf, and to think again.
+            await Task.Delay(undo ? ToastUndo : SwiftSupport.Count(toast) > 40 ? ToastLong : ToastShort).ConfigureAwait(false);
             await ui.Switch();
-            if (this.toast == toast) Toast = null;
+            if (turn != lastToast) return;
+            EndUndo();
+            Toast = null;
         });
     }
 
     internal static TimeSpan ToastShort { get; set; } = TimeSpan.FromSeconds(2.5);
     internal static TimeSpan ToastLong { get; set; } = TimeSpan.FromSeconds(5);
+    internal static TimeSpan ToastUndo { get; set; } = TimeSpan.FromSeconds(8);
 
     // MARK: Saving
 
@@ -563,7 +665,7 @@ public sealed partial class ShelfStore
     {
         var saved = list switch
         {
-            SavedList.Items => disk.Save(items),
+            SavedList.Items => disk.Save(CanUndo ? WithRemoved() : items),
             SavedList.Rules => disk.Save(rules),
             _ => disk.Save(sites),
         };

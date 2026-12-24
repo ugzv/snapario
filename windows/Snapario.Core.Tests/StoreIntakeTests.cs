@@ -135,7 +135,7 @@ public class StoreIntakeTests
         var item = store.Item(id)!.Value;
         Assert.Equal((ShelfItem.Kinds.Video, 4.5, 1280, 720), (item.Kind, item.Duration, item.PixelWidth, item.PixelHeight));
         Assert.Equal(new[] { file }, f.Board.Files);
-        Assert.Equal("Recording saved and copied.", store.Toast);
+        Assert.Equal("Video saved and copied.", store.Toast);
 
         store.SetRule(PrivacyLevel.Details, on: true, new HideRule.Sources.App("contoso.exe"), "Contoso");
         f.Board.Clear();
@@ -143,12 +143,12 @@ public class StoreIntakeTests
         File.WriteAllText(second, "video");
         store.AddRecording(new ShelfRecording(second, new Size(640, 360), 2, new ShelfWindow("Contoso", "contoso.exe", null)));
         Assert.Empty(f.Board.Files);
-        Assert.Equal("Recording saved. A privacy rule blocked automatic copying.", store.Toast);
+        Assert.Equal("Video saved, not copied. You always hide private details there.", store.Toast);
         // Nothing is searched in a video.
         await store.Idle();
         Assert.All(store.Items, i => Assert.Equal(PrivacyLevel.None, i.Searched));
         store.ReportLostRecording();
-        Assert.Equal("Couldn’t save the recording.", store.Toast);
+        Assert.Equal("Couldn’t save the video.", store.Toast);
     });
 
     [Fact]

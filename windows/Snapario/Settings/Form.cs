@@ -200,9 +200,9 @@ sealed class RowView
         help.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    public void SetFolder(string path, string? label)
+    public void SetFolder(string path)
     {
-        var name = label ?? Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
+        var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
         SetHelp(string.IsNullOrEmpty(name) ? path : name);
         help.TextWrapping = TextWrapping.NoWrap;
         help.TextTrimming = TextTrimming.CharacterEllipsis;
