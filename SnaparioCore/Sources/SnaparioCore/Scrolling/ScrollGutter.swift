@@ -2,6 +2,8 @@
 /// page ending beside it. The thumb goes up and down in it by itself, so no frame shows all of the
 /// strip bare. In a long picture it is, from top to bottom.
 struct ScrollGutter {
+    /// How wide a window's own edge may be, which runs along its title bar too.
+    private static let edge = 2
     /// The columns looked at, and the bare color of each, nil once the page was seen there.
     let columns: Range<Int>
     /// Rows at the top and at the bottom where the strip may be round, with its surroundings to see.
@@ -49,6 +51,7 @@ struct ScrollGutter {
 
     /// Looks at the next frame, in which the page moved up by `shift`.
     mutating func take(_ frame: ScrollFrame, shift: Int) {
+        var seen = [Int](repeating: 0, count: frame.height)
         for (i, x) in columns.enumerated() {
             guard let color = bare[i] else { continue }
             fixed[i].removeAll { $0.contains { !Self.same(frame.pixels[$0 * frame.width + x], first.pixels[$0 * frame.width + x]) } }
@@ -59,7 +62,8 @@ struct ScrollGutter {
                 let pixel = frame.pixels[y * frame.width + x]
                 if Self.same(pixel, color) {
                     clear += 1
-                    wasBare[y] = true
+                    seen[y] += 1
+                    if seen[y] > Self.edge { wasBare[y] = true }
                 } else if next == fixed[i].count || !fixed[i][next].contains(y) {
                     (from, to, count) = (min(from, y), y + 1, count + 1)
                 }

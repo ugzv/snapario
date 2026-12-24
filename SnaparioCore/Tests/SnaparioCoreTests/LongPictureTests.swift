@@ -27,8 +27,9 @@ private struct Window {
     }
 
     /// The window drawn `height` high, with the page scrolled by `offset`.
-    /// `drawer` is how far a panel of its own has slid in over the page from the right.
-    func draw(_ height: Int = Self.size.height, at offset: Int, moving: Bool = false, late: Bool = false, lit: Int? = nil, drawer: Int = 0) -> CGImage {
+    /// `drawer` is how far a panel of its own has slid in over the page from the right, and `over`
+    /// draws what else lies on top.
+    func draw(_ height: Int = Self.size.height, at offset: Int, moving: Bool = false, late: Bool = false, lit: Int? = nil, drawer: Int = 0, over: (((CGFloat, CGRect) -> Void) -> Void)? = nil) -> CGImage {
         let canvas = context(height), width = CGFloat(Self.size.width)
         func fill(_ gray: CGFloat, _ rect: CGRect) { canvas.setFillColor(gray: gray, alpha: 1); canvas.fill(rect) }
         fill(1, CGRect(x: 0, y: 0, width: width, height: CGFloat(height)))
@@ -75,6 +76,7 @@ private struct Window {
             fill(0.7, CGRect(x: left, y: 130, width: width, height: 220))
             for item in 0..<3 { fill(0.2, CGRect(x: left + 14, y: CGFloat(150 + item * 64), width: 60, height: 40)) }
         }
+        over?(fill)
         return canvas.makeImage()!
     }
 
@@ -163,6 +165,42 @@ private func rowsApart(_ image: CGImage?, _ other: CGImage) -> [Int] {
         var gutter = ScrollGutter(frame(0), scale: 1)
         for i in 1..<thumb.count { gutter.take(frame(i), shift: 60) }
         #expect((628..<637).allSatisfy { gutter.color($0, at: 300) != nil && gutter.color($0, at: 477) != nil })
+    }
+
+    /// A browser lets a box that sticks waver by a pixel while the page moves. It was taken for a part of
+    /// the page, and pieces of it were left all the way down.
+    @Test func knowsABoxThatWavers() {
+        func draw(_ height: Int, _ offset: Int, _ sway: Int) -> CGImage {
+            Window(header: 56).draw(height, at: offset) { fill in
+                fill(1, CGRect(x: 470, y: 56, width: 170, height: height))
+                fill(0.93, CGRect(x: 480, y: 76 + sway, width: 140, height: 110))
+                for line in 0..<4 { fill(0.1, CGRect(x: 494, y: 90 + sway + line * 24, width: 60 + line * 9, height: 10)) }
+            }
+        }
+        func frame(_ offset: Int, _ sway: Int) -> ScrollFrame { ScrollFrame(draw(480, offset, sway), space: Window.space)! }
+        let picture = LongPicture(first: frame(0, 0), scale: 1, space: Window.space)!
+        var offset = 0
+        for i in 1...40 {
+            offset += 11 + i * 17 % 40
+            _ = picture.add(frame(offset, i * 7 % 3 == 0 ? 1 : 0), at: Double(i) / 30)
+        }
+        _ = picture.add(frame(offset, 0), at: 3)
+        #expect(rowsApart(picture.picture(), draw(480 + offset, 0, 0)) == [])
+    }
+
+    /// A thin edge all the way down a window, past its title bar too, was taken for the bare strip, and
+    /// the end of the title bar was painted over.
+    @Test func keepsTheTitleBarAboveTheScrollBar() {
+        func draw(_ height: Int, _ offset: Int) -> CGImage {
+            Window(header: 56, gutter: true).draw(height, at: offset) { fill in
+                fill(0.89, CGRect(x: 0, y: 0, width: 640, height: 30))
+                fill(0.05, CGRect(x: 618, y: 10, width: 11, height: 11))
+                fill(0.38, CGRect(x: 639, y: 0, width: 1, height: height))
+            }
+        }
+        let picture = LongPicture(first: ScrollFrame(draw(480, 0), space: Window.space)!, scale: 1, space: Window.space)!
+        for i in 1...20 { _ = picture.add(ScrollFrame(draw(480, i * 60), space: Window.space)!, at: Double(i) / 30) }
+        #expect(rowsApart(picture.picture(), draw(480 + 1200, 0)).filter { $0 < 30 } == [])
     }
 
     @Test func leavesNoTraceOfTheScrollBar() {

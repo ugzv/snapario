@@ -295,16 +295,20 @@ public final class LongPicture {
     private func learn(from old: ScrollFrame, to new: ScrollFrame, shift: Int) {
         let differs = ScrollFrame.differs, open = openRows
         var went = [Int](repeating: 0, count: blocks), stood = went
+        // A browser lets a panel that sticks waver by a pixel while the page moves.
+        func stands(_ tone: Int, _ y: Int, _ k: Int) -> Bool {
+            (max(0, y - 1)...min(height - 1, y + 1)).contains { abs(tone - Int(old.tones[$0 * blocks + k])) <= differs }
+        }
         for y in max(0, -shift)..<min(height, height - shift) {
             let row = new.tones + y * blocks, before = old.tones + y * blocks, source = old.tones + (y + shift) * blocks
             for k in 0..<blocks {
                 let tone = Int(row[k])
                 if abs(tone - Int(source[k])) > differs {
                     // Only what is written in a panel tells it from the plain ends of the bars.
-                    if y > 0, open.contains(y), abs(tone - Int(before[k])) <= differs, abs(tone - Int(row[k - blocks])) > differs { stood[k] += 1 }
+                    if y > 0, open.contains(y), abs(tone - Int(row[k - blocks])) > differs, stands(tone, y, k) { stood[k] += 1 }
                 } else if abs(tone - Int(before[k])) > differs {
                     rowMoves[y] += 1
-                    went[k] += 1
+                    if !stands(tone, y, k) { went[k] += 1 }
                 }
             }
         }

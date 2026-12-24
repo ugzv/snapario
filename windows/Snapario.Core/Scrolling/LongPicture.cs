@@ -367,6 +367,13 @@ public sealed class LongPicture
         const int differs = ScrollFrame.Differs;
         var open = OpenRows;
         int[] went = new int[blocks], stood = new int[blocks];
+        // A browser lets a panel that sticks waver by a pixel while the page moves.
+        bool Stands(int tone, int y, int k)
+        {
+            for (var at = Math.Max(0, y - 1); at <= Math.Min(Height - 1, y + 1); at++)
+                if (Math.Abs(tone - old.Tones[at * blocks + k]) <= differs) return true;
+            return false;
+        }
         for (var y = Math.Max(0, -shift); y < Math.Min(Height, Height - shift); y++)
         {
             int row = y * blocks, source = (y + shift) * blocks;
@@ -376,13 +383,13 @@ public sealed class LongPicture
                 if (Math.Abs(tone - old.Tones[source + k]) > differs)
                 {
                     // Only what is written in a panel tells it from the plain ends of the bars.
-                    if (y > 0 && open.Contains(y) && Math.Abs(tone - old.Tones[row + k]) <= differs && Math.Abs(tone - now.Tones[row - blocks + k]) > differs)
+                    if (y > 0 && open.Contains(y) && Math.Abs(tone - now.Tones[row - blocks + k]) > differs && Stands(tone, y, k))
                         stood[k]++;
                 }
                 else if (Math.Abs(tone - old.Tones[row + k]) > differs)
                 {
                     rowMoves[y]++;
-                    went[k]++;
+                    if (!Stands(tone, y, k)) went[k]++;
                 }
             }
         }
