@@ -52,7 +52,7 @@ public partial record struct ShelfItem
     public string? PageURL { get; set; }
     /// <summary>Numbered spots the user marked on the picture, each with a note.</summary>
     public Marker[]? Markers { get; set; }
-    /// <summary>Whether the marks carry numbers. Null leaves it to <see cref="Numbering.Auto"/>.</summary>
+    /// <summary>Whether the marks carry numbers. Null for no choice, which is without.</summary>
     public Numbering? Numbering { get; set; }
     /// <summary>
     /// Parts of the picture covered up before it is handed out, such as an email or a key.

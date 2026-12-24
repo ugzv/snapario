@@ -45,7 +45,9 @@ sealed class MarkingOverlay
             var mark = marking.Marks[index];
             Shape(canvas, mark.Rect, rect, mark.Style, red, radius, mark.CornerRadius ?? 4);
             // The number sits where the finished picture will have it.
-            Drawing.Badge(canvas, index + 1, marking.NumberCentre(mark.Rect), radius, red);
+            if (marking.Numbers) Drawing.Badge(canvas, index + 1, marking.NumberCentre(mark.Rect), radius, red);
+            // A bare spot keeps a small pin, as there too.
+            else if (mark.Rect.Width == 0) Pin(canvas, marking.NumberCentre(mark.Rect), radius * NoteSpot.PinRadius, red);
             // The note being typed is the field's to show.
             if (mark.Note.Length > 0 && marking.Editing != index) Note(canvas, mark.Note, marking.NotePlace(mark.Rect, NoteField.Size.Height), red);
         }
@@ -84,12 +86,27 @@ sealed class MarkingOverlay
         }
     }
 
+    static void Pin(SKCanvas canvas, Point at, double radius, SKColor color)
+    {
+        using (var white = Drawing.Fill(Drawing.White)) canvas.DrawCircle((float)at.X, (float)at.Y, (float)radius + 1.5f, white);
+        using var fill = Drawing.Fill(color);
+        canvas.DrawCircle((float)at.X, (float)at.Y, (float)radius, fill);
+    }
+
+    static SKFont NoteFont => Drawing.Font(13, SKFontStyleWeight.SemiBold);
+
+    /// <summary>Where the label of a written note lies, to draw it and to click it.</summary>
+    public static Rect Bubble(string text, (bool Right, Point Centre) place)
+    {
+        var width = Math.Min(Drawing.Width(text, NoteFont) + 20, 280);
+        return new Rect(place.Right ? place.Centre.X : place.Centre.X - width, place.Centre.Y - 16, width, 32);
+    }
+
     /// <summary>The red label a note is shown in, on the picture, while marking.</summary>
     static void Note(SKCanvas canvas, string text, (bool Right, Point Centre) place, SKColor color)
     {
-        var font = Drawing.Font(13, SKFontStyleWeight.SemiBold);
-        var width = Math.Min(Drawing.Width(text, font) + 20, 280);
-        var box = new Rect(place.Right ? place.Centre.X : place.Centre.X - width, place.Centre.Y - 16, width, 32);
+        var font = NoteFont;
+        var box = Bubble(text, place);
         Drawing.Shadowed(canvas, box, 10, Drawing.Black(0.3), 8, 1);
         using (var fill = Drawing.Fill(color)) canvas.DrawRoundRect(Drawing.R(box), 10, 10, fill);
         using (var edge = Drawing.Stroke(Drawing.White, 1.5)) canvas.DrawRoundRect(Drawing.R(box.Inset(0.75)), 9.25f, 9.25f, edge);

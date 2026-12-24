@@ -5,7 +5,7 @@ namespace Snapario.Core;
 
 /// <summary>
 /// Whether the marks on a picture carry numbers. A number links a mark to what is said about it
-/// elsewhere ("1 is misaligned, 2 is fine"), so with a single mark it says nothing.
+/// elsewhere ("1 is misaligned, 2 is fine"). They are there only when asked for.
 /// </summary>
 public enum Numbering
 {
@@ -18,7 +18,7 @@ public enum Numbering
 public static class NumberingRules
 {
     /// <summary><paramref name="mode"/> is a picture's own choice, null for none.</summary>
-    public static bool Shows(Numbering? mode, int markers) => (mode ?? Numbering.Auto) switch
+    public static bool Shows(Numbering? mode, int markers) => (mode ?? Numbering.Never) switch
     {
         Numbering.Always => markers > 0,
         Numbering.Never => false,

@@ -16,7 +16,7 @@ namespace Snapario.Settings;
 /// </summary>
 static class SetupView
 {
-    public const double Width = 560, Height = 680;
+    public const double Width = 560, Height = 740;
 
     /// <param name="finish">True when the person asked to take a screenshot now.</param>
     public static FrameworkElement Build(Action<bool> finish)
@@ -38,6 +38,7 @@ static class SetupView
         body.Children.Add(keys.Root);
 
         var startup = new Section();
+        startup.Add(SettingsPages.AutoScrollRow());
         startup.Add(SettingsPages.LoginRow());
         startup.AddNote("Snapario also adds Windows screenshots, copied images and downloads to your shelf. " +
             "Choose what to include in Settings › Shelf.");

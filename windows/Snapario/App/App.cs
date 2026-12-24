@@ -122,6 +122,7 @@ public partial class App : Application, IXamlMetadataProvider
             [ShortcutAction.Capture] = () => Capture.Begin(),
             [ShortcutAction.CaptureScreen] = Capture.CaptureScreen,
             [ShortcutAction.CaptureAgain] = Capture.RepeatLast,
+            [ShortcutAction.CaptureLong] = Capture.BeginLong,
             [ShortcutAction.AddNotes] = AnnotateLatest,
             [ShortcutAction.CopyLatest] = CopyLatestSet,
         });
@@ -308,6 +309,7 @@ public partial class App : Application, IXamlMetadataProvider
         var menu = new NativeMenu()
             .Section("Screenshot")
             .Add("Area or Window", () => Capture.Begin(), keys.ShortcutFor(ShortcutAction.Capture))
+            .Add("Scrolling Page", Capture.BeginLong, keys.ShortcutFor(ShortcutAction.CaptureLong))
             .Add("Whole Screen", Capture.CaptureScreen, keys.ShortcutFor(ShortcutAction.CaptureScreen))
             .Add("Capture Again", Capture.RepeatLast, keys.ShortcutFor(ShortcutAction.CaptureAgain), Capture.CanRepeat)
             .Section("Video");

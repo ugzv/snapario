@@ -21,6 +21,17 @@ public static class Annotator
     /// capture of a full window stays easy to read at this size.
     /// </summary>
     public const int MaxLongSide = 2000;
+    /// <summary>A long page is brought down by its width instead, or its words would be too small to read.</summary>
+    public const int MaxTallWidth = 1600;
+
+    /// <summary>How much smaller a picture of this size is made, 1 for the same size.</summary>
+    static double Fitting(int width, int height)
+    {
+        if (width <= 0 || height <= 0) return 1;
+        return TallPicture.IsTall(new Size(width, height))
+            ? Math.Min(1, (double)MaxTallWidth / width)
+            : Math.Min(1, (double)MaxLongSide / Math.Max(width, height));
+    }
 
     /// <summary>What to add to a picture on its way out.</summary>
     public record struct Options
@@ -82,7 +93,7 @@ public static class Annotator
     public static double FinishedScale(ShelfItem item, Options options)
     {
         if (!options.Shrink || !Shrinks(item)) return 1;
-        return (double)MaxLongSide / Math.Max(item.PixelWidth ?? MaxLongSide, item.PixelHeight ?? MaxLongSide);
+        return Fitting(item.PixelWidth ?? 0, item.PixelHeight ?? 0);
     }
 
     /// <summary>
@@ -97,7 +108,7 @@ public static class Annotator
 
     /// <summary>Only captures are shrunk. A downloaded picture is a file to pass on as it is.</summary>
     static bool Shrinks(ShelfItem item) =>
-        item.Source.IsCapture() && Math.Max(item.PixelWidth ?? 0, item.PixelHeight ?? 0) > MaxLongSide;
+        item.Source.IsCapture() && Fitting(item.PixelWidth ?? 0, item.PixelHeight ?? 0) < 1;
 
     /// <summary>Agent copies are always PNG, including a clean image with no additions. Returns the file's path.</summary>
     public static string? Export(ShelfItem item, Options options, string folder)
@@ -202,10 +213,9 @@ public static class Annotator
             (result, place) = (framed, placed);
         }
         double density = 1;
-        var longest = Math.Max(result.Width, result.Height);
-        if (options.Shrink && Shrinks(item) && longest > MaxLongSide)
+        if (options.Shrink && Shrinks(item) && Fitting(result.Width, result.Height) < 1)
         {
-            density = (double)MaxLongSide / longest;
+            density = Fitting(result.Width, result.Height);
             result = result.Scaled(density);
         }
         return (result, density, place);

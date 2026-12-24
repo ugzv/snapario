@@ -44,7 +44,9 @@ sealed class SelectionState
     /// <summary>True while the Mark button is on, or Alt is held: what is picked next is marked first.</summary>
     public bool MarkChosen;
     public bool OptionHeld;
-    public bool MarksNext => !Recording && (MarkChosen || OptionHeld);
+    /// <summary>True while the Scroll button is on: what is picked next is followed while it scrolls.</summary>
+    public bool ScrollChosen;
+    public bool MarksNext => !Recording && !ScrollChosen && (MarkChosen || OptionHeld);
     /// <summary>The pick being marked, once made.</summary>
     public MarkSession? Marking;
 
@@ -91,6 +93,8 @@ sealed class SelectionState
         /// <summary>Boxes drawn so far, and spots clicked, which have no size.</summary>
         public List<Mark> Marks = [];
         public Marker.Styles Style = Marker.Styles.Outline;
+        /// <summary>Whether marks carry numbers, here and in the finished picture.</summary>
+        public bool Numbers = Setting.Get<bool>(Setting.MarkNumbers);
         public Rect? Draft;
         /// <summary>What a click would put a box round.</summary>
         public Mark? Hover;
@@ -99,7 +103,7 @@ sealed class SelectionState
         public int? Editing;
 
         /// <summary>
-        /// Which side of its number a note goes, and how high: right of it, or left near the
+        /// Which side of its number, or of where one would be, a note goes, and how high: right of it, or left near the
         /// picture's right edge, and raised so it never lies across its own box.
         /// </summary>
         public (bool Right, Point Centre) NotePlace(Rect mark, double height)

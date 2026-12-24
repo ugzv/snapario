@@ -28,6 +28,15 @@ static class SettingsPages
         return page;
     }
 
+    /// <summary>Switches on scrolling pages by itself. Off until someone wants it. The welcome shows it too.</summary>
+    public static RowView AutoScrollRow()
+    {
+        var keys = HotKeys.Shared.ShortcutFor(ShortcutAction.CaptureLong)?.Label;
+        return Form.Switch("Scroll pages for me",
+            $"Captures a whole page without you scrolling: press {keys ?? "Scroll in the capture bar"} and click it.",
+            Setting.Get<bool>(Setting.AutoScroll), on => Setting.Set(Setting.AutoScroll, on));
+    }
+
     /// <summary>Whether Snapario opens when the person signs in to Windows. The welcome shows it too.</summary>
     public static RowView LoginRow()
     {
@@ -96,6 +105,12 @@ static class SettingsPages
         selecting.Add(Form.SettingSwitch(Setting.Magnifier, "Show a magnifier", "See the corner up close while dragging a screenshot."));
         // The Mac's trackpad feedback is left out: a PC has no trackpad tap to give.
         page.Add(selecting.Root);
+
+        var scrolling = new Section("Scrolling pages");
+        scrolling.Add(Form.SettingSwitch(Setting.KeepScrolling, "Scroll on for a longer picture",
+            "Scroll right after a screenshot and it grows with the page. Press Enter when it has it all."));
+        scrolling.Add(AutoScrollRow());
+        page.Add(scrolling.Root);
 
         var video = new Section("Video");
         video.Add(Form.SettingSwitch(Setting.ShowCursor, "Include the pointer in videos", null));
@@ -497,7 +512,7 @@ static class SettingsPages
         };
         agents.Add(connect);
         agents.Add(Form.SettingSwitch(Setting.ShrinkCaptures, "Shrink large screenshots",
-            $"Limit the longer side to {Annotator.MaxLongSide} pixels."));
+            $"Limit the longer side to {Annotator.MaxLongSide} pixels, or the width to {Annotator.MaxTallWidth} for a long page."));
         agents.AddNote("Agent copies include notes and keep private areas covered. They omit backgrounds, watermarks and the info strip.");
         page.Add(agents.Root);
 

@@ -12,6 +12,7 @@ namespace Snapario.Capture;
 /// <summary>What the selection on one screen asks of whoever opened it.</summary>
 /// <param name="ChooseRecording">A picture or a video was chosen.</param>
 /// <param name="ToggleMarking">The Mark button was pressed.</param>
+/// <param name="ToggleScrolling">The Scroll button, or S.</param>
 /// <param name="Marking">This screen's pick is now being marked.</param>
 /// <param name="Picture">The same isolated window for hover, marking and capture.</param>
 /// <param name="Done">It is over, with the pick and what was marked on it, or null when it was dropped.</param>
@@ -19,6 +20,7 @@ sealed record SelectionEvents(
     Action<bool> ChooseRecording,
     Action<bool> WindowMode,
     Action ToggleMarking,
+    Action ToggleScrolling,
     Action<SelectionView> Marking,
     Func<uint, Task<Shot?>> Picture,
     Action<Pick?, Marker[]> Done,

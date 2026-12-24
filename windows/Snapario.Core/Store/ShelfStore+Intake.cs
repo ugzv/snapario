@@ -32,7 +32,7 @@ public sealed partial class ShelfStore
         var title = ShelfItem.CaptureTitle(window?.Title, null, window?.AppName);
         var (png, saved) = await Task.Run(() =>
         {
-            var bytes = image.CapturePng();
+            var bytes = capture.Png ?? image.CapturePng();
             return (bytes, disk.Keep(bytes, image.Width, image.Height, title is null ? null : Naming.FileName(title)));
         });
         await ui.Switch();
@@ -46,6 +46,7 @@ public sealed partial class ShelfStore
         item.CapturedWindow = capture.WindowID;
         item.Frame = Styles.FrameFor(capture);
         item.Markers = marks.Length == 0 ? null : marks;
+        item.Numbering = capture.Numbering;
         item.SetID = capture.Batch;
 
         if (hold)

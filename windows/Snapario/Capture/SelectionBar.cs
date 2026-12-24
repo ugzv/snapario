@@ -61,11 +61,18 @@ sealed class SelectionBar
             new Separator(),
             new Choice("Area", "area", "click or drag", !state.WindowMode, () => events.WindowMode(false)),
             new Choice("Window", "window", "hold Space", state.WindowMode, () => events.WindowMode(true)),
-            new Choice("Screen", "screen", keys(state.Recording ? ShortcutAction.RecordScreen : ShortcutAction.CaptureScreen), false, screen),
+            // A whole screen has no page to follow.
+            new Choice("Screen", "screen", keys(state.Recording ? ShortcutAction.RecordScreen : ShortcutAction.CaptureScreen), false, screen, Enabled: !state.ScrollChosen),
         };
         if (state.Recording)
             parts.Add(new Words(state.WindowMode ? "Click a window" : "Click or drag an area", "Then press Enter to start", 150));
         else
+            parts.Add(new Choice("Scroll", "scroll", "S", state.ScrollChosen, events.ToggleScrolling, Drawing.Orange));
+        // In the place of the two buttons it does not go with, so nothing moves.
+        if (state.ScrollChosen)
+            parts.Add(new Words(state.WindowMode ? "Click a window" : "Click or drag",
+                LongCapture.StartsItself ? "Then it scrolls" : "Then scroll down", 2 * CellWidth + Gap));
+        else if (!state.Recording)
         {
             parts.Add(new Choice("Multiple", "stack", "Shift+click", false, () => events.Collect(true)));
             parts.Add(new Choice("Mark", "mark", "Alt", state.MarksNext, events.ToggleMarking));
@@ -89,7 +96,14 @@ sealed class SelectionBar
             }, Drawing.Orange));
         }
         var none = state.Marking?.Marks.Count == 0;
+        var numbers = state.Marking?.Numbers == true;
         parts.Add(new Separator());
+        parts.Add(new Choice("Numbers", "number", numbers ? "on" : "off", numbers, () =>
+        {
+            if (state.Marking is not { } marking) return;
+            marking.Numbers = !marking.Numbers;
+            Setting.Set(Setting.MarkNumbers, marking.Numbers);
+        }, Drawing.Orange));
         parts.Add(new Choice("Undo", "undo", "Backspace", false, undo, Enabled: !none));
         parts.Add(new Choice("Copy", "check", "Ctrl+Enter", false, done, Main: true));
         parts.Add(new Choice("Cancel", "xmark", "Esc", false, cancel));

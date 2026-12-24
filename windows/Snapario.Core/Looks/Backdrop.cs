@@ -217,12 +217,13 @@ public readonly record struct Backdrop
         var layers = new List<Layer> { new(null, Pixels(side, flow, null)) };
         for (var index = 0; index < sheets.Length; index++)
         {
-            var outline = new Point[360];
-            for (var degree = 0; degree < 360; degree++)
+            // Close enough together to stay round when a long page stretches them.
+            var outline = new Point[1440];
+            for (var step = 0; step < outline.Length; step++)
             {
-                var angle = degree / 180.0 * Math.PI;
+                var angle = step / 720.0 * Math.PI;
                 var away = Edge(sheets[index], angle, flow);
-                outline[degree] = new Point(origin.X + away * Math.Cos(angle), origin.Y + away * Math.Sin(angle));
+                outline[step] = new Point(origin.X + away * Math.Cos(angle), origin.Y + away * Math.Sin(angle));
             }
             layers.Add(new Layer(outline, Pixels(side, flow, index)));
         }

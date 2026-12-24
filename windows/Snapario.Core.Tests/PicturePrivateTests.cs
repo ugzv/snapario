@@ -159,6 +159,46 @@ public class PicturePrivateTests : IDisposable
         Assert.Null(await PrivateDetails.Find(PrivacyLevel.Details, path));
     }
 
+    /// <summary>Reads each dark bar of what it is shown as one address, cut ones too, as a real reader would.</summary>
+    sealed class BarReader : ITextReader
+    {
+        public IReadOnlyList<TextLine> Read(PixelImage image)
+        {
+            var found = new List<TextLine>();
+            var from = -1;
+            for (var y = 0; y <= image.Height; y++)
+            {
+                var dark = y < image.Height && Pictures.At(image, 45, y).Red < 128;
+                if (dark && from < 0) from = y;
+                if (dark || from < 0) continue;
+                found.Add(new TextLine([new TextWord("anna@example.com", new Rect(40.0 / image.Width, (double)from / image.Height, 200.0 / image.Width, (double)(y - from) / image.Height))]));
+                from = -1;
+            }
+            return found;
+        }
+    }
+
+    // Prevents: addresses in a long page left in sight, or covered twice where two stretches meet.
+    [Fact]
+    public async Task FindsEveryLineOfALongPageOnce()
+    {
+        // Well inside a stretch, across the end of one, and in the part two of them share.
+        int[] tops = [100, 1490, 2730, 4900];
+        var path = folder.Item(PixelImage.Draw(600, 5000, canvas =>
+        {
+            canvas.Clear(SKColors.White);
+            using var paint = new SKPaint { Color = SKColors.Black };
+            foreach (var top in tops) canvas.DrawRect(SKRect.Create(40, top, 200, 20), paint);
+        })).Url;
+        Reading.Reader = new BarReader();
+
+        var found = await PrivateDetails.Find(PrivacyLevel.Details, path);
+
+        Assert.Equal(tops.Length, found!.Count);
+        foreach (var (area, top) in found.OrderBy(a => a.Rect.MinY).Zip(tops))
+            Assert.InRange(area.Rect.MidY * 5000, top, top + 20);
+    }
+
     sealed class FailingReader : ITextReader
     {
         public IReadOnlyList<TextLine> Read(PixelImage image) => throw new InvalidOperationException();

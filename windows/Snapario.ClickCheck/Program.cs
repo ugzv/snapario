@@ -100,10 +100,113 @@ sealed partial class Check(string exe, string look)
         Scenario("locked clipboard", CaptureWithoutClipboard);
         Scenario("sources", OtherSourcesLand);
         Scenario("mark selection", () => ClickTakesWhatIsUnderIt(mark: true));
+        Scenario("scroll on", ScrollingOnMakesItLonger);
+        Scenario("scrolling page", () => AskedForAScrollingPage(itself: false));
+        Scenario("scrolls itself", () => AskedForAScrollingPage(itself: true));
         Scenario("shortcuts", ShortcutCanBeChanged);
         Scenario("relaunch", SecondLaunchShowsExistingShelf);
         Scenario("saved shelf", RestoreAndDragSeveral);
         return Finish();
+    }
+
+    // MARK: Scrolling
+
+    /// <summary>A screenshot of the page, then a few turns of the wheel: one long picture takes its place.</summary>
+    void ScrollingOnMakesItLonger()
+    {
+        using var page = OpenPage();
+        var before = Ids();
+        Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_3);
+        if (!Expect(Wait(Overlay, 5) != IntPtr.Zero, "the selection opens")) return;
+        Pause(0.6);
+        Keyboard.Press(SPACE);
+        Pause(0.3);
+        Mouse.MoveTo(page.Middle);
+        Pause(0.3);
+        Mouse.Click();
+        Keyboard.Release(SPACE);
+        var taken = WaitForNew(before);
+        if (!Expect(taken is not null, "the screenshot lands as always")) return;
+        Scroll(10);
+        var done = Wait(() => InApp("longDone"), 5);
+        if (!Expect(done is not null, "scrolling on brings up the strip")) return;
+        Shot("scrolling");
+        Click(done);
+        var longer = Wait(() => Items().FirstOrDefault(i => !before.Contains(i.Id) && i.Height > taken!.Height + 500), 15);
+        Expect(longer is not null && longer.Width == taken!.Width, $"Done keeps one long picture ({longer?.Width}×{longer?.Height} from {taken!.Width}×{taken.Height})");
+        Expect(Wait(() => Items().All(i => i.Id != taken!.Id), 5), "in the place of the short one");
+    }
+
+    /// <summary>With the shortcut: a click takes the whole window, and the picture ends with Enter, or at the page's end.</summary>
+    void AskedForAScrollingPage(bool itself)
+    {
+        if (itself) Restart("autoScroll", true);
+        using var page = OpenPage();
+        var before = Ids();
+        Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_5);
+        if (!Expect(Wait(Overlay, 5) != IntPtr.Zero, "Ctrl+Shift+5 opens the selection with Scroll on")) return;
+        Pause(0.6);
+        Mouse.MoveTo(page.Middle);
+        Pause(0.5);
+        Shot("choosing-a-scrolling-page");
+        Mouse.Click();
+        if (!Expect(Wait(() => InApp("longDone"), 5) is not null, "the strip is up at once")) return;
+        Expect(Items().Count == before.Count, "and the short picture is held back");
+        if (!itself)
+        {
+            Pause(1);
+            Scroll(10);
+            Pause(1);
+            Keyboard.Type(RETURN);
+        }
+        // Scrolling itself, it ends at the bottom with the pointer left on the page.
+        var item = Wait(() => Items().FirstOrDefault(i => !before.Contains(i.Id)), itself ? 40 : 15);
+        var full = page.Height + page.Most;
+        Expect(item?.Height is int height && (itself ? Math.Abs(height - full) <= 12 : height > page.Height + 500 && height <= full + 12),
+            itself ? $"it scrolls to the end by itself ({item?.Height} of {full} high)" : $"Enter keeps the long picture ({item?.Height} high)");
+        Pause(1);
+        Expect(Items().Count == before.Count + 1, "and only the long one is kept");
+    }
+
+    sealed record Scrollable(Card Card, Page Form, Point Middle, int Height, int Most) : IDisposable
+    {
+        public void Dispose() => Card.Run(Form.Close);
+    }
+
+    /// <summary>The page to scroll, in front, with the pointer not yet on it.</summary>
+    Scrollable OpenPage()
+    {
+        card.Front();
+        var page = card.Run(() =>
+        {
+            var page = new Page();
+            page.Show();
+            page.Activate();
+            return page;
+        });
+        Pause(0.8);
+        return card.Run(() => new Scrollable(card, page, page.PointToScreen(new Point(230, 250)), Native.VisibleBounds(page.Handle).Height, page.Most));
+    }
+
+    static void Scroll(int notches)
+    {
+        for (var i = 0; i < notches; i++)
+        {
+            Mouse.Scroll(-1);
+            Pause(0.25);
+        }
+    }
+
+    /// <summary>Starts the app again with a setting changed, which it reads only as it starts.</summary>
+    void Restart(string setting, bool on)
+    {
+        app.Kill();
+        app.WaitForExit();
+        var settings = Settings() ?? [];
+        settings[setting] = on;
+        File.WriteAllText(Path.Combine(data, "settings.json"), settings.ToJsonString());
+        app = Process.Start(app.StartInfo)!;
+        Pause(3);
     }
 
     // On the hosted ARM image a delayed WSL install prompt can steal a drag or accept
@@ -277,8 +380,8 @@ sealed partial class Check(string exe, string look)
         {
             // The picker draws its own toolbar. Mark is one button left of Cancel.
             var screen = Screen.FromPoint(card.At(0, 0));
-            var scale = Math.Min(card.PixelsPerPoint, screen.Bounds.Width / 714.0);
-            Mouse.Click(new Point(screen.Bounds.Left + screen.Bounds.Width / 2 + (int)(208 * scale),
+            var scale = Math.Min(card.PixelsPerPoint, screen.Bounds.Width / 794.0);
+            Mouse.Click(new Point(screen.Bounds.Left + screen.Bounds.Width / 2 + (int)(248 * scale),
                 screen.WorkingArea.Bottom - (int)(16 * card.PixelsPerPoint + 48 * scale)));
             Pause(0.3);
         }

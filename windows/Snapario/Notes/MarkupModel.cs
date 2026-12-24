@@ -210,16 +210,14 @@ sealed class MarkupModel
     /// <summary>Whether the marks carry numbers in this picture right now.</summary>
     public bool ShowsNumbers => NumberingRules.Shows(Numbering, Markers.Count);
 
-    /// <summary>
-    /// Shows or leaves out the numbers. A choice the marks would make themselves is not kept, so
-    /// the picture goes on deciding by how many there are.
-    /// </summary>
+    /// <summary>Shows or leaves out the numbers, here and in the next picture that gets marked.</summary>
     public void ToggleNumbers()
     {
         var wanted = !ShowsNumbers;
         history.Add(new NumberingStep(Numbering));
         redo.Clear();
-        Numbering = NumberingRules.Shows(null, Markers.Count) == wanted ? null : wanted ? Core.Numbering.Always : Core.Numbering.Never;
+        Numbering = wanted ? Core.Numbering.Always : Core.Numbering.Never;
+        Setting.Set(Setting.MarkNumbers, wanted);
         var numbering = Numbering;
         Store.Update(Item.Id, (ref ShelfItem i) => i.Numbering = numbering);
         Edited = true;
@@ -237,6 +235,12 @@ sealed class MarkupModel
         {
             history.Add(before);
             redo.Clear();
+        }
+        // The first mark on a picture goes by the last choice.
+        if (Numbering is null && Markers.Count != 0 && before is { Markers.Length: 0 } && Setting.Get<bool>(Setting.MarkNumbers))
+        {
+            Numbering = Core.Numbering.Always;
+            Store.Update(Item.Id, (ref ShelfItem i) => i.Numbering = Core.Numbering.Always);
         }
         Changed?.Invoke();
     }

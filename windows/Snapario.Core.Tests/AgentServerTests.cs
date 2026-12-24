@@ -25,6 +25,7 @@ public class AgentServerTests
             {
                 SourceBundleID = "contoso.exe", Title = "Inbox", SourceHost = "mail.example.com", Project = "snapario",
                 Markers = [new Marker(0.25, 0.5, "wrong total"), new Marker(new Rect(40, 10, 20, 10), new Rect(0, 0, 80, 50)) { Note = "typo here" }],
+                Numbering = Numbering.Always,
             };
             items.Add(Capture);
             var file = Path.Combine(F.Root, "Downloads", "report.pdf");
@@ -101,7 +102,8 @@ public class AgentServerTests
             "Find recent screenshots, recordings and files the user refers to without attaching. Each available item includes its file path, "
             + "source if known and any notes. Use note numbers when \"numbered\" is true and coordinates otherwise. Coordinates are fractions "
             + "of the picture\u2019s width and height, measured from the top left. Box dimensions use the same units. Read the list first. "
-            + "Open only the pictures needed for the request. For recordings, use the key frames instead of the video.",
+            + "Open only the pictures needed for the request. For recordings, use the key frames instead of the video. For a long page, open its parts "
+            + "instead of the whole picture.",
             tool["description"]!.GetValue<string>());
         var schema = tool["inputSchema"]!;
         Assert.Equal("object", schema["type"]!.GetValue<string>());
@@ -218,6 +220,20 @@ public class AgentServerTests
         Assert.Contains("   (2) typo here", Text(answer));
         // The shelf's own file is left as it was.
         Assert.NotEqual(shelf.Capture.Url, file);
+    }
+
+    // Prevents: a long page handed over only whole, where a model shrinks it past reading.
+    [Fact]
+    public void ALongPageIsAlsoGivenInPartsFromItsTop()
+    {
+        using var shelf = new Shelf();
+        var picture = shelf.F.Picture("Page", 300, 4000);
+        shelf.F.Disk.Save([shelf.Capture with { Url = picture, PixelWidth = 300, PixelHeight = 4000, Markers = null }]);
+        var answer = shelf.Call(null);
+        var parts = Items(answer)[0]!["parts"]!.AsArray().Select(p => p!.GetValue<string>()).ToList();
+        Assert.Equal(3, parts.Count);
+        Assert.Equal(4000, parts.Sum(p => Upright.PixelSize(p)!.Value.Height));
+        Assert.Contains($"\n   Part 1 of 3: {parts[0]}\n", Text(answer) + "\n");
     }
 
     [Fact]

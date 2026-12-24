@@ -380,8 +380,11 @@ sealed class RecordingOutline : IDisposable
     readonly Core.Rect frame;
     readonly double scale;
 
-    public RecordingOutline(Core.Rect area)
+    readonly SKColor color;
+
+    public RecordingOutline(Core.Rect area, SKColor? color = null)
     {
+        this.color = color ?? new SKColor(255, 59, 48);
         var screen = RecordingPlace.ScreenOf(area);
         scale = screen?.Scale ?? 1;
         var grown = area.Inset(-3 * scale);
@@ -401,7 +404,7 @@ sealed class RecordingOutline : IDisposable
             {
                 Style = SKPaintStyle.Stroke,
                 StrokeWidth = line,
-                Color = new SKColor(255, 59, 48),
+                Color = color,
                 IsAntialias = true,
             };
             if (dashed) paint.PathEffect = SKPathEffect.CreateDash([(float)(8 * scale), (float)(6 * scale)], 0);

@@ -15,7 +15,8 @@ The app itself (`Snapario/`) builds only on Windows, in CI or with Visual Studio
 
 `Snapario.ClickCheck/` uses the built app the way a person would, with real keys and a real
 mouse. It captures and records a window of its own, checks saved pixels, drags photos from a restored
-shelf, marks a picture in the editor and changes a shortcut in Settings. It also checks that a busy
+shelf, marks a picture in the editor and changes a shortcut in Settings. It grows a screenshot of a
+second window by scrolling it, and has Snapario scroll it to the end. It also checks that a busy
 window or clipboard doesn't block capture. CI runs it after every build and
 keeps its pictures. It takes the screen for about a minute, so on your own PC run it only when you
 can leave the PC alone. It starts the app with `SNAPARIO_DATA` on a new folder and with
@@ -68,6 +69,35 @@ capture landing on the shelf. Run this on a disposable desktop because it record
 | `Snapario.ClickCheck/` | The click-through check, a program that drives the built app |
 
 Core folders mirror `SnaparioCore/Sources/SnaparioCore`, one `.cs` file for each `.swift` file, with the same name.
+
+## Scrolling capture
+
+Matching and stitching are in `Snapario.Core/Scrolling/`, ported from the Mac with its tests. The
+app's part is in `Capture/`: `LongCapture` runs it, `ScrollReader` reads the frames off the screen,
+`LongCaptureStrip` is what shows beside the page, and `AutoScroll` turns the wheel. Where Windows
+differs from the Mac:
+
+- The person's scrolling is seen with raw input (`Platform/RawInput.cs`), not a hook: a precision
+  touchpad scrolls many apps without any wheel message a hook would get.
+- Frames come from Windows Graphics Capture, and the capture starts with the first scroll, so a
+  screenshot that is not scrolled costs nothing and draws no capture border.
+- Windows has no scrolling by points. `WheelPacer` turns notches and learns from the frames how far
+  one goes in this app.
+- Its own turns are marked `0x534E4150` in `dwExtraInfo`, which raw input hands back, so they are
+  not taken for the person's.
+- The wheel goes to the window under the pointer, which only the strip's button moves, onto the
+  page. Off the page, scrolling waits and says so. A page of an app run as administrator does not take the turns,
+  and the strip says it has to be scrolled by hand.
+- Enter and Escape are system hotkeys only while the strip is up.
+- Scrolling by itself is off until **Scroll pages for me** is turned on. Nothing about it shows
+  before that but the switch in Settings and the welcome, and a **Scroll for me** button in the
+  strip after three screens scrolled by hand, three times at most.
+- A hard flick is not slowed down, as it is on the Mac. The page says which way to scroll back.
+
+Under `SNAPARIO_CHECK`, `check.log` has a `[scroll]` line with the frames taken in and how long each
+took. Stitching on an Apple M5 Max (not yet measured on a PC): 3 ms a frame at 1920×1000 and 9 ms
+at 3840×1900, against 33 ms for 30 a second. Packing an 11,000-row picture takes 0.25 to 0.9 s,
+which is why it is done while the page rests, before Done is pressed.
 
 ## Porting from Swift
 
