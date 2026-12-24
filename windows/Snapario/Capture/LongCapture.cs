@@ -182,7 +182,7 @@ sealed class LongCapture
     {
         if (started) return;
         started = true;
-        SetHint(WasAsked ? hintText : null);
+        SetHint(null);
         _ = Follow();
 
         async Task Follow()
@@ -195,7 +195,9 @@ sealed class LongCapture
                 return;
             }
             follows = true;
-            if (WasAsked && StartsItself) ScrollItself();
+            if (over || !WasAsked) return;
+            SetHint(StartsItself ? "Scrolling for you. Press Enter to stop." : "Now scroll down the page");
+            if (StartsItself) ScrollItself();
         }
     }
 
@@ -283,8 +285,11 @@ sealed class LongCapture
         }
         Preview = update.Preview;
         (grown, place, growsUp) = (update.Grown, update.Place, update.GrowsUp);
-        if (State == Phase.Waiting && grown == 0)
+        // Still where it began. A page already lost from sight is told of below.
+        if (grown == 0 && update.Progress != LongPicture.Progress.Lost)
         {
+            if (State == Phase.Lost) SetHint(null);
+            (State, lostAt) = (Phase.Waiting, null);
             strip?.Update();
             return;
         }
@@ -336,7 +341,6 @@ sealed class LongCapture
         outline.Draw(dashed: false);
         TakeKeys();
         strip = LongCaptureStrip.Show(area, this);
-        if (WasAsked) SetHint(StartsItself ? "Scrolling for you. Press Enter to stop." : "Now scroll down the page");
     }
 
     // Scrolling by itself

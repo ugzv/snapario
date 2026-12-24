@@ -256,7 +256,6 @@ sealed class ScrollReader : IDisposable
             lock (gate)
             {
                 if (closed) return Task.FromResult<Finished?>(null);
-                Trail.Note($"[scroll] {frames} frames, {followed} followed, {(frames == 0 ? 0 : spent / frames * 1000):0.0} ms each, {slowest * 1000:0} ms at most");
                 return Make();
             }
         });
@@ -268,6 +267,7 @@ sealed class ScrollReader : IDisposable
         {
             if (closed) return;
             closed = true;
+            if (frames > 0) Trail.Note($"[scroll] {frames} frames, {followed} followed, {spent / frames * 1000:0.0} ms each, {slowest * 1000:0} ms at most");
             rest.Dispose();
             try
             {
