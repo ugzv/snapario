@@ -21,5 +21,7 @@ BUILD=.build/xcode; SPEED=()
 [[ "$MODE" == scroll || "$MODE" == look ]] && { BUILD=.build/fast; SPEED=(SWIFT_OPTIMIZATION_LEVEL=-O) }
 LOG=$(xcodebuild -project Snapario.xcodeproj -scheme Snapario -derivedDataPath $BUILD $SPEED build -quiet 2>&1) \
     || { echo "$LOG" | grep -E '^/.*(error|warning):' | sort -u; exit 1 }
-SNAPARIO_CHECK=$MODE $BUILD/Build/Products/Debug/Snapario.app/Contents/MacOS/Snapario 2>/dev/null
+# Only the checks that click may take the keyboard.
+GUARD=($ROOT/Tools/keep-keyboard.sh); [[ "$MODE" == (clicks|isolation|video) ]] && GUARD=()
+SNAPARIO_CHECK=$MODE $GUARD $BUILD/Build/Products/Debug/Snapario.app/Contents/MacOS/Snapario 2>/dev/null
 [[ "$MODE" != look ]] || echo "Pictures in $SNAPARIO_LOOK"

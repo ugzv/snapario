@@ -42,6 +42,8 @@ final class SelfCheck {
         case scroll
         /// Clicks through the app, or only the part named (`ClickCheck`). Takes the screen.
         case clicks, isolation, video
+
+        var takesTheScreen: Bool { [.clicks, .isolation, .video].contains(self) }
     }
 
     nonisolated static let isOn = ProcessInfo.processInfo.environment["SNAPARIO_CHECK"] != nil
@@ -80,8 +82,36 @@ final class SelfCheck {
         finish()
     }
 
+    /// Someone may be typing in another app meanwhile. A check they do not see must never come to
+    /// the front, nor take the keyboard for one of its panels, which AppKit does by a way of its own.
+    private static func leaveTheKeyboard() {
+        guard mode?.takesTheScreen != true else { return }
+        func turnOff(_ type: AnyClass, _ name: String, _ nothing: Any) {
+            guard let method = class_getInstanceMethod(type, NSSelectorFromString(name)) else {
+                print("FAIL  \(name) is gone, so this check could take the keyboard. It was not run.")
+                exit(1)
+            }
+            method_setImplementation(method, imp_implementationWithBlock(nothing))
+        }
+        let steal: @convention(block) (AnyObject, UInt32) -> Int32 = { _, _ in 0 }
+        let obtain: @convention(block) (AnyObject) -> Void = { _ in }
+        let activateOver: @convention(block) (AnyObject, Bool) -> Void = { _, _ in }
+        let activateOther: @convention(block) (AnyObject, UInt) -> Bool = { _, _ in false }
+        turnOff(NSApplication.self, "_stealKeyFocusWithOptions:", steal)
+        turnOff(NSApplication.self, "_obtainKeyFocus", obtain)
+        turnOff(NSApplication.self, "activate", obtain)
+        turnOff(NSApplication.self, "activateIgnoringOtherApps:", activateOver)
+        turnOff(NSRunningApplication.self, "activateWithOptions:", activateOther)
+        // Whatever finds another way in ends the check at once.
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: nil) { _ in
+            print("FAIL  the check came to the front, over whatever you were doing. It was stopped.")
+            exit(1)
+        }
+    }
+
     /// Writes the made-up shelf the check starts from. Called before the store reads it.
     static func seed() {
+        leaveTheKeyboard()
         if mode == .look { return seedLook() }
         let pictures = folder.appendingPathComponent("Captures", isDirectory: true)
         try? FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
