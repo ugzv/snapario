@@ -998,6 +998,8 @@ sealed partial class Check(string exe, string look)
 
     void Scenario(string name, Action run)
     {
+        // The welcome has to be closed whatever comes next.
+        if (Environment.GetEnvironmentVariable("SNAPARIO_ONLY") is { Length: > 0 } only && name != "welcome" && !only.Split(',').Contains(name)) return;
         Say($"— {name}");
         try { run(); }
         catch (Exception e) { Expect(false, $"{name} stopped: {e.GetType().Name}: {e.Message}"); }

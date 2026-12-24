@@ -48,6 +48,7 @@ Investigate any failed or incomplete run before making the draft public.
 For x64 software emulation on an Arm host, set `SNAPARIO_EMULATED=1` for ClickCheck.
 It gives the driver eight times as long to wait and doubles pauses between actions.
 The checks and app timeouts stay the same. Keep this variable unset for native timing checks.
+To run only some of the steps, name them: `SNAPARIO_ONLY="scroll on,scrolling page"`.
 
 The Windows workflow also runs ClickCheck with `SNAPARIO_TILE_CHECK=1`. It restores photos and
 documents together, checks the rendered previews and icons, and hovers over both photos.
