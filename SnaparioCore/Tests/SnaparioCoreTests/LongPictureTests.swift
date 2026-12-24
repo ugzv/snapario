@@ -12,6 +12,8 @@ private struct Window {
     var button = false, scrollBar = false
     /// Wide gray stretches that go all the way across, as where an ad is to come.
     var bands = false
+    /// The scroll bar has a strip of its own beside the page.
+    var gutter = false
     /// Each line of the page looks like the next but for a number.
     var alike = false
     var page = 3000
@@ -58,6 +60,13 @@ private struct Window {
             // What passes under it shows through.
             canvas.setFillColor(gray: 0, alpha: 0.45)
             canvas.fill(CGRect(x: width - 9, y: CGFloat(header) + CGFloat(offset) / CGFloat(page) * room, width: 6, height: long))
+        }
+        if gutter {
+            // Dark parts of the page go up to the strip, and the thumb in it goes its own way.
+            for part in 0..<page / 500 { fill(0.1, CGRect(x: width - 60, y: CGFloat(part * 500 + 300 + header - offset), width: 60, height: 160)) }
+            fill(0.98, CGRect(x: width - 15, y: 0, width: 15, height: CGFloat(height)))
+            fill(0.93, CGRect(x: width - 12, y: 0, width: 9, height: CGFloat(height)))
+            if height == Self.size.height { fill(0.5, CGRect(x: width - 12, y: 2 + CGFloat(offset) / CGFloat(page) * CGFloat(height), width: 9, height: CGFloat(height * height / page))) }
         }
         if drawer > 0 {
             let left = width - CGFloat(drawer)
@@ -116,6 +125,46 @@ private func rowsApart(_ image: CGImage?, _ other: CGImage) -> [Int] {
         #expect(rowsApart(picture.picture(), window.draw(Window.size.height + 900, at: 0)) == [])
     }
 
+    /// With a mouse the scroll bar is always there, in a strip of its own, and pieces of it were
+    /// left all the way down.
+    @Test func leavesTheStripOfTheScrollBarBare() {
+        let window = Window(header: 56, gutter: true), picture = window.start()
+        window.scroll(picture, through: Array(stride(from: 20, through: 1400, by: 60)))
+        #expect(rowsApart(picture.picture(), window.draw(Window.size.height + 1400, at: 0)) == [])
+        // A dark part of a page without such a strip is no scroll bar.
+        let plain = Window(gutter: false, page: 1200), long = plain.start()
+        plain.scroll(long, through: Array(stride(from: 20, through: 700, by: 40)))
+        #expect(rowsApart(long.picture(), plain.draw(Window.size.height + 700, at: 0)) == [])
+    }
+
+    /// The strip was given up for a page when the thumb began against the end of it, and when it jumped
+    /// up just as far as the page went, as it can when a page gets longer.
+    @Test(arguments: [[4, 9, 14, 19, 24, 29], [100, 110, 120, 60, 65, 70]])
+    func knowsTheThumbOfAScrollBar(thumb: [Int]) {
+        func frame(_ i: Int) -> ScrollFrame {
+            let canvas = Window().context(480)
+            canvas.saveGState()
+            canvas.translateBy(x: 0, y: 480)
+            canvas.scaleBy(x: 1, y: -1)
+            canvas.draw(Window(header: 56).draw(at: i * 60), in: CGRect(x: 0, y: 0, width: 640, height: 480))
+            canvas.restoreGState()
+            // White around a gray track that is round at its ends.
+            func fill(_ gray: CGFloat, _ x: Int, _ y: Int, _ width: Int, _ height: Int) {
+                canvas.setFillColor(gray: gray, alpha: 1)
+                canvas.fill(CGRect(x: x, y: y, width: width, height: height))
+            }
+            fill(1, 625, 0, 15, 480)
+            fill(0.95, 628, 11, 9, 458)
+            fill(0.95, 630, 4, 5, 472)
+            fill(0.5, 628, thumb[i] + 7, 9, 62)
+            fill(0.5, 630, thumb[i], 5, 76)
+            return ScrollFrame(canvas.makeImage()!, space: Window.space)!
+        }
+        var gutter = ScrollGutter(frame(0), scale: 1)
+        for i in 1..<thumb.count { gutter.take(frame(i), shift: 60) }
+        #expect((628..<637).allSatisfy { gutter.color($0, at: 300) != nil && gutter.color($0, at: 477) != nil })
+    }
+
     @Test func leavesNoTraceOfTheScrollBar() {
         let window = Window(header: 56, scrollBar: true), picture = window.start()
         window.scroll(picture, through: [40, 150, 270, 400, 520, 600])
@@ -169,6 +218,61 @@ private func rowsApart(_ image: CGImage?, _ other: CGImage) -> [Int] {
         #expect(rowsApart(long, image(0).cropping(to: CGRect(x: 0, y: 0, width: Window.size.width, height: 390))!) == [])
     }
 
+    /// The lists beside an article that stay under the header left slices of themselves all the way
+    /// down, and with a quick flick they took the lines between them for one thing with themselves.
+    @Test(arguments: [(23, false), (23, true), (61, true), (97, true)])
+    func leavesAListThatStaysAtTheTop(by step: Int, both: Bool) {
+        func image(_ offset: Int, list: Bool = true, _ tall: Int = Window.size.height) -> CGImage {
+            let window = Window(header: 56), canvas = window.context(tall)
+            canvas.translateBy(x: 0, y: CGFloat(tall)); canvas.scaleBy(x: 1, y: -1)
+            canvas.draw(window.draw(tall, at: offset), in: CGRect(x: 0, y: 0, width: Window.size.width, height: tall))
+            canvas.clip(to: CGRect(x: 0, y: 0, width: 200, height: tall - 56))
+            canvas.setFillColor(gray: 1, alpha: 1); canvas.fill(CGRect(x: 0, y: 0, width: 200, height: tall))
+            canvas.setFillColor(gray: 0.3, alpha: 1)
+            if both {
+                canvas.resetClip()
+                canvas.setFillColor(gray: 1, alpha: 1); canvas.fill(CGRect(x: 500, y: 0, width: 140, height: tall - 56))
+                canvas.setFillColor(gray: 0.3, alpha: 1)
+                if list { for item in 0..<9 { canvas.fill(CGRect(x: 520, y: tall - 72 - item * 24, width: 40 + item * 37 % 50, height: 9)) } }
+            }
+            if list { for item in 0..<22 { for word in 0..<1 + item % 3 { canvas.fill(CGRect(x: 40 + word * 34, y: tall - 72 - item * 20, width: 14 + (item * 37 + word * 11) % 18, height: 9)) } } }
+            return canvas.makeImage()!
+        }
+        func frame(_ offset: Int) -> ScrollFrame { ScrollFrame(image(offset), space: Window.space)! }
+        let picture = LongPicture(first: frame(0), scale: 1, space: Window.space)!
+        let end = 1380 / step * step
+        for i in 1...end / step { _ = picture.add(frame(i * step), at: Double(i) / 60) }
+        _ = picture.add(frame(end), at: 3)
+        let below = CGRect(x: 0, y: 480, width: Window.size.width, height: end - 420)
+        #expect(rowsApart(picture.picture()?.cropping(to: below), image(0, list: false, 480 + end).cropping(to: below)!) == [])
+        #expect(rowsApart(picture.picture()?.cropping(to: CGRect(x: 0, y: 0, width: Window.size.width, height: 480)), image(0)) == [])
+    }
+
+    /// A header and lists that go along at first and then stick go less far than the page in the frame
+    /// in which they do. Nothing explained that frame, nor any after it. With few words between the
+    /// lists, their rows were taken for bars, and words were left out.
+    @Test(arguments: [30, 50, 90], [1, 3])
+    func followsThePageAsItsSidesStick(by step: Int, every: Int) {
+        func image(_ offset: Int, _ tall: Int = Window.size.height) -> CGImage {
+            let canvas = Window().context(tall), stuck = max(0, 70 - offset)
+            func fill(_ gray: CGFloat, _ x: Int, _ y: Int, _ width: Int, _ height: Int) { canvas.setFillColor(gray: gray, alpha: 1); canvas.fill(CGRect(x: x, y: y, width: width, height: height)) }
+            fill(1, 0, 0, 640, tall)
+            for line in stride(from: 0, to: 90, by: every) { for word in 0..<4 { fill(CGFloat((line * 7 + word * 3) % 8) / 16, 220 + word * 62 + line * 5 % 9, 130 + line * 24 - offset, 18 + (line * 13 + word * 29) % 38, 10) } }
+            fill(1, 0, stuck, 200, tall); fill(1, 490, stuck, 150, tall)
+            for item in 0..<24 { for word in 0..<1 + item % 3 { fill(0.3, 30 + word * 44, stuck + 60 + item * 20, 16 + (item * 37 + word * 11) % 24, 9) } }
+            for item in 0..<10 { fill(0.3, 510, stuck + 60 + item * 22, 40 + item * 37 % 60, 9) }
+            fill(0.9, 0, stuck, 640, 44); fill(0.2, 20, stuck + 14, 90, 14); fill(0.2, 300, stuck + 14, 180, 14)
+            return canvas.makeImage()!
+        }
+        let picture = LongPicture(first: ScrollFrame(image(0), space: Window.space)!, scale: 1, space: Window.space)!
+        let end = 900 / step * step
+        for i in 1...end / step { #expect(picture.add(ScrollFrame(image(i * step), space: Window.space)!, at: Double(i) / 60) == .followed) }
+        _ = picture.add(ScrollFrame(image(end), space: Window.space)!, at: 3)
+        #expect(picture.place == end)
+        let page = CGRect(x: 208, y: 120, width: 272, height: 360 + end)
+        #expect(rowsApart(picture.picture()?.cropping(to: page), image(0, 480 + end).cropping(to: page)!) == [])
+    }
+
     @Test func growsUpwardsToo() {
         let window = Window(header: 56, footer: 44), picture = window.start(at: 800)
         window.scroll(picture, through: [780, 700, 610, 500, 430, 520, 640, 760, 850, 900])
@@ -205,6 +309,54 @@ private func rowsApart(_ image: CGImage?, _ other: CGImage) -> [Int] {
 
     /// A page that changed fits nowhere, and then one button that looked like another far away was
     /// taken for a jump there. All that followed was written over the top of the page.
+    /// A photo that comes in at the bottom has more to go by than all the words above it, and those
+    /// were outvoted: a quick flick then lost its place.
+    @Test func followsTheWordsWhenAPhotoComesIn() {
+        func frame(_ offset: Int) -> ScrollFrame {
+            let canvas = Window().context(480)
+            canvas.setFillColor(gray: 1, alpha: 1); canvas.fill(CGRect(x: 0, y: 0, width: 640, height: 480))
+            for line in 0..<7 { for word in 0..<5 {
+                canvas.setFillColor(gray: 0.2, alpha: 1)
+                canvas.fill(CGRect(x: 40 + word * 90 + line * 7, y: 160 + line * 34 - offset, width: 20 + (line * 5 + word * 3) % 7 * 7, height: 9))
+            } }
+            for y in 0..<100 { for x in 0..<80 {
+                canvas.setFillColor(gray: CGFloat((y * 7919 + x * 104729 + y * x * 31) % 97) / 97, alpha: 1)
+                canvas.fill(CGRect(x: x * 8, y: 480 + y * 4 - offset, width: 8, height: 4))
+            } }
+            return ScrollFrame(canvas.makeImage()!, space: Window.space)!
+        }
+        #expect(frame(130).step(since: frame(0), expected: 60) == .moved(130))
+        // Once the place is lost, so few words may be others that look the same, further down.
+        let picture = LongPicture(first: frame(0), scale: 1, space: Window.space)!
+        #expect(picture.add(frame(420), at: 1) == .lost)
+        #expect(picture.add(frame(130), at: 2) == .lost)
+    }
+
+    /// While a page goes fast, a browser puts each photo on the row nearest to it. With some of them a
+    /// row further than the words, not enough fitted and the place was lost.
+    @Test func followsPhotosThatAreARowOff() {
+        var number: UInt32 = 7
+        let tones = (0..<8 * 150 * 8).map { _ in
+            number = number &* 1_664_525 &+ 1_013_904_223
+            return CGFloat(number >> 24) / 255
+        }
+        func frame(at offset: Int, off: Int) -> ScrollFrame {
+            let canvas = Window().context(480)
+            canvas.setFillColor(gray: 1, alpha: 1)
+            canvas.fill(CGRect(x: 0, y: 0, width: 640, height: 480))
+            for photo in 0..<8 {
+                for y in 0..<150 { for x in 0..<8 {
+                    canvas.setFillColor(gray: tones[(photo * 150 + y) * 8 + x], alpha: 1)
+                    let top = photo / 4 * 320 + 20 + y * 2 - offset + (photo % 2 == 0 ? 0 : off)
+                    canvas.fill(CGRect(x: photo % 4 * 160 + 16 + x * 16, y: top, width: 16, height: 2))
+                } }
+            }
+            return ScrollFrame(canvas.makeImage()!, space: Window.space)!
+        }
+        let step = frame(at: 160, off: 1).step(since: frame(at: 0, off: 0), expected: 90)
+        #expect(step == .moved(160) || step == .moved(159))
+    }
+
     @Test func aFewSpotsThatFitFarAwayAreNoJump() {
         func frame(_ strength: CGFloat, buttonAt y: Int) -> ScrollFrame {
             let canvas = Window().context(Window.size.height), page = Window(page: 360).draw(at: -60)
@@ -245,6 +397,67 @@ private func rowsApart(_ image: CGImage?, _ other: CGImage) -> [Int] {
         for step in 1...80 { _ = picture.add(frame(step * 9), at: Double(step) / 60) }
         _ = picture.add(frame(720), at: 3)
         #expect(rowsApart(picture.picture()?.cropping(to: CGRect(x: 0, y: 0, width: Window.size.width, height: 480)), image(0)) == [])
+    }
+
+    /// An ad that opens pushes everything below it down. Half of the words were kept from before
+    /// and half from after.
+    @Test(arguments: [(9, 14, 0), (40, 14, 0), (120, 14, 0), (120, 90, 0), (40, 30, 4), (0, 14, 0), (0, 90, 0)])
+    func staysWholeWhenThePageMakesRoom(_ speed: Int, _ gap: Int, _ steps: Int) {
+        let height = Window.size.height, width = Window.size.width, ad = 760
+        func image(_ offset: Int, _ open: Int, _ tall: Int = Window.size.height) -> CGImage {
+            let window = Window(), canvas = window.context(tall)
+            canvas.translateBy(x: 0, y: CGFloat(tall)); canvas.scaleBy(x: 1, y: -1)
+            func part(_ rows: Range<Int>, _ at: Int) {
+                let seen = rows.clamped(to: 0..<tall)
+                guard !seen.isEmpty else { return }
+                canvas.saveGState()
+                canvas.clip(to: CGRect(x: 0, y: tall - seen.upperBound, width: width, height: seen.count))
+                canvas.draw(window.draw(tall, at: at), in: CGRect(x: 0, y: 0, width: width, height: tall))
+                canvas.restoreGState()
+            }
+            let from = ad - offset
+            part(min(0, from)..<from, offset)
+            part(from + 60 + open..<max(from + 61 + open, tall), offset - 60 - open)
+            canvas.setFillColor(gray: 0.85, alpha: 1)
+            canvas.fill(CGRect(x: 0, y: tall - from - 60 - open, width: width, height: 60 + open))
+            return canvas.makeImage()!
+        }
+        func frame(_ offset: Int, _ open: Int) -> ScrollFrame { ScrollFrame(image(offset, open), space: Window.space)! }
+        // It opens once the words below it are halfway up the window.
+        for opens in [500, 560, 640] {
+            let picture = LongPicture(first: frame(0, 0), scale: 1, space: Window.space)!
+            var offset = 0, open = 0, now = 0.0
+            func add() { now += 1 / 60; _ = picture.add(frame(offset, open), at: now) }
+            while offset < opens { offset += min(max(speed, 20), opens - offset); add() }
+            if speed == 0 { for _ in 0..<4 { add() } }
+            for step in 1...max(1, steps) { open = gap * step / max(1, steps); offset += speed; add() }
+            if speed == 0 { for _ in 0..<4 { add() } }
+            while offset < 1400 { offset += min(max(speed, 20), 1400 - offset); add() }
+            now += 1; add()
+            // What opened as the last of it left the window may be missing, but never a word.
+            let missing = height + 1400 - picture.rows
+            #expect(missing == 0 || missing <= gap && opens == 640 || opens == 500 && speed == 120)
+            #expect(rowsApart(picture.picture(), image(0, gap - missing, picture.rows)) == [], "opened at \(opens)")
+        }
+    }
+
+    /// A line of news that moves up by itself was taken for the page moving, and all that followed
+    /// lay that much too low.
+    @Test func aThingThatMovesOnAPageAtRestIsNotThePage() {
+        let window = Window(header: 40)
+        func frame(_ offset: Int, _ news: Int) -> ScrollFrame {
+            let height = Window.size.height, canvas = window.context(height)
+            canvas.translateBy(x: 0, y: CGFloat(height)); canvas.scaleBy(x: 1, y: -1)
+            canvas.draw(window.draw(at: offset), in: CGRect(x: 0, y: 0, width: Window.size.width, height: height))
+            canvas.clip(to: CGRect(x: 300, y: height - 700 + offset, width: 200, height: 72))
+            canvas.setFillColor(gray: 1, alpha: 1); canvas.fill(CGRect(x: 0, y: 0, width: 640, height: height))
+            canvas.setFillColor(gray: 0.1, alpha: 1)
+            for line in 0..<12 { canvas.fill(CGRect(x: 304 + line * 31 % 50, y: height - 700 + offset + 80 - line * 18 + news, width: 90 + line * 17 % 50, height: 9)) }
+            return ScrollFrame(canvas.makeImage()!, space: Window.space)!
+        }
+        #expect(frame(400, 7).step(since: frame(400, 0), expected: 8) == .still)
+        // The page itself is followed all the same.
+        #expect(frame(412, 7).step(since: frame(400, 0), expected: 8) == .moved(12))
     }
 
     @Test func takesAPictureThatLoadsLate() {
