@@ -33,7 +33,7 @@ static class SettingsPages
     {
         var keys = HotKeys.Shared.ShortcutFor(ShortcutAction.CaptureLong)?.Label;
         return Form.Switch("Scroll pages for me",
-            $"Captures a whole page without you scrolling: press {keys ?? "Scroll in the capture bar"} and click it.",
+            $"Press {keys ?? "Scroll in the capture bar"} and click a page to capture all of it.",
             Setting.Get<bool>(Setting.AutoScroll), on => Setting.Set(Setting.AutoScroll, on));
     }
 

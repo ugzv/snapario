@@ -274,18 +274,23 @@ sealed class Recorder
         return await created.OpenAsync(FileAccessMode.ReadWrite);
     }
 
-    /// <summary>Windows 11 can leave out the yellow line round what is captured. Where it cannot, the line stays.</summary>
-    internal static async Task HideBorder(GraphicsCaptureSession session)
+    static volatile bool mayHideBorder;
+
+    /// <summary>Windows 11 can leave out the yellow line round what is captured. Where it cannot, the line stays, and this says false.</summary>
+    internal static async Task<bool> HideBorder(GraphicsCaptureSession session)
     {
         try
         {
-            if (!ApiInformation.IsPropertyPresent("Windows.Graphics.Capture.GraphicsCaptureSession", "IsBorderRequired")) return;
-            if (await GraphicsCaptureAccess.RequestAccessAsync(GraphicsCaptureAccessKind.Borderless) == AppCapabilityAccessStatus.Allowed)
-                session.IsBorderRequired = false;
+            if (!ApiInformation.IsPropertyPresent("Windows.Graphics.Capture.GraphicsCaptureSession", "IsBorderRequired")) return false;
+            // Asking takes a while, and a yes holds as long as the app runs.
+            mayHideBorder = mayHideBorder || await GraphicsCaptureAccess.RequestAccessAsync(GraphicsCaptureAccessKind.Borderless) == AppCapabilityAccessStatus.Allowed;
+            if (mayHideBorder) session.IsBorderRequired = false;
+            return mayHideBorder;
         }
         catch (Exception e)
         {
             Debug.WriteLine($"[record] The capture border stays: {e.Message}");
+            return false;
         }
     }
 

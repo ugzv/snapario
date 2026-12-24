@@ -170,7 +170,7 @@ sealed class RecordingBar : Window
             {
                 Orientation = Orientation.Horizontal,
                 Spacing = 6,
-                Children = { RecordIcon(), Label("Start Recording"), new TextBlock { Text = "↵", FontSize = 12, Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center } },
+                Children = { RecordIcon(), Label("Start Recording"), new FontIcon { Glyph = "\uE751", FontSize = 12, Opacity = 0.7 } },
             }, () => session.Start());
             AutomationProperties.SetAutomationId(start, "recordStart");
             // Return then works at once, as the bar opens: the button is what holds the keyboard.
