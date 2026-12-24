@@ -103,7 +103,8 @@ public sealed class LongPicture
     int tried;
     /// <summary>
     /// A page with little on it can be somewhere else entirely and yet look nearly the same, so
-    /// once the place is lost, only the very same is taken for standing still.
+    /// once the place is lost, only the very same is taken for standing still, and a few
+    /// words that fit are not enough.
     /// </summary>
     bool isLost;
     const double NearlyNothing = 0.02;
@@ -124,10 +125,18 @@ public sealed class LongPicture
     bool settled;
 
     /// <summary>
-    /// How often a piece of each row, and of each column, went along with the page, and how often
-    /// one did not though the page there asked for it. A bar or a panel does the second.
+    /// How often a piece of each row went along with the page, and how often one did not though the
+    /// page there asked for it. A bar does the second.
     /// </summary>
-    readonly int[] rowMoves, rowStays, columnMoves, columnStays;
+    readonly int[] rowMoves, rowStays;
+    /// <summary>
+    /// Which pieces of a row have ever stayed over the page, as part of something wide, and the
+    /// widest gap between those. A bar hides the page all the way across. Between two panels it goes by.
+    /// </summary>
+    readonly bool[] stayed;
+    readonly int[] rowGap;
+    /// <summary>How far the page went with each column going along, and how far with it staying, as a panel does.</summary>
+    readonly int[] columnMoves, columnStays;
     /// <summary>How many times the page moved.</summary>
     int moves;
     /// <summary>Up to which move each cell of the screen is taken to be covered, or restless.</summary>
@@ -142,6 +151,9 @@ public sealed class LongPicture
     /// <summary>The first frame, and the cells of it that were covered.</summary>
     readonly ScrollFrame first;
     HashSet<int> firstCovered = [];
+    /// <summary>Down to where the page is still as it was in the first frame.</summary>
+    int firstEnds = int.MaxValue;
+    readonly ScrollGutter gutter;
     /// <summary>From here on across lies a scroll bar, which runs past everything and must not join it all together.</summary>
     int Edge => blocks - (16 * scale + ScrollFrame.Block - 1) / ScrollFrame.Block;
     /// <summary>Pieces are judged together in cells as high as they are wide.</summary>
@@ -158,8 +170,12 @@ public sealed class LongPicture
         this.scale = Math.Max(1, (int)scale.Rounded());
         this.limit = Math.Max(Height, Math.Min(limit, 80_000_000 / first.Width));
         (this.first, latest, top, bottom, restedTop, restedBottom) = (first, first, first, first, first, first);
+        gutter = new ScrollGutter(first, this.scale);
         rowMoves = new int[Height];
         rowStays = new int[Height];
+        stayed = new bool[Height * blocks];
+        rowGap = new int[Height];
+        Array.Fill(rowGap, blocks);
         columnMoves = new int[blocks];
         columnStays = new int[blocks];
         cellRows = (Height + Cell - 1) / Cell;
@@ -188,7 +204,11 @@ public sealed class LongPicture
     public Progress Add(ScrollFrame frame, double time, Point? pointer = null)
     {
         if (frame.Width != Width || frame.Height != Height) return Progress.Lost;
-        var step = isLost ? frame.Step(latest, speed, NearlyNothing) : frame.Step(latest, speed);
+        var step = isLost ? frame.Step(latest, speed, NearlyNothing, isLost: true) : frame.Step(latest, speed);
+        var most = step.Kind == ScrollStep.Kinds.Moved ? step.Shift : 0;
+        var open = OpenRows;
+        if (!isLost && PageSlip.Find(frame, latest, most, open.Lo, open.Hi) is { } slip && (started || slip.Above == 0))
+            return MakeRoom(slip, frame, time);
         isLost = false;
         switch (step.Kind)
         {
@@ -222,6 +242,7 @@ public sealed class LongPicture
                 var next = offset + shift;
                 if (Math.Max(lowest, next) - Math.Min(highest, next) + Height > limit) return Progress.Full;
                 Learn(latest, frame, shift);
+                gutter.Take(frame, shift);
                 if (!started)
                 {
                     started = true;
@@ -243,6 +264,71 @@ public sealed class LongPicture
                 if (!traces.Any(t => Math.Abs(t.Offset - offset) < Height / 2)) traces.Add((offset, frame.Trace));
                 return Progress.Followed;
         }
+    }
+
+    /// <summary>
+    /// The page made room, or took it back. What is known of the part below goes along, so the words
+    /// kept from before and those still to come are in the same place.
+    /// </summary>
+    Progress MakeRoom(PageSlip slip, ScrollFrame frame, double time)
+    {
+        int next = offset + slip.Above, room = slip.Room, from = offset + slip.Below + slip.FirstBelow, end = lowest + Height;
+        bool isAll = slip.FromBlock == 0 && slip.ToBlock == blocks, isBack = lowest > offset;
+        if (Math.Max(lowest + (isAll && isBack ? Math.Max(0, room) : 0), next) - Math.Min(highest, next) + Height > limit) return Progress.Full;
+        // What was between the two parts is seen anew, and so is what came up from below.
+        var between = next + slip.LastAbove + 1;
+        firstEnds = Math.Min(firstEnds, between);
+        latest = frame;
+        gutter.Take(frame, slip.Above);
+        if (!started)
+        {
+            (top, bottom, restedTop, restedBottom) = (frame, frame, frame, frame);
+            return Progress.Still;
+        }
+        int start = slip.FromBlock * ScrollFrame.Block, count = Math.Min(Width, slip.ToBlock * ScrollFrame.Block) - start, across = slip.ToBlock - slip.FromBlock;
+        for (var i = 0; i < end - from; i++)
+        {
+            var row = room > 0 ? end - 1 - i : from + i;
+            var (old, at) = SliceAt(row);
+            var (into, to) = SliceAt(row + room);
+            old.Pixels.AsSpan(at * Width + start, count).CopyTo(into.Pixels.AsSpan(to * Width + start));
+            old.Marks.AsSpan(at * blocks + slip.FromBlock, across).CopyTo(into.Marks.AsSpan(to * blocks + slip.FromBlock));
+        }
+        void Forget(int lo, int hi)
+        {
+            for (var row = lo; row < hi; row++)
+            {
+                var (slice, at) = SliceAt(row);
+                slice.Marks.AsSpan(at * blocks + slip.FromBlock, across).Clear();
+            }
+        }
+        Forget(between, from + room);
+        if (room < 0) Forget(Math.Max(between, end + room), end);
+        for (var i = players.Count - 1; i >= 0; i--)
+        {
+            var player = players[i];
+            if (!player.Blocks.Overlaps(new Span(slip.FromBlock, slip.ToBlock)) || player.Rows.Hi <= between) continue;
+            if (player.Rows.Lo < from) { players.RemoveAt(i); continue; }
+            player.Rows = new Span(player.Rows.Lo + room, player.Rows.Hi + room);
+            player.Beyond = null;
+        }
+        traces.RemoveAll(t => t.Offset + Height > between);
+        if (isAll)
+        {
+            if (isBack) lowest += room;
+            if (restedLowest > offset) restedLowest += room;
+        }
+        if (slip.Above != 0)
+        {
+            (movedAt, settled) = (time, false);
+            glow.Clear();
+        }
+        (offset, speed) = (next, slip.Above);
+        Keep(frame);
+        if (offset <= highest) (highest, top) = (offset, frame);
+        if (offset >= lowest) (lowest, bottom) = (offset, frame);
+        traces.Add((offset, frame.Trace));
+        return Progress.Followed;
     }
 
     /// <summary>
@@ -279,6 +365,8 @@ public sealed class LongPicture
     void Learn(ScrollFrame old, ScrollFrame now, int shift)
     {
         const int differs = ScrollFrame.Differs;
+        var open = OpenRows;
+        int[] went = new int[blocks], stood = new int[blocks];
         for (var y = Math.Max(0, -shift); y < Math.Min(Height, Height - shift); y++)
         {
             int row = y * blocks, source = (y + shift) * blocks;
@@ -288,15 +376,20 @@ public sealed class LongPicture
                 if (Math.Abs(tone - old.Tones[source + k]) > differs)
                 {
                     // Only what is written in a panel tells it from the plain ends of the bars.
-                    if (y > 0 && Math.Abs(tone - old.Tones[row + k]) <= differs && Math.Abs(tone - now.Tones[row - blocks + k]) > differs)
-                        columnStays[k]++;
+                    if (y > 0 && open.Contains(y) && Math.Abs(tone - old.Tones[row + k]) <= differs && Math.Abs(tone - now.Tones[row - blocks + k]) > differs)
+                        stood[k]++;
                 }
                 else if (Math.Abs(tone - old.Tones[row + k]) > differs)
                 {
                     rowMoves[y]++;
-                    columnMoves[k]++;
+                    went[k]++;
                 }
             }
+        }
+        for (var k = 0; k < blocks; k++)
+        {
+            if (went[k] > stood[k]) columnMoves[k] += Math.Abs(shift);
+            else if (stood[k] > 0) columnStays[k] += Math.Abs(shift);
         }
         for (var y = 0; y < Height; y++)
         {
@@ -316,7 +409,24 @@ public sealed class LongPicture
                 right = k;
             }
             // A bar goes most of the way across, where a button or a small panel lies over the page.
-            if ((right - left) * 5 > blocks * 2) rowStays[y] += stays;
+            if ((right - left) * 5 <= blocks * 2) continue;
+            rowStays[y] += stays;
+            var isNew = false;
+            for (var k = left; k <= right; k++)
+            {
+                if (stayed[row + k] || Math.Abs(now.Tones[row + k] - old.Tones[row + k]) > Same || Math.Abs(now.Tones[row + k] - other.Tones[there + k]) <= differs)
+                    continue;
+                stayed[row + k] = isNew = true;
+            }
+            if (!isNew) continue;
+            int gap = 0, end = -1;
+            for (var k = 0; k < blocks; k++)
+            {
+                if (!stayed[row + k]) continue;
+                if (end >= 0) gap = Math.Max(gap, k - end);
+                end = k;
+            }
+            rowGap[y] = gap;
         }
     }
 
@@ -325,7 +435,7 @@ public sealed class LongPicture
     {
         get
         {
-            bool IsBar(int y) => rowStays[y] >= 3 && rowStays[y] * 2 > rowMoves[y];
+            bool IsBar(int y) => rowStays[y] >= 3 && rowStays[y] * 2 > rowMoves[y] && rowGap[y] * 4 <= blocks;
             var above = 0;
             for (var y = Height / 2 - 1; y >= 0; y--)
                 if (IsBar(y)) { above = y + 1; break; }
@@ -338,22 +448,25 @@ public sealed class LongPicture
 
     /// <summary>
     /// The pieces across between the panels at the sides, which stay put from one end to the other.
-    /// A bare margin is not a panel: the page may yet reach into it.
+    /// One may go along for a little before it sticks. A bare margin is not a panel: the page may yet
+    /// reach into it.
     /// </summary>
     Span OpenBlocks
     {
         get
         {
             int from = -1, to = -1;
-            for (var k = 0; k < blocks; k++)
+            var least = Math.Min(Height, columnMoves.Max()) / 4;
+            bool IsPanel(int k) => columnStays[k] > columnMoves[k] * 4;
+            for (var k = 0; k < Edge; k++)
             {
-                if (columnMoves[k] <= 0 || columnMoves[k] * 16 <= columnStays[k]) continue;
+                if (columnMoves[k] <= least) continue;
                 if (from < 0) from = k;
                 to = k;
             }
             if (from < 0) return new Span(0, blocks);
-            var left = columnStays.Take(from).Any(c => c > 0);
-            var right = columnStays.Skip(to + 1).Any(c => c > 0);
+            var left = Enumerable.Range(0, from).Any(IsPanel);
+            var right = Enumerable.Range(to + 1, Math.Max(0, Edge - to - 1)).Any(IsPanel);
             return new Span(left ? from : 0, right ? to + 1 : blocks);
         }
     }
@@ -407,7 +520,7 @@ public sealed class LongPicture
         // For each cell, how many pieces went by themselves, how many of those stayed where they
         // were, and how many went with the page.
         var alone = new int[cells];
-        var stayed = new int[cells];
+        var stayedHere = new int[cells];
         var along = new int[cells];
         var arrived = new int[cells];
         var wasCovered = coveredUntil.Select(until => until >= moves - 1 + Memory).ToArray();
@@ -431,7 +544,7 @@ public sealed class LongPicture
                         // Out from under such a thing comes the page.
                         if (!stays && wasCovered[(y + shift) / Cell * blocks + k] && !wasCovered[at + k]) continue;
                         alone[at + k]++;
-                        if (stays) stayed[at + k]++;
+                        if (stays) stayedHere[at + k]++;
                     }
                     else if (!stays) along[at + k]++;
                 }
@@ -446,18 +559,19 @@ public sealed class LongPicture
         {
             if (arrived[at] == 0) continue;
             alone[at] += arrived[at];
-            stayed[at] += arrived[at];
+            stayedHere[at] += arrived[at];
         }
         var isThing = alone.Select(a => a > 0).ToArray();
         // A plain stretch between two edges is part of the thing, unless the page is seen to pass.
         // The shadow of a bar is no such edge. A scroll bar is one piece whatever passes under it.
         var inside = Inside(open);
         int insideFrom = inside.Lo / Cell, insideTo = Math.Max(insideFrom, (inside.Hi + Cell - 1) / Cell);
-        void Fill(int count, Func<int, int> cell, bool through = false)
+        void Fill(int count, Func<int, int> cell, bool through = false, Span? apart = null)
         {
             int? last = null;
             for (var i = 0; i < count; i++)
             {
+                if (i == apart?.Lo || i == apart?.Hi) last = null;
                 var at = cell(i);
                 if (alone[at] > 0)
                 {
@@ -479,10 +593,22 @@ public sealed class LongPicture
             var column = k;
             Fill(cellRows, i => i * blocks + column, through: true);
         }
+        // The page between two panels is not part of them, though they may have come to stick only now.
+        int pageFrom = 0, pageTo = blocks;
+        var isFound = false;
+        for (var k = 0; k < edge; k++)
+        {
+            int went = 0, stood = 0;
+            for (var at = k; at < cells; at += blocks) (went, stood) = (went + along[at], stood + stayedHere[at]);
+            if (went <= stood) continue;
+            if (!isFound) (pageFrom, isFound) = (k, true);
+            pageTo = k + 1;
+        }
+        var page = new Span(pageFrom, pageTo);
         for (var row = 0; row < cellRows; row++)
         {
             var start = row * blocks;
-            Fill(blocks, i => start + i);
+            Fill(blocks, i => start + i, apart: page);
         }
 
         reach = new ushort[cells];
@@ -502,7 +628,7 @@ public sealed class LongPicture
                 var at = next.Pop();
                 found.Add(at);
                 all += alone[at];
-                still += stayed[at];
+                still += stayedHere[at];
                 fresh += arrived[at];
                 if (coveredUntil[at] >= moves - 1) known++;
                 int row = at / blocks, k = at % blocks;
@@ -716,7 +842,7 @@ public sealed class LongPicture
             for (var x = (start + every - 1) / every; x < stop; x++) line[x] = pixels[row * Width + x * every];
         }
         var whole = finished ? ShownWhole() : [];
-        var asItWas = finished && from == 0 ? ChangedTop(partRows.Hi) : 0;
+        var asItWas = finished && from == 0 ? ChangedTop(Math.Min(partRows.Hi, firstEnds)) : 0;
         for (var drawn = 0; drawn < shown; drawn++)
         {
             var y = (skipped + drawn) * every;
@@ -735,7 +861,7 @@ public sealed class LongPicture
                 }
                 else Copy(above.Pixels, y, left, right, into);
                 var seenFirst = y + from;
-                if (whole.Count != 0 && seenFirst >= 0 && seenFirst < Height)
+                if (whole.Count != 0 && seenFirst >= 0 && seenFirst < Math.Min(Height, firstEnds))
                 {
                     for (var k = partBlocks.Lo; k < partBlocks.Hi; k++)
                         if (whole.Contains(seenFirst / Cell * blocks + k))
@@ -754,6 +880,10 @@ public sealed class LongPicture
                 if (left > 0) Copy(above.Pixels, Side(leftGap), 0, left, into);
                 if (right < Width) Copy(above.Pixels, Side(rightGap), right, Width, into);
             }
+            // The rows at both ends may be those of a toolbar, which the strip does not reach into.
+            int? onScreen = y < Height / 2 ? y : y >= rows - Height / 2 ? y - grown : null;
+            for (var x = (gutter.Start + every - 1) / every; x < columns; x++)
+                if (gutter.Color(x * every, onScreen) is uint bare) into[x] = bare;
         }
         return new PixelImage(columns, shown, bytes);
     }
