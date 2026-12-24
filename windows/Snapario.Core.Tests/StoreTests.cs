@@ -217,6 +217,56 @@ public class StoreTests
     });
 
     [Fact]
+    public Task UndoPutsARemovalBackInItsPlaceWithItsFile() => StoreFixture.Run(f =>
+    {
+        var store = f.Open();
+        var items = new[] { "a", "b", "c" }.Select((n, i) => f.Add(store, n, at: DateTimeOffset.Now.AddSeconds(i))).ToList();
+        store.Clear([items[1].Id]);
+        Assert.Equal(new[] { items[0].Id, items[2].Id }, store.Items.Select(i => i.Id));
+        Assert.True(store.CanUndo);
+        store.TakeBack();
+        Assert.Equal(items.Select(i => i.Id), store.Items.Select(i => i.Id));
+        Assert.True(File.Exists(items[1].Url));
+        Assert.Empty(f.Trash.Trashed);
+        Assert.Null(store.Toast);
+        Assert.False(store.CanUndo);
+        Assert.Equal(3, f.Open().Items.Count);
+    });
+
+    [Theory]
+    [InlineData("time")]
+    [InlineData("another removal")]
+    [InlineData("another message")]
+    [InlineData("quitting")]
+    public Task OnceUndoIsNoLongerOfferedTheFileGoesToTheRecycleBin(string end) => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var gone = f.Add(store, "gone");
+        var other = f.Add(store, "other");
+        store.Clear([gone.Id]);
+        Assert.Empty(f.Trash.Trashed);
+        if (end == "another removal") store.Clear([other.Id]);
+        else if (end == "another message") store.Show("Text copied.");
+        else if (end == "quitting") store.EndUndo();
+        else for (var i = 0; i < 200 && store.CanUndo; i++) await Task.Delay(20);
+        Assert.Equal(new[] { gone.Url }, f.Trash.Trashed);
+        store.TakeBack();
+        Assert.DoesNotContain(store.Items, i => i.Id == gone.Id);
+        Assert.DoesNotContain(f.Open().Items, i => i.Id == gone.Id);
+    });
+
+    // No list would name the file any more, and it would stay on the disk unseen.
+    [Fact]
+    public Task ACrashWhileUndoIsOfferedLeavesNothingBehind() => StoreFixture.Run(f =>
+    {
+        var store = f.Open();
+        var item = f.Add(store, "a");
+        store.Clear([item.Id]);
+        Assert.Equal(item.Id, Assert.Single(f.Open().Items).Id);
+        Assert.True(File.Exists(item.Url));
+    });
+
+    [Fact]
     public Task PinningASetPinsAllItsItemsAndAgainTakesItOff() => StoreFixture.Run(f =>
     {
         var store = f.Open();

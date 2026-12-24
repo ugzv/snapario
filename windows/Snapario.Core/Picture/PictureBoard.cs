@@ -15,12 +15,12 @@ public static class PictureBoard
     /// <summary>The words the person sees for a mode, which are also what the Mac saves it under.</summary>
     public static string RawValue(this Modes mode) => mode switch
     {
-        Modes.Wipe => "Slider", Modes.Changes => "Changes", Modes.Row => "Side by Side", Modes.Column => "Stack", _ => "Grid",
+        Modes.Wipe => "Slider", Modes.Changes => "What Changed", Modes.Row => "Side by Side", Modes.Column => "Top to Bottom", _ => "Grid",
     };
 
     public static string RawValue(this Papers paper) => paper switch
     {
-        Papers.Light => "Light", Papers.Dark => "Dark", _ => "Transparent",
+        Papers.Light => "Light", Papers.Dark => "Dark", _ => "None",
     };
 
     public readonly record struct Request(IReadOnlyList<ShelfItem> Items, Modes Mode, int Gap, Papers Paper)

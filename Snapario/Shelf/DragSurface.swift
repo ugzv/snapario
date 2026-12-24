@@ -37,9 +37,11 @@ struct DragSurface: NSViewRepresentable {
         view.items = items
         view.store = store
         view.onHover = onHover
-        view.toolTip = items.count > 1
-            ? "Drag an item on its own or drag the heading for all \(items.count)."
-            : "Drag to another app. ⌘-click to select multiple items."
+        // Said until it has been done once.
+        let known = UserDefaults.standard.bool(forKey: items.count > 1 ? Setting.draggedSet : Setting.draggedOne)
+        view.toolTip = known ? nil : items.count > 1
+            ? "Drag one into any app, or drag the heading for all \(items.count)."
+            : items.first?.kind == .image ? "Drag it into any app. Double-click to edit." : "Drag it into any app."
     }
 }
 
@@ -168,10 +170,12 @@ final class DragSurfaceView: NSView, NSDraggingSource {
         guard let down = mouseDownEvent, let store else { return }
         mouseDownEvent = nil
         let hit = item(at: convert(event.locationInWindow, from: nil))
-        if let hit, hit.kind == .video {
-            if event.clickCount == 1, item(at: convert(down.locationInWindow, from: nil))?.id == hit.id {
-                store.onPreview?(hit)
-            }
+        let clicked = event.clickCount == 1 && hit != nil && item(at: convert(down.locationInWindow, from: nil))?.id == hit?.id
+        if let hit, clicked, !store.selected.isEmpty {
+            // With one picked, a plain click picks more.
+            store.toggleSelection(hit.id)
+        } else if let hit, hit.kind == .video {
+            if clicked { store.onPreview?(hit) }
         } else if event.clickCount == 2, let first = hit ?? pressed.first {
             MarkerEditor.open(store.item(first.id) ?? first, store: store)
         }
@@ -191,7 +195,7 @@ final class DragSurfaceView: NSView, NSDraggingSource {
             store.item(entry.id).flatMap { item in store.fileURL(for: item).map { (item: item, url: $0) } }
         }
         guard handed.count == pressed.count else {
-            store.show(toast: "Some items aren’t ready. Try dragging again.")
+            store.show(toast: "Not ready yet. Try again in a moment.")
             return
         }
         pressed = handed.map(\.item)
@@ -273,6 +277,7 @@ final class DragSurfaceView: NSView, NSDraggingSource {
         // A drop back onto the shelf is not a use.
         if let window, window.frame.contains(screenPoint) { return }
         Trackpad.delivered()
+        UserDefaults.standard.set(true, forKey: dragged.count > 1 ? Setting.draggedSet : Setting.draggedOne)
         store?.selected.removeAll { id in dragged.contains { $0.id == id } }
         store?.didDragOut(dragged, into: WindowProbe.app(at: screenPoint))
     }
@@ -281,6 +286,7 @@ final class DragSurfaceView: NSView, NSDraggingSource {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         guard let store, !items.isEmpty else { return nil }
-        return ItemMenu.of(item(at: convert(event.locationInWindow, from: nil)).map { [$0] } ?? items, store: store)
+        guard let hit = item(at: convert(event.locationInWindow, from: nil)) else { return ItemMenu.of(items, store: store) }
+        return ItemMenu.of(store.selected.contains(hit.id) ? store.selection : [hit], store: store)
     }
 }

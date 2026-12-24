@@ -186,10 +186,9 @@ final class SelectionView: NSView {
             : SmartSelect.levels(at: point, in: boxes, window: window)
         var preference: Int?
         var learned = false
-        if state.markChosen && !state.optionHeld || state.scrollChosen, !state.recording, window != nil {
-            // The Mark button is about a picture to mark, and Scroll about a page, so both start
-            // from the whole window.
-            // Scrolling still goes to a part of it.
+        if state.scrollChosen, !state.recording, window != nil {
+            // Scroll is about a page, so it starts from the whole window. The wheel still goes to a
+            // part of it.
             preference = levels.count - 1
         } else if !state.recording, !state.windowMode, let hovered, hovered.isOrdinary,
            windows.first(where: { $0.pid == hovered.pid && $0.isOrdinary })?.id == hovered.id {
@@ -601,7 +600,6 @@ final class SelectionView: NSView {
         if finished, event.modifierFlags.contains(.command) { window?.orderOut(nil) }
         guard !settling else { return }
         state.optionHeld = event.modifierFlags.contains(.option)
-        if state.markChosen { updateHover() }
         guard state.area != nil, let drag else { return }
         let snapping = snaps(event)
         guard drag.snapping != snapping else { return }

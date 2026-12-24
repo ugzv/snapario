@@ -179,7 +179,7 @@ sealed class SetRow : Grid
         Background = Glass.Pane();
         HorizontalAlignment = HorizontalAlignment.Stretch;
 
-        clear = Chrome.Pill("Clear", () => store.Remove(Group.Items.Select(i => i.Id).ToList()));
+        clear = Chrome.Pill("Clear", () => store.Clear(Group.Items.Select(i => i.Id).ToList()));
         clear.HorizontalAlignment = HorizontalAlignment.Right;
         clear.VerticalAlignment = VerticalAlignment.Top;
         clear.Margin = new Thickness(0, 7, 7, 0);
@@ -206,7 +206,8 @@ sealed class SetRow : Grid
         surface.PointerPressed += Pressed;
         surface.Tapped += SurfaceTapped;
         surface.DoubleTapped += SurfaceDoubleTapped;
-        surface.ContextRequested += Menu;
+        // On the body, so it opens over the buttons on a picture too: they cover much of a small one.
+        body.ContextRequested += Menu;
         surface.DragStarting += Starting;
         surface.DropCompleted += Dropped;
         Update(group, now);
@@ -235,7 +236,7 @@ sealed class SetRow : Grid
     /// </summary>
     static int ThumbnailRows(int count) => count switch { <= 3 => 1, <= 6 => 2, <= 9 => 3, var n => (n + 3) / 4 };
 
-    bool Ringed(ShelfItem item) => store.Selected.Contains(item.Id) || WholeSetTargeted || HoveredItem == item.Id;
+    bool Ringed(ShelfItem item) => store.Selected.Contains(item.Id) || WholeSetTargeted || HoveredItem == item.Id && store.Selected.Count == 0;
 
     /// <summary>Takes in how the set is now. Cells and lines are kept for items that stay.</summary>
     public void Update(ShelfSet next, DateTimeOffset clock)
@@ -285,15 +286,17 @@ sealed class SetRow : Grid
         UpdateContent(items);
         UpdateExtras();
         clear.Visibility = ShowsClear ? Visibility.Visible : Visibility.Collapsed;
-        var clearTip = ItemMenu.RemovalSummary(group.Items) ?? "Remove this set from the shelf";
+        var clearTip = $"Remove all {group.Items.Length} from the shelf";
         if (clear.Tag as string != clearTip)
         {
             clear.Tag = clearTip;
             ToolTipService.SetToolTip(clear, clearTip);
         }
-        var dragTip = group.Items.Length > 1
-            ? $"Drag an item on its own or drag the heading for all {group.Items.Length}."
-            : "Drag to another app. Ctrl-click to select multiple items.";
+        var many = group.Items.Length > 1;
+        // Said until it has been done once.
+        var dragTip = Setting.Get<bool>(many ? Setting.DraggedSet : Setting.DraggedOne) ? null
+            : many ? $"Drag one into any app, or drag the heading for all {group.Items.Length}."
+            : group.Items[0].Kind == ShelfItem.Kinds.Image ? "Drag it into any app. Double-click to edit." : "Drag it into any app.";
         if (!group.IsCapture && HoveredItem is Guid id && group.Items.FirstOrDefault(i => i.Id == id) is { Url: not null } file)
             dragTip = file.DisplayName;
         if (surface.Tag as string != dragTip)
@@ -313,8 +316,9 @@ sealed class SetRow : Grid
         var detail = group.Items.Length == 1 && ListsByName
             ? string.Join(" · ", new[] { Origin, Age }.Where(t => t is not null))
             : null;
+        // Newest first. Pictures put together by hand stand in the order they are sent.
         // A document keeps its filename even when it arrives with photos.
-        foreach (var item in Enumerable.Reverse(items))
+        foreach (var item in group.Items[0].SetID is null ? Enumerable.Reverse(items) : items)
         {
             if (item.Kind == ShelfItem.Kinds.File)
             {
@@ -470,12 +474,12 @@ sealed class SetRow : Grid
             {
                 if (one.Title is string title) return title;
                 if (!group.IsCapture) return Path.GetFileName(one.Url);
-                return one.Kind == ShelfItem.Kinds.Video ? "Recording" : "Screenshot";
+                return one.Kind == ShelfItem.Kinds.Video ? "Video" : "Screenshot";
             }
             if (items.Length == 2 && Grouper.SameFrame(items[0], items[1])) return "Before & After";
             if (!group.IsCapture) return $"{items.Length} files";
             var kinds = items.Select(i => i.Kind).ToHashSet();
-            var noun = kinds.SetEquals([ShelfItem.Kinds.Image]) ? "screenshots" : kinds.SetEquals([ShelfItem.Kinds.Video]) ? "recordings" : "captures";
+            var noun = kinds.SetEquals([ShelfItem.Kinds.Image]) ? "screenshots" : kinds.SetEquals([ShelfItem.Kinds.Video]) ? "videos" : "items";
             return $"{items.Length} {noun}";
         }
     }
@@ -486,7 +490,7 @@ sealed class SetRow : Grid
         get
         {
             var minutes = (int)(now - group.Newest).TotalMinutes;
-            return minutes < 1 ? "now" : minutes < 60 ? $"{minutes}m" : minutes < 1440 ? $"{minutes / 60}h" : $"{minutes / 1440}d";
+            return minutes < 1 ? "now" : minutes < 60 ? $"{minutes} min" : minutes < 1440 ? $"{minutes / 60} hr" : minutes < 2880 ? "1 day" : $"{minutes / 1440} days";
         }
     }
 
@@ -542,7 +546,10 @@ sealed class SetRow : Grid
     {
         if (next == hover) return;
         var entered = !HoveringRow && next.Kind != HoverKind.Outside;
+        var before = HoveredItem;
         hover = next;
+        // A new background shows on a picture only while it is pointed at.
+        if (HoveredItem != before) store.EndRestyling();
         // A pointer on the row may be about to drag it: get its pictures ready to hand out.
         if (entered) store.PrepareExports(group.Items);
         Render();
@@ -588,7 +595,8 @@ sealed class SetRow : Grid
     /// <summary>The controls of the item pointed at, drawn on it. None while something is being dragged.</summary>
     void UpdateControls()
     {
-        if (store.Dragging.Count != 0 || HoveredItem is not Guid id || group.Items.All(i => i.Id != id)
+        // While picking several, a click anywhere on a picture picks it.
+        if (store.Dragging.Count != 0 || store.Selected.Count != 0 || HoveredItem is not Guid id || group.Items.All(i => i.Id != id)
             || FrameOf(id, body, lines.ContainsKey(id)) is not Rect found)
         {
             controls.Children.Clear();
@@ -598,7 +606,7 @@ sealed class SetRow : Grid
         var item = group.Items.First(i => i.Id == id);
         var isLine = lines.ContainsKey(id);
         // The same controls stay as they are, so a press on one is not lost to a redraw.
-        var key = $"{id}|{Math.Round(found.Width)}x{Math.Round(found.Height)}|{item.Kind}|{item.PrivacyStep()}|{item.IsReadyPicture}|{item.CapturedArea is not null}|{item.OwnsFile}";
+        var key = $"{id}|{Math.Round(found.Width)}x{Math.Round(found.Height)}|{item.Kind}|{item.PrivacyStep()}|{item.IsReadyPicture}|{item.CapturedArea is not null}";
         if (key != controlsKey || controls.Children.Count == 0)
         {
             controls.Children.Clear();
@@ -638,7 +646,10 @@ sealed class SetRow : Grid
             consumed = false;
             return;
         }
-        if (ItemAt(e.GetPosition(surface)) is ShelfItem hit && hit.Kind == ShelfItem.Kinds.Video) store.OnPreview?.Invoke(hit);
+        if (ItemAt(e.GetPosition(surface)) is not ShelfItem hit) return;
+        // With one picked, a plain click picks more.
+        if (store.Selected.Count != 0) store.ToggleSelection(hit.Id);
+        else if (hit.Kind == ShelfItem.Kinds.Video) store.OnPreview?.Invoke(hit);
     }
 
     void SurfaceDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
@@ -656,7 +667,7 @@ sealed class SetRow : Grid
         var placed = e.TryGetPosition(surface, out var point);
         var hit = placed ? ItemAt(point) : null;
         e.Handled = true;
-        ItemMenu.Show(hit is ShelfItem one ? [one] : [.. group.Items], store, surface, placed ? point : null);
+        ItemMenu.Show(hit is not ShelfItem one ? [.. group.Items] : store.Selected.Contains(one.Id) ? [.. store.Selection] : [one], store, surface, placed ? point : null);
     }
 
     async void Starting(UIElement sender, DragStartingEventArgs e)
@@ -682,7 +693,7 @@ sealed class SetRow : Grid
         {
             Trail.Note($"[shelf] The drag could not start: {error.Message}");
             e.Cancel = true;
-            store.Show("Some items aren’t ready. Try dragging again.");
+            store.Show("Not ready yet. Try again in a moment.");
         }
         finally
         {
@@ -710,7 +721,7 @@ sealed class SetRow : Grid
         // An edit, new privacy cover or removal while Windows opened the files invalidates the drag.
         if (pressed != requested || handed.Count != requested.Count || handed.Any(h => store.FileFor(h.Item) != h.File))
         {
-            store.Show("Some items aren’t ready. Try dragging again.");
+            store.Show("Not ready yet. Try again in a moment.");
             e.Cancel = true;
             return null;
         }
@@ -732,6 +743,7 @@ sealed class SetRow : Grid
         if (e.DropResult == DataPackageOperation.None) return;
         // A drop back onto the shelf is not a use.
         if (panel.ContainsCursor()) return;
+        Setting.Set(dragged.Count > 1 ? Setting.DraggedSet : Setting.DraggedOne, true);
         var ids = dragged.Select(i => i.Id).ToHashSet();
         store.Selected = store.Selected.Where(id => !ids.Contains(id)).ToList();
         store.DidDragOut(dragged);

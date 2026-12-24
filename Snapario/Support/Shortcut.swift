@@ -35,16 +35,16 @@ extension ShortcutAction {
     /// What it does, as Settings lists it.
     var title: String {
         switch self {
-        case .capture: "Capture an area or window"
-        case .captureScreen: "Capture the whole screen"
-        case .captureAgain: "Capture the last area or window again"
-        case .captureToMark: "Capture and mark"
-        case .captureLong: "Capture a scrolling page"
-        case .record: "Select, start or stop recording"
-        case .recordScreen: "Record the whole screen"
+        case .capture: "Area or window"
+        case .captureScreen: "Whole screen"
+        case .captureAgain: "Same area again"
+        case .captureToMark: "Take and mark"
+        case .captureLong: "Long page"
+        case .record: "Area or window, then start and stop"
+        case .recordScreen: "Whole screen"
         case .toggleShelf: "Show or hide the shelf"
-        case .addNotes: "Add notes to the latest picture"
-        case .copyLatest: "Copy the newest unused set"
+        case .addNotes: "Edit the latest screenshot"
+        case .copyLatest: "Copy the latest"
         }
     }
 }

@@ -553,3 +553,33 @@ private func fill(_ rect: CGRect, radius: CGFloat, _ color: CGColor, in context:
         #expect(CaptureFrame(.adaptive).selectionCutout(in: image) == nil, "\(what)")
     }
 }
+
+/// A white card on a white page: past its thin line, white belongs to the card.
+@Test func thinBorderOnAPageOfTheCardsColourKeepsTheInsideWhole() throws {
+    for line in [CGFloat(1), 2, 3] {
+        for radius in [CGFloat(12), 20, 28] {
+            let bounds = CGRect(x: 64, y: 10, width: 472, height: 280)
+            let page = canvas { context in
+                context.setStrokeColor(CGColor(gray: 0.88, alpha: 1))
+                context.setLineWidth(line)
+                context.addPath(CGPath(roundedRect: bounds.insetBy(dx: line / 2, dy: line / 2), cornerWidth: radius - line / 2,
+                                       cornerHeight: radius - line / 2, transform: nil))
+                context.strokePath()
+                context.setFillColor(CGColor(red: 0, green: 0.7, blue: 0.8, alpha: 1))
+                context.fill(bounds.insetBy(dx: 60, dy: 100))
+            }
+            let cut = try #require(CaptureFrame(.studio).exportCutout(in: page.cropping(to: bounds)!)?.image)
+            let data = try #require(cut.dataProvider?.data)
+            let pixels = try #require(CFDataGetBytePtr(data))
+            var holes = 0
+            for y in 0..<cut.height {
+                for x in 0..<cut.width {
+                    let dx = max(0, radius - CGFloat(min(x, cut.width - 1 - x)) - 0.5), dy = max(0, radius - CGFloat(min(y, cut.height - 1 - y)) - 0.5)
+                    if (dx * dx + dy * dy).squareRoot() < radius - 1.5, pixels[y * cut.bytesPerRow + x * 4 + 3] < 255 { holes += 1 }
+                }
+            }
+            #expect(holes == 0, "line \(line), radius \(radius)")
+            #expect(pixels[3] == 0)
+        }
+    }
+}

@@ -42,13 +42,13 @@ struct SelectionBar: View {
                 if state.recording {
                     BarSteps(first: state.windowMode ? "Click a window" : "Click or drag an area", then: "Then press ↩ to start", width: 206)
                 } else {
-                    Choice("Scroll", symbol: "arrow.down.to.line", key: "S", on: state.scrollChosen, tint: Brand.orange, action: onScroll)
+                    Choice("Long Page", symbol: "arrow.down.to.line", key: "S", on: state.scrollChosen, tint: Brand.orange, action: onScroll)
                 }
                 // In the place of the two buttons it does not go with, so nothing moves.
                 if state.scrollChosen {
                     BarSteps(first: state.windowMode ? "Click a window" : "Click or drag", then: AutoScroll.isReady ? "Then it scrolls" : "Then scroll down", width: 136)
                 } else if !state.recording {
-                    Choice("Multiple", symbol: "square.stack", key: "⇧ click", on: false) { onCollect(true) }
+                    Choice("Several", symbol: "square.stack", key: "⇧ click", on: false) { onCollect(true) }
                     Choice("Mark", symbol: "pencil.and.outline", key: "⌥", on: state.marksNext, action: onMark)
                 }
             }
@@ -87,7 +87,8 @@ struct MarkingBar: View {
                 .disabled(state.marking?.marks.isEmpty != false)
                 .opacity(state.marking?.marks.isEmpty != false ? 0.35 : 1)
             Choice("Copy", symbol: "checkmark", key: "⌘↩", on: false, main: true, action: onDone)
-            Choice("Cancel", symbol: "xmark", key: "esc", on: false, action: onCancel)
+            // The picture goes with it, so it says so.
+            Choice("Discard", symbol: "trash", key: "esc", on: false, action: onCancel)
         } below: {
             // The colours take the place of the hint, so the bar keeps its size.
             ZStack {
@@ -113,10 +114,12 @@ struct MarkingBar: View {
 
     private func hint(_ shape: Marker.Style) -> String {
         if state.marking?.editing != nil { return "Type a note, or carry on. Tab changes the shape." }
+        // How to change a mark, once there is one.
+        let first = state.marking?.marks.isEmpty != false
         return switch shape {
-        case .arrow: "Click where it should point, or drag there. Drag an end to move it."
-        case .outline, .highlight: "Click a thing, or drag around it. Drag an edge or a corner to change it."
-        case .pencil: "Draw, or click a thing to circle it. Hold still at the end to tidy a line or circle."
+        case .arrow: first ? "Click where it should point, or drag there." : "Drag an end to move it."
+        case .outline, .highlight: first ? "Click a thing, or drag around it." : "Drag an edge or a corner to change it."
+        case .pencil: first ? "Draw, or click a thing to circle it." : "Hold still at the end to tidy a line or circle."
         }
     }
 }

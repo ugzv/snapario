@@ -138,7 +138,7 @@ sealed class PictureBoardView
         holder = null;
         if (Request() is null)
             area.Children.Add(Message(ShelfGlyphs.Photo, "Pictures unavailable",
-                "Wait for privacy checks to finish. If you removed a picture, select the remaining ones again."));
+                "Give it a moment, or select them again on the shelf."));
         else if (rendered is null)
             area.Children.Add(new ProgressRing { IsActive = true, Width = 32, Height = 32, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
         else if (result is not null && pictures is not null)
@@ -233,7 +233,7 @@ sealed class PictureBoardView
             if (rendered is not null && result?.Changes is int count)
                 left.Children.Add(new TextBlock
                 {
-                    Text = count == 0 ? "No visible changes" : count == 1 ? "1 pixel changed" : $"{count:N0} pixels changed",
+                    Text = count == 0 ? "They look the same" : "What changed is orange",
                     VerticalAlignment = VerticalAlignment.Center,
                 });
         }
@@ -248,7 +248,7 @@ sealed class PictureBoardView
             };
             var canvas = new ComboBox();
             foreach (var style in Enum.GetValues<PictureBoard.Papers>())
-                canvas.Items.Add(new ComboBoxItem { Content = $"Canvas: {style.RawValue()}", Tag = style, IsSelected = style == paper });
+                canvas.Items.Add(new ComboBoxItem { Content = $"Background: {style.RawValue()}", Tag = style, IsSelected = style == paper });
             canvas.SelectionChanged += (_, _) =>
             {
                 if (canvas.SelectedItem is ComboBoxItem { Tag: PictureBoard.Papers picked } && picked != paper) { paper = picked; Changed(); }
@@ -285,7 +285,7 @@ sealed class PictureBoardView
         var dialog = new ContentDialog
         {
             Title = "Couldn’t save this picture",
-            Content = "Check that the originals are still available and try again.",
+            Content = "Try again, or select them again on the shelf.",
             CloseButtonText = "OK",
             XamlRoot = root.XamlRoot,
         };
@@ -302,7 +302,7 @@ sealed class PictureBoardView
     {
         var data = await Task.Run(() => image.Encoded(ImageFormat.Png));
         saving = false;
-        var name = mode == PictureBoard.Modes.Changes ? "Changes" : "Combined captures";
+        var name = mode == PictureBoard.Modes.Changes ? "Changes" : "Combined";
         if (!(Request() is { } now && now.Equals(snapshot)) || store.Disk.Keep(data, image.Width, image.Height, name) is not ShelfItem kept)
         {
             failed = true;

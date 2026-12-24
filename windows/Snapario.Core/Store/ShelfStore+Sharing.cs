@@ -43,16 +43,24 @@ public sealed partial class ShelfStore
         var files = picked.Select(i => (i.Id, File: FileFor(i))).Where(f => f.File is not null).ToList();
         if (files.Count == 0)
         {
-            Show("Nothing copied. Try again when ready.");
+            Show("Not ready yet. Try again in a moment.");
             return;
         }
-        if (files.Count < picked.Count) Show($"Copied {files.Count} of {picked.Count}. The rest aren’t ready.");
-        if (!platform.Board.SetFiles(files.Select(f => f.File!).ToList()))
+        if (files.Count < picked.Count) Show($"Copied {files.Count} of {picked.Count}. The rest aren’t ready yet.");
+        var ids = picked.Select(i => i.Id).ToHashSet();
+        if (picked.Count == 1 && Item(files[0].Id) is ShelfItem one && Path.GetExtension(files[0].File!).Equals(".png", StringComparison.OrdinalIgnoreCase))
+        {
+            // Says so on the picture itself, and goes in as a picture where files are not taken.
+            if (!PutOnClipboard(one, files[0].File!)) return;
+        }
+        else if (!platform.Board.SetFiles(files.Select(f => f.File!).ToList()))
         {
             Show("The clipboard is busy. Try copying again.");
             return;
         }
+        Selected = selected.Where(id => !ids.Contains(id)).ToList();
         MarkUsed(files.Select(f => f.Id).ToList());
+        if (picked.Count > 1 && files.Count == picked.Count) Show($"{files.Count} copied.");
     }
 
     /// <summary>
@@ -65,14 +73,14 @@ public sealed partial class ShelfStore
         if (current.Any(i => (i.Markers ?? []).Any(m => m.Note.Length != 0)))
         {
             Show(platform.Board.SetText(Details(current))
-                ? "Notes copied. Press Ctrl+V to paste them." : "The clipboard is busy. Notes weren’t copied.");
+                ? "Press Ctrl+V to add your notes as text." : "The clipboard is busy. Notes weren’t copied.");
         }
         MarkUsed(picked.Select(i => i.Id).ToList());
     }
 
     public void CopyDetails(IReadOnlyList<ShelfItem> picked)
     {
-        Show(platform.Board.SetText(Details(picked)) ? "Details copied." : "The clipboard is busy. Try copying again.");
+        Show(platform.Board.SetText(Details(picked)) ? "Notes and source copied." : "The clipboard is busy. Try copying again.");
     }
 
     /// <summary>
@@ -118,7 +126,7 @@ public sealed partial class ShelfStore
     public void CopyKeyFrames(Guid id)
     {
         if (Item(id) is not ShelfItem item || item.Kind != ShelfItem.Kinds.Video) return;
-        Show("Finding key frames…");
+        Show("Picking the best moments…");
         ui.Track(KeyFramesAsync(id, item));
     }
 
@@ -164,7 +172,7 @@ public sealed partial class ShelfStore
         await ui.Switch();
         if (frames.Count == 0)
         {
-            Show("Couldn’t extract key frames.");
+            Show("Couldn’t get pictures from this video.");
             return;
         }
         if (!platform.Board.SetFiles(frames.Select(f => f.File).ToList()))
@@ -173,7 +181,7 @@ public sealed partial class ShelfStore
             return;
         }
         MarkUsed([id]);
-        Show(frames.Count == 1 ? "1 key frame copied." : $"{frames.Count} key frames copied.");
+        Show(frames.Count == 1 ? "1 picture copied." : $"{frames.Count} pictures copied.");
     }
 
     // MARK: The dressed-up pictures
@@ -210,6 +218,9 @@ public sealed partial class ShelfStore
         {
             if (desktop is Guid wallpaper && item.DesktopImage is null) Record(id, (ref ShelfItem i) => i.DesktopImage = wallpaper);
             ExportMade(made, id);
+            if (restyling != id || made is null) return;
+            Restyled = (id, made);
+            Touch();
         });
     }
 
@@ -237,8 +248,8 @@ public sealed partial class ShelfStore
         else if (made is null && stillOurs && current.KeepsWordsIn)
         {
             // What is on the clipboard still shows what was just hidden.
-            Show(platform.Board.Clear() ? "Couldn’t hide private details. Clipboard cleared."
-                : "Clipboard busy. Your previous copy still shows private details.");
+            Show(platform.Board.Clear() ? "Couldn’t hide private details, so the clipboard was cleared."
+                : "The clipboard is busy. What you copied still shows private details.");
         }
         else if (made is null && asked)
         {
@@ -256,7 +267,7 @@ public sealed partial class ShelfStore
         var saved = await Task.Run(() => ShelfDisk.SaveCopy(file, folder, tracking, path => ui.Post(() => IgnoreCopy(path))));
         if (saved) return;
         await ui.Switch();
-        Show("Saved to the shelf only. Check your screenshot folder in Settings → Capture.");
+        Show("On the shelf, but not in your folder. Check it in Settings → Capture.");
     }
 
     // A watcher can report the move after the save returns.
@@ -316,7 +327,7 @@ public sealed partial class ShelfStore
             if (!refreshing) Show("Couldn’t copy the picture. Try again.");
             return;
         }
-        if (PutOnClipboard(item, file, forAgent: true) && !refreshing) Show("PNG copied for your agent.");
+        if (PutOnClipboard(item, file, forAgent: true) && !refreshing) Show("Copied for your agent.");
     }
 
     /// <summary>Puts an item on the clipboard. A paste of it counts as a use, like a drag.</summary>

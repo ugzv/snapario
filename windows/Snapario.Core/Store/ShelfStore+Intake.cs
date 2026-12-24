@@ -66,7 +66,7 @@ public sealed partial class ShelfStore
         unread.Add(item.Id);
         if (!string.IsNullOrEmpty(screenshotFolder)) awaitingFolder[item.Id] = screenshotFolder;
         Add(item);
-        if (revision is null) Show("Saved to the shelf. The clipboard is busy.");
+        if (revision is null) Show("On the shelf, but not copied. The clipboard is busy.");
         return item.Id;
     }
 
@@ -85,12 +85,12 @@ public sealed partial class ShelfStore
         // A recording cannot be covered, so one a rule applies to is not copied by itself.
         if (!rules.MightCover(item.SourceBundleID, Browser.IsOne(item.SourceBundleID)))
         {
-            Show(platform.Board.SetFiles([recording.File]) ? "Recording saved and copied."
-                : "Recording saved. The clipboard is busy.");
+            Show(platform.Board.SetFiles([recording.File]) ? "Video saved and copied."
+                : "Video saved, not copied. The clipboard is busy.");
         }
         else
         {
-            Show("Recording saved. A privacy rule blocked automatic copying.");
+            Show("Video saved, not copied. You always hide private details there.");
         }
         unread.Add(item.Id);
         Add(item);
@@ -98,7 +98,7 @@ public sealed partial class ShelfStore
     }
 
     /// <summary>Says that a recording came to nothing.</summary>
-    public void ReportLostRecording() => Show("Couldn’t save the recording.");
+    public void ReportLostRecording() => Show("Couldn’t save the video.");
 
     /// <summary>
     /// Brings back recordings in the captures folder that the list has no record of, from a save

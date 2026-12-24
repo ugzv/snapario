@@ -81,7 +81,7 @@ sealed class StyleControls : StackPanel
             var on = strip.IsOn;
             Change((ref CaptureFrame f) => f.Footer = on ? (isDefault && Setting.On(Setting.ContextStrip) ? null : true) : false);
         };
-        Children.Add(Row("Info strip", strip));
+        Children.Add(Row("Caption", strip));
 
         colorRow = Row("Color", color);
         swatch.BorderThickness = new Thickness(1);

@@ -14,7 +14,7 @@ static class ShortcutsPage
         var screenshots = new Section("Screenshots");
         foreach (var action in new[] { ShortcutAction.Capture, ShortcutAction.CaptureLong, ShortcutAction.CaptureScreen, ShortcutAction.CaptureAgain })
             screenshots.Add(new ShortcutRow(action).Root);
-        screenshots.AddNote("Click a shortcut, then type the new keys.");
+        var note = screenshots.AddNote("");
         page.Add(screenshots.Root);
 
         var video = new Section("Video");
@@ -25,27 +25,32 @@ static class ShortcutsPage
         var shelf = new Section("Shelf");
         foreach (var action in new[] { ShortcutAction.ToggleShelf, ShortcutAction.AddNotes, ShortcutAction.CopyLatest })
             shelf.Add(new ShortcutRow(action).Root);
-        var restore = Form.Push("Use Standard Shortcuts", HotKeys.Shared.RestoreStandard);
+        var restore = Form.Push("Reset Shortcuts", HotKeys.Shared.RestoreStandard);
         restore.HorizontalAlignment = HorizontalAlignment.Right;
-        void Enable() => restore.IsEnabled = HotKeys.Shared.HasChanges;
-        Enable();
-        Form.WhileShown(restore, () => HotKeys.Shared.Changed += Enable, () => HotKeys.Shared.Changed -= Enable);
+        void Show()
+        {
+            restore.IsEnabled = HotKeys.Shared.HasChanges;
+            var tabs = Enum.GetValues<ShortcutAction>().Any(a => HotKeys.Shared.ShortcutFor(a)?.SwitchesTabs == true);
+            note.Text = "Click keys to change them." + (tabs ? " While Snapario has Ctrl and a number, it won’t switch browser tabs." : "");
+        }
+        Show();
+        Form.WhileShown(restore, () => HotKeys.Shared.Changed += Show, () => HotKeys.Shared.Changed -= Show);
         shelf.AddBelow(restore);
         page.Add(shelf.Root);
 
         // What the Mac holds with ⌘, ⇧ and ⌥ is held here with Ctrl, Shift and Alt.
         page.Add(Facts("While selecting",
-            ("Pick a window", "Hold Space"),
-            ("Capture a scrolling page", "S"),
-            ("Expand or shrink the selection", "Scroll or ↑ ↓"),
-            ("Drag without snapping", "Hold Ctrl"),
-            ("Move an area while dragging", "Hold Space"),
-            ("Select multiple areas", "Shift+click"),
-            ("Mark an item in its window", "Alt+click")));
+            ("Whole window", "Hold Space"),
+            ("Select more or less", "Scroll or ↑ ↓"),
+            ("Several at once", "Shift+click"),
+            ("Mark it", "Alt+click"),
+            ("Long page", "S"),
+            ("Move the area while dragging", "Hold Space"),
+            ("Drag without snapping", "Hold Ctrl")));
         page.Add(Facts("On the shelf",
-            ("Quick Preview", "Point and press Space"),
-            ("Edit a picture", "Double-click"),
-            ("Select multiple items", "Ctrl+click")));
+            ("Look closer", "Point and press Space"),
+            ("Edit", "Double-click"),
+            ("Select several", "Ctrl+click")));
         return page;
     }
 

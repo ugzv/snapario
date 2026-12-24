@@ -201,7 +201,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func quitsUnsaved() -> Bool {
         let alert = NSAlert()
         alert.messageText = "Your latest changes aren’t saved"
-        alert.informativeText = "Snapario can’t write to your disk. If you quit now, new captures, notes and hidden areas may be lost. Free up some space, then quit again."
+        alert.informativeText = "Your disk may be full. Quit now and you could lose new screenshots, notes and what you’ve hidden. Free up some space first."
         alert.addButton(withTitle: "Keep Open")
         alert.addButton(withTitle: "Quit Anyway").hasDestructiveAction = true
         NSApp.activate()
@@ -240,10 +240,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         MarkerEditor.open(latest, store: store)
     }
 
-    /// Puts the newest unused set on the clipboard, so one paste drops all of it. The shelf
+    /// Puts the newest set on the clipboard, so one paste drops all of it. The shelf
     /// comes up to show what was copied, then leaves on its own.
     func copyLatestSet() {
-        guard let latest = store.sets.last(where: { !$0.isUsed }) else {
+        guard let latest = store.sets.last else {
             NSSound.beep()
             return
         }

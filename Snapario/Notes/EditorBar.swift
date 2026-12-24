@@ -14,12 +14,12 @@ struct EditorActions: View {
             Button("Undo", systemImage: "arrow.uturn.backward", action: model.undo)
                 .labelStyle(.iconOnly)
                 .disabled(!model.canUndo)
-                .help("Undo the last change (⌘Z)")
+                .help("Undo (⌘Z)")
             Menu {
                 let blocked = item?.keepsWordsIn != false || !model.hidden.covered.isEmpty
                 Button("Copy Text", systemImage: "text.viewfinder", action: model.copyText)
                     .disabled(blocked)
-                    .help(blocked ? "Protected pictures can’t be copied as text" : "Copy text from the picture")
+                    .help(blocked ? "Not while something in it is hidden" : "Copy text from the picture")
                 Divider()
                 Button(model.hidden.covered.isEmpty ? "Remove All Marks" : "Remove All Marks and Show Hidden Areas",
                        systemImage: "trash", role: .destructive, action: model.clear)
@@ -31,7 +31,7 @@ struct EditorActions: View {
             .menuIndicator(.hidden)
             .buttonStyle(.quiet)
             .fixedSize()
-            .help("More actions")
+            .help("More")
             Spacer(minLength: 4)
             if zoom.scale != zoom.home {
                 Button("\(Int((zoom.scale / zoom.home * 100).rounded()))%") { zoom.zoom(to: zoom.home, animated: true) }
@@ -41,8 +41,11 @@ struct EditorActions: View {
             Button("Save As…", systemImage: "square.and.arrow.down") { model.saveAs(from: window) }
                 .labelStyle(.iconOnly)
                 .disabled(pending)
-                .help("Save the finished picture as a PNG or JPEG")
-            Button(model.changed && !pending ? "Copy & Close" : "Done") { window?.close() }
+                .help("Save as a file")
+            Button(pending ? "Close" : "Copy & Close") {
+                if !pending { model.copyOnClose() }
+                window?.close()
+            }
                 .keyboardShortcut(.return, modifiers: .command)
                 .buttonStyle(.brand)
         }

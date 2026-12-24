@@ -10,7 +10,7 @@ struct PrivacySettings: View {
     var body: some View {
         Section {
             if store.hideRules.isEmpty {
-                Label("No apps or sites selected", systemImage: "eye.slash")
+                Text("Right-click a screenshot and choose “Always Hide on…”. Snapario then covers private details in every new one from there.")
                     .foregroundStyle(.secondary)
             }
             ForEach(store.hideRules.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) { rule in
@@ -28,37 +28,34 @@ struct PrivacySettings: View {
                     }
                     Spacer()
                     Button("Remove…") { pendingRemoval = rule }
-                        .accessibilityLabel("Remove rule for \(rule.name)")
+                        .accessibilityLabel("Stop hiding on \(rule.name)")
                 }
             }
         } header: {
-            Text("Privacy rules")
+            Text("Always hide on")
         } footer: {
-            Text("Right-click a Snapario screenshot and choose “Always Hide on…” to add a rule. Snapario hides what it finds in matching screenshots. Check before sharing. Agents can’t access matching recordings through the shelf.")
+            if !store.hideRules.isEmpty { Text("It can miss something, so take a look before you share. Videos can’t be covered, so agents don’t get them.") }
         }
-        .alert("Remove this privacy rule?", isPresented: Binding(
+        .alert("Stop hiding automatically?", isPresented: Binding(
             get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }
         ), presenting: pendingRemoval) { rule in
             Button("Cancel", role: .cancel) {}
-            Button("Remove Rule", role: .destructive) {
+            Button("Stop Hiding", role: .destructive) {
                 store.setRule(rule.levels, on: false, for: rule.source, named: rule.name)
             }
         } message: { rule in
-            Text("Snapario will stop checking new screenshots from \(rule.name) against this rule. Connected agents may gain access to existing recordings.")
+            Text("New screenshots from \(rule.name) will show everything. Agents you connected can see videos from there.")
         }
 
-        Section("Websites") {
+        Section("What goes online") {
             Toggle(isOn: $siteIcons) {
-                Text("Download website icons")
-                Text("Snapario may contact sites you capture. Turn this off to use only icons already on your Mac.")
+                Text("Get website icons")
+                Text("From the sites you take screenshots of.")
             }
             .onChange(of: siteIcons) { if !siteIcons { Favicons.shared.stopDownloads() } }
-        }
-
-        Section("Usage") {
             Toggle(isOn: $counted) {
                 Text("Count this Mac")
-                Text("Once a day Snapario tells snapario.com its version, your macOS version and chip, and roughly how long you’ve had it. No ID, and nothing about you or your captures. [What is counted](https://snapario.com/privacy#count)")
+                Text("Once a day, snapario.com hears Snapario’s version, your macOS version and chip, and roughly how long you’ve had it. No ID, nothing about you or your screenshots. [See for yourself](https://snapario.com/privacy#count)")
             }
         }
     }

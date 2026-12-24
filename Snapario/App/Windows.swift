@@ -39,11 +39,24 @@ final class Windows: NSObject, NSWindowDelegate {
         window.delegate = self
         window.contentViewController = NSHostingController(rootView: content(window))
         window.setContentSize(size)
-        window.center()
+        place(window)
         comeForward(with: window)
         open.append(window)
         if let onClose { self.onClose[ObjectIdentifier(window)] = onClose }
         window.makeKeyAndOrderFront(nil)
+    }
+
+    /// In the middle, or beside the shelf, which floats over every window and would cover a part of it.
+    private func place(_ window: NSWindow) {
+        window.center()
+        guard let shelf = NSApp.windows.first(where: { $0 is ShelfPanel && $0.isVisible })?.frame.insetBy(dx: -12, dy: 0),
+              let screen = window.screen?.visibleFrame, shelf.intersects(window.frame) else { return }
+        let left = shelf.minX - screen.minX, right = screen.maxX - shelf.maxX, room = max(left, right)
+        guard room >= 700 else { return }
+        var frame = window.frame
+        frame.size.width = min(frame.width, room)
+        frame.origin.x = left >= right ? min(frame.minX, shelf.minX - frame.width) : max(frame.minX, shelf.maxX)
+        window.setFrame(frame, display: false)
     }
 
     /// Asks something in front of everything, so that typing goes into it.

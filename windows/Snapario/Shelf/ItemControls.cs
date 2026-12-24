@@ -28,27 +28,29 @@ static class ItemControls
             Height = size.Height,
             Padding = new Thickness(isLine ? 6 : 3),
         };
+        // Ctrl-click picks a picture out anywhere on it, and these cover much of a small one.
+        void select() => store.ToggleSelection(item.Id);
         if (offersActions && size.Height < RoomForTools)
         {
             // A whole toolbar would cover a short picture. Very small pictures keep their
             // right-click menu and the entire surface stays available for dragging.
             if (size.Width >= 62)
             {
-                var menu = Bar([More(item, store)]);
+                var menu = Bar([More(item, store)], select);
                 menu.HorizontalAlignment = HorizontalAlignment.Right;
                 menu.VerticalAlignment = VerticalAlignment.Top;
                 view.Children.Add(menu);
             }
             return view;
         }
-        var remove = new Action(item.OwnsFile ? "Move to Recycle Bin" : "Remove from Shelf", ShelfGlyphs.Close, () => store.Remove([item.Id]), Width: ButtonHeight);
-        var corner = Bar([remove]);
+        var remove = new Action("Remove from Shelf", ShelfGlyphs.Close, () => store.Clear([item.Id]), Width: ButtonHeight);
+        var corner = Bar([remove], select);
         corner.HorizontalAlignment = HorizontalAlignment.Right;
         corner.VerticalAlignment = isLine ? VerticalAlignment.Center : VerticalAlignment.Top;
         view.Children.Add(corner);
         if (offersActions)
         {
-            var bottom = Bar(Fitting(item, store, size));
+            var bottom = Bar(Fitting(item, store, size), select);
             bottom.HorizontalAlignment = HorizontalAlignment.Center;
             bottom.VerticalAlignment = VerticalAlignment.Bottom;
             view.Children.Add(bottom);
@@ -66,18 +68,18 @@ static class ItemControls
             return
             [
                 new Action("Play", ShelfGlyphs.Play, () => store.OnPreview?.Invoke(item)),
-                new Action("Copy Key Frames", ShelfGlyphs.Photo, () => store.CopyKeyFrames(item.Id)),
+                new Action("Copy as Pictures", ShelfGlyphs.Photo, () => store.CopyKeyFrames(item.Id)),
             ];
         }
         var step = item.PrivacyStep();
         var privacy = new PrivacyToggle(step == ShelfItem.PrivacySteps.Show);
         var list = new List<Action>
         {
-            new("Edit Picture", ShelfGlyphs.Edit, () => Notes.MarkerEditor.Open(store.Item(item.Id) ?? item, store)),
+            new("Edit", ShelfGlyphs.Edit, () => Notes.MarkerEditor.Open(store.Item(item.Id) ?? item, store)),
             new(privacy.Title, privacy.Glyph, () => store.TogglePrivateDetails(item.Id), Dimmed: step == ShelfItem.PrivacySteps.Nothing),
         };
         if (item.IsReadyPicture)
-            list.Insert(0, new Action("Next Background", ShelfGlyphs.Sparkle, () => store.NextBackground([item.Id])));
+            list.Insert(0, new Action("Next Background", ShelfGlyphs.Palette, () => store.NextBackground([item.Id])));
         return list;
     }
 
@@ -91,17 +93,17 @@ static class ItemControls
         var wanted = Actions(item, store);
         if (wanted.Count > room) return [.. wanted.Take(Math.Max(0, room - 1)), More(item, store)];
         if (item.CapturedArea is not null && wanted.Count < room)
-            wanted.Add(new Action("Capture Again", ShelfGlyphs.Refresh, () => store.OnCaptureAgain?.Invoke(item)));
+            wanted.Add(new Action("Take Again", ShelfGlyphs.Refresh, () => store.OnCaptureAgain?.Invoke(item)));
         return wanted;
     }
 
     /// <summary>The dark bar that buttons on a picture sit in, so they read on any picture.</summary>
-    static Border Bar(IEnumerable<Action> actions)
+    static Border Bar(IEnumerable<Action> actions, System.Action select)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var action in actions)
         {
-            row.Children.Add(Button(action));
+            row.Children.Add(Button(action, select));
         }
         return new Border
         {
@@ -115,7 +117,7 @@ static class ItemControls
         };
     }
 
-    static Button Button(Action action)
+    static Button Button(Action action, System.Action select)
     {
         var face = new Border
         {
@@ -125,7 +127,7 @@ static class ItemControls
             Background = Ui.White(0),
             Child = Ui.Art(action.Glyph, 16, Ui.White(action.Dimmed ? 0.55 : 1)),
         };
-        var button = Ui.Plain(face, action.Run, hovering => face.Background = Ui.White(hovering ? 0.24 : 0));
+        var button = Ui.Plain(face, () => (Capture.CaptureNative.Ctrl ? select : action.Run)(), hovering => face.Background = Ui.White(hovering ? 0.24 : 0));
         ToolTipService.SetToolTip(button, action.Title);
         AutomationProperties.SetName(button, action.Title);
         return button;

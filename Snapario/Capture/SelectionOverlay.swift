@@ -242,7 +242,7 @@ struct SelectionOverlay: View {
             if labelled {
                 let right = pointer.x + 110 < bounds.maxX
                 let down = pointer.y + 44 < bounds.maxY
-                Text(state.recording ? "Drag an area" : "\(Int(pointer.x)), \(Int(pointer.y))").monospacedDigit()
+                Text("Drag an area")
                     .modifier(DarkLabel())
                     .offset(x: right ? pointer.x + 14 : pointer.x - 96, y: down ? pointer.y + 14 : pointer.y - 38)
             }

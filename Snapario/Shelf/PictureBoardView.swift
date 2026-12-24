@@ -50,7 +50,7 @@ struct PictureBoardView: View {
                 Color.clear
                 if current == nil {
                     ContentUnavailableView("Pictures unavailable", systemImage: "photo.badge.exclamationmark",
-                                           description: Text("Wait for privacy checks to finish. If you removed a picture, select the remaining ones again."))
+                                           description: Text("Give it a moment, or select them again on the shelf."))
                 } else if rendered != current {
                     ProgressView()
                 } else if let result {
@@ -67,7 +67,7 @@ struct PictureBoardView: View {
                 } else if mode == .changes {
                     Image(systemName: "square.fill").foregroundStyle(Brand.orange)
                     if rendered == current, let count = result?.changes {
-                        Text(count == 0 ? "No visible changes" : count == 1 ? "1 pixel changed" : "\(count.formatted()) pixels changed")
+                        Text(count == 0 ? "They look the same" : "What changed is orange")
                     }
                 } else {
                     Picker("Spacing", selection: $gap) {
@@ -76,7 +76,7 @@ struct PictureBoardView: View {
                         Text("Medium").tag(24)
                         Text("Large").tag(48)
                     }.fixedSize()
-                    Picker("Canvas", selection: $paper) {
+                    Picker("Background", selection: $paper) {
                         ForEach(PictureBoard.Paper.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }.fixedSize()
                 }
@@ -110,7 +110,7 @@ struct PictureBoardView: View {
         }
         .alert("Couldn’t save this picture", isPresented: $failed) {
             Button("OK") {}
-        } message: { Text("Check that the originals are still available and try again.") }
+        } message: { Text("Try again, or select them again on the shelf.") }
     }
 
     private func preview(_ result: PictureBoard.Result) -> some View {
@@ -151,7 +151,7 @@ struct PictureBoardView: View {
             let data = await Task.detached(priority: .userInitiated) {
                 image.encoded(as: .png)
             }.value
-            let name = mode == .changes ? "Changes" : "Combined captures"
+            let name = mode == .changes ? "Changes" : "Combined"
             guard snapshot == request, var item = ShelfDisk.keep(data, named: name, width: image.width, height: image.height)
             else { failed = true; return }
             item.guarded = snapshot.items.contains(where: \.keepsWordsIn)

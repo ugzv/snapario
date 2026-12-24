@@ -60,7 +60,7 @@ sealed class LongCaptureStrip : Window
 
     LongCaptureStrip()
     {
-        Title = "Scrolling capture";
+        Title = "Long page";
         this.MakeFloating(takesFocus: false);
         SystemBackdrop = new DesktopAcrylicBackdrop();
         var round = 2;

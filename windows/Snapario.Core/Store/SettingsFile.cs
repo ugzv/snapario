@@ -23,7 +23,7 @@ public sealed class SettingsFile
         Values = Read() ?? [];
         if (!unreadable) return;
         Values[SettingKeys.KeepDays] = -1;
-        Notice = "Couldn’t read your settings. Automatic cleanup is off until you choose it again in Settings.";
+        Notice = "Couldn’t read your settings. Nothing old is cleared until you choose again in Settings → Shelf.";
     }
 
     JsonObject? Read()

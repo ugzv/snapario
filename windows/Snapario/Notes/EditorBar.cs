@@ -27,7 +27,7 @@ sealed class EditorActions : UserControl
             body.ColumnDefinitions.Add(new ColumnDefinition { Width = i == 2 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
 
         undo = Chrome.Quiet(NoteViews.Icon(""), model.Undo);
-        ToolTipService.SetToolTip(undo, "Undo the last change (Ctrl+Z)");
+        ToolTipService.SetToolTip(undo, "Undo (Ctrl+Z)");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(undo, "Undo");
 
         copyText = new MenuFlyoutItem { Text = "Copy Text" };
@@ -41,18 +41,17 @@ sealed class EditorActions : UserControl
         menu.Opening += (_, _) => Update();
         more = Chrome.Quiet(NoteViews.Icon(""), () => { });
         more.Flyout = menu;
-        ToolTipService.SetToolTip(more, "More actions");
+        ToolTipService.SetToolTip(more, "More");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(more, "More");
 
         level = Chrome.Quiet("", () => zoom.ZoomTo(zoom.Home, animated: true));
         ToolTipService.SetToolTip(level, "Fit the whole picture (Ctrl+0)");
 
         save = Chrome.Quiet(NoteViews.Icon(""), SaveAs);
-        ToolTipService.SetToolTip(save, "Save the finished picture as a PNG or JPEG");
+        ToolTipService.SetToolTip(save, "Save as a file");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(save, "Save As…");
 
-        done = Chrome.Primary("Done", close);
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(done, "Done");
+        done = Chrome.Primary("Close", close);
         ToolTipService.SetToolTip(done, "Ctrl+Enter");
 
         var parts = new UIElement[] { undo, more, new Border(), level, save, done };
@@ -90,13 +89,15 @@ sealed class EditorActions : UserControl
         var covered = model.Hidden.Covered().Length != 0;
         var blocked = item?.KeepsWordsIn != false || covered;
         copyText.IsEnabled = !blocked;
-        ToolTipService.SetToolTip(copyText, blocked ? "Protected pictures can’t be copied as text" : "Copy text from the picture");
+        ToolTipService.SetToolTip(copyText, blocked ? "Not while something in it is hidden" : "Copy text from the picture");
         clear.Text = covered ? "Remove All Marks and Show Hidden Areas" : "Remove All Marks";
         clear.IsEnabled = model.Markers.Count != 0 || covered;
         level.Visibility = zoom.Scale != zoom.Home ? Visibility.Visible : Visibility.Collapsed;
         level.Content = $"{(int)(zoom.Scale / zoom.Home * 100).Rounded()}%";
         save.IsEnabled = !pending;
-        done.Content = model.Edited && !pending ? "Copy & Close" : "Done";
+        var title = model.Edited && !pending ? "Copy & Close" : "Close";
+        done.Content = title;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(done, title);
     }
 }
 

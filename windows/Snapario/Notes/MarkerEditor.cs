@@ -132,8 +132,24 @@ sealed class EditorWindow : Window
         double w = Math.Min(width * screen.Scale, work.Width - 40), h = Math.Min(height * screen.Scale, work.Height - 80);
         AppWindow.ResizeClient(new Windows.Graphics.SizeInt32((int)w, (int)h));
         var outer = AppWindow.Size;
-        AppWindow.Move(new Windows.Graphics.PointInt32(
-            (int)(work.X + Math.Max((work.Width - outer.Width) / 2, 0)), (int)(work.Y + Math.Max((work.Height - outer.Height) / 2, 0))));
+        double left = work.X + Math.Max((work.Width - outer.Width) / 2, 0), top = work.Y + Math.Max((work.Height - outer.Height) / 2, 0);
+        // In the middle, or beside the shelf, which floats over every window and would cover a part of it.
+        var shelf = App.Current!.Panel.IsShown ? App.Current.Panel.Frame : Core.Rect.Null;
+        if (shelf.Intersects(new Core.Rect(left, top, outer.Width, outer.Height)))
+        {
+            var gap = 12 * screen.Scale;
+            double before = shelf.X - gap - work.X, after = work.X + work.Width - (shelf.X + shelf.Width + gap), room = Math.Max(before, after);
+            if (room >= 700 * screen.Scale)
+            {
+                if (outer.Width > room)
+                {
+                    AppWindow.Resize(new Windows.Graphics.SizeInt32((int)room, outer.Height));
+                    outer = AppWindow.Size;
+                }
+                left = before >= after ? Math.Min(left, shelf.X - gap - outer.Width) : Math.Max(left, shelf.X + shelf.Width + gap);
+            }
+        }
+        AppWindow.Move(new Windows.Graphics.PointInt32((int)left, (int)top));
     }
 }
 

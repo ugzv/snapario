@@ -18,9 +18,9 @@ static class ShelfGlyphs
     public const string Close = "", Camera = "", Video = "", More = "", Play = "";
     public const string Check = "", Edit = "", Copy = "", Folder = "", Refresh = "";
     public const string Pin = "", Unpin = "", Eye = "", EyeHidden = "", Person = "";
-    public const string Download = "", Sparkle = "", Pictures = "", Stack = "", Compare = "";
+    public const string Download = "", Sparkle = "\uE735", Pictures = "", Stack = "", Compare = "";
     public const string Combine = "", Terminal = "", Open = "", Swap = "", Arrows = "";
-    public const string File = "", Photo = "", Library = "", Clear = "\uE894";
+    public const string File = "", Photo = "", Library = "", Clear = "\uE894", Palette = "\uE790", Select = "\uE762";
 
     // Drawn on a 16-point square. Keep the line weights and the centres of the controls
     // consistent even on a PC with a different version of the system icon font.
@@ -38,6 +38,7 @@ static class ShelfGlyphs
         EyeHidden => "M2.1 2.1 L13.9 13.9 M3.65 5 Q2.2 6.1 1.1 8 Q4 13.2 9.55 12.45 M6.55 3.5 Q11.9 2.7 14.9 8 Q14.25 9.45 12.85 10.5 M6 7.8 Q5.95 10.1 8.25 10",
         Refresh => "M13.45 7 A5.55 5.55 0 1 0 12.95 10.5 M13.5 3.25 V7 H9.8",
         Sparkle => "M6.5 3.5 Q7.1 8.4 11.9 9 Q7.1 9.6 6.5 14.5 Q5.9 9.6 1.1 9 Q5.9 8.4 6.5 3.5 Z M12.5 1.5 V5.7 M10.4 3.6 H14.6",
+        Palette => "M8 1.7 A6.3 6.3 0 1 0 8 14.3 Q9.7 14.3 9.4 12.7 Q9 10.9 10.8 10.9 H12.3 Q14.3 10.9 14.3 8.4 Q14 1.7 8 1.7 Z M4.9 8.4 H4.95 M6 5.3 H6.05 M9.4 4.7 H9.45 M11.5 7.2 H11.55",
         Pin => "M9 1.5 L14.5 7 M10 2.5 L6.2 5.5 L3.2 5.7 L10.3 12.8 L10.5 9.8 L13.5 6 M6.7 9.3 L1.8 14.2",
         Download => "M8 1.8 V10 M4.7 6.7 L8 10 L11.3 6.7 M2.3 10.7 V12.3 Q2.3 14 4 14 H12 Q13.7 14 13.7 12.3 V10.7",
         Pictures or Photo => "M3.4 2.5 H12.6 Q14.5 2.5 14.5 4.4 V11.6 Q14.5 13.5 12.6 13.5 H3.4 Q1.5 13.5 1.5 11.6 V4.4 Q1.5 2.5 3.4 2.5 Z M1.9 12.7 L6.2 8.4 L9 11.2 L11.2 9 L14.2 12 M10.8 5.8 A0.6 0.6 0 1 1 9.6 5.8 A0.6 0.6 0 1 1 10.8 5.8 Z",

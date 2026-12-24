@@ -9,15 +9,15 @@ static class ShortcutTitles
     /// <summary>What it does, as Settings lists it.</summary>
     public static string Title(this ShortcutAction action) => action switch
     {
-        ShortcutAction.Capture => "Capture an area or window",
-        ShortcutAction.CaptureScreen => "Capture the whole screen",
-        ShortcutAction.CaptureAgain => "Capture the last area or window again",
-        ShortcutAction.CaptureLong => "Capture a scrolling page",
-        ShortcutAction.Record => "Select, start or stop recording",
-        ShortcutAction.RecordScreen => "Record the whole screen",
+        ShortcutAction.Capture => "Area or window",
+        ShortcutAction.CaptureScreen => "Whole screen",
+        ShortcutAction.CaptureAgain => "Same area again",
+        ShortcutAction.CaptureLong => "Long page",
+        ShortcutAction.Record => "Area or window, then start and stop",
+        ShortcutAction.RecordScreen => "Whole screen",
         ShortcutAction.ToggleShelf => "Show or hide the shelf",
-        ShortcutAction.AddNotes => "Add notes to the latest picture",
-        _ => "Copy the newest unused set",
+        ShortcutAction.AddNotes => "Edit the latest screenshot",
+        _ => "Copy the latest",
     };
 
     /// <summary>" (Ctrl+Shift+3)" for a tooltip, or nothing when the shortcut is off.</summary>

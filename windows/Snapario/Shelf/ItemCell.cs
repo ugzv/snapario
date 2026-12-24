@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
+using SkiaSharp;
 using Snapario.Core;
 using Windows.UI;
 using FontWeights = Microsoft.UI.Text.FontWeights;
@@ -67,7 +68,7 @@ sealed class ItemCell : Grid
     static readonly ThemeShadow ShadowStyle = new();
     readonly ShelfStore store;
     ShelfItem item;
-    bool ringed, lifted, showsSource, showsName, used;
+    bool ringed, lifted, showsSource, showsName, used, copied;
     /// <summary>The preview last made for this cell.</summary>
     Made? made;
     int generation;
@@ -78,6 +79,10 @@ sealed class ItemCell : Grid
     readonly Image image = new() { Stretch = Stretch.Fill, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     readonly Grid marks = new();
     readonly Canvas dots = new() { IsHitTestVisible = false };
+    /// <summary>The picture as it will be sent, while a background just chosen for it is looked at.</summary>
+    readonly Grid restyled = new() { Visibility = Visibility.Collapsed };
+    readonly Image face = new() { Stretch = Stretch.Fill };
+    string? restyledFile;
     readonly Border ring = new() { IsHitTestVisible = false, BorderBrush = Brand.OrangeBrush(), BorderThickness = new Thickness(2), Opacity = 0 };
 
     public ShelfItem Item => item;
@@ -100,6 +105,9 @@ sealed class ItemCell : Grid
         Children.Add(picture);
         Children.Add(marks);
         Children.Add(dots);
+        restyled.Children.Add(face);
+        Ui.RoundClip(restyled, corner);
+        Children.Add(restyled);
         Children.Add(new Border { BorderBrush = Ui.Ink(0.10), BorderThickness = new Thickness(0.5), CornerRadius = CornerRadius });
         Children.Add(ring);
         SizeChanged += (_, _) => { PlaceImage(); PlaceDots(); CenterLift(); };
@@ -132,9 +140,15 @@ sealed class ItemCell : Grid
         if (liftChanged) Lift();
     }
 
-    /// <summary>Checks the preview when the shelf reopens, and dims items in flight.</summary>
+    /// <summary>Checks the preview when the shelf reopens, dims items in flight, and says whether it is the one on the clipboard.</summary>
     public void Refresh()
     {
+        if (copied != (store.Clipboard.Item == item.Id && store.Clipboard.Waits))
+        {
+            copied = !copied;
+            BuildMarks();
+        }
+        ShowRestyled(lifted && store.Restyled is { } next && next.Id == item.Id ? next.File : null);
         // WinUI can deliver Unloaded after a restored row has already rejoined the list.
         // Only a different file, privacy cover or shelf opening invalidates a preview.
         if (previewEpoch != ThumbnailCache.Shared.Epoch)
@@ -213,6 +227,49 @@ sealed class ItemCell : Grid
         image.Margin = new Thickness(frame.X, frame.Y, 0, 0);
     }
 
+    /// <summary>
+    /// The shelf shows pictures bare. One whose background was just changed is shown as it will be
+    /// sent, for as long as the pointer stays.
+    /// </summary>
+    async void ShowRestyled(string? file)
+    {
+        if (file == restyledFile) return;
+        restyledFile = file;
+        if (file is null)
+        {
+            restyled.Visibility = Visibility.Collapsed;
+            face.Source = null;
+            return;
+        }
+        var scale = Ui.Scale;
+        int width = Math.Max((int)(ActualWidth * scale).Rounded(), 1), height = Math.Max((int)(ActualHeight * scale).Rounded(), 1);
+        var drawn = await Task.Run(() => Fitted(file, width, height, 10 * scale));
+        if (drawn is null || restyledFile != file) return;
+        face.Source = Bitmaps.From(drawn);
+        restyled.Visibility = Visibility.Visible;
+    }
+
+    /// <summary>All of a picture in this size, over a blurred copy that fills the rest.</summary>
+    static PixelImage? Fitted(string file, int width, int height, double blur)
+    {
+        if (Upright.Image(file, 2 * Math.Max(width, height)) is not PixelImage picture) return null;
+        using var image = picture.ToSkImage();
+        return PixelImage.Draw(width, height, canvas =>
+        {
+            void Draw(double scale, SKPaint? paint)
+            {
+                float w = (float)(picture.Width * scale), h = (float)(picture.Height * scale);
+                canvas.DrawImage(image, SKRect.Create((width - w) / 2, (height - h) / 2, w, h), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear), paint);
+            }
+            using var filter = SKImageFilter.CreateBlur((float)blur, (float)blur);
+            using var soft = new SKPaint { ImageFilter = filter };
+            // Drawn past the edges, where a blur fades out.
+            var past = 6 * blur;
+            Draw(Math.Max((width + past) / picture.Width, (height + past) / picture.Height), soft);
+            Draw(Math.Min((double)width / picture.Width, (double)height / picture.Height), null);
+        });
+    }
+
     // MARK: What is so about the picture
 
     /// <summary>A small dot for each marked spot, so a picture with notes shows it. One on a part the cell cuts off is left out.</summary>
@@ -228,6 +285,19 @@ sealed class ItemCell : Grid
         {
             var at = marker.Tip.ScaledTo(picture.Size);
             var spot = new Point(picture.X + at.X, picture.Y + at.Y);
+            if (marker.ArrowPath(picture.Size, 5) is { } shaft)
+            {
+                // Its corners are enough at this size: the round end is under a point wide.
+                var arrow = new Polygon
+                {
+                    Stroke = new SolidColorBrush(paint), StrokeThickness = 1.5, StrokeLineJoin = PenLineJoin.Round,
+                    Clip = new RectangleGeometry { Rect = Ui.ToXaml(cell) },
+                };
+                using (shaft)
+                    foreach (var point in shaft.Points) arrow.Points.Add(new(picture.X + point.X, picture.Y + point.Y));
+                dots.Children.Add(arrow);
+                continue;
+            }
             if (marker.Box is Rect shares)
             {
                 var box = shares.ScaledTo(picture.Size).Offset(picture.X, picture.Y).Intersection(cell);
@@ -334,7 +404,7 @@ sealed class ItemCell : Grid
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(3),
             });
         }
-        if (item.UsedAt is not null && !lifted)
+        if (item.UsedAt is not null && !copied && !lifted)
         {
             // The word goes on a picture too small to spare the room.
             var fits = new FirstThatFits { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
@@ -342,7 +412,7 @@ sealed class ItemCell : Grid
             word.HorizontalAlignment = HorizontalAlignment.Right;
             fits.Children.Add(new Grid { MinWidth = 110, Children = { word } });
             fits.Children.Add(Mark(ShelfGlyphs.Check, null, round: true));
-            ToolTipService.SetToolTip(fits, "Used in a copy, paste, drag or agent request");
+            ToolTipService.SetToolTip(fits, "Already used");
             marks.Children.Add(fits);
             if (!used && !Capture.Calm.On)
             {
@@ -351,6 +421,15 @@ sealed class ItemCell : Grid
                 visual.Scale = new Vector3(0.4f, 0.4f, 1);
                 Spring(visual, 1, 350, 0.45f);
             }
+        }
+        else if (copied && !lifted)
+        {
+            var fits = new FirstThatFits { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
+            var word = Mark(ShelfGlyphs.Copy, "Copied", round: false);
+            word.HorizontalAlignment = HorizontalAlignment.Right;
+            fits.Children.Add(new Grid { MinWidth = 110, Children = { word } });
+            fits.Children.Add(Mark(ShelfGlyphs.Copy, null, round: true));
+            marks.Children.Add(fits);
         }
         used = item.UsedAt is not null;
     }

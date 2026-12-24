@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ShortcutSettings: View {
     private let keys = HotKeys.shared
+    private var tabs: Bool { ShortcutAction.allCases.contains { keys.shortcut(for: $0)?.switchesTabs == true } }
 
     var body: some View {
         if !keys.takenByMacOS.isEmpty {
@@ -11,7 +12,7 @@ struct ShortcutSettings: View {
                     Button("Open Keyboard Settings…") { MacOSShortcuts.open() }
                 } label: {
                     Text("macOS uses some of these keys")
-                    Text("In Keyboard Shortcuts → Screenshots, turn off the ones you want Snapario to have.")
+                    Text("Turn those off there, in Keyboard Shortcuts → Screenshots.")
                 }
             }
         }
@@ -24,7 +25,7 @@ struct ShortcutSettings: View {
         } header: {
             Text("Screenshots")
         } footer: {
-            Text("Click a shortcut, then type the new keys.")
+            Text("Click keys to change them.\(tabs ? " While Snapario has ⌘ and a number, it won’t switch browser tabs." : "")")
         }
         Section("Video") {
             ShortcutRow(action: .record)
@@ -39,23 +40,23 @@ struct ShortcutSettings: View {
         } footer: {
             HStack {
                 Spacer()
-                Button("Use Standard Shortcuts") { keys.restoreStandard() }
+                Button("Reset Shortcuts") { keys.restoreStandard() }
                     .disabled(!keys.hasChanges)
             }
         }
         Section("While selecting") {
-            LabeledContent("Pick a window", value: "Hold Space")
-            LabeledContent("Expand or shrink the selection", value: "Scroll or ↑ ↓")
+            LabeledContent("Whole window", value: "Hold Space")
+            LabeledContent("Select more or less", value: "Scroll or ↑ ↓")
+            LabeledContent("Several at once", value: "⇧ Click")
+            LabeledContent("Mark it", value: "⌥ Click")
+            LabeledContent("Long page", value: "S")
+            LabeledContent("Move the area while dragging", value: "Hold Space")
             LabeledContent("Drag without snapping", value: "Hold ⌘")
-            LabeledContent("Move an area while dragging", value: "Hold Space")
-            LabeledContent("Select multiple areas", value: "⇧ Click")
-            LabeledContent("Mark an item in its window", value: "⌥ Click")
-            LabeledContent("Capture a scrolling page", value: "S")
         }
         Section("On the shelf") {
-            LabeledContent("Quick Preview", value: "Point and press Space")
-            LabeledContent("Edit a picture", value: "Double-click")
-            LabeledContent("Select multiple items", value: "⌘ Click")
+            LabeledContent("Look closer", value: "Point and press Space")
+            LabeledContent("Edit", value: "Double-click")
+            LabeledContent("Select several", value: "⌘ Click")
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in keys.refresh() }
     }
@@ -65,8 +66,6 @@ struct ShortcutSettings: View {
 struct ShortcutRow: View {
     let action: ShortcutAction
     var title: String?
-    /// False where one note below the rows says it for all of them.
-    var mentionsTabs = true
     private let keys = HotKeys.shared
 
     var body: some View {
@@ -82,7 +81,6 @@ struct ShortcutRow: View {
         if keys.listening == action { return keys.refusal ?? "Delete turns it off. Esc keeps it." }
         if keys.unavailable.contains(action) { return "Another app uses these keys. Click to choose others." }
         if keys.takenByMacOS.contains(action) { return "macOS takes these keys for its own screenshots." }
-        if mentionsTabs, keys.shortcut(for: action)?.switchesTabs == true { return "While Snapario has it, it won’t switch browser tabs." }
         return nil
     }
 }

@@ -44,7 +44,6 @@ sealed class ClipboardWatcher : IDisposable
         wait.IsRepeating = false;
         wait.Tick += (_, _) => Check();
         MessageWindow.Shared.ClipboardChanged += Changed;
-        AddClipboardFormatListener(MessageWindow.Shared.Handle);
     }
 
     void Changed()
@@ -143,7 +142,6 @@ sealed class ClipboardWatcher : IDisposable
     public void Dispose()
     {
         disposed = true;
-        RemoveClipboardFormatListener(MessageWindow.Shared.Handle);
         MessageWindow.Shared.ClipboardChanged -= Changed;
         wait.Stop();
     }

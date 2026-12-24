@@ -50,7 +50,16 @@ final class ShelfStore {
     /// The sites whose captures the person has given to a project.
     private(set) var sites: [String: String] = [:]
     /// A short message for the shelf to show, such as what was just put on the clipboard.
-    var toast: String?
+    private(set) var toast: String?
+    /// Takes back what the message tells of, while it shows.
+    private(set) var undo: (() -> Void)?
+    @ObservationIgnored private var showing: Task<Void, Never>?
+    /// The picture whose background was just changed on the shelf, as it will be sent. The shelf
+    /// shows it so while it is pointed at.
+    var restyled: (id: UUID, face: CGImage)?
+    @ObservationIgnored var restyling: UUID?
+    /// The picture that is on the clipboard and was not pasted yet.
+    var copied: UUID?
     /// Something to tell the user once the shelf is up.
     @ObservationIgnored private(set) var startupNotice: String?
 
@@ -228,7 +237,8 @@ final class ShelfStore {
     func nextBackground(_ ids: [UUID]) {
         guard let id = ids.first, let item = item(id) else { return }
         let frame = (item.frame ?? CaptureFrame()).next
-        if applyStyle(frame, to: ids) { show(toast: "\(frame.background.title) background.") }
+        if ids.count == 1 { restyling = id }
+        if applyStyle(frame, to: ids), ids.count > 1 { show(toast: "\(frame.background.title) background.") }
     }
 
     /// Saves the notes and hidden areas on a picture. Returns false when nothing changed.
@@ -279,13 +289,18 @@ final class ShelfStore {
     // MARK: Removing
 
     /// Files Snapario owns go to the Trash, so whatever is removed can be brought back.
-    /// With `forGood` they are deleted, for what was used and has had its day.
-    func remove(_ ids: [UUID], forGood: Bool = false) {
+    /// With `forGood` they are deleted, for what was used and has had its day. Returns where in
+    /// the Trash each file went.
+    @discardableResult
+    func remove(_ ids: [UUID], forGood: Bool = false) -> [UUID: URL] {
+        var trashed: [UUID: URL] = [:]
         for item in items where ids.contains(item.id) {
             if forGood {
                 deleteOwnedFile(item)
             } else if item.ownsFile {
-                try? FileManager.default.trashItem(at: item.url, resultingItemURL: nil)
+                var place: NSURL?
+                try? FileManager.default.trashItem(at: item.url, resultingItemURL: &place)
+                trashed[item.id] = place as URL?
             }
             exports.forget(item.id)
             awaitingFolder[item.id] = nil
@@ -293,14 +308,40 @@ final class ShelfStore {
         selected.removeAll { ids.contains($0) }
         items.removeAll { ids.contains($0.id) }
         save()
+        return trashed
+    }
+
+    /// Takes items off the shelf by hand, with a way back.
+    func clear(_ ids: [UUID]) {
+        let gone = items.enumerated().filter { ids.contains($0.element.id) }
+        guard !gone.isEmpty else { return }
+        let trashed = remove(ids)
+        // Files in your own folders stay there, so not all of them are in the Trash.
+        let place = trashed.count == gone.count ? "oved to the Trash." : "emoved from the shelf."
+        let first = trashed.count == gone.count ? ("M", "m") : ("R", "r")
+        show(toast: gone.count == 1 ? first.0 + place : "\(gone.count) \(first.1)\(place)") { [weak self] in
+            self?.putBack(gone.map { ($0.offset, $0.element) }, from: trashed)
+        }
+    }
+
+    /// Each goes back to its old place. One whose file is no longer in the Trash stays away.
+    private func putBack(_ gone: [(place: Int, item: ShelfItem)], from trashed: [UUID: URL]) {
+        for (place, item) in gone where self.item(item.id) == nil {
+            if let file = trashed[item.id] { try? FileManager.default.moveItem(at: file, to: item.url) }
+            guard FileManager.default.fileExists(atPath: item.url.path) else { continue }
+            items.insert(item, at: min(place, items.count))
+            if item.awaitingCheck == true { release(item.id, copy: false) }
+        }
+        save()
+        prepareCurrentExports()
     }
 
     func clearUsed() {
-        remove(items.filter { $0.usedAt != nil && $0.pinned != true }.map(\.id))
+        clear(items.filter { $0.usedAt != nil && $0.pinned != true }.map(\.id))
     }
 
     func clearAll() {
-        remove(items.map(\.id))
+        clear(items.map(\.id))
     }
 
     /// Drops items past their lifetime and items whose file is gone. A capture that was
@@ -322,13 +363,22 @@ final class ShelfStore {
         if item.ownsFile { try? FileManager.default.removeItem(at: item.url) }
     }
 
-    func show(toast message: String) {
+    func show(toast message: String, undo: (() -> Void)? = nil) {
         toast = message
-        Task {
-            // Leave time to read messages that wrap on a narrow shelf.
-            try? await Task.sleep(for: .seconds(message.count > 40 ? 5 : 2.5))
-            if toast == message { toast = nil }
+        self.undo = undo
+        showing?.cancel()
+        showing = Task {
+            // Leave time to read messages that wrap on a narrow shelf, and to think again.
+            guard (try? await Task.sleep(for: .seconds(undo != nil ? 8 : message.count > 40 ? 5 : 2.5))) != nil else { return }
+            (toast, self.undo) = (nil, nil)
         }
+    }
+
+    func takeBack() {
+        let undo = undo
+        showing?.cancel()
+        (toast, self.undo) = (nil, nil)
+        undo?()
     }
 
     // MARK: Saving

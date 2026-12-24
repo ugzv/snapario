@@ -114,12 +114,12 @@ public class StoreSharingTests
         Assert.True(store.Exports.IsRemaking(item.Id));
         Assert.Null(store.FileFor(item));
         store.Copy([item]);
-        Assert.Empty(f.Board.Files);
+        Assert.Null(f.Board.PictureFile);
 
         // A cover added before the first render finishes must be in the file we hand out.
         store.SetMarkup([], [new HiddenArea(new Rect(0, 0, 0.5, 0.5))], item.Id);
         await store.Idle();
-        var covered = Assert.Single(f.Board.Files);
+        var covered = f.Board.PictureFile!;
         Assert.NotEqual(item.Url, covered);
         Assert.Equal(store.FileFor(item), covered);
         Assert.NotEqual(File.ReadAllBytes(item.Url), File.ReadAllBytes(covered));
@@ -243,9 +243,9 @@ public class StoreSharingTests
         var held = f.Add(store, "held", at: DateTimeOffset.Now.AddSeconds(2), tweak: (ref ShelfItem i) => i.AwaitingCheck = true);
         store.Copy([a, held]);
         Assert.Equal(new[] { a.Url }, f.Board.Files);
-        Assert.Equal("Copied 1 of 2. The rest aren\u2019t ready.", f.Toasts.Shown[^1]);
+        Assert.Equal("Copied 1 of 2. The rest aren\u2019t ready yet.", f.Toasts.Shown[^1]);
         store.Copy([held]);
-        Assert.Equal("Nothing copied. Try again when ready.", store.Toast);
+        Assert.Equal("Not ready yet. Try again in a moment.", store.Toast);
         await store.Idle();
     });
 
@@ -262,7 +262,7 @@ public class StoreSharingTests
         store.DidDragOut([noted]);
         // No numbers were asked for, so none are written.
         Assert.Contains("- this is wrong", f.Board.Text);
-        Assert.Equal("Notes copied. Press Ctrl+V to paste them.", store.Toast);
+        Assert.Equal("Press Ctrl+V to add your notes as text.", store.Toast);
         await store.Idle();
     });
 
@@ -273,7 +273,7 @@ public class StoreSharingTests
         var item = f.Add(store, "report");
         store.CopyDetails([item]);
         Assert.StartsWith("1. report  \u00B7 ", f.Board.Text!.Replace("report.png", "report"));
-        Assert.Equal("Details copied.", store.Toast);
+        Assert.Equal("Notes and source copied.", store.Toast);
         await store.Idle();
     });
 
@@ -293,7 +293,7 @@ public class StoreSharingTests
         var copied = PixelImage.Decode(png)!;
         // Without the background, as an agent reads it.
         Assert.Equal((64, 40), (copied.Width, copied.Height));
-        Assert.Equal("PNG copied for your agent.", store.Toast);
+        Assert.Equal("Copied for your agent.", store.Toast);
     });
 
     [Fact]
@@ -347,7 +347,7 @@ public class StoreSharingTests
         store.SetMarkup([], [new HiddenArea(new Rect(0, 0, 0.5, 0.5))], other);
         await store.Idle();
         Assert.Null(f.Board.PictureFile);
-        Assert.Equal("Couldn\u2019t hide private details. Clipboard cleared.", store.Toast);
+        Assert.Equal("Couldn\u2019t hide private details, so the clipboard was cleared.", store.Toast);
 
         store.Remove([other]);
         // Also when a copy of the covered picture was asked for, as closing the editor does.
@@ -503,7 +503,7 @@ public class StoreSharingTests
         await store.Idle();
         Assert.Equal(1, f.Frames.Calls);
         Assert.Single(f.Board.Files);
-        Assert.Equal("1 key frame copied.", store.Toast);
+        Assert.Equal("1 picture copied.", store.Toast);
         Assert.NotNull(store.Item(id)!.Value.UsedAt);
 
         // The frames made when the recording was saved are used as they are.
@@ -514,7 +514,7 @@ public class StoreSharingTests
         await store.Idle();
         Assert.Equal(1, f.Frames.Calls);
         Assert.Equal(2, f.Board.Files.Count);
-        Assert.Equal("2 key frames copied.", store.Toast);
+        Assert.Equal("2 pictures copied.", store.Toast);
         // And they go when the recording leaves the shelf.
         store.Remove([id], forGood: true);
         Assert.False(Directory.Exists(folder));

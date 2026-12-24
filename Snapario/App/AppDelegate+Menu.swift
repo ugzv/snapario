@@ -16,20 +16,19 @@ extension AppDelegate {
 
         menu.items = [
             .sectionHeader(title: "Screenshot"),
-            actionItem("Area or Window", symbol: "rectangle.dashed", shortcut: .chosen(.capture), subtitle: "Hold Space to pick a window") { [weak self] in self?.capture?.begin() },
+            actionItem("Area or Window", symbol: "rectangle.dashed", shortcut: .chosen(.capture)) { [weak self] in self?.capture?.begin() },
             actionItem("Whole Screen", symbol: "inset.filled.rectangle", shortcut: .chosen(.captureScreen)) { [weak self] in self?.capture?.captureScreen() },
-            actionItem("Capture and Mark", symbol: "pencil.and.outline", shortcut: .chosen(.captureToMark)) { [weak self] in self?.capture?.begin(marking: true) },
-            actionItem("Scrolling Page", symbol: "arrow.down.to.line", shortcut: .chosen(.captureLong)) { [weak self] in self?.capture?.beginLong() },
-            actionItem("Capture Again", symbol: "arrow.clockwise", shortcut: .chosen(.captureAgain), enabled: capture?.canRepeat == true) { [weak self] in self?.capture?.repeatLast() },
+            actionItem("Long Page", symbol: "arrow.down.to.line", shortcut: .chosen(.captureLong)) { [weak self] in self?.capture?.beginLong() },
+            actionItem("Take and Mark", symbol: "pencil.and.outline", shortcut: .chosen(.captureToMark)) { [weak self] in self?.capture?.begin(marking: true) },
+            actionItem("Same Area Again", symbol: "arrow.clockwise", shortcut: .chosen(.captureAgain), enabled: capture?.canRepeat == true) { [weak self] in self?.capture?.repeatLast() },
             .sectionHeader(title: "Video"),
         ] + video + [
-            .sectionHeader(title: "Latest"),
-            actionItem("Add Notes", symbol: "square.and.pencil", shortcut: .chosen(.addNotes), enabled: store.items.contains { $0.kind == .image }) { [weak self] in self?.annotateLatest() },
-            actionItem("Copy Newest Unused Set", symbol: "doc.on.doc", shortcut: .chosen(.copyLatest), enabled: sets.contains { !$0.isUsed }) { [weak self] in self?.copyLatestSet() },
             .sectionHeader(title: "Shelf"),
             actionItem(panel?.isShown == true ? "Hide Shelf" : "Show Shelf", symbol: "tray.full", shortcut: .chosen(.toggleShelf)) { [weak self] in self?.toggleShelf() },
-            actionItem("Clear Used Items", symbol: "checkmark.circle", subtitle: used.removalSummary, enabled: !used.isEmpty) { [store] in store.clearUsed() },
-            actionItem(store.items.contains(where: { $0.pinned == true }) ? "Clear Shelf Including Pinned Sets" : "Clear Shelf", symbol: "trash", subtitle: store.items.removalSummary, enabled: !store.items.isEmpty) { [store] in store.clearAll() },
+            actionItem("Edit Latest", symbol: "square.and.pencil", shortcut: .chosen(.addNotes), enabled: store.items.contains { $0.kind == .image }) { [weak self] in self?.annotateLatest() },
+            actionItem("Copy Latest", symbol: "doc.on.doc", shortcut: .chosen(.copyLatest), enabled: !sets.isEmpty) { [weak self] in self?.copyLatestSet() },
+            actionItem("Clear Used", symbol: "checkmark.circle", enabled: !used.isEmpty) { [weak self] in self?.clear { $0.clearUsed() } },
+            actionItem("Clear Shelf", symbol: "trash", subtitle: store.items.contains { $0.pinned == true } ? "Pinned ones too" : nil, enabled: !store.items.isEmpty) { [weak self] in self?.clear { $0.clearAll() } },
             .separator(),
             actionItem("Settings…", symbol: "gearshape", shortcut: .settings) { [weak self] in self?.showSettings() },
             actionItem("What’s New", symbol: "sparkles") { Updater.openNotes() },
@@ -37,6 +36,14 @@ extension AppDelegate {
             actionItem("Quit Snapario", symbol: "power", shortcut: .quit) { NSApp.terminate(nil) },
         ]
         return menu
+    }
+
+    /// The shelf comes up to say what went, and to undo it.
+    private func clear(_ those: (ShelfStore) -> Void) {
+        those(store)
+        guard panel?.isShown != true else { return }
+        toggleShelf()
+        timeout?.hide(after: ShelfTimeout.afterClearing)
     }
 
     /// Sparkle ignores a check while it looks by itself or has a version waiting, so the item
@@ -56,7 +63,7 @@ extension AppDelegate {
         switch capture?.session?.phase {
         case nil:
             return [
-                actionItem("Area or Window", symbol: "rectangle.dashed.badge.record", shortcut: .chosen(.record), tint: .systemRed, subtitle: "Hold Space to pick a window", handler: toggle),
+                actionItem("Area or Window", symbol: "rectangle.dashed.badge.record", shortcut: .chosen(.record), tint: .systemRed, handler: toggle),
                 actionItem("Whole Screen", symbol: "inset.filled.rectangle.badge.record", shortcut: .chosen(.recordScreen), tint: .systemRed) { [weak self] in self?.capture?.toggleRecording(wholeScreen: true) },
             ]
         case .ready:

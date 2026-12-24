@@ -90,7 +90,7 @@ sealed class ShelfPreview
         string? file = item.Kind == ShelfItem.Kinds.Video ? item.Url : store.FileFor(item);
         if (file is null)
         {
-            store.Show("The picture isn’t ready. Try again in a moment.");
+            store.Show("Not ready yet. Try again in a moment.");
             return;
         }
         var screen = shelf.Screen ?? Screen.UnderPointer() ?? Screen.All()[0];

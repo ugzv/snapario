@@ -17,7 +17,7 @@ extension ShelfStore {
                 $0.guarded = nil
                 $0.stampMarkup()
             }
-            show(toast: level == .people ? "Names revealed." : "Private details revealed.")
+            show(toast: level == .people ? "Names are showing." : "Private details are showing.")
         case .search:
             searchForPrivate(id, level, thenHide: true)
         case .hide, .nothing:
@@ -29,13 +29,16 @@ extension ShelfStore {
     private func hidePrivateDetails(in id: UUID, _ level: PrivacyLevel, onlyFound: Bool) {
         let areas = (item(id)?.hidden ?? []).at(level, onlyFound: onlyFound)
         guard !areas.isEmpty else {
-            return show(toast: level == .people ? "No other names found." : "No private details detected.")
+            return show(toast: level == .people ? "No other names found." : "No private details found.")
         }
         update(id) {
             $0.hidden = $0.hidden?.switching(areas, off: false)
             $0.stampMarkup()
         }
-        show(toast: areas.count == 1 ? "1 area hidden." : "\(areas.count) areas hidden.")
+        if level == .people { return show(toast: "Names and faces hidden.") }
+        let one = areas.count == 1, swapped = areas.allSatisfy { $0.standIn != nil }
+        show(toast: (one ? "1 private detail " : "\(areas.count) private details ")
+            + (swapped ? one ? "swapped for a made-up one." : "swapped for made-up ones." : "hidden."))
     }
 
     /// Finds what is private in a picture and keeps the boxes, switched off. Done as each
@@ -48,7 +51,7 @@ extension ShelfStore {
         Task {
             let found = await Self.find(level, in: item.url, priority: thenHide ? .userInitiated : .utility)
             guard let found, let current = self.item(id) else {
-                if thenHide { show(toast: "Couldn’t check the picture. Nothing new was hidden.") }
+                if thenHide { show(toast: "Couldn’t check the picture. Hide private details yourself in Edit.") }
                 return
             }
             let areas = (current.hidden ?? []).searchedAgain(for: level, finding: found)
@@ -86,7 +89,7 @@ extension ShelfStore {
             guard let current = self.item(id) else { return }
             // Not checked is not clean: it stays held, and is checked again at the next launch.
             guard let found else {
-                show(toast: "Privacy check failed. Quit and reopen Snapario to retry.")
+                show(toast: "Couldn’t check for private details. Quit and reopen Snapario to try again.")
                 return
             }
             let known = current.hidden ?? []

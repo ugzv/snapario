@@ -44,6 +44,9 @@ public sealed class OwnClipboard
     /// <summary>True while the clipboard still holds what was last put on it here.</summary>
     public bool Holds => board.ChangeCount == Volatile.Read(ref written);
 
+    /// <summary>True until it is pasted, or something else is copied.</summary>
+    public bool Waits { get { lock (gate) return onPaste is not null && Holds; } }
+
     /// <summary>Arming the paste watch rewrites the same picture. Keep the original copy's revision.</summary>
     internal long Revision
     {

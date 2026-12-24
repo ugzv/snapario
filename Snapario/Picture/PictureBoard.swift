@@ -5,10 +5,10 @@ import SnaparioCore
 /// same top-left point. An extra strip in one image counts as a change.
 nonisolated enum PictureBoard {
     enum Mode: String, CaseIterable, Sendable {
-        case wipe = "Slider", changes = "Changes", row = "Side by Side", column = "Stack", grid = "Grid"
+        case wipe = "Slider", changes = "What Changed", row = "Side by Side", column = "Top to Bottom", grid = "Grid"
     }
     enum Paper: String, CaseIterable, Sendable {
-        case light = "Light", dark = "Dark", clear = "Transparent"
+        case light = "Light", dark = "Dark", clear = "None"
     }
     struct Request: Equatable, Sendable {
         var items: [ShelfItem]

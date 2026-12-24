@@ -21,7 +21,7 @@ static class SettingsPages
     public static UIElement General()
     {
         var page = new PageView("General");
-        var startup = new Section("Startup");
+        var startup = new Section();
         startup.Add(LoginRow());
         page.Add(startup.Root);
         if (Updater.IsOn) page.Add(Updates());
@@ -32,22 +32,21 @@ static class SettingsPages
     public static RowView AutoScrollRow()
     {
         var keys = HotKeys.Shared.ShortcutFor(ShortcutAction.CaptureLong)?.Label;
-        return Form.Switch("Scroll pages for me",
-            $"Press {keys ?? "Scroll in the capture bar"} and click a page to capture all of it.",
+        return Form.Switch("Scroll long pages for me",
+            $"{(keys is null ? "Choose Long Page" : $"Press {keys}")} and click a page to get all of it.",
             Setting.Get<bool>(Setting.AutoScroll), on => Setting.Set(Setting.AutoScroll, on));
     }
 
     /// <summary>Whether Snapario opens when the person signs in to Windows. The welcome shows it too.</summary>
     public static RowView LoginRow()
     {
-        const string help = "So your shortcuts work after you restart your PC.";
         RowView? row = null;
-        row = Form.Switch("Open Snapario at login", help, LoginItem.IsOn, on =>
+        row = Form.Switch("Open Snapario at login", null, LoginItem.IsOn, on =>
         {
             try
             {
                 LoginItem.IsOn = on;
-                row!.SetHelp(help);
+                row!.SetHelp(null);
             }
             catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or IOException)
             {
@@ -60,17 +59,17 @@ static class SettingsPages
 
     static UIElement Updates()
     {
-        var section = new Section("Updates");
+        var section = new Section();
         section.Add(Form.Switch("Update automatically",
-            "Looks for a new version once a day and installs it when you lock your PC or quit Snapario.",
+            "Installs new versions when you lock your PC or quit Snapario.",
             Updater.IsAutomatic, on => Updater.IsAutomatic = on));
         var button = new Button();
-        var row = new RowView("Check for updates", null, button);
+        var row = new RowView("Updates", null, button);
         void Rest(string? help)
         {
             button.IsEnabled = true;
             button.Content = Updater.Ready is null ? "Check Now" : "Restart Now";
-            row.SetHelp(Updater.Ready is string version ? $"Version {version} is ready. It goes in when you lock your PC or quit Snapario." : help);
+            row.SetHelp(Updater.Ready is string version ? $"Version {version} is ready" : help);
         }
         // Start, the running state, and what came of it.
         async void Check()
@@ -90,7 +89,7 @@ static class SettingsPages
         return section.Root;
     }
 
-    static string? LastChecked() => Updater.LastCheck is DateTimeOffset last ? $"Last checked {Form.Ago(last)}." : null;
+    static string? LastChecked() => Updater.LastCheck is DateTimeOffset last ? $"Last checked {Form.Ago(last)}" : null;
 
     // Capture
 
@@ -100,22 +99,27 @@ static class SettingsPages
         page.Add(ScreenshotFolder());
 
         var selecting = new Section("Selecting");
-        selecting.Add(Form.SettingSwitch(Setting.SnapEdges, "Snap to edges",
-            "The orange corner marks equal margins. Hold Ctrl to drag freely."));
-        selecting.Add(Form.SettingSwitch(Setting.Magnifier, "Show a magnifier", "See the corner up close while dragging a screenshot."));
+        selecting.Add(Form.SettingSwitch(Setting.SnapEdges, "Snap to edges", "Hold Ctrl to drag freely."));
+        selecting.Add(Form.SettingSwitch(Setting.Magnifier, "Magnify the corner while dragging", null));
+        selecting.Add(Form.SettingSwitch(Setting.KeepScrolling, "Keep scrolling for a longer screenshot",
+            "Take one, then just scroll. Press Enter when you have it all."));
+        selecting.Add(AutoScrollRow());
         // The Mac's trackpad feedback is left out: a PC has no trackpad tap to give.
+        selecting.Add(Form.SettingSwitch(Setting.LearnPicks, "Remember what I pick",
+            "Scroll while pointing to pick more or less. After the same pick twice, it comes first."));
+        FrameworkElement? learned = null;
+        learned = selecting.Add(new RowView("Picks it remembers", null, Form.Push("Forget Them", () =>
+        {
+            Snapario.Capture.SelectionLearning.Reset();
+            learned!.Visibility = Visibility.Collapsed;
+        })));
+        learned.Visibility = Snapario.Capture.SelectionLearning.HasCorrections ? Visibility.Visible : Visibility.Collapsed;
         page.Add(selecting.Root);
 
-        var scrolling = new Section("Scrolling pages");
-        scrolling.Add(Form.SettingSwitch(Setting.KeepScrolling, "Scroll on for a longer picture",
-            "Scroll right after a screenshot and it grows with the page. Press Enter when it has it all."));
-        scrolling.Add(AutoScrollRow());
-        page.Add(scrolling.Root);
-
         var video = new Section("Video");
-        video.Add(Form.SettingSwitch(Setting.ShowCursor, "Include the pointer in videos", null));
+        video.Add(Form.SettingSwitch(Setting.ShowCursor, "Show the pointer", null));
         var limits = new[] { 30, 60, 120, 300 }.Select(s => (Form.Duration(s), s)).ToList();
-        video.Add(Form.Choice("Stop and save after", null, limits, Setting.Get<int?>(Setting.RecordingLimit) ?? 120,
+        video.Add(Form.Choice("Stop after", null, limits, Setting.Get<int?>(Setting.RecordingLimit) ?? 120,
             value => Setting.Set(Setting.RecordingLimit, value)));
         video.AddNote("Videos have no sound.");
         page.Add(video.Root);
@@ -126,41 +130,43 @@ static class SettingsPages
     {
         var screenshots = new Section("Screenshots");
         var note = screenshots.AddNote("");
+        void Say(string? text)
+        {
+            note.Text = text ?? "";
+            note.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
+        }
         var reveal = new Button { Content = new FontIcon { Glyph = "\uE8B7", FontSize = 16 } };
         AutomationProperties.SetName(reveal, "Show in Explorer");
         ToolTipService.SetToolTip(reveal, "Show in Explorer");
-        var stop = new Button { Content = "Stop Saving Copies" };
-        var choose = new Button { Content = "Choose Folder…" };
+        var stop = new Button { Content = "Stop" };
+        var choose = new Button();
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         buttons.Children.Add(reveal);
         buttons.Children.Add(stop);
         buttons.Children.Add(choose);
-        var row = new RowView("Save to", null, buttons);
+        var row = new RowView("Save a copy to a folder", null, buttons);
         screenshots.Add(row);
         var picker = new Grid();
         var cleanup = screenshots.Add(picker);
-        void Describe(int days)
-        {
-            note.Text = days == 0
-                ? "Shelf cleanup leaves saved PNGs alone. A time limit applies only to new copies."
-                : "Only new, unchanged copies on local drives go to the Recycle Bin. This also applies to pinned screenshots. Choose Never to cancel.";
-        }
+        void Describe(int days) => Say(days == 0 ? null
+            : "Goes for new copies, pinned ones too. They move to the Recycle Bin, unless you have changed them or the folder is on a network drive.");
         void ShowFolder(string? path)
         {
             picker.Children.Clear();
-            cleanup.Visibility = path is null ? Visibility.Collapsed : Visibility.Visible;
-            row.SetFolder(path ?? Store.Disk.Captures, path is null ? "SnaparioData › Captures" : null);
-            stop.Visibility = path is null ? Visibility.Collapsed : Visibility.Visible;
+            cleanup.Visibility = reveal.Visibility = stop.Visibility = path is null ? Visibility.Collapsed : Visibility.Visible;
+            choose.Content = path is null ? "Choose Folder…" : "Change…";
             if (path is null)
             {
-                note.Text = "The shelf keeps the originals. Choose a folder to also save a PNG of each new screenshot.";
+                row.SetHelp(null);
+                Say(null);
                 return;
             }
+            row.SetFolder(path);
             var choices = ScreenshotCopies.Periods.Select(d => (d == 1 ? "After 1 day" : $"After {d} days", d))
                 .Prepend(("Never", 0)).ToList();
             var days = Setting.Get<int>(SettingKeys.CopyDays);
             Describe(days);
-            picker.Children.Add(Form.Choice("Move copies to Recycle Bin", null, choices, days, value =>
+            picker.Children.Add(Form.Choice("Delete the copy", null, choices, days, value =>
             {
                 if (value == 0 || Setting.Get<int>(SettingKeys.CopyDays) == 0) Store.Copies.Forget();
                 Setting.Set(SettingKeys.CopyDays, value);
@@ -177,9 +183,9 @@ static class SettingsPages
         }
         reveal.Click += (_, _) =>
         {
-            var path = Setting.Get<string>(Setting.ScreenshotFolder) ?? Store.Disk.Captures;
+            var path = Setting.Get<string>(Setting.ScreenshotFolder);
             if (Directory.Exists(path)) Snapario.Shelf.ItemMenu.ShowInExplorer([path]);
-            else note.Text = "This folder is unavailable. Choose another folder or reconnect the drive.";
+            else Say("Snapario can’t find this folder. Choose another one, or reconnect the drive.");
         };
         stop.Click += (_, _) => UseFolder(null);
         choose.Click += async (_, _) =>
@@ -197,64 +203,71 @@ static class SettingsPages
     {
         var page = new PageView("Shelf");
 
-        var sources = new Section("Add automatically");
-        sources.Add(Form.SettingSwitch(Setting.Screenshots, "Captures from other apps",
-            "Include Windows screenshots and recordings, plus pictures and videos from your Screenshots folder."));
-        sources.Add(Form.SettingSwitch(Setting.Clipboard, "Clipboard images", "Save a PNG when you copy just an image."));
-        sources.Add(Form.SettingSwitch(Setting.Downloads, "Downloads", "Show new files from Downloads without moving them."));
-        sources.AddNote("Turning a source off keeps existing items. Turning it back on adds only new items.");
+        var sources = new Section("Also put on the shelf");
+        sources.Add(Form.SettingSwitch(Setting.Screenshots, "Screenshots and videos from other apps",
+            "Taken with Windows, or saved in your Screenshots folder."));
+        sources.Add(Form.SettingSwitch(Setting.Clipboard, "Images you copy", null));
+        sources.Add(Form.SettingSwitch(Setting.Downloads, "Downloads", "The files stay in your Downloads folder."));
         page.Add(sources.Root);
 
-        var cleanup = new Section("Automatic cleanup");
-        var choices = new (string, int)[] { ("Smart", 0), ("After 7 days", 7), ("After 30 days", 30), ("After 90 days", 90), ("Never", -1) };
+        var cleanup = new Section("Cleaning up");
+        var choices = new (string, int)[] { ("Automatically", 0), ("After 7 days", 7), ("After 30 days", 30), ("After 90 days", 90), ("Never", -1) };
         var days = Setting.Get<int>(SettingKeys.KeepDays);
         var note = cleanup.AddNote(CleanupNote(days));
-        cleanup.Add(Form.Choice("Remove from shelf", null, choices, days, value =>
+        cleanup.Add(Form.Choice("Clear old ones", null, choices, days, value =>
         {
             Setting.Set(SettingKeys.KeepDays, value);
             note.Text = CleanupNote(value);
         }));
         page.Add(cleanup.Root);
 
-        var opening = new Section("Opening and hiding");
+        var opening = new Section("Opening");
         var modes = new (string, string)[]
         {
-            ("For all new items", "all"), ("For Snapario captures only", "snapario"), ("Manually", "manual"),
+            ("For anything new", "all"), ("For Snapario’s screenshots", "snapario"), ("Only when I ask", "manual"),
         };
         var current = Setting.Get<string>(Setting.Opening)?.ToLowerInvariant() ?? "all";
         var timed = new List<FrameworkElement>();
+        FrameworkElement? moved = null;
+        void Show()
+        {
+            foreach (var entry in timed) entry.Visibility = current == "manual" ? Visibility.Collapsed : Visibility.Visible;
+            if (moved is not null)
+                moved.Visibility = current != "manual" && SettingsWindow.HasShelfSpot?.Invoke() == true ? Visibility.Visible : Visibility.Collapsed;
+        }
         opening.Add(Form.Choice("Open the shelf", null, modes, current, value =>
         {
             Setting.Set(Setting.Opening, value);
-            foreach (var entry in timed) entry.Visibility = value == "manual" ? Visibility.Collapsed : Visibility.Visible;
+            current = value;
+            Show();
         }));
         var delays = new[] { 10, 30, 60, 120 }.Select(s => (Form.Duration(s), s)).ToList();
-        timed.Add(opening.Add(Form.Choice("Hide if unused after", null, delays, Setting.Get<int?>(Setting.ShelfDelay) ?? 30,
+        timed.Add(opening.Add(Form.Choice("Hide it after", null, delays, Setting.Get<int?>(Setting.ShelfDelay) ?? 30,
             value => Setting.Set(Setting.ShelfDelay, value))));
         var animations = new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
-        var flight = Form.SettingSwitch(Setting.Flight, "Animate captures into the shelf",
+        var flight = Form.SettingSwitch(Setting.Flight, "Fly new screenshots to the shelf",
             animations ? null : "Paused while animations are off in Windows.");
         flight.Toggle!.IsEnabled = animations;
         timed.Add(opening.Add(flight));
         if (SettingsWindow.HasShelfSpot is not null && SettingsWindow.ForgetShelfSpot is not null)
-            timed.Add(opening.Add(ShelfPosition()));
-        var keys = HotKeys.Shared.ShortcutFor(ShortcutAction.ToggleShelf);
-        opening.AddNote($"Click the tray icon{(keys is Shortcut shortcut ? $" or press {shortcut.Label}" : "")} to open the shelf. " +
-            "It hides after five idle minutes, or six seconds after a copy, paste or drop.");
-        foreach (var entry in timed) entry.Visibility = current == "manual" ? Visibility.Collapsed : Visibility.Visible;
+            moved = opening.Add(new RowView("You moved the shelf", null, Form.Push("Move It Back", () =>
+            {
+                SettingsWindow.ForgetShelfSpot();
+                Show();
+            })));
+        Show();
+        Form.WhileShown(opening.Root, () => SettingsWindow.Reactivated += Show, () => SettingsWindow.Reactivated -= Show);
         page.Add(opening.Root);
 
-        var names = new Section("Names and sets");
+        var names = new Section("Names and groups");
         // Windows names pictures with the model built into Copilot+ PCs; without one the option is not offered.
         if (Namer.IsReady)
         {
-            names.Add(Form.SettingSwitch(Setting.NameImages, "Name pictures from what they show",
-                "When a window’s title says little, the AI model built into Windows names the picture on this PC.",
+            names.Add(Form.SettingSwitch(Setting.NameImages, "Name screenshots by what they show",
+                "The AI in Windows does it on your PC.",
                 on => { if (on) Store.NameUnnamed(); }));
         }
-        names.Add(Form.SettingSwitch(Setting.SuggestTasks, "Suggest related captures",
-            Namer.IsReady ? "Find matches by project, title and visible text on this PC. You decide what to group."
-                : "Match recent captures by project. Text matching needs the AI model built into Copilot+ PCs.",
+        names.Add(Form.SettingSwitch(Setting.SuggestTasks, "Suggest what belongs together", "You decide what gets grouped.",
             on =>
             {
                 if (on) Store.SuggestTask();
@@ -266,43 +279,21 @@ static class SettingsPages
 
     static string CleanupNote(int days)
     {
-        if (days == -1) return "Items stay on the shelf until you remove them.";
+        if (days == -1) return "Everything stays until you remove it.";
         var timing = days == 0
-            ? "Snapario deletes used originals a day after last use and moves unused ones to the Recycle Bin after a week."
-            : "Time starts when an item arrives and resets on use. Snapario deletes used originals and moves unused ones to the Recycle Bin.";
-        return timing + " Pinned items and files in other folders stay put.";
+            ? "Used screenshots are deleted after a day. Unused ones go to the Recycle Bin after a week."
+            : "Counted from the last use. Used screenshots are deleted, unused ones go to the Recycle Bin.";
+        return timing + " Pinned ones and files in your own folders stay.";
     }
 
-    /// <summary>The shelf remembers where it was dragged to. The shelf's port gives the window the means to ask.</summary>
-    static RowView ShelfPosition()
-    {
-        var has = SettingsWindow.HasShelfSpot!;
-        var reset = Form.Push("Reset Position", () => { });
-        var row = new RowView("Shelf position", null, reset);
-        void Show()
-        {
-            var saved = has();
-            reset.Visibility = saved ? Visibility.Visible : Visibility.Collapsed;
-            row.SetHelp(saved ? "Reset affects all displays." : "Drag the shelf to set its position on this display.");
-        }
-        reset.Click += (_, _) =>
-        {
-            SettingsWindow.ForgetShelfSpot!();
-            Show();
-        };
-        Show();
-        Form.WhileShown(row.Root, () => SettingsWindow.Reactivated += Show, () => SettingsWindow.Reactivated -= Show);
-        return row;
-    }
+    // Style
 
-    // Sharing
-
-    public static UIElement Sharing()
+    public static UIElement Style()
     {
-        var page = new PageView("Sharing");
+        var page = new PageView("Style");
         var library = Store.Styles;
 
-        var looks = new Section("Background for new captures");
+        var looks = new Section("Background for new screenshots");
         foreach (var slot in Enum.GetValues<StyleLibrary.Slots>())
         {
             var menu = new MenuFlyout();
@@ -339,9 +330,12 @@ static class SettingsPages
             menu.Opening += (_, _) =>
             {
                 menu.Items.Clear();
-                Item("Automatic", null, "automatic" + slot);
-                menu.Items.Add(new MenuFlyoutSeparator());
-                foreach (var look in CaptureFrame.Looks) Item(look.Title(), new CaptureFrame(look));
+                // The one a new PC starts with is kept as no choice at all.
+                foreach (var look in CaptureFrame.Looks)
+                {
+                    if (look == StyleLibrary.Automatic(slot).Background) Item(look.Title(), null, "automatic" + slot);
+                    else Item(look.Title(), new CaptureFrame(look));
+                }
                 if (library.Presets.Count > 0)
                 {
                     menu.Items.Add(new MenuFlyoutSeparator());
@@ -355,20 +349,18 @@ static class SettingsPages
             };
             looks.Add(new RowView(StyleLibrary.Title(slot), null, button, Glyph(slot)));
         }
-        looks.AddNote("Adaptive uses colors from the picture. Wallpaper saves a copy of yours on this PC.");
         page.Add(looks.Root);
 
-        var strip = new Section("Info strip");
+        var strip = new Section("Caption");
         var blend = new List<FrameworkElement>();
         var on = Setting.On(Setting.ContextStrip);
-        strip.Add(Form.SettingSwitch(Setting.ContextStrip, "Show info strip",
-            "Show the source, title, project and time when they fit.", enabled =>
+        strip.Add(Form.SettingSwitch(Setting.ContextStrip, "Say where it’s from",
+            "The title, the app or site, and the time.", enabled =>
             {
                 foreach (var entry in blend) entry.Visibility = enabled ? Visibility.Visible : Visibility.Collapsed;
                 Store.RefreshAllExports();
             }));
-        blend.Add(strip.Add(Form.SettingSwitch(Setting.BlendStrip, "Blend into the background",
-            "A picture with no background keeps a separate strip.", _ => Store.RefreshAllExports())));
+        blend.Add(strip.Add(Form.SettingSwitch(Setting.BlendStrip, "Put it on the background", null, _ => Store.RefreshAllExports())));
         blend.Add(strip.Add(Form.SettingSwitch(Setting.Branding, "Show the Snapario logo", null, _ => Store.RefreshAllExports())));
         foreach (var entry in blend) entry.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
         page.Add(strip.Root);
@@ -395,7 +387,7 @@ static class SettingsPages
     /// <summary>The saved design in a few words: a preset's name, or its background and shape.</summary>
     static string Summary(StyleLibrary library, StyleLibrary.Slots slot)
     {
-        if (library.DefaultFrame(slot) is not CaptureFrame saved) return "Automatic · " + StyleLibrary.Automatic(slot).Background.Title();
+        if (library.DefaultFrame(slot) is not CaptureFrame saved) return StyleLibrary.Automatic(slot).Background.Title();
         if (library.Presets.FirstOrDefault(p => p.Frame == saved) is { } preset) return preset.Name;
         var name = library.Assets.FirstOrDefault(a => a.Id == saved.Wallpaper)?.Name ?? saved.Background.Title();
         var shape = saved.Canvas ?? CaptureFrame.Canvases.Original;
@@ -407,7 +399,8 @@ static class SettingsPages
     public static UIElement Privacy()
     {
         var page = new PageView("Privacy");
-        var rules = new Section("Privacy rules");
+        var rules = new Section("Always hide on");
+        var note = rules.AddNote("It can miss something, so take a look before you share. Videos can’t be covered, so agents don’t get them.");
         var shown = "";
         void Fill()
         {
@@ -416,8 +409,13 @@ static class SettingsPages
             if (signature == shown && !rules.IsEmpty) return;
             shown = signature;
             rules.Clear();
+            note.Visibility = sorted.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
             if (sorted.Count == 0)
-                rules.Add(new RowView("No apps or sites selected", null, null, "", plain: true));
+                rules.Add(new Border
+                {
+                    Padding = new Thickness(16, 12, 16, 12),
+                    Child = Form.Secondary("Right-click a screenshot and choose “Always Hide on…”. Snapario then covers private details in every new one from there.", 14),
+                });
             foreach (var rule in sorted)
             {
                 var levels = string.Join(" · ", new[]
@@ -426,18 +424,16 @@ static class SettingsPages
                     rule.Levels.HasFlag(PrivacyLevel.People) ? "Other people’s names" : null,
                 }.Where(t => t is not null));
                 var remove = new Button { Content = "Remove…" };
-                AutomationProperties.SetName(remove, $"Remove rule for {rule.Name}");
+                AutomationProperties.SetName(remove, $"Stop hiding on {rule.Name}");
                 var row = new RowView(rule.Name, levels, remove, rule.Source is HideRule.Sources.Site ? "" : "", plain: true);
                 var captured = rule;
-                remove.Click += (_, _) => Form.Confirm(remove, "Remove this privacy rule?",
-                    $"Snapario will stop checking new screenshots from {captured.Name} against this rule. Connected agents may gain access to existing recordings.",
-                    "Remove Rule", () => Store.SetRule(captured.Levels, false, captured.Source, captured.Name));
+                remove.Click += (_, _) => Form.Confirm(remove, "Stop hiding automatically?",
+                    $"New screenshots from {captured.Name} will show everything. Agents you connected can see videos from there.",
+                    "Stop Hiding", () => Store.SetRule(captured.Levels, false, captured.Source, captured.Name));
                 rules.Add(row);
             }
         }
         Fill();
-        rules.AddNote("Right-click a Snapario screenshot and choose “Always Hide on…” to add a rule. Snapario hides what it finds in matching screenshots. " +
-            "Check before sharing. Agents can’t access matching recordings through the shelf.");
         Form.WhileShown(rules.Root, () =>
         {
             Store.Changed += Fill;
@@ -445,29 +441,24 @@ static class SettingsPages
         }, () => Store.Changed -= Fill);
         page.Add(rules.Root);
 
-        var sites = new Section("Websites");
+        var online = new Section("What goes online");
         // The shelf reads this setting when it asks for an icon, so turning it off stops the downloads.
-        sites.Add(Form.SettingSwitch(Setting.SiteIcons, "Download website icons",
-            "Snapario may contact sites you capture. Turn this off to use only icons already on your PC."));
-        page.Add(sites.Root);
-
-        var usage = new Section("Usage");
-        usage.Add(Form.SettingSwitch(Setting.CountCopies, "Count this PC",
-            "Once a day Snapario tells snapario.com its version, your Windows version and chip, and roughly how long you’ve had it. No ID, and nothing about you or your captures."));
-        usage.AddNote("See what is counted at snapario.com/privacy.");
-        page.Add(usage.Root);
+        online.Add(Form.SettingSwitch(Setting.SiteIcons, "Get website icons", "From the sites you take screenshots of."));
+        online.Add(Form.SettingSwitch(Setting.CountCopies, "Count this PC",
+            "Once a day, snapario.com hears Snapario’s version, your Windows version and chip, and roughly how long you’ve had it. No ID, nothing about you or your screenshots. See for yourself at snapario.com/privacy."));
+        page.Add(online.Root);
         return page;
     }
 
-    // Advanced
+    // Developers
 
-    public static UIElement Advanced()
+    public static UIElement Developers()
     {
-        var page = new PageView("Advanced");
+        var page = new PageView("Developers");
 
-        var projects = new Section("Projects");
+        var projects = new Section();
         var find = Form.Push("Find Automatically", () => { });
-        var choose = Form.Push("Choose…", () => { });
+        var choose = Form.Push("Choose Folder…", () => { });
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         buttons.Children.Add(find);
         buttons.Children.Add(choose);
@@ -477,7 +468,7 @@ static class SettingsPages
             var roots = Store.ProjectFolders.Roots;
             find.Visibility = Store.ProjectFolders.Chosen.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             folders.SetHelp(roots.Count == 0
-                ? "None found. Choose the folder that holds your projects to sort captures by them."
+                ? "Sorts screenshots by project. Choose the folder that holds yours."
                 : List(roots));
         }
         find.Click += (_, _) =>
@@ -500,7 +491,7 @@ static class SettingsPages
 
         var agents = new Section("Coding agents");
         var copy = new Button { Content = "Copy Command" };
-        var connect = new RowView("Connect Claude Code", "Run the command once in a terminal. Agents can then ask for what is on your shelf.", copy);
+        var connect = new RowView("Connect Claude Code", "Run this once in a terminal. Claude can then look at your shelf.", copy);
         copy.Click += async (_, _) =>
         {
             var package = new DataPackage();
@@ -512,24 +503,10 @@ static class SettingsPages
         };
         agents.Add(connect);
         agents.Add(Form.SettingSwitch(Setting.ShrinkCaptures, "Shrink large screenshots",
-            $"Limit the longer side to {Annotator.MaxLongSide} pixels, or the width to {Annotator.MaxTallWidth} for a long page."));
-        agents.AddNote("Agent copies include notes and keep private areas covered. They omit backgrounds, watermarks and the info strip.");
+            "Agents read them faster. Yours stay full size."));
+        agents.AddNote("Agents see your notes, never what you’ve hidden.");
         page.Add(agents.Root);
 
-        var smart = new Section("Smart selection");
-        smart.Add(Form.SettingSwitch(Setting.LearnPicks, "Learn from my selections",
-            "Scroll or press ↑ or ↓ to change the selection. Make the same adjustment twice and Snapario can remember it for similar layouts."));
-        var forget = Form.Push("Forget…", () => { });
-        var corrections = new RowView("Saved corrections", null, forget);
-        var entry = smart.Add(corrections);
-        forget.Click += (_, _) => Form.Confirm(forget, "Forget all saved corrections?",
-            "This clears corrections for all apps and sites on this PC. Your screenshots stay on the shelf.", "Forget", () =>
-            {
-                Snapario.Capture.SelectionLearning.Reset();
-                entry.Visibility = Visibility.Collapsed;
-            });
-        entry.Visibility = Snapario.Capture.SelectionLearning.HasCorrections ? Visibility.Visible : Visibility.Collapsed;
-        page.Add(smart.Root);
         return page;
     }
 
@@ -547,13 +524,13 @@ static class SettingsPages
         var list = new StackPanel { Padding = new Thickness(16, 4, 16, 12), Spacing = 6 };
         void Fill()
         {
-            expander.Header = Store.Sites.Count == 0 ? "Assign websites to projects" : $"Website assignments ({Store.Sites.Count})";
+            expander.Header = Store.Sites.Count == 0 ? "Websites in projects" : $"Websites in projects ({Store.Sites.Count})";
             list.Children.Clear();
-            list.Children.Add(Form.Secondary("Right-click a website capture and choose a project. Reopen the Project menu and select “Always for…” to remember it.", 13));
+            list.Children.Add(Form.Secondary("To add one, right-click a screenshot of it and choose Project, then “Always for…”.", 13));
             foreach (var host in Store.Sites.Keys.Order(StringComparer.Ordinal))
             {
-                var stop = new Button { Content = "Stop Assigning" };
-                AutomationProperties.SetName(stop, $"Stop assigning {host} to a project");
+                var stop = new Button { Content = "Remove" };
+                AutomationProperties.SetName(stop, $"Remove {host} from its project");
                 var captured = host;
                 stop.Click += (_, _) =>
                 {

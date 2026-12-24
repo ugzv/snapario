@@ -1,6 +1,6 @@
 # <img src="site/assets/icon-180.png" width="32" height="32" alt=""> Snapario
 
-Snapario takes screenshots and screen recordings, and keeps them on a small shelf at the edge of your screen. Drag out one picture or share a whole set.
+Snapario takes screenshots and screen recordings, and keeps them on a small shelf at the edge of your screen. Drag them out one by one or together.
 
 [**Download for Mac or Windows**](https://snapario.com/#download) · Free and [open source](LICENSE) · No account needed
 
@@ -13,19 +13,13 @@ Snapario takes screenshots and screen recordings, and keeps them on a small shel
 ## Your first screenshot
 
 1. Press **⌘3** on Mac or **Ctrl+Shift+3** on Windows.
-2. Click what you want to capture or drag to select an area.
-3. Drag your screenshot from the shelf into a chat or email. To add a note or cover a name first, double-click it.
+2. Click what you want, or drag over an area.
+3. Drag your screenshot from the shelf into a chat or email. To add a note or hide something first, double-click it.
 
-On Mac, a screenshot can hold a whole page. Press **⌃⌥3**, or **S** while selecting, and click a window or drag over the page. Then scroll down and press **↩** when it has everything you want. To have Snapario scroll to the end for you, turn on **Scroll pages for me** in Settings → Capture and allow it under Accessibility. You can also take a normal screenshot and just keep scrolling: it grows with the page, and if you carry on with something else, it stays as it was.
+A screenshot can hold a whole page. Press **⌃⌥3** on Mac or **Ctrl+Shift+5** on Windows and click the page. Scroll down, then press **↩** when you have it all. Snapario can also scroll for you: turn on **Scroll long pages for me** in **Settings → Capture**. You can also take a normal screenshot and just keep scrolling: it grows with the page.
 
-Windows has this too, with **Ctrl+Shift+5** or **S** while selecting. You scroll, and press **Enter** when it has everything. To have Snapario scroll for you, turn on **Scroll pages for me** under **Settings → Capture**.
+The shelf cleans up after itself. It deletes screenshots a day after you use them and moves forgotten ones to the Trash or Recycle Bin after a week. Pin the ones you want to keep, or choose another time in **Settings → Shelf → Cleaning up**. Your own folders are left alone.
 
-To keep a PNG of every new Snapario screenshot, go to **Settings → Capture → Screenshots → Choose Folder**. Each copy includes marks and privacy covers applied during capture. Later edits and clearing the shelf leave the file alone. Choose **Stop Saving Copies** to go back to the shelf only.
-
-Hover over the folder name to see its full path. Click the folder icon to find it in Finder or Explorer. The default Captures folder contains the shelf’s originals, before marks and privacy covers.
-
-Folder copies stay until you remove them by default. To move new copies to the Trash or Recycle Bin after 1, 7, 30, or 90 days, choose a time limit below the folder. Changing the limit affects copies already on the timer. Choosing **Never**, changing folders, or stopping copies cancels cleanup. Snapario skips files you edit or rename. Pinning protects the shelf original only. On Windows, folder cleanup runs on fixed local drives.
-
-Under **Settings → Shelf → Automatic cleanup**, Smart deletes used originals a day after last use and moves unused ones to the Trash or Recycle Bin after a week. You can instead choose 7, 30, or 90 days since arrival or last use, or Never. Cleanup skips pinned items and leaves files in other folders alone.
+To also keep every screenshot as a file, turn on **Save a copy to a folder** in **Settings → Capture**. A copy has the marks you made while taking it. Later edits, and clearing the shelf, leave it alone. If you let Snapario delete copies after a while, it skips the ones you edited or renamed. On Windows that works on drives in the computer.
 
 [Shortcuts](https://snapario.com/#keys) · [Coding agents](https://snapario.com/#developers) · [Privacy](https://snapario.com/privacy) · [Release notes](https://snapario.com/release-notes) · [Build from source](DEVELOPING.md)

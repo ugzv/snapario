@@ -7,6 +7,8 @@ final class ShelfTimeout {
     /// How long the shelf stays after something was dropped or copied out of it, so it can
     /// be grabbed again for a second drop.
     static let afterUse: TimeInterval = 6
+    /// Long enough to undo.
+    static let afterClearing: TimeInterval = 10
     /// How long a shelf that opened by itself stays while nothing on it gets used.
     enum Delay: Int, CaseIterable {
         case brief = 10, normal = 30, minute = 60, twoMinutes = 120

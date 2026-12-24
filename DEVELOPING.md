@@ -53,7 +53,7 @@ To install the latest local commit in `/Applications`, run `Tools/install.sh`. A
 1. `AreaCapture` opens a `SelectionPanel` on each screen over `FrozenScreens`. `SelectionView` takes the mouse and keys and writes `SelectionState`, which `SelectionOverlay` draws.
 2. What is picked comes out as a `Capture`. `CaptureIntake` gives it to `ShelfStore` and flies it to the shelf.
 3. `ShelfStore` holds the items and saves them through `ShelfDisk`. Every change goes through `update` (redraws the shared copy) or `record` (does not).
-4. `ShelfExports` makes the shared copy ahead of a drag with `Annotator`: covers first, then marks, then the background and info strip. The original file is never changed. A drag holds a small copy of it, which `DragLift` grows out of the thumbnail.
+4. `ShelfExports` makes the shared copy ahead of a drag with `Annotator`: covers first, then marks, then the background and caption. The original file is never changed. A drag holds a small copy of it, which `DragLift` grows out of the thumbnail.
 5. `ShelfItem.handout` decides which file may go out, and `Handout.swift` which words.
 
 The agent server is a separate process that reads the saved shelf.
@@ -75,7 +75,7 @@ The agent server is a separate process that reads the saved shelf.
 | How a mark looks | `MarkViews` on screen, `Annotator` in the shared picture |
 | What counts as private | `PrivateText`, and raise `ShelfStore.searchRules` so saved pictures are searched again |
 | What an item remembers | An optional property on `ShelfItem`, so shelves saved earlier still load |
-| What an agent or the info strip is told | `Handout.swift` |
+| What an agent or the caption is told | `Handout.swift` |
 | A setting | Its name in `Support/Settings.swift` and a control in `Settings/` |
 | A shortcut | Its standard keys in `ShortcutAction`, its title in `Support/Shortcut.swift`, what it does in `AppDelegate`'s `HotKeys.shared.start`, and a row in `ShortcutSettings` |
 | How captures form sets | `Grouper` |

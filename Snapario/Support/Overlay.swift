@@ -4,6 +4,8 @@ import SwiftUI
 extension NSWindow {
     /// Leaves only what is drawn in the window: nothing behind it and no shadow of its own.
     func makeClear() {
+        // Snapario is never the app in front, and a window of any other app shows no hints by itself.
+        allowsToolTipsWhenApplicationIsInactive = true
         isOpaque = false
         backgroundColor = .clear
         hasShadow = false

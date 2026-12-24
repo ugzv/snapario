@@ -528,7 +528,7 @@ sealed partial class Check(string exe, string look)
         var entries = menu!.FindAllDescendants(Find.ByControlType(ControlType.MenuItem)).Select(m => m.Name).ToList();
         Say($"The menu says: {string.Join(", ", entries)}");
         // The set's menu copies all of its items; one picture's offers to edit it.
-        Expect(entries.Contains("Edit Picture…"), "the one for that picture, not its set");
+        Expect(entries.Contains("Edit"), "the one for that picture, not its set");
         var r = menu!.BoundingRectangle;
         var away = new[] { card.At(30, 280), card.At(30, 20), card.At(490, 280) }.FirstOrDefault(p => !r.Contains(p));
         Mouse.Click(away);
@@ -692,8 +692,8 @@ sealed partial class Check(string exe, string look)
         if (!Expect(settings is not null, "Settings opens")) return;
         Expect(Wait(() => ShelfIsClearOf(settings!)), "the shelf leaves Settings unobstructed");
         Click(settings!.FindFirstDescendant(Find.ByAutomationId("settingsShortcuts")));
-        var field = Wait(() => settings.FindFirstDescendant(Find.ByName("Capture an area or window").And(Find.ByControlType(ControlType.Button))), 3);
-        if (!Expect(field is not null, "the Shortcuts page lists Capture an area or window")) return;
+        var field = Wait(() => settings.FindFirstDescendant(Find.ByName("Area or window").And(Find.ByControlType(ControlType.Button))), 3);
+        if (!Expect(field is not null, "the Shortcuts page lists Area or window")) return;
         // Alone it goes last, so that the keys after it have to give it back to the Snipping Tool.
         foreach (var (label, keys) in new (string, VirtualKeyShort[])[]
         {
@@ -754,10 +754,10 @@ sealed partial class Check(string exe, string look)
             .FindFirstDescendant(Find.ByAutomationId(id).And(Find.ByProcessId(app.Id))), 3);
         JsonObject? Defaults() => Settings("styles.json")?["defaults"] as JsonObject;
 
-        Click(Button("settingsSharing"));
+        Click(Button("settingsStyle"));
         Click(Button("backgroundSelection"));
         var customize = Entry("customizeSelection");
-        if (!Expect(customize is not null, "Sharing can customize the default for cards and controls")) return;
+        if (!Expect(customize is not null, "Style can customize the default for cards and controls")) return;
         Click(customize);
         var ember = Wait(() => settings.FindFirstDescendant(Find.ByName("Ember").And(Find.ByControlType(ControlType.Button))), 3);
         if (!Expect(ember is not null, "the default editor offers Ember")) return;
@@ -770,12 +770,12 @@ sealed partial class Check(string exe, string look)
         Expect(Defaults()?["Selection"] is null, "previewing a look leaves the default alone");
         Click(save);
         string? Background() => Defaults()?["Selection"]?["background"]?.ToString();
-        if (!Expect(Wait(() => Background() == "ember"), "Set Default saves Ember for future selections"))
+        if (!Expect(Wait(() => Background() == "ember"), "Use for New Ones saves Ember for future selections"))
             Say($"Saved background: {Background() ?? "(none)"}");
-        Picture("settings-sharing", settings);
+        Picture("settings-style", settings);
         Click(Button("backgroundSelection"));
         Click(Entry("automaticSelection"));
-        Expect(Wait(() => Defaults() is { } saved && !saved.ContainsKey("Selection")), "Automatic clears the saved default");
+        Expect(Wait(() => Defaults() is { } saved && !saved.ContainsKey("Selection")), "choosing the look it started with clears the saved default");
     }
 
     // MARK: The app's state

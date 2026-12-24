@@ -50,7 +50,7 @@ struct ShelfView: View {
                 header
                 if chosen == nil, store.selected.isEmpty,
                    let related = store.taskSuggestion(now: timeline.date) {
-                    offer("Review \(related.count) related captures", symbol: "square.stack",
+                    offer("Select \(related.count) that go together", symbol: "square.stack",
                           help: related.compactMap { $0.sourceApp }.joined(separator: " · "), take: {
                               // Inspect the exact images before grouping or dragging them.
                               store.selected = related.map(\.id)
@@ -83,10 +83,16 @@ struct ShelfView: View {
                 }
                 if !store.selected.isEmpty { selectionBar }
                 if let toast = store.toast {
-                    Text(toast)
+                    HStack(spacing: 8) {
+                        Text(toast).foregroundStyle(.secondary)
+                        if store.undo != nil {
+                            Spacer(minLength: 0)
+                            Button("Undo", action: store.takeBack).buttonStyle(.pill).checkpoint("undo")
+                        }
+                    }
                         .font(.callout.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, ShelfLayout.inset * 2)
+                        .padding(.leading, ShelfLayout.inset * 2)
+                        .padding(.trailing, store.undo == nil ? ShelfLayout.inset * 2 : ShelfLayout.inset)
                         .padding(.top, 8)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .transition(.opacity)
@@ -94,7 +100,7 @@ struct ShelfView: View {
                 if clearable {
                     clearBar
                 } else {
-                    Color.clear.frame(height: shown.isEmpty ? 0 : ShelfLayout.inset)
+                    Color.clear.frame(height: shown.isEmpty && store.toast == nil ? 0 : ShelfLayout.inset)
                 }
             }
             .frame(width: width)
@@ -159,13 +165,13 @@ struct ShelfView: View {
     /// An update goes in where nobody sees it, so the shelf says so once, until it is answered.
     private func news(of version: String) -> some View {
         offer(layout.small ? "What’s new" : "What’s new in \(version)", symbol: "sparkles",
-              help: "Snapario was updated to \(version). Open the release notes.", take: Updater.openNotes, turnDown: Updater.dismissNews)
+              help: "Snapario was updated. See what changed.", take: Updater.openNotes, turnDown: Updater.dismissNews)
     }
 
     /// Said once to people who had Snapario before it counted its users.
     private var counting: some View {
         offer(layout.small ? "Users counted" : "Snapario now counts its users", symbol: "person.2",
-              help: "Without an ID, and nothing about your captures. See or turn it off in Settings → Privacy.",
+              help: "Without an ID, and nothing about you or your screenshots. Turn it off in Settings → Privacy.",
               take: {
                   UsageCount.shared.answered()
                   actions.privacy()
@@ -194,22 +200,18 @@ struct ShelfView: View {
                         DragPreview(item: item).id(item)
                     }
                     .buttonStyle(.plain)
-                    .help("Remove from selection")
+                    .help("Leave out")
                 }
             }
         }
         .scrollIndicators(.hidden)
         .clipShape(.rect(cornerRadius: DragPreview.corner))
         let deselect = ShelfButton(title: "Deselect All", symbol: "xmark") { store.selected = [] }
-        let tools = HStack(spacing: 6) {
-            if PictureBoard.available(picked) {
-                ShelfButton(title: "Choose a background for all selected pictures", symbol: "photo.artframe") { SetLooks.open(picked, store: store) }
-                ShelfButton(title: picked.count == 2 ? "Compare or combine pictures" : "Combine pictures", symbol: "rectangle.split.2x1") {
-                    PictureBoardView.open(picked, store: store, compare: picked.count == 2)
-                }
-            }
-        }
         let actions = HStack(spacing: 6) {
+            if PictureBoard.available(picked) {
+                Button("Combine") { PictureBoardView.open(picked, store: store, compare: false) }
+                    .buttonStyle(.pill)
+            }
             if picked.count > 1, picked.allSatisfy({ $0.source.isCapture }) {
                 Button("Group") { store.group(picked, together: true) }
                     .buttonStyle(.pill)
@@ -224,10 +226,10 @@ struct ShelfView: View {
                 // Too narrow for the pictures and every button on one line: the buttons get their own.
                 VStack(spacing: 6) {
                     HStack(spacing: 6) { deselect; strip }
-                    HStack(spacing: 6) { tools; Spacer(minLength: 0); actions }
+                    HStack(spacing: 6) { Spacer(minLength: 0); actions }
                 }
             } else {
-                HStack(spacing: 6) { deselect; strip; tools; actions }
+                HStack(spacing: 6) { deselect; strip; actions }
             }
         }
         .padding(.horizontal, ShelfLayout.inset)
@@ -263,9 +265,9 @@ struct ShelfView: View {
     private var clearBar: some View {
         HStack {
             Spacer(minLength: 0)
-            Button(layout.small ? "Clear" : "Clear Used") { store.clearUsed() }
+            Button("Clear Used") { store.clearUsed() }
                 .buttonStyle(.pill)
-                .help("Clear used items. Pinned sets stay.")
+                .help("Clears the ones with a tick. Pinned ones stay.")
         }
         .padding(.horizontal, ShelfLayout.inset)
         .frame(height: PillButtonStyle.height + 2 * ShelfLayout.inset)

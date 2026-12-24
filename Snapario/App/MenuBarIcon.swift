@@ -76,7 +76,7 @@ final class MenuBarIcon: NSObject {
         let deadline = Self.dotDeadline(for: store.sets, now: now)
         // While recording the icon is the clock's.
         guard !capture.isRecording else { return }
-        item.button?.toolTip = "Click to show or hide the shelf. Right-click for captures and settings."
+        item.button?.toolTip = "Snapario. Click for the shelf, right-click for more."
         item.button?.image = deadline == nil ? NSImage(named: "Glyph") : Self.dottedGlyph
         // Nothing changes on the shelf when a set grows old, so look again at that moment.
         guard let deadline, deadline != .distantFuture else { return }
@@ -119,7 +119,7 @@ final class MenuBarIcon: NSObject {
             return
         }
         item.length = NSStatusItem.variableLength
-        button.toolTip = "Click to stop and save the recording."
+        button.toolTip = "Stop and save the video"
         button.image = Self.recordingGlyph
         button.imagePosition = .imageLeading
         button.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .medium)

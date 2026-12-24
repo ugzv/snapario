@@ -188,7 +188,7 @@ for (const [title, src, ...says] of [
   ["Jean-Paul", "/assets/photos/croissant.webp", "Is it a real croissant?", "Don’t answer. Buy it."],
   ["Kevin", "/assets/photos/banana.webp", "No.", "Never show me this again."],
   ["Brenda", "/assets/photos/snail.webp", "Is delivery fast at least?"],
-]) shelf.add(newItem({ origin: "snapario.com", icon: "home-page", when: "40m", title, says, w: 400, h: 400, node: photo(src, 400, 400) }));
+]) shelf.add(newItem({ origin: "snapario.com", icon: "home-page", when: "40 min", title, says, w: 400, h: 400, node: photo(src, 400, 400) }));
 
 async function send(item, carried) {
   hurry();

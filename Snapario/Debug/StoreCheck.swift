@@ -219,9 +219,19 @@ extension SelfCheck {
 
         let (view, window) = open()
         func typing() -> NSTextView? { window.firstResponder as? NSTextView }
-        view.state.markChosen = true
-        press(view, middle)
-        expect(view.state.marking?.rect == bounds && view.state.marking?.marks.isEmpty == true, "with Mark on, the first click takes the window and marks nothing")
+        /// With Mark on, takes the whole window, as Space and a click do.
+        func takeWindow(_ view: SelectionView) {
+            view.state.markChosen = true
+            view.setWindowMode(true)
+            press(view, middle)
+            view.setWindowMode(false)
+        }
+        let (part, _) = open()
+        part.state.markChosen = true
+        press(part, middle)
+        expect(part.state.marking?.rect == button, "with Mark on, a click takes the thing under it, as without")
+        takeWindow(view)
+        expect(view.state.marking?.rect == bounds && view.state.marking?.marks.isEmpty == true, "with Mark on, the first click only takes the picture and marks nothing")
         press(view, middle)
         expect(view.state.marking?.marks.map(\.style) == [.arrow] && view.state.marking?.editing == 0 && view.state.marking?.numbers == false,
                "the next click points an arrow at the thing, without a number")
@@ -248,8 +258,7 @@ extension SelfCheck {
         for style in Marker.Style.allCases {
             defaults.set(style.rawValue, forKey: Setting.markStyle)
             let (busy, field) = open()
-            busy.state.markChosen = true
-            press(busy, middle)
+            takeWindow(busy)
             let spots = [CGPoint(x: 90, y: 60), CGPoint(x: 300, y: 90), CGPoint(x: 620, y: 70), CGPoint(x: 790, y: 250), CGPoint(x: 120, y: 300), CGPoint(x: 600, y: 420)]
             for spot in spots {
                 // Long enough to outgrow the side it was opened on, which once ended the app.
@@ -263,8 +272,7 @@ extension SelfCheck {
         }
         defaults.set(Marker.Style.arrow.rawValue, forKey: Setting.markStyle)
         let (moving, _) = open()
-        moving.state.markChosen = true
-        press(moving, middle)
+        takeWindow(moving)
         press(moving, CGPoint(x: 100, y: 100), to: CGPoint(x: 250, y: 100))
         press(moving, CGPoint(x: 249, y: 100), to: CGPoint(x: 300, y: 300))
         let turned = moving.state.marking?.marks.first?.arrow
@@ -279,8 +287,7 @@ extension SelfCheck {
 
         defaults.set(Marker.Style.outline.rawValue, forKey: Setting.markStyle)
         let (boxing, _) = open()
-        boxing.state.markChosen = true
-        press(boxing, middle)
+        takeWindow(boxing)
         var taps: [Int] = []
         for _ in 1...2 {
             // Two taps closer than this are one.
@@ -312,8 +319,7 @@ extension SelfCheck {
         defaults.set(Marker.Style.pencil.rawValue, forKey: Setting.markStyle)
         defaults.set(Marker.palette[1], forKey: Setting.markColor)
         let (drawing, _) = open()
-        drawing.state.markChosen = true
-        press(drawing, middle)
+        takeWindow(drawing)
         func draw(holding: Bool, _ points: [CGPoint]) async {
             drawing.mouseDown(with: event(.leftMouseDown, points[0], []))
             for point in points.dropFirst() { drawing.mouseDragged(with: event(.leftMouseDragged, point, [])) }
@@ -652,7 +658,14 @@ extension SelfCheck {
         _ = await wait { !self.store.exports.isRemaking(bare) }
         expect((NSPasteboard.shelf.types ?? []).isEmpty, "a covered copy that fails takes the bare picture off the clipboard")
         try? FileManager.default.moveItem(at: away, to: taken.url)
-        store.remove([bare])
+
+        // What was removed by hand comes back whole, to its old place.
+        let before = store.items.map(\.id)
+        store.clear([before[0], bare])
+        expect(store.items.map(\.id) == Array(before[1...].filter { $0 != bare }) && !FileManager.default.fileExists(atPath: taken.url.path), "removing takes items and their files away")
+        store.takeBack()
+        expect(store.items.map(\.id) == before && FileManager.default.fileExists(atPath: taken.url.path) && store.toast == nil, "Undo brings them back, files too")
+        store.remove([bare], forGood: true)
     }
 
     /// A list that could not be written looked saved, and was gone at the next start.

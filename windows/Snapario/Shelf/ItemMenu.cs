@@ -26,20 +26,12 @@ static class ItemMenu
 
     public static string Title(PrivacyLevel level) => level == PrivacyLevel.People ? "Other People’s Names" : "Private Details";
 
-    /// <summary>Only files Snapario owns go to the Recycle Bin.</summary>
-    public static string? RemovalSummary(IEnumerable<ShelfItem> items)
-    {
-        var count = items.Count(i => i.OwnsFile);
-        return count == 0 ? null : count == 1 ? "Moves 1 file to the Recycle Bin" : $"Moves {count} files to the Recycle Bin";
-    }
-
-    static MenuFlyoutItem Action(string title, string glyph, Action run, string? subtitle = null, string? shortcut = null)
+    static MenuFlyoutItem Action(string title, string glyph, Action run, string? tip = null, string? shortcut = null)
     {
         var entry = new MenuFlyoutItem { Text = title };
         if (glyph.Length != 0) entry.Icon = new FontIcon { Glyph = glyph, FontFamily = Ui.Icons };
-        if (subtitle is not null) ToolTipService.SetToolTip(entry, subtitle);
-        var right = shortcut ?? subtitle;
-        if (right is not null) entry.KeyboardAcceleratorTextOverride = right;
+        if (tip is not null) ToolTipService.SetToolTip(entry, tip);
+        if (shortcut is not null) entry.KeyboardAcceleratorTextOverride = shortcut;
         entry.Click += (_, _) => run();
         return entry;
     }
@@ -55,69 +47,74 @@ static class ItemMenu
     public static MenuFlyout Of(IReadOnlyList<ShelfItem> items, ShelfStore store)
     {
         var menu = new MenuFlyout { ShouldConstrainToRootBounds = false };
-        menu.Items.Add(Action(items.Count > 1 ? $"Copy {items.Count} Items" : "Copy", ShelfGlyphs.Copy, () => store.Copy(items)));
+        ShelfItem? one = items.Count == 1 ? store.Item(items[0].Id) : null;
+        menu.Items.Add(Action(items.Count > 1 ? $"Copy All {items.Count}" : "Copy", ShelfGlyphs.Copy, () => store.Copy(items)));
+        // First what is done to a picture before it is sent, as on the picture itself.
+        if (one is { Kind: ShelfItem.Kinds.Image } picture)
+        {
+            menu.Items.Add(Action("Edit", ShelfGlyphs.Edit, () => Notes.MarkerEditor.Open(picture, store)));
+            foreach (var level in PrivacyLevels.Each.Where(PrivateDetails.CanFind))
+            {
+                var privacy = new PrivacyToggle(picture.PrivacyStep(level) == ShelfItem.PrivacySteps.Show, level);
+                menu.Items.Add(Action(privacy.Title, privacy.Glyph, () => store.TogglePrivateDetails(picture.Id, level)));
+            }
+            if (picture.Source == ShelfItem.Sources.Snapario && HideRule.SourceOf(picture) is { } origin)
+                menu.Items.Add(HideAlways(origin.Source, origin.Name, picture, store));
+        }
         if (items.Count > 0 && items.All(i => i.IsReadyPicture))
         {
-            menu.Items.Add(Action("Next Background", ShelfGlyphs.Sparkle, () => store.NextBackground(items.Select(i => i.Id).ToList())));
+            menu.Items.Add(Action("Next Background", ShelfGlyphs.Palette, () => store.NextBackground(items.Select(i => i.Id).ToList())));
             if (OpenLooks is { } looks) menu.Items.Add(Action("Choose Background…", ShelfGlyphs.Pictures, () => looks(items, store)));
         }
         if (PictureBoard.Available(items))
         {
             if (items.Count == 2)
-                menu.Items.Add(Action("Compare Pictures…", ShelfGlyphs.Compare, () => PictureBoardView.Open(items, store, compare: true)));
-            menu.Items.Add(Action("Combine Pictures…", ShelfGlyphs.Combine, () => PictureBoardView.Open(items, store, compare: false)));
+                menu.Items.Add(Action("Compare…", ShelfGlyphs.Compare, () => PictureBoardView.Open(items, store, compare: true)));
+            menu.Items.Add(Action("Combine…", ShelfGlyphs.Combine, () => PictureBoardView.Open(items, store, compare: false)));
         }
-        menu.Items.Add(Action("Copy Details", ShelfGlyphs.File, () => store.CopyDetails(items.Select(i => store.Item(i.Id) ?? i).ToList())));
+        if (one is { Kind: ShelfItem.Kinds.Video } video)
+            menu.Items.Add(Action("Copy as Pictures", ShelfGlyphs.Photo, () => store.CopyKeyFrames(video.Id)));
+        if (one is { CapturedArea: not null } taken)
+            menu.Items.Add(Action("Take Again", ShelfGlyphs.Refresh, () => store.OnCaptureAgain?.Invoke(taken)));
+
+        if (one is ShelfItem single && store.Items.Count > 1 && !store.Selected.Contains(single.Id))
+            menu.Items.Add(Action("Select", ShelfGlyphs.Select, () => store.ToggleSelection(single.Id)));
+
+        // Then where it belongs on the shelf.
+        menu.Items.Add(new MenuFlyoutSeparator());
         ShelfSet? set = items.Count == 0 ? null : store.Sets.Cast<ShelfSet?>().FirstOrDefault(s => s!.Value.Items.Any(i => i.Id == items[0].Id));
         if (set is ShelfSet owner)
-            menu.Items.Add(Action(owner.IsPinned ? "Unpin Set" : "Pin Set", owner.IsPinned ? ShelfGlyphs.Unpin : ShelfGlyphs.Pin, () => store.Pin(owner)));
+            menu.Items.Add(Action(owner.IsPinned ? "Unpin" : "Pin", owner.IsPinned ? ShelfGlyphs.Unpin : ShelfGlyphs.Pin, () => store.Pin(owner)));
         if (set is ShelfSet group && items.All(i => i.Source.IsCapture()))
         {
             if (group.Items[0].SetID is not null)
-                menu.Items.Add(Action("Group Automatically", ShelfGlyphs.Compare, () => store.Group(group.Items, together: false)));
+                menu.Items.Add(Action("Ungroup", ShelfGlyphs.Compare, () => store.Group(group.Items, together: false)));
             if (store.Sets.LastOrDefault(s => Grouper.SuggestsMerge(s.Items, group.Items)) is { Items.Length: > 0 } earlier)
             {
-                var name = earlier.Items[^1].SourceHost ?? earlier.Items[^1].SourceApp ?? "earlier set";
-                menu.Items.Add(Action($"Merge with {name} ({earlier.Items.Length})", ShelfGlyphs.Stack,
+                var name = earlier.Items[^1].SourceHost ?? earlier.Items[^1].SourceApp ?? "the ones before";
+                menu.Items.Add(Action($"Group with {name} ({earlier.Items.Length})", ShelfGlyphs.Stack,
                     () => store.Group([.. earlier.Items, .. group.Items], together: true)));
             }
         }
         var current = items.Select(i => store.Item(i.Id)).Where(i => i is not null).Select(i => i!.Value).ToList();
         if (ProjectChoice(current, store) is { } project) menu.Items.Add(project);
-        if (items.Count == 1 && store.Item(items[0].Id) is ShelfItem item)
-        {
-            menu.Items.Add(new MenuFlyoutSeparator());
-            if (item.Kind == ShelfItem.Kinds.Image)
-            {
-                if (item.IsReadyPicture)
-                {
-                    menu.Items.Add(Action("Quick Preview", ShelfGlyphs.Eye, () => store.OnPreview?.Invoke(item), shortcut: "Space"));
-                    menu.Items.Add(Action("Copy for Agent", ShelfGlyphs.Terminal, () => store.CopyForAgent(item.Id)));
-                }
-                menu.Items.Add(Action("Edit Picture…", ShelfGlyphs.Edit, () => Notes.MarkerEditor.Open(item, store)));
-                foreach (var level in PrivacyLevels.Each.Where(PrivateDetails.CanFind))
-                {
-                    var privacy = new PrivacyToggle(item.PrivacyStep(level) == ShelfItem.PrivacySteps.Show, level);
-                    menu.Items.Add(Action(privacy.Title, privacy.Glyph, () => store.TogglePrivateDetails(item.Id, level)));
-                }
-            }
-            if (item.Kind == ShelfItem.Kinds.Video)
-                menu.Items.Add(Action("Copy Key Frames", ShelfGlyphs.Photo, () => store.CopyKeyFrames(item.Id)));
-            if (item.CapturedArea is not null)
-                menu.Items.Add(Action("Capture Again", ShelfGlyphs.Refresh, () => store.OnCaptureAgain?.Invoke(item)));
-            if (item.Source == ShelfItem.Sources.Snapario && item.Kind == ShelfItem.Kinds.Image && HideRule.SourceOf(item) is { } origin)
-                menu.Items.Add(HideAlways(origin.Source, origin.Name, item, store));
-            var open = Action(item.Kind == ShelfItem.Kinds.Image ? "Open Original" : "Open", ShelfGlyphs.Open, () => Launch(item.Url),
-                subtitle: item.KeepsWordsIn ? "Opens without privacy covers" : null);
-            open.KeyboardAcceleratorTextOverride = "";
-            menu.Items.Add(open);
-        }
-        var reveal = Action("Show in Explorer", ShelfGlyphs.Folder, () => ShowInExplorer(items.Select(i => i.Url)),
-            subtitle: items.Any(i => i.KeepsWordsIn) ? "Shows original files without privacy covers" : null);
-        reveal.KeyboardAcceleratorTextOverride = "";
-        menu.Items.Add(reveal);
+
+        // Last what few ask for.
         menu.Items.Add(new MenuFlyoutSeparator());
-        menu.Items.Add(Action("Remove from Shelf", ShelfGlyphs.Close, () => store.Remove(items.Select(i => i.Id).ToList()), subtitle: RemovalSummary(items)));
+        if (one is ShelfItem item)
+        {
+            if (item.IsReadyPicture)
+                menu.Items.Add(Action("Look Closer", ShelfGlyphs.Eye, () => store.OnPreview?.Invoke(item), shortcut: "Space"));
+            menu.Items.Add(Action(item.Kind == ShelfItem.Kinds.Image ? "Open Original" : "Open", ShelfGlyphs.Open, () => Launch(item.Url),
+                tip: item.KeepsWordsIn ? "Shows what you’ve hidden" : null));
+        }
+        menu.Items.Add(Action("Show in Explorer", ShelfGlyphs.Folder, () => ShowInExplorer(items.Select(i => i.Url)),
+            tip: items.Any(i => i.KeepsWordsIn) ? "Shows what you’ve hidden" : null));
+        menu.Items.Add(Action("Copy Notes and Source", ShelfGlyphs.File, () => store.CopyDetails(items.Select(i => store.Item(i.Id) ?? i).ToList())));
+        if (one is { IsReadyPicture: true } ready)
+            menu.Items.Add(Action("Copy for Coding Agent", ShelfGlyphs.Terminal, () => store.CopyForAgent(ready.Id)));
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(Action("Remove from Shelf", ShelfGlyphs.Close, () => store.Clear(items.Select(i => i.Id).ToList())));
         return menu;
     }
 

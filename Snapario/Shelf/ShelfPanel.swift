@@ -112,6 +112,16 @@ final class ShelfPanel: NSPanel {
         }
     }
 
+    /// The menu and the ⌘-click of a picture work on its buttons too, which cover all of a small one.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown, event.modifierFlags.contains(.command), let row = hoveredRow, row.pointedItemID != nil {
+            return row.mouseDown(with: event)
+        }
+        let wantsMenu = event.type == .rightMouseDown || event.type == .leftMouseDown && event.modifierFlags.contains(.control)
+        guard wantsMenu, let row = hoveredRow, let menu = row.menu(for: event) else { return super.sendEvent(event) }
+        NSMenu.popUpContextMenu(menu, with: event, for: row)
+    }
+
     /// The screen being worked on.
     static var pointerScreen: NSScreen { NSScreen.underPointer ?? NSScreen.screens[0] }
 

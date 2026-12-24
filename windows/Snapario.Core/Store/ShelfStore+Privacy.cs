@@ -22,7 +22,7 @@ public sealed partial class ShelfStore
                     i.Guarded = null;
                     i.StampMarkup();
                 });
-                Show(level == PrivacyLevel.People ? "Names revealed." : "Private details revealed.");
+                Show(level == PrivacyLevel.People ? "Names are showing." : "Private details are showing.");
                 break;
             case ShelfItem.PrivacySteps.Search:
                 SearchForPrivate(id, level, thenHide: true);
@@ -39,7 +39,7 @@ public sealed partial class ShelfStore
         var areas = (Item(id)?.Hidden ?? []).At(level, onlyFound);
         if (areas.Length == 0)
         {
-            Show(level == PrivacyLevel.People ? "No other names found." : "No private details detected.");
+            Show(level == PrivacyLevel.People ? "No other names found." : "No private details found.");
             return;
         }
         Update(id, (ref ShelfItem i) =>
@@ -47,7 +47,14 @@ public sealed partial class ShelfStore
             i.Hidden = i.Hidden?.Switching(areas, off: false);
             i.StampMarkup();
         });
-        Show(areas.Length == 1 ? "1 area hidden." : $"{areas.Length} areas hidden.");
+        if (level == PrivacyLevel.People)
+        {
+            Show("Names and faces hidden.");
+            return;
+        }
+        bool one = areas.Length == 1, swapped = areas.All(a => a.StandIn is not null);
+        Show((one ? "1 private detail " : $"{areas.Length} private details ")
+            + (!swapped ? "hidden." : one ? "swapped for a made-up one." : "swapped for made-up ones."));
     }
 
     /// <summary>
@@ -69,7 +76,7 @@ public sealed partial class ShelfStore
         await ui.Switch();
         if (found is null || Item(id) is not ShelfItem current)
         {
-            if (thenHide) Show("Couldn’t check the picture. Nothing new was hidden.");
+            if (thenHide) Show("Couldn’t check the picture. Hide private details yourself in Edit.");
             return;
         }
         var areas = (current.Hidden ?? []).SearchedAgain(level, found);
@@ -113,8 +120,8 @@ public sealed partial class ShelfStore
         // Not checked is not clean: it stays held, and is checked again at the next launch.
         if (found is null)
         {
-            Show(PrivateDetails.CanFind(levels) ? "Privacy check failed. Quit and reopen Snapario to retry."
-                : "Held back: this PC can’t find names. Remove the rule in Settings → Privacy.");
+            Show(PrivateDetails.CanFind(levels) ? "Couldn’t check for private details. Quit and reopen Snapario to try again."
+                : "This PC can’t find names to hide, so nothing was copied. Take it off the list in Settings → Privacy.");
             return;
         }
         var known = current.Hidden ?? [];

@@ -449,7 +449,7 @@ sealed class SelectionOverlay
         if (!labelled) return;
         var right = pointer.X + 110 < bounds.MaxX;
         var down = pointer.Y + 44 < bounds.MaxY;
-        var text = state.Recording ? "Drag an area" : $"{(pointer.X * screen.Scale).Rounded()}, {(pointer.Y * screen.Scale).Rounded()}";
+        const string text = "Drag an area";
         var width = Drawing.Width(text, Drawing.Font(11.5, SKFontStyleWeight.Medium)) + 22;
         var x = right ? pointer.X + 14 : pointer.X - 96;
         var y = down ? pointer.Y + 14 : pointer.Y - 38;

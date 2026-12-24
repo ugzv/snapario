@@ -47,14 +47,7 @@ static class NoteViews
         await Alert(on, "Backgrounds", message);
     }
 
-    public static string Title(this CaptureFrame.Backgrounds background) => background switch
-    {
-        CaptureFrame.Backgrounds.Clean => "None",
-        CaptureFrame.Backgrounds.Desktop => "Wallpaper",
-        CaptureFrame.Backgrounds.Solid => "Color",
-        CaptureFrame.Backgrounds.Custom => "Imported",
-        _ => background.ToString(),
-    };
+    public static string Title(this CaptureFrame.Backgrounds background) => ShelfStore.BackgroundTitle(background);
 
     public static SolidColorBrush Brush(Color color) => new(color);
 
@@ -343,7 +336,7 @@ sealed class LookTiles : StackPanel
             set(frame);
         }));
         more.Flyout = menu;
-        ToolTipService.SetToolTip(more, "Use a picture of your own, a color or no background at all");
+        ToolTipService.SetToolTip(more, "Your own picture, a color or nothing");
         // The library can change from another thread, as an import finishes.
         void Changed() => DispatcherQueue.TryEnqueue(Update);
         Loaded += (_, _) => { library.Changed += Changed; Update(); };
@@ -468,7 +461,7 @@ sealed class LookRow : Grid
             FlyoutPresenterStyle = presenter,
             Content = new Grid { Width = 290, Children = { controls } },
         };
-        ToolTipService.SetToolTip(adjust, "Shape, padding, info strip and watermark");
+        ToolTipService.SetToolTip(adjust, "Shape, padding, caption and watermark");
         Children.Add(scroll);
         Children.Add(divider);
         Children.Add(adjust);

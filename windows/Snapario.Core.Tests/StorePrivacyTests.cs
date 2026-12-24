@@ -48,10 +48,10 @@ public class StorePrivacyTests
         // The editor's button: only what Snapario found goes back to being shown.
         store.TogglePrivateDetails(item.Id, onlyFound: true);
         Assert.Equal([drawn], store.Item(item.Id)!.Value.Covered);
-        Assert.Equal("Private details revealed.", store.Toast);
+        Assert.Equal("Private details are showing.", store.Toast);
         store.TogglePrivateDetails(item.Id, onlyFound: true);
         Assert.Equal(2, store.Item(item.Id)!.Value.Covered.Length);
-        Assert.Equal("1 area hidden.", store.Toast);
+        Assert.Equal("1 private detail swapped for a made-up one.", store.Toast);
         await store.Idle();
     });
 
@@ -69,7 +69,7 @@ public class StorePrivacyTests
         store.TogglePrivateDetails(item.Id);
         await store.Idle();
         Assert.Equal([found], store.Item(item.Id)!.Value.Covered);
-        Assert.Equal("1 area hidden.", store.Toast);
+        Assert.Equal("1 private detail swapped for a made-up one.", store.Toast);
     });
 
     [Fact]
@@ -83,7 +83,7 @@ public class StorePrivacyTests
         Assert.Equal(PrivacyLevel.None, store.Item(item.Id)!.Value.Searched);
         store.TogglePrivateDetails(item.Id);
         await store.Idle();
-        Assert.Equal("Couldn’t check the picture. Nothing new was hidden.", store.Toast);
+        Assert.Equal("Couldn’t check the picture. Hide private details yourself in Edit.", store.Toast);
     });
 
     [Fact]
@@ -292,7 +292,7 @@ public class StorePrivacyTests
         await store.Idle();
         Assert.True(store.Item(id)!.Value.AwaitingCheck);
         Assert.Null(f.Board.PictureFile);
-        Assert.Equal("Privacy check failed. Quit and reopen Snapario to retry.", store.Toast);
+        Assert.Equal("Couldn’t check for private details. Quit and reopen Snapario to try again.", store.Toast);
         // It is checked again at the next launch, with nothing copied then either.
         f.Find = (_, _) => Task.FromResult<List<HiddenArea>?>([]);
         var reopened = f.Open();
