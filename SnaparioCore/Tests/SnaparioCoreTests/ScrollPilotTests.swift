@@ -4,14 +4,19 @@ import Testing
 
 /// A page that does what it is told a moment later, as an app does.
 private struct Page {
-    var length = 4000
-    var delay = 3
+    var length: Int
+    var delay: Int
     /// It grows by so much each time its end has been in sight for half a second.
-    var grows = 0, times = 0
+    var grows: Int, times: Int
     var losesAt: Int?
     private(set) var place = 0
     private var queue: [Int] = [], atEnd = 0, lost = 0
     private(set) var fastest = 0
+
+    // Swift before 6.4 makes one that takes nothing, for the private values above.
+    init(length: Int = 4000, delay: Int = 3, grows: Int = 0, times: Int = 0, losesAt: Int? = nil) {
+        (self.length, self.delay, self.grows, self.times, self.losesAt) = (length, delay, grows, times, losesAt)
+    }
 
     mutating func step(_ push: Int) {
         queue.append(push)

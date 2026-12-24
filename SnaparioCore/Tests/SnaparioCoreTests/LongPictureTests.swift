@@ -320,7 +320,8 @@ private func rowsApart(_ image: CGImage?, _ other: CGImage) -> [Int] {
                 canvas.fill(CGRect(x: 40 + word * 90 + line * 7, y: 160 + line * 34 - offset, width: 20 + (line * 5 + word * 3) % 7 * 7, height: 9))
             } }
             for y in 0..<100 { for x in 0..<80 {
-                canvas.setFillColor(gray: CGFloat((y * 7919 + x * 104729 + y * x * 31) % 97) / 97, alpha: 1)
+                let mixed: Int = y * 7919 + x * 104_729 + y * x * 31
+                canvas.setFillColor(gray: CGFloat(mixed % 97) / 97, alpha: 1)
                 canvas.fill(CGRect(x: x * 8, y: 480 + y * 4 - offset, width: 8, height: 4))
             } }
             return ScrollFrame(canvas.makeImage()!, space: Window.space)!
