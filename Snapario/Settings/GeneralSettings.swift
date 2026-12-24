@@ -5,14 +5,16 @@ struct GeneralSettings: View {
     @State private var updates = Updater.isAutomatic
 
     var body: some View {
-        Section("Access") { ScreenAccessRow() }
-        Section("Startup") { LoginToggle() }
+        Section {
+            ScreenAccessRow()
+            LoginToggle()
+        }
 
         if Updater.isOn {
-            Section("Updates") {
+            Section {
                 Toggle(isOn: $updates) {
                     Text("Update automatically")
-                    Text("Looks for a new version once a day and installs it when you lock your Mac or quit Snapario.")
+                    Text("Installs new versions while your Mac is locked.")
                 }
                 .onChange(of: updates) { Updater.isAutomatic = updates }
                 if let version = Updater.state.ready {
@@ -20,15 +22,14 @@ struct GeneralSettings: View {
                         Button("Restart Now") { Updater.restart() }
                     } label: {
                         Text("Version \(version) is ready")
-                        Text("It goes in when you lock your Mac or quit Snapario.")
                     }
                 } else {
                     LabeledContent {
                         Button(Updater.state.canCheck ? "Check Now" : "Checking…") { Updater.check() }
                             .disabled(!Updater.state.canCheck)
                     } label: {
-                        Text("Check for updates")
-                        if let last = Updater.lastCheck { Text("Last checked \(last.formatted(.relative(presentation: .named))).") }
+                        Text("Updates")
+                        if let last = Updater.lastCheck { Text("Last checked \(last.formatted(.relative(presentation: .named)))") }
                     }
                 }
             }
@@ -61,11 +62,11 @@ struct ScreenAccessRow: View {
             if allowed {
                 Label("Allowed", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             } else {
-                Button("Allow…", action: ScreenAccess.ask)
+                Button("Allow…", action: ScreenAccess.ask).buttonStyle(.borderedProminent)
             }
         } label: {
             Text("Screen recording")
-            Text(allowed ? "Required for screenshots and video." : "Turn on Snapario in System Settings, then let macOS reopen it.")
+            if !allowed { Text("Turn on Snapario in System Settings, then let macOS reopen it.") }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             allowed = ScreenAccess.allowed
@@ -80,7 +81,6 @@ struct LoginToggle: View {
     var body: some View {
         Toggle(isOn: Binding(get: { login == .enabled }, set: setLogin)) {
             Text("Open Snapario at login")
-            Text("So your shortcuts work after you restart your Mac.")
         }
         .disabled(login == .requiresApproval)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in

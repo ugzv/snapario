@@ -34,8 +34,8 @@ struct StyleControls: View {
                 .help("Each side can be \(CaptureFrame.minimumSide) to \(CaptureFrame.maximumSide) pixels")
             }
             // On for new captures leaves Snapario to drop the strip where it has no room.
-            row("Info strip") {
-                Toggle("Info strip", isOn: Binding(
+            row("Caption") {
+                Toggle("Caption", isOn: Binding(
                     get: { frame.footer ?? stripByDefault },
                     set: { frame.footer = $0 ? (isDefault && stripByDefault ? nil : true) : false }
                 ))

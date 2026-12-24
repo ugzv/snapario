@@ -42,7 +42,7 @@ extension AppDelegate {
 /// opens at login. Each choice applies at once.
 struct SetupView: View {
     /// Tall enough for all of it under the title bar, so nothing has to scroll.
-    static let size = CGSize(width: 540, height: 784)
+    static let size = CGSize(width: 540, height: 706)
     /// False when it opens later, because a capture found no screen access.
     let welcome: Bool
     /// True when Snapario runs from the disk image or Downloads.
@@ -63,7 +63,7 @@ struct SetupView: View {
                     // Rounded, like the name in the logo.
                     .font(.system(.title, design: .rounded, weight: .bold))
                 // The mark is drawn sitting on the line, as a letter would.
-                Text("Screenshots wait on a shelf, ready to drop anywhere.\nIt lives in the menu bar: \(Text(Brand.glyph).foregroundStyle(.primary).baselineOffset(-3))")
+                Text("Your screenshots wait on a shelf, ready to drop anywhere.\nIt’s up in the menu bar: \(Text(Brand.glyph).foregroundStyle(.primary).baselineOffset(-3))")
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .lineSpacing(2)
@@ -74,21 +74,17 @@ struct SetupView: View {
                 if misplaced { Section { MoveRow() } }
                 Section { ScreenAccessRow() }
                 Section {
-                    ShortcutRow(action: .capture, title: "Take a screenshot", mentionsTabs: false)
-                    ShortcutRow(action: .record, title: "Record a video", mentionsTabs: false)
-                    ShortcutRow(action: .toggleShelf, title: "Show the shelf", mentionsTabs: false)
-                } header: {
-                    Text("Shortcuts")
+                    ShortcutRow(action: .capture, title: "Take a screenshot")
+                    ShortcutRow(action: .record, title: "Record a video")
                 } footer: {
-                    // Said once here, not on each row.
-                    let tabs = [ShortcutAction.capture, .record, .toggleShelf].contains { keys.shortcut(for: $0)?.switchesTabs == true }
-                    Text("Click one to type other keys." + (tabs ? " While Snapario has them, they won’t switch browser tabs." : ""))
+                    let tabs = [ShortcutAction.capture, .record].contains { keys.shortcut(for: $0)?.switchesTabs == true }
+                    Text(tabs ? "These keys won’t switch browser tabs any more. Click them to choose others." : "Click keys to change them.")
                 }
                 Section {
                     AutoScrollRow()
                     LoginToggle()
                 } footer: {
-                    Text("Your Mac’s screenshots and downloads join the shelf too, so macOS may ask about your Desktop and Downloads.\n\nSnapario counts how many Macs it runs on, without an ID. To leave yours out, go to Settings → Privacy.")
+                    Text("macOS may ask about your Desktop and Downloads. New screenshots and downloads there join the shelf.\n\nSnapario counts the Macs it runs on, without an ID. You can turn that off in Settings → Privacy.")
                 }
             }
             .formStyle(.grouped)

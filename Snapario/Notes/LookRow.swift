@@ -20,7 +20,7 @@ struct LookRow: View {
                 .popover(isPresented: $adjusting) {
                     StyleControls(frame: $frame).padding(16).frame(width: 290)
                 }
-                .help("Shape, padding, info strip and watermark")
+                .help("Shape, padding, caption and watermark")
         }
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -61,7 +61,7 @@ struct LookTiles: View {
             }
         } label: { TileLabel(title: "More", symbol: "plus") }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
-        .help("Use a picture of your own, a color or no background at all")
+        .help("Your own picture, a color or nothing")
         .fileImporter(isPresented: $importing, allowedContentTypes: [.image]) { result in
             guard case .success(let url) = result else { return }
             Task {
@@ -203,6 +203,7 @@ extension CaptureFrame.Background {
     var title: String {
         switch self {
         case .clean: "None"
+        case .adaptive: "Auto"
         case .desktop: "Wallpaper"
         case .solid: "Color"
         case .custom: "Imported"

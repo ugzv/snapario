@@ -1,7 +1,7 @@
 import SnaparioCore
 import SwiftUI
 
-struct SharingSettings: View {
+struct StyleSettings: View {
     let store: ShelfStore
     private let library = StyleLibrary.shared
     @State private var editing: StyleLibrary.Slot?
@@ -24,10 +24,8 @@ struct SharingSettings: View {
                         .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.primary.opacity(0.1)) }
                         .accessibilityHidden(true)
                     Menu(summary(slot, library.defaultFrame(for: slot))) {
-                        Button("Automatic") { library.setDefault(nil, for: slot) }
-                        Divider()
                         ForEach(CaptureFrame.looks, id: \.self) { look in
-                            Button(look.title) { library.setDefault(CaptureFrame(look), for: slot) }
+                            Button(look.title) { library.setDefault(look == slot.automatic.background ? nil : CaptureFrame(look), for: slot) }
                         }
                         if !library.presets.isEmpty {
                             Section("Presets") {
@@ -45,25 +43,20 @@ struct SharingSettings: View {
                 }
             }
         } header: {
-            Text("Background for new captures")
-        } footer: {
-            Text("Adaptive uses colors from the picture. Wallpaper saves a copy of yours on this Mac.")
+            Text("Background for new screenshots")
         }
         .sheet(item: $editing) { slot in
             DefaultStyleEditor(slot: slot, initial: library.defaultFrame(for: slot) ?? slot.automatic)
         }
 
-        Section("Info strip") {
+        Section("Caption") {
             Toggle(isOn: $strip) {
-                Text("Show info strip")
-                Text("Show the source, title, project and time when they fit.")
+                Text("Say where it’s from")
+                Text("The title, the app or site, and the time.")
             }
             .onChange(of: strip) { store.refreshAllExports() }
             if strip {
-                Toggle(isOn: $blendStrip) {
-                    Text("Blend into the background")
-                    Text("A picture with no background keeps a separate strip.")
-                }
+                Toggle("Put it on the background", isOn: $blendStrip)
                 .onChange(of: blendStrip) { store.refreshAllExports() }
                 Toggle("Show the Snapario logo", isOn: $logo)
                     .onChange(of: logo) { store.refreshAllExports() }
@@ -86,7 +79,7 @@ struct SharingSettings: View {
             let shape = saved.canvas ?? .original
             return shape == .original ? name : "\(name) · \(shape.rawValue)"
         }
-        return "Automatic · " + slot.automatic.background.title
+        return slot.automatic.background.title
     }
 }
 
@@ -112,7 +105,7 @@ struct DefaultStyleEditor: View {
                 VStack(alignment: .leading, spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(slot.rawValue).font(.title2.bold())
-                        Text(fallback ? "Wallpaper unavailable. Showing Adaptive instead." : "How new captures of this kind will look.")
+                        Text(fallback ? "Wallpaper unavailable. Showing Auto instead." : "How new ones will look.")
                             .foregroundStyle(.secondary)
                     }
                     ZStack {
@@ -143,7 +136,7 @@ struct DefaultStyleEditor: View {
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
-                Button("Set Default") {
+                Button("Use for New Ones") {
                     StyleLibrary.shared.setDefault(frame, for: slot)
                     if StyleLibrary.shared.error == nil { dismiss() }
                 }

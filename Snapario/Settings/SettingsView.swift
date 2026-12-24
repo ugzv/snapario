@@ -17,20 +17,20 @@ struct SettingsView: View {
         case general = "General"
         case capture = "Capture"
         case shelf = "Shelf"
-        case sharing = "Sharing"
+        case style = "Style"
         case privacy = "Privacy"
         case shortcuts = "Shortcuts"
-        case advanced = "Advanced"
+        case developers = "Developers"
 
         var symbol: String {
             switch self {
             case .general: "gearshape"
             case .capture: "viewfinder"
             case .shelf: "tray.full"
-            case .sharing: "square.and.arrow.up"
+            case .style: "paintpalette"
             case .privacy: "hand.raised"
             case .shortcuts: "keyboard"
-            case .advanced: "slider.horizontal.3"
+            case .developers: "chevron.left.forwardslash.chevron.right"
             }
         }
     }
@@ -52,7 +52,7 @@ struct SettingsView: View {
                 .padding(.bottom, 6)
                 VStack(spacing: 2) {
                     ForEach(Page.allCases, id: \.self) { item in
-                        if item == .advanced { Divider().padding(.horizontal, 8).padding(.vertical, 6) }
+                        if item == .developers { Divider().padding(.horizontal, 8).padding(.vertical, 6) }
                         SidebarRow(title: item.rawValue, symbol: item.symbol, selected: page == item) { page = item }
                     }
                 }
@@ -74,10 +74,10 @@ struct SettingsView: View {
                     case .general: GeneralSettings()
                     case .capture: CaptureSettings()
                     case .shelf: ShelfSettings(store: store, updateSources: updateSources)
-                    case .sharing: SharingSettings(store: store)
+                    case .style: StyleSettings(store: store)
                     case .privacy: PrivacySettings(store: store)
                     case .shortcuts: ShortcutSettings()
-                    case .advanced: AdvancedSettings(store: store)
+                    case .developers: DeveloperSettings(store: store)
                     }
                 }
                 .formStyle(.grouped)
