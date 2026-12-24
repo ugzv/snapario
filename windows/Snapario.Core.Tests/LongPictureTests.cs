@@ -195,6 +195,44 @@ public class LongPictureTests
         Assert.All(Enumerable.Range(628, 9), x => Assert.True(gutter.Color(x, 300) != null && gutter.Color(x, 477) != null));
     }
 
+    /// <summary>
+    /// Edge lets a box that sticks waver by a pixel while the page moves. It was taken for a part of
+    /// the page, and pieces of it were left all the way down.
+    /// </summary>
+    [Fact]
+    public void KnowsABoxThatWavers()
+    {
+        PixelImage Draw(int height, int offset, int sway) => new ScrollWindow { Header = 56 }.Draw(height, offset, over: fill =>
+        {
+            fill(1, 470, 56, 170, height);
+            fill(0.93, 480, 76 + sway, 140, 110);
+            for (var line = 0; line < 4; line++) fill(0.1, 494, 90 + sway + line * 24, 60 + line * 9, 10);
+        });
+        var picture = new LongPicture(new ScrollFrame(Draw(Height, 0, 0)), 1);
+        var offset = 0;
+        for (var i = 1; i <= 40; i++) picture.Add(new ScrollFrame(Draw(Height, offset += 11 + i * 17 % 40, i * 7 % 3 == 0 ? 1 : 0)), i / 30.0);
+        picture.Add(new ScrollFrame(Draw(Height, offset, 0)), 3);
+        Assert.Empty(RowsApart(picture.Picture(), Draw(Height + offset, 0, 0)));
+    }
+
+    /// <summary>
+    /// On Windows a window has a thin edge all the way down, past the title bar too, which was taken
+    /// for the bare strip: the end of the title bar was painted over, half of its close button with it.
+    /// </summary>
+    [Fact]
+    public void KeepsTheTitleBarAboveTheScrollBar()
+    {
+        PixelImage Draw(int height, int offset) => new ScrollWindow { Header = 56, Gutter = true }.Draw(height, offset, over: fill =>
+        {
+            fill(0.89, 0, 0, ScrollWindow.Width, 30);
+            fill(0.05, 618, 10, 11, 11);
+            fill(0.38, 639, 0, 1, height);
+        });
+        var picture = new LongPicture(new ScrollFrame(Draw(Height, 0)), 1);
+        for (var i = 1; i <= 20; i++) picture.Add(new ScrollFrame(Draw(Height, i * 60)), i / 30.0);
+        Assert.Empty(RowsApart(picture.Picture(), Draw(Height + 1200, 0)).Where(y => y < 30));
+    }
+
     /// <summary>A scroll bar that comes up as the page starts to move left its tip on the page.</summary>
     [Fact]
     public void LeavesNoTraceOfTheScrollBar()
