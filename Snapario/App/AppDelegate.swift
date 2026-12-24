@@ -105,10 +105,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         if hasUnusedSets || store.startupNotice != nil { showShelf() }
         if let notice = store.startupNotice { store.show(toast: notice) }
-        menuBarIcon = MenuBarIcon(
-            store: store, capture: capture,
-            menu: { [weak self] in self?.menu() ?? NSMenu() },
-            onClick: { [weak self] in self?.toggleShelf() })
+        if !isUnseen {
+            menuBarIcon = MenuBarIcon(
+                store: store, capture: capture,
+                menu: { [weak self] in self?.menu() ?? NSMenu() },
+                onClick: { [weak self] in self?.toggleShelf() })
+        }
         // A new Mac is set up first, so the folders macOS asks about come after the reason.
         if isChecking || checkSetUp() { updateSources() } else { showSetup() }
 
@@ -164,6 +166,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var isChecking: Bool {
         #if DEBUG
         SelfCheck.isOn
+        #else
+        false
+        #endif
+    }
+
+    /// True in a check nobody sees. Its icon would sit beside yours, and a click meant for yours
+    /// would open its menu, which takes the keyboard.
+    private var isUnseen: Bool {
+        #if DEBUG
+        SelfCheck.isUnseen
         #else
         false
         #endif

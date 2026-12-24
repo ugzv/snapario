@@ -48,6 +48,8 @@ final class SelfCheck {
 
     nonisolated static let isOn = ProcessInfo.processInfo.environment["SNAPARIO_CHECK"] != nil
     private static let mode = ProcessInfo.processInfo.environment["SNAPARIO_CHECK"].flatMap(Mode.init)
+    /// True for a check that shows nothing on the screen.
+    static let isUnseen = isOn && mode?.takesTheScreen != true
     static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("snapario-check-\(UUID().uuidString)", isDirectory: true)
     /// The marked controls now in some window.
     static let marks = NSMapTable<NSView, NSString>.weakToStrongObjects()
@@ -66,7 +68,13 @@ final class SelfCheck {
         self.panel = panel
         self.capture = capture
         self.menuBarTitle = menuBarTitle
+        guard Self.isUnseen else { return }
+        // Behind the wallpaper, where it is drawn as ever and no click of yours can land on it.
+        panel.level = Self.behindTheWallpaper
+        panel.ignoresMouseEvents = true
     }
+
+    static let behindTheWallpaper = NSWindow.Level(Int(CGWindowLevelForKey(.desktopWindow)) - 1)
 
     func run() async {
         guard let mode = Self.mode else {
@@ -85,7 +93,7 @@ final class SelfCheck {
     /// Someone may be typing in another app meanwhile. A check they do not see must never come to
     /// the front, nor take the keyboard for one of its panels, which AppKit does by a way of its own.
     private static func leaveTheKeyboard() {
-        guard mode?.takesTheScreen != true else { return }
+        guard isUnseen else { return }
         func turnOff(_ type: AnyClass, _ name: String, _ nothing: Any) {
             guard let method = class_getInstanceMethod(type, NSSelectorFromString(name)) else {
                 print("FAIL  \(name) is gone, so this check could take the keyboard. It was not run.")
