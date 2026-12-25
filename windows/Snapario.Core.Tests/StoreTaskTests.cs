@@ -76,6 +76,30 @@ public class StoreTaskTests
         }
     });
 
+    /// <summary>
+    /// The search for private details often ends while the model thinks, and notes that on the
+    /// picture. The offer was dropped for it (seen on a slow PC, December 2026). A picture that
+    /// may no longer be compared still ends it.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task AnOfferOutlivesWhatIsNotedWhileTheModelThinks(bool guarded) => StoreFixture.Run(async f =>
+    {
+        var thinking = new TaskCompletionSource();
+        var model = new FakeModel("{\"indices\": [0]}") { Thinking = thinking.Task };
+        f.Model = model;
+        var store = f.Open();
+        var (earlier, latest) = TwoSets(f, store);
+        await store.Idle();
+        store.SuggestTask();
+        while (model.LastPrompt is null) await Task.Delay(5);
+        store.Record(earlier.Id, (ref ShelfItem i) => (i.UsedIn, i.Guarded) = ("Slack", guarded ? true : null));
+        thinking.SetResult();
+        await store.Idle();
+        Assert.Equal(guarded ? [] : new[] { earlier.Id, latest.Id }, store.RelatedPicks);
+    });
+
     [Fact]
     public Task APrivatePictureIsNeverEvidenceAboutAnother() => StoreFixture.Run(async f =>
     {

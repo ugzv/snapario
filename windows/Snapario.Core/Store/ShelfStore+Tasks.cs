@@ -57,9 +57,14 @@ public sealed partial class ShelfStore
             matches = await RelatedIndices(model, candidates, cancel).ConfigureAwait(false);
             await ui.Switch();
         }
-        if (cancel.IsCancellationRequested || !candidates.SequenceEqual(Grouper.TaskCandidates(Sets, DateTimeOffset.Now))
-            || Grouper.TaskProposal(candidates, matches) is not { } picks) return;
+        // The same captures, and all may still be compared. What else was noted on them meanwhile does not matter.
+        var current = Grouper.TaskCandidates(Sets, DateTimeOffset.Now);
+        if (cancel.IsCancellationRequested || !Ids(current).SequenceEqual(Ids(candidates))
+            || Grouper.TaskProposal(current, matches) is not { } picks) return;
         RelatedPicks = picks.Select(i => i.Id).ToList();
+
+        // Each set's own id too, so the same captures grouped otherwise are not the same.
+        static IEnumerable<(Guid Set, Guid Item)> Ids(List<ShelfSet> sets) => sets.SelectMany(s => s.Items.Select(i => (s.Id, i.Id)));
     }
 
     /// <summary>

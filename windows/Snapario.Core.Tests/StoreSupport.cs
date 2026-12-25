@@ -106,10 +106,13 @@ internal sealed class FakeModel(string? answer, bool ready = true) : ILanguageMo
 {
     public bool IsReady => ready;
     public string? LastPrompt { get; private set; }
-    public Task<string?> Respond(string instructions, string prompt)
+    /// <summary>What the answer waits for.</summary>
+    public Task Thinking { get; init; } = Task.CompletedTask;
+    public async Task<string?> Respond(string instructions, string prompt)
     {
         LastPrompt = prompt;
-        return Task.FromResult(answer);
+        await Thinking.ConfigureAwait(false);
+        return answer;
     }
 }
 
