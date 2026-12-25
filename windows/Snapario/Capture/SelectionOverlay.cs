@@ -216,12 +216,12 @@ sealed class SelectionOverlay
         if (state.ScrollChosen)
         {
             const string hint = "Click to capture its whole page";
-            parts.Add((Drawing.Width(hint, plain), (c, x, y) => Drawing.Text(c, hint, x, Drawing.Middle(plain, y - 10, 20), plain, Drawing.White)));
+            parts.Add((Drawing.Width(hint, plain), (c, x, y) => Drawing.Text(c, hint, x, Drawing.Middle(plain, y - 10, 20), plain, Drawing.White.Fade(0.7))));
         }
         if (state.Recording)
         {
             const string hint = "Click or Enter to select";
-            parts.Add((Drawing.Width(hint, plain), (c, x, y) => Drawing.Text(c, hint, x, Drawing.Middle(plain, y - 10, 20), plain, Drawing.White)));
+            parts.Add((Drawing.Width(hint, plain), (c, x, y) => Drawing.Text(c, hint, x, Drawing.Middle(plain, y - 10, 20), plain, Drawing.White.Fade(0.7))));
         }
         if (target.Learned) parts.Add((14, (c, x, y) => Glyphs.Draw(c, "scope", x + 7, y, 13, Drawing.Orange)));
         if (state.HasLevels) parts.Add((10, (c, x, y) => Glyphs.Draw(c, "levels", x + 5, y, 11, Drawing.White.Fade(0.6))));

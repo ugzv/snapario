@@ -23,6 +23,11 @@ sealed class NoteField(string text, double size, SKColor color)
     public bool CaretOn { get; set; } = true;
     /// <summary>Where the next letter goes, and the other end of what is selected.</summary>
     int caret = text.Length, anchor = text.Length;
+    /// <summary>What it held before each change, for Ctrl+Z. Letters typed in a row are one change.</summary>
+    readonly List<(string Text, int Caret)> earlier = [];
+    int typedTo = -1;
+    double pressedAt = double.NegativeInfinity;
+    Point pressed;
 
     (int From, int To) Selected => (Math.Min(caret, anchor), Math.Max(caret, anchor));
     double Inset => size * 0.6;
@@ -49,6 +54,34 @@ sealed class NoteField(string text, double size, SKColor color)
         MoveTo(at, selecting);
     }
 
+    /// <summary>A press on the words. The second in a row selects the word, and is then done.</summary>
+    public bool Press(Point point, bool selecting)
+    {
+        var twice = Clock.Now - pressedAt < GetDoubleClickTime() / 1000.0 && point.DistanceTo(pressed) < 4;
+        (pressedAt, pressed) = (twice ? double.NegativeInfinity : Clock.Now, point);
+        Click(point, selecting);
+        if (!twice) return false;
+        while (anchor > 0 && Text[anchor - 1] != ' ') anchor--;
+        while (caret < Text.Length && Text[caret] != ' ') caret++;
+        return true;
+    }
+
+    [DllImport("user32.dll")] static extern uint GetDoubleClickTime();
+
+    /// <summary>Takes back the last change. False when there is none left.</summary>
+    public bool Undo()
+    {
+        if (earlier.Count == 0) return false;
+        var (was, at) = earlier[^1];
+        earlier.RemoveAt(earlier.Count - 1);
+        (Text, typedTo) = (was, -1);
+        MoveTo(at, selecting: false);
+        return true;
+    }
+
+    /// <summary>Where the next letter goes on the screen, at the foot of the line.</summary>
+    public Point Caret => new(Frame.MinX + Inset - Shift + Drawing.Width(Text[..caret], Font), Frame.MaxY);
+
     void MoveTo(int at, bool selecting)
     {
         caret = at;
@@ -60,12 +93,17 @@ sealed class NoteField(string text, double size, SKColor color)
     public bool Type(char character)
     {
         if (char.IsControl(character)) return false;
-        Insert(character.ToString());
+        // One change to take back, until the caret goes elsewhere.
+        var goesOn = caret == typedTo && anchor == caret;
+        Insert(character.ToString(), goesOn);
+        typedTo = caret;
         return true;
     }
 
-    void Insert(string words)
+    void Insert(string words, bool goesOn = false)
     {
+        if (!goesOn) earlier.Add((Text, caret));
+        typedTo = -1;
         var (from, to) = Selected;
         Text = Text[..from] + words + Text[to..];
         MoveTo(from + words.Length, selecting: false);
@@ -82,17 +120,17 @@ sealed class NoteField(string text, double size, SKColor color)
             case VK_RIGHT: MoveTo(from != to && !selecting ? to : Ctrl ? WordAfter(caret) : Next(caret), selecting); break;
             case VK_HOME: MoveTo(0, selecting); break;
             case VK_END: MoveTo(Text.Length, selecting); break;
-            case 'A' when Ctrl: (anchor, caret) = (0, Text.Length); break;
+            case 'A' when Command: (anchor, caret) = (0, Text.Length); break;
             case VK_BACK or VK_DELETE:
                 if (from == to) anchor = key == VK_BACK ? Ctrl ? WordBefore(caret) : Before(caret) : Ctrl ? WordAfter(caret) : Next(caret);
                 if (anchor == caret) break;
                 Insert("");
                 return true;
-            case 'C' or 'X' when Ctrl && from != to:
+            case 'C' or 'X' when Command && from != to:
                 if (!Copied(Text[from..to]) || key == 'C') break;
                 Insert("");
                 return true;
-            case 'V' when Ctrl && Pasted() is { Length: > 0 } pasted:
+            case 'V' when Command && Pasted() is { Length: > 0 } pasted:
                 Insert(pasted);
                 return true;
         }
@@ -133,6 +171,17 @@ sealed class NoteField(string text, double size, SKColor color)
 
     /// <summary>The text on the clipboard as one line.</summary>
     static string? Pasted()
+    {
+        // The app that copied it may be busy, and must not hold up the picker. Snapario's own answers only from here.
+        GetWindowThreadProcessId(GetClipboardOwner(), out var owner);
+        if (owner == Environment.ProcessId) return Read();
+        var reading = Task.Run(Read);
+        return reading.Wait(500) ? reading.Result : null;
+    }
+
+    [DllImport("user32.dll")] static extern IntPtr GetClipboardOwner();
+
+    static string? Read()
     {
         if (!OpenClipboard(IntPtr.Zero)) return null;
         try

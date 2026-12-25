@@ -69,7 +69,78 @@ public static class TextBox
     public static double Descender(SKFont font) => font.Metrics.Descent * -1;
 
     /// <summary>The width of the text on one line.</summary>
-    public static double Width(string text, SKFont font) => text.Length == 0 ? 0 : font.MeasureText(text);
+    public static double Width(string text, SKFont font)
+    {
+        if (text.Length == 0) return 0;
+        if (Runs(text, font) is not { } runs) return font.MeasureText(text);
+        double width = 0;
+        foreach (var (piece, face) in runs)
+        {
+            using var other = Like(font, face);
+            width += (other ?? font).MeasureText(piece);
+        }
+        return width;
+    }
+
+    /// <summary>One line of text from <paramref name="x"/> on, standing on the baseline.</summary>
+    public static void Draw(SKCanvas canvas, string text, double x, double baseline, SKFont font, SKPaint paint)
+    {
+        if (text.Length == 0) return;
+        if (Runs(text, font) is not { } runs)
+        {
+            canvas.DrawText(text, (float)x, (float)baseline, font, paint);
+            return;
+        }
+        foreach (var (piece, face) in runs)
+        {
+            using var other = Like(font, face);
+            canvas.DrawText(piece, (float)x, (float)baseline, other ?? font, paint);
+            x += (other ?? font).MeasureText(piece);
+        }
+    }
+
+    static SKFont? Like(SKFont font, SKTypeface? face) => face is null ? null
+        : new SKFont(face, font.Size) { Edging = font.Edging, Subpixel = font.Subpixel, Hinting = font.Hinting };
+
+    static readonly Dictionary<(int Letter, int Weight), SKTypeface?> others = [];
+
+    /// <summary>
+    /// The text in pieces with the typeface each needs, null for the font's own. Skia draws an empty box
+    /// for an emoji or a Chinese word that a font lacks, where the Mac looks for another font by itself.
+    /// Null when the font has every letter.
+    /// </summary>
+    static List<(string Text, SKTypeface? Face)>? Runs(string text, SKFont font)
+    {
+        // Latin letters are in every font.
+        if (text.All(c => c < 0x180) || font.ContainsGlyphs(text)) return null;
+        var runs = new List<(string Text, SKTypeface? Face)>();
+        var letters = StringInfo.GetTextElementEnumerator(text);
+        while (letters.MoveNext())
+        {
+            var letter = letters.GetTextElement();
+            var face = font.ContainsGlyphs(letter) ? null : Other(letter.EnumerateRunes().First().Value, font.Typeface);
+            // What only joins or varies a letter is not drawn, so a font without it must not show a box.
+            if (face is not null)
+                letter = string.Concat(letter.EnumerateRunes().Where(r =>
+                    face.ContainsGlyph(r.Value) || r.Value is not (0x200D or >= 0xFE00 and <= 0xFE0F)));
+            if (runs.Count > 0 && runs[^1].Face == face) runs[^1] = (runs[^1].Text + letter, face);
+            else runs.Add((letter, face));
+        }
+        return runs;
+    }
+
+    static SKTypeface? Other(int letter, SKTypeface? like)
+    {
+        var weight = like?.FontWeight ?? (int)SKFontStyleWeight.Normal;
+        lock (others)
+        {
+            if (others.TryGetValue((letter, weight), out var known)) return known;
+            // The language settles whose shapes shared Chinese and Japanese signs get.
+            return others[(letter, weight)] = SKFontManager.Default.MatchCharacter(null,
+                new SKFontStyle((SKFontStyleWeight)weight, SKFontStyleWidth.Normal, SKFontStyleSlant.Upright),
+                CultureInfo.CurrentUICulture.Name is { Length: > 0 } language ? [language] : null, letter);
+        }
+    }
 
     /// <summary>
     /// The lines the text breaks into within <paramref name="width"/>: at the spaces, and inside a word
@@ -160,7 +231,7 @@ public static class TextBox
     {
         if (text.Length == 0) return;
         using var paint = new SKPaint { Color = color, IsAntialias = true };
-        canvas.DrawText(text, (float)x, (float)(top + Ascender(font)), font, paint);
+        Draw(canvas, text, x, top + Ascender(font), font, paint);
     }
 
     /// <summary>Wrapped lines, each below the one before, from the top left of the box.</summary>

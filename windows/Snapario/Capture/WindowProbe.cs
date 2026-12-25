@@ -153,7 +153,7 @@ static class WindowProbe
     public static bool SamePage(CapturedWindow window) =>
         StillOpen(window.Handle, window.ProcessId) && Naming.IsSamePage(window.Title, Trimmed(WindowText(window.Handle), window.AppName));
 
-    static readonly Dictionary<string, string?> names = new(StringComparer.OrdinalIgnoreCase);
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string?> names = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>The name a program gives itself, such as "Google Chrome", or its file name without ".exe".</summary>
     public static string? AppName(string? path)

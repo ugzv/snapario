@@ -25,15 +25,22 @@ sealed class CaptureIntake(ShelfStore store, ShelfPanel panel)
         var from = taken.Longer is { Small: { } small } longer
             ? (Image: small.Resized((int)longer.Place.Width, (int)longer.Place.Height), Area: longer.Place)
             : (taken.Image, taken.Area);
-        var flight = CaptureFlight.Lift(from.Image, taken.Scale, from.Area, release);
+        CaptureFlight? flight = null;
+        try { flight = CaptureFlight.Lift(from.Image, taken.Scale, from.Area, release); }
+        // The picture counts, not how it gets there.
+        catch (Exception e) { CrashLog.Write(e); }
         if (flight is not null && store.Items.Count == 0)
             panel.FirstLift = Task.Delay(TimeSpan.FromSeconds(FlightCard.LiftTime));
         taken.Selection?.Leave(fading: flight is not null);
         if (flight is null && taken.Longer is null) CaptureFlash.Show(taken.Area);
-        var saved = await store.AddCaptureAsync(taken.ToShelf(),
-            window is null ? null : new ShelfWindow(window.AppName, window.AppId, window.Title),
-            held, Setting.Get<string>(Setting.ScreenshotFolder));
-        flight?.Land(saved, store, panel);
+        Guid? saved = null;
+        try
+        {
+            saved = await store.AddCaptureAsync(taken.ToShelf(),
+                window is null ? null : new ShelfWindow(window.AppName, window.AppId, window.Title),
+                held, Setting.Get<string>(Setting.ScreenshotFolder));
+        }
+        finally { flight?.Land(saved, store, panel); }
         if (saved is not Guid item)
         {
             store.Show("Couldn’t save the screenshot.");

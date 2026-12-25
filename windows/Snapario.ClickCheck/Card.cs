@@ -20,6 +20,8 @@ sealed class Card : Form
     /// <summary>The files dropped on it, newest last.</summary>
     public readonly List<string> Dropped = [];
     public readonly ManualResetEventSlim AcceptsDrop = new();
+    /// <summary>How often the right button came up on it, which is when Windows opens a menu.</summary>
+    public volatile int RightClicks;
 
     Card()
     {
@@ -45,6 +47,7 @@ sealed class Card : Form
         foreach (Control target in new Control[] { this, Badge, words })
         {
             target.AllowDrop = true;
+            target.MouseUp += (_, e) => { if (e.Button == MouseButtons.Right) RightClicks++; };
             target.DragEnter += (_, e) =>
             {
                 Console.WriteLine($"A drag over the card offers {string.Join(", ", e.Data?.GetFormats() ?? [])} for {e.AllowedEffect}");

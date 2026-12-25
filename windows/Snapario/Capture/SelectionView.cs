@@ -74,6 +74,8 @@ sealed class SelectionView
     readonly Dictionary<uint, string> scopes = [];
     public PickHistory.Choice? AcceptedCorrection { get; private set; }
     double scrolled;
+    /// <summary>The touchpad's last small step and when it came, and the largest of the steps so far.</summary>
+    double turned, turnedAt, fastest;
     /// <summary>The pick being marked, once made, and what is marked on it.</summary>
     Pick? picked;
     SelectionMarking? marking;
@@ -375,6 +377,14 @@ sealed class SelectionView
     public void Scroll(int delta)
     {
         // The wheel rolled away is larger. A wheel gives a notch at a time, and a touchpad many small steps.
+        if (Math.Abs(delta) < 120)
+        {
+            // Once the fingers lift, a touchpad goes on by itself, ever slower. That is not asked for.
+            if (Clock.Now - turnedAt > 0.15 || Math.Sign(delta) != Math.Sign(turned)) (fastest, scrolled) = (0, 0);
+            (turned, turnedAt) = (delta, Clock.Now);
+            fastest = Math.Max(fastest, Math.Abs(delta));
+            if (Math.Abs(delta) < fastest * 0.5) return;
+        }
         if (Math.Sign(delta) != Math.Sign(scrolled)) scrolled = 0;
         scrolled += delta;
         if (Math.Abs(scrolled) >= 120)
@@ -577,11 +587,24 @@ sealed class SelectionView
         }
     }
 
-    public void RightMouseDown()
+    public void RightClicked()
     {
         waiting.Cancel();
         events.Done(null, []);
     }
+
+    /// <summary>Windows took the mouse, for its lock screen or a prompt, so the button coming up is never heard of.</summary>
+    public void MouseLost()
+    {
+        barPressed = false;
+        if (!leftDown) return;
+        leftDown = false;
+        if (State.Marking is not null) marking?.Dropped();
+        else if (drag is not null) RightClicked();
+    }
+
+    /// <summary>Where the next letter of a note goes, if one is being typed.</summary>
+    public Point? Caret => marking?.Field?.Caret;
 
     // Picking
 
@@ -704,7 +727,7 @@ sealed class SelectionView
         if (Settling) return;
         State.OptionHeld = Alt;
         if (State.Area is null || drag is not { } d) return;
-        var snapping = Snaps(Ctrl);
+        var snapping = Snaps(Panel.CtrlHeld);
         if (d.Snapping == snapping) return;
         d.Snapping = snapping;
         UpdateDrag();

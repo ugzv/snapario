@@ -280,7 +280,9 @@ sealed class SelectionBar
                     DrawWords(canvas, words, rect);
                     break;
                 case Choice choice:
-                    DrawChoice(canvas, choice, rect);
+                    // A dot pointed at says which colour it is.
+                    DrawChoice(canvas, choice.Title == "Color" && hovered?.StartsWith("Color ") == true
+                        ? choice with { Key = hovered["Color ".Length..].ToLowerInvariant() } : choice, rect);
                     break;
                 case Swatch swatch:
                     DrawSwatch(canvas, swatch, rect);
@@ -343,6 +345,6 @@ sealed class SelectionBar
         }
         var title = Drawing.Font(12, choice.On || choice.Main ? SKFontStyleWeight.SemiBold : SKFontStyleWeight.Medium);
         Drawing.Text(canvas, choice.Title, rect.MidX, top + 38, title, Drawing.White.Fade(opacity), centered: true);
-        Drawing.Text(canvas, choice.Key, rect.MidX, top + 52, KeyFont, Drawing.White.Fade((choice.Main ? 0.85 : 0.72) * opacity), centered: true);
+        Drawing.Text(canvas, choice.Key, rect.MidX, top + 52, KeyFont, Drawing.White.Fade((choice.Main ? 0.85 : 0.6) * opacity), centered: true);
     }
 }

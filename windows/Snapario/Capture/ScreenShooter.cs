@@ -110,7 +110,8 @@ static class ScreenShooter
     /// </summary>
     static Shot? Print(IntPtr window)
     {
-        if (!IsWindow(window) || !GetWindowRect(window, out var outer)) return null;
+        // A minimized window has only a stub of its title bar to give.
+        if (!IsWindow(window) || IsIconic(window) || !GetWindowRect(window, out var outer)) return null;
         var frame = WindowProbe.Frame(window);
         var screen = Screen.Of(window);
         var scale = screen?.Scale ?? 1;

@@ -128,8 +128,7 @@ sealed class SelectionMarking
     {
         if (Field is { } note && note.Holds(point))
         {
-            selecting = true;
-            note.Click(point, IsDown(VK_SHIFT));
+            selecting = !note.Press(point, IsDown(VK_SHIFT));
             return;
         }
         Moved(point, snapping: snapping);
@@ -201,6 +200,22 @@ sealed class SelectionMarking
         if (was is null && Drawn(start, point, snapping) is { } drawn) Add(drawn);
         else if (MarkAt(start) is int index) Edit(index);
         else if (pointed is not null) Add(pointed);
+    }
+
+    /// <summary>The drag ended without the button coming up. Nothing new comes of it.</summary>
+    public void Dropped()
+    {
+        if (held is { Moved: true } moved) Settle(moved.Index, moved.Was);
+        selecting = false;
+        LetGo();
+        if (state.Marking is { } marking) marking.Draft = null;
+    }
+
+    void LetGo()
+    {
+        (press, held) = (null, null);
+        holding.Cancel();
+        resting.Cancel();
     }
 
     // Moving a mark
@@ -418,6 +433,9 @@ sealed class SelectionMarking
 
     void Remove(SelectionState.MarkSession marking, int index)
     {
+        // A key can take a mark away while it is being dragged.
+        LetGo();
+        marking.Draft = null;
         marking.Marks.RemoveAt(index);
         // Later marks move up one.
         history.RemoveAll(step => step.Index == index);
@@ -607,8 +625,9 @@ sealed class SelectionMarking
                 CloseNote();
                 Remove(marking, index);
                 break;
-            case 'Z' when empty && Ctrl:
-                Undo();
+            case 'Z' when Command:
+                if (Field.Undo()) Store();
+                else if (empty) Undo();
                 break;
             default:
                 if (Field.Key(key)) Store();

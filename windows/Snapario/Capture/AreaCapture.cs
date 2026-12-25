@@ -143,6 +143,8 @@ sealed class AreaCapture
         var covered = screens;
         // Keep the windows in the same order as the frozen display, even if a different app opens.
         var windows = WindowProbe.AppWindows(popups: true);
+        // Asking for a name can take a moment, so not while pointing.
+        _ = Task.Run(() => windows.ForEach(w => WindowProbe.AppName(w.Path)));
 
         _ = Freeze();
 
@@ -472,8 +474,18 @@ sealed class AreaCapture
                 App.Beep();
                 return;
             }
-            Deliver(picture with { Marks = marks, Numbering = numbering, Correction = correction, Release = release, Selection = staying },
-                asked, ground);
+            try
+            {
+                Deliver(picture with { Marks = marks, Numbering = numbering, Correction = correction, Release = release, Selection = staying },
+                    asked, ground);
+            }
+            catch (Exception e)
+            {
+                // Whatever went wrong, the frozen screen must not stay over the desktop.
+                CrashLog.Write(e);
+                staying?.Leave(fading: false);
+                App.Beep();
+            }
         }
     }
 
@@ -482,6 +494,7 @@ sealed class AreaCapture
         try
         {
             if (await Live(pick, screen) is { } taken) Deliver(taken, asked: false, ground: null);
+            else App.Beep();
         }
         catch (Exception e) when (e is InvalidOperationException or OutOfMemoryException)
         {

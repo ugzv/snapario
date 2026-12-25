@@ -1,3 +1,5 @@
+using SkiaSharp;
+
 namespace Snapario.Core.Tests;
 
 public class PictureTextTests
@@ -15,6 +17,24 @@ public class PictureTextTests
         Assert.Equal(new string('w', 40), string.Concat(cut));
         // However narrow, every character still gets a line.
         Assert.Equal("abc", string.Concat(TextBox.Wrap("abc", font, 1)));
+    }
+
+    [Fact]
+    public void AnEmojiInANoteIsDrawnAndNotAnEmptyBox()
+    {
+        using var font = Fonts.System(40);
+        font.Edging = SKFontEdging.Antialias;
+        // The system font has the letters and not the emoji, whose own font is in colour.
+        Assert.False(font.ContainsGlyphs("🎉"));
+        using var bitmap = new SKBitmap(200, 80);
+        using var canvas = new SKCanvas(bitmap);
+        canvas.Clear(SKColors.White);
+        using var ink = new SKPaint { Color = SKColors.Black };
+        TextBox.Draw(canvas, "a🎉", 0, 50, font, ink);
+        Assert.Contains(bitmap.Pixels, p => Math.Max(p.Red, Math.Max(p.Green, p.Blue)) - Math.Min(p.Red, Math.Min(p.Green, p.Blue)) > 80);
+        Assert.True(TextBox.Width("a🎉b", font) > TextBox.Width("ab", font) + 20);
+        // An emoji arrives from the keyboard in two halves. Measured in between, it must not throw.
+        Assert.Null(Record.Exception(() => TextBox.Width("a\ud83c", font)));
     }
 
     [Fact]

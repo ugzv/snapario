@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.UI.Dispatching;
 using Snapario.Core;
 using Windows.UI.ViewManagement;
 
@@ -14,22 +15,28 @@ static class Clock
 /// <summary>Something to do once a moment has passed, unless something else comes first.</summary>
 sealed class Pause
 {
-    CancellationTokenSource? turn;
+    // Asked for with each move of the pointer, so one timer rather than a task to cancel each time.
+    DispatcherQueueTimer? timer;
+    Action? next;
 
-    public void Cancel() => turn?.Cancel();
+    public void Cancel() => timer?.Stop();
 
     public void Then(int milliseconds, Action act)
     {
-        Cancel();
-        var mine = turn = new CancellationTokenSource();
-        _ = Run();
-
-        async Task Run()
+        if (timer is null)
         {
-            try { await Task.Delay(milliseconds, mine.Token); }
-            catch (OperationCanceledException) { return; }
-            if (!mine.IsCancellationRequested) act();
+            timer = App.Current!.Queue.CreateTimer();
+            timer.IsRepeating = false;
+            timer.Tick += (_, _) =>
+            {
+                try { next?.Invoke(); }
+                catch (Exception e) { Trail.Note($"What was to follow failed: {e}"); }
+            };
         }
+        timer.Stop();
+        next = act;
+        timer.Interval = TimeSpan.FromMilliseconds(milliseconds);
+        timer.Start();
     }
 }
 

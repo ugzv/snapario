@@ -24,7 +24,7 @@ static class Drawing
         return fonts[key] = new SKFont(Fonts.Typeface(size, weight), (float)size) { Edging = SKFontEdging.Antialias, Subpixel = true, Hinting = SKFontHinting.None };
     }
 
-    public static float Width(string text, SKFont font) => text.Length == 0 ? 0 : font.MeasureText(text);
+    public static float Width(string text, SKFont font) => (float)TextBox.Width(text, font);
 
     /// <summary>Draws text with its left edge at x, or its middle when centred, on the baseline.</summary>
     public static void Text(SKCanvas canvas, string text, double x, double baseline, SKFont font, SKColor color, bool centered = false)
@@ -32,7 +32,7 @@ static class Drawing
         if (text.Length == 0) return;
         using var paint = new SKPaint { Color = color, IsAntialias = true };
         var left = centered ? x - Width(text, font) / 2 : x;
-        canvas.DrawText(text, (float)left, (float)baseline, font, paint);
+        TextBox.Draw(canvas, text, left, baseline, font, paint);
     }
 
     /// <summary>The baseline that puts a line of text in the middle of a box of this height.</summary>

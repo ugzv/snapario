@@ -7,8 +7,8 @@ static partial class CaptureNative
 {
     public const uint WM_ERASEBKGND = 0x0014, WM_SETCURSOR = 0x0020, WM_KEYDOWN = 0x0100, WM_KEYUP = 0x0101, WM_CHAR = 0x0102,
         WM_SYSKEYDOWN = 0x0104, WM_SYSKEYUP = 0x0105, WM_SYSCOMMAND = 0x0112, WM_MOUSEMOVE = 0x0200, WM_LBUTTONDOWN = 0x0201,
-        WM_LBUTTONUP = 0x0202, WM_RBUTTONDOWN = 0x0204, WM_MOUSEWHEEL = 0x020A, WM_CAPTURECHANGED = 0x0215, WM_MOUSELEAVE = 0x02A3,
-        WM_NCHITTEST = 0x0084, WM_DESTROY = 0x0002;
+        WM_LBUTTONUP = 0x0202, WM_RBUTTONDOWN = 0x0204, WM_RBUTTONUP = 0x0205, WM_MOUSEWHEEL = 0x020A, WM_CAPTURECHANGED = 0x0215, WM_MOUSELEAVE = 0x02A3,
+        WM_NCHITTEST = 0x0084, WM_DESTROY = 0x0002, WM_IME_STARTCOMPOSITION = 0x010D, WM_TABLET_QUERYSYSTEMGESTURESTATUS = 0x02CC;
     public const int SC_KEYMENU = 0xF100, HTCLIENT = 1;
     public const int VK_BACK = 0x08, VK_TAB = 0x09, VK_RETURN = 0x0D, VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_MENU = 0x12, VK_ESCAPE = 0x1B,
         VK_SPACE = 0x20, VK_END = 0x23, VK_HOME = 0x24, VK_LEFT = 0x25, VK_UP = 0x26, VK_RIGHT = 0x27, VK_DOWN = 0x28,
@@ -56,6 +56,33 @@ static partial class CaptureNative
 
     public static bool Ctrl => IsDown(VK_CONTROL);
     public static bool Alt => IsDown(VK_MENU);
+    /// <summary>Ctrl for a command on a letter. AltGr counts as Ctrl and Alt together, and types letters such as @.</summary>
+    public static bool Command => Ctrl && !Alt;
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct COMPOSITIONFORM { public uint Style; public Platform.Native.POINT At; public Platform.Native.RECT Area; }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct CANDIDATEFORM { public uint Index, Style; public Platform.Native.POINT At; public Platform.Native.RECT Area; }
+
+    [DllImport("imm32.dll")] static extern IntPtr ImmGetContext(IntPtr hwnd);
+    [DllImport("imm32.dll")] static extern bool ImmReleaseContext(IntPtr hwnd, IntPtr context);
+    [DllImport("imm32.dll")] static extern bool ImmSetCompositionWindow(IntPtr context, ref COMPOSITIONFORM form);
+    [DllImport("imm32.dll")] static extern bool ImmSetCandidateWindow(IntPtr context, ref CANDIDATEFORM form);
+
+    /// <summary>Has what an Asian keyboard suggests show up at a place in the window, in its pixels.</summary>
+    public static void SuggestAt(IntPtr hwnd, int x, int y)
+    {
+        const uint point = 2, candidate = 0x40;
+        var context = ImmGetContext(hwnd);
+        if (context == IntPtr.Zero) return;
+        var at = new Platform.Native.POINT { X = x, Y = y };
+        var words = new COMPOSITIONFORM { Style = point, At = at };
+        ImmSetCompositionWindow(context, ref words);
+        var choices = new CANDIDATEFORM { Style = candidate, At = at };
+        ImmSetCandidateWindow(context, ref choices);
+        ImmReleaseContext(hwnd, context);
+    }
 
     /// <summary>The low and high 16 bits of a message's parameter as signed numbers, as a pointer's place is sent.</summary>
     public static (int Low, int High) Split(IntPtr value)

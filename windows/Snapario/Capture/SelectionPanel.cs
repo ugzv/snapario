@@ -51,7 +51,9 @@ sealed class SelectionPanel : IDisposable
     IntPtr memory, bitmap, previousBitmap;
     SKSurface? surface;
     DispatcherQueueTimer? frames;
-    bool dirty, tracking, leaving;
+    bool dirty, tracking, leaving, rightDown;
+    /// <summary>Still down from the shortcut that opened the selection, so not held for anything in it.</summary>
+    bool ctrlSpent = Ctrl, shiftSpent = IsDown(VK_SHIFT);
     double leaveStart;
     const double LeaveTime = 0.3;
 
@@ -132,6 +134,16 @@ sealed class SelectionPanel : IDisposable
 
     /// <summary>True while this window has the keyboard.</summary>
     public bool IsKey => GetForegroundWindow() == Handle;
+
+    /// <summary>Ctrl is held for the selection.</summary>
+    public bool CtrlHeld
+    {
+        get
+        {
+            ctrlSpent &= Ctrl;
+            return Ctrl && !ctrlSpent;
+        }
+    }
 
     public bool Contains(Point desktop) => Screen.Bounds.Contains(desktop);
 
@@ -257,7 +269,12 @@ sealed class SelectionPanel : IDisposable
     {
         // Use the keys that were down when the mouse moved, even if they have since come up.
         const int MK_CONTROL = 0x8, MK_SHIFT = 0x4;
-        var control = ((long)w & MK_CONTROL) != 0;
+        var (control, shift) = (((long)w & MK_CONTROL) != 0, ((long)w & MK_SHIFT) != 0);
+        if (msg is WM_MOUSEMOVE or WM_LBUTTONDOWN or WM_LBUTTONUP)
+        {
+            (ctrlSpent, shiftSpent) = (ctrlSpent && control, shiftSpent && shift);
+            (control, shift) = (control && !ctrlSpent, shift && !shiftSpent);
+        }
         switch (msg)
         {
             case WM_ERASEBKGND:
@@ -281,15 +298,32 @@ sealed class SelectionPanel : IDisposable
                 return Done();
             case WM_LBUTTONDOWN:
                 SetCapture(Handle);
-                View.MouseDown(PointOf(l), control, ((long)w & MK_SHIFT) != 0);
+                View.MouseDown(PointOf(l), control, shift);
                 return Done();
             case WM_LBUTTONUP:
                 View.MouseUp(PointOf(l), control);
                 if (GetCapture() == Handle) ReleaseCapture();
                 return Done();
             case WM_RBUTTONDOWN:
-                View.RightMouseDown();
+                rightDown = true;
+                SetCapture(Handle);
                 return Done();
+            case WM_RBUTTONUP:
+                // Not as it goes down: the app below would get the rest of the click, and open its menu.
+                if (!rightDown) return Done();
+                rightDown = false;
+                View.RightClicked();
+                return Done();
+            case WM_CAPTURECHANGED when l != Handle:
+                rightDown = false;
+                View.MouseLost();
+                return Done();
+            case WM_TABLET_QUERYSYSTEMGESTURESTATUS:
+                // A pen or finger held still is drawing, not a right click. Nor is a quick stroke a flick.
+                return 0x1 | 0x10000;
+            case WM_IME_STARTCOMPOSITION:
+                if (View.Caret is Point caret) SuggestAt(Handle, (int)(caret.X * Screen.Scale), (int)(caret.Y * Screen.Scale));
+                return null;
             case WM_MOUSEWHEEL:
                 View.Scroll((short)((w.ToInt64() >> 16) & 0xFFFF));
                 return Done();

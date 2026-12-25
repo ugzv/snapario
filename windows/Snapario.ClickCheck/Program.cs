@@ -91,6 +91,8 @@ sealed partial class Check(string exe, string look)
         Scenario("click", () => ClickTakesWhatIsUnderIt(mark: false));
         Scenario("drag", CtrlDragTakesTheArea);
         Scenario("window", SpaceTakesTheWindow);
+        Scenario("held keys", ClickBeforeTheShortcutIsLetGo);
+        Scenario("right click", RightClickOnlyCancels);
         Scenario("shelf", ShelfShowsThePictures);
         Scenario("menu", MenuClosesOnAClickElsewhere);
         Scenario("drag out", PictureDragsOut);
@@ -475,7 +477,11 @@ sealed partial class Check(string exe, string look)
         Shot("mark-preview");
         Mouse.Click();
         Pause(0.5);
-        Keyboard.Type("Too dark");
+        Keyboard.Type("Too bright");
+        Pause(0.3);
+        Keyboard.TypeSimultaneously(CONTROL, KEY_Z);
+        Pause(0.3);
+        Keyboard.Type("Too dark 🎉");
         Pause(0.5);
         Shot("mark-note");
         if (!ClickBar("Box")) return;
@@ -502,7 +508,7 @@ sealed partial class Check(string exe, string look)
         var marks = MarksOf(item!.Id);
         Say("Marks: " + string.Join(" ", marks.Select(m => m.ToJsonString())));
         Expect(marks.Length == 4, $"every tool left its mark, and Undo took back the last: {marks.Length}");
-        Expect(marks.Length > 0 && marks[0]["note"]?.ToString() == "Too dark", "the note stayed with its arrow");
+        Expect(marks.Length > 0 && marks[0]["note"]?.ToString() == "Too dark 🎉", "the note stayed with its arrow, and Ctrl+Z took back what was typed first");
         Expect(Wait(card.ClipboardHasPicture, 3), "the marked picture is on the clipboard");
     }
 
@@ -537,6 +543,44 @@ sealed partial class Check(string exe, string look)
         var outer = card.Outer;
         Expect(item!.Window is not null && Math.Abs((item.Width ?? 0) - outer.Width) <= 4 && Math.Abs((item.Height ?? 0) - outer.Height) <= 4,
             $"the whole window: {item.Width}×{item.Height} for a {outer.Width}×{outer.Height} window");
+    }
+
+    /// <summary>Ctrl and Shift also mean something in the picker, but not while still down from the shortcut.</summary>
+    void ClickBeforeTheShortcutIsLetGo()
+    {
+        var before = Ids();
+        card.Front();
+        Mouse.MoveTo(card.At(400, 250));
+        Pause(0.3);
+        Keyboard.Press(CONTROL);
+        Keyboard.Press(SHIFT);
+        try
+        {
+            Keyboard.Type(KEY_3);
+            if (!Expect(Wait(Overlay, 5) != IntPtr.Zero, "the selection opens with the keys still down")) return;
+            Pause(0.6);
+            Mouse.Click();
+        }
+        finally
+        {
+            Keyboard.Release(SHIFT);
+            Keyboard.Release(CONTROL);
+        }
+        if (!Expect(WaitForNew(before) is not null, "and a click takes the picture at once")) Keyboard.Type(ESCAPE);
+    }
+
+    void RightClickOnlyCancels()
+    {
+        var before = Ids();
+        if (!OpenSelection()) return;
+        var clicks = card.RightClicks;
+        Mouse.MoveTo(card.At(400, 250));
+        Mouse.Down(MouseButton.Right);
+        Pause(0.12);
+        Mouse.Up(MouseButton.Right);
+        Expect(Wait(() => Overlay() == IntPtr.Zero, 3), "a right-click cancels");
+        Pause(0.5);
+        Expect(card.RightClicks == clicks && Ids().Count == before.Count, "and the window below hears nothing of it");
     }
 
     void BusyWindowStillCaptures()
