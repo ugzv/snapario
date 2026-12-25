@@ -14,7 +14,7 @@ namespace Snapario.Shelf;
 
 /// <summary>What the shelf's own buttons can start.</summary>
 /// <param name="More">Opens the tray icon's menu.</param>
-sealed record ShelfActions(Action Capture, Action Record, Action More);
+sealed record ShelfActions(Action Capture, Action Record, Action<FrameworkElement> More);
 
 /// <summary>
 /// What the floating shelf shows: the strip of buttons along the top, the projects, the sets of
@@ -385,7 +385,8 @@ sealed class ShelfView
         AutomationProperties.SetAutomationId(capture, "shelfCapture");
         record = RoundButton("Record Video", ShelfGlyphs.Video, actions.Record);
         AutomationProperties.SetAutomationId(record, "shelfVideo");
-        var more = RoundButton("More", ShelfGlyphs.More, actions.More);
+        Button more = null!;
+        more = RoundButton("More", ShelfGlyphs.More, () => actions.More(more));
         var grabber = new Border
         {
             Width = 32, Height = 4, CornerRadius = new CornerRadius(2), Background = Ui.Contrasted ? Contrast.Text : Ui.Ink(Ui.Dark ? 0.24 : 0.17), IsHitTestVisible = false,

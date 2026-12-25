@@ -56,7 +56,7 @@ static class Form
 
     public static RowView Switch(string title, string? help, bool on, Action<bool> changed)
     {
-        var toggle = new ToggleSwitch { IsOn = on, OnContent = "", OffContent = "", MinWidth = 0, Margin = new Thickness(0, 0, -6, 0) };
+        var toggle = new ToggleSwitch { IsOn = on, OnContent = "", OffContent = "", MinWidth = 0, Margin = Chrome.NoLabelGap };
         AutomationProperties.SetName(toggle, title);
         var row = new RowView(title, help, toggle) { Toggle = toggle };
         toggle.Toggled += (_, _) =>

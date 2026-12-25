@@ -25,6 +25,16 @@ static class Brand
     public static Color OrangeColor(double opacity) => Color.FromArgb((byte)(opacity * 255), 255, 84, 36);
     public static SolidColorBrush OrangeBrush(double opacity = 1) => new(OrangeColor(opacity));
 
+    /// <summary>Marks what is on in orange, as on the Mac, where Windows would use its own accent. A contrast theme keeps its colours.</summary>
+    public static void Accent(ResourceDictionary app)
+    {
+        foreach (var shade in new[] { "", "Light1", "Light2", "Light3", "Dark1", "Dark2", "Dark3" })
+            app["SystemAccentColor" + shade] = Orange;
+        if (Contrast.On) return;
+        foreach (var state in new[] { "", "PointerOver", "Pressed" })
+            app["ToggleSwitchKnobFillOn" + state] = new SolidColorBrush(Colors.White);
+    }
+
     public static Image AppIcon(double size)
     {
         var image = new Image { Width = size, Height = size, Stretch = Stretch.Uniform };
@@ -95,6 +105,7 @@ static class Chrome
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Snapario.ico");
         if (File.Exists(icon)) window.AppWindow.SetIcon(icon);
         if (window.Content is not FrameworkElement root) return;
+        if (!window.AppWindow.IsVisible) window.HideUntilDrawn();
         root.KeyDown += (_, e) =>
         {
             if (e.Key != VirtualKey.W || !CtrlHeld) return;
@@ -121,6 +132,9 @@ static class Chrome
         root.Loaded += (_, _) => Paint();
         root.ActualThemeChanged += (_, _) => Paint();
     }
+
+    /// <summary>A switch keeps this much room for a label after it. Without one, this puts the switch at the edge.</summary>
+    public static readonly Thickness NoLabelGap = new(0, 0, -12, 0);
 
     static bool Held(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
 

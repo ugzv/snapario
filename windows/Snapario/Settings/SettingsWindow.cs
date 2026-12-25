@@ -101,7 +101,6 @@ static class SettingsWindow
                 else App.Current.ShowShelf();
             });
         });
-        Tint(content);
         window = Create("Set Up Snapario", SetupView.Width, SetupView.Height, content, resizable: false);
         // The welcome's glow runs up behind the close button, as on the Mac, with no other buttons.
         window.ExtendsContentIntoTitleBar = true;
@@ -158,20 +157,6 @@ static class SettingsWindow
         return window;
     }
 
-    /// <summary>Orange marks what is on, as on the Mac.</summary>
-    static void Tint(FrameworkElement root)
-    {
-        var orange = Brand.OrangeBrush();
-        var white = new SolidColorBrush(Microsoft.UI.Colors.White);
-        foreach (var name in new[] { "ToggleSwitchFillOn", "ToggleSwitchFillOnPointerOver", "ToggleSwitchFillOnPressed" })
-            root.Resources[name] = orange;
-        foreach (var name in new[] { "ToggleSwitchKnobFillOn", "ToggleSwitchKnobFillOnPointerOver", "ToggleSwitchKnobFillOnPressed" })
-            root.Resources[name] = white;
-        root.Resources["NavigationViewSelectionIndicatorForeground"] = orange;
-        root.Resources["NavigationViewItemBackgroundSelected"] = Brand.OrangeBrush(0.11);
-        root.Resources["NavigationViewItemBackgroundSelectedPointerOver"] = Brand.OrangeBrush(0.17);
-    }
-
     static UIElement Navigation()
     {
         var header = Header();
@@ -192,7 +177,8 @@ static class SettingsWindow
         nav.Resources["NavigationViewContentBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
         nav.Resources["NavigationViewContentGridBorderBrush"] = new SolidColorBrush(Windows.UI.Color.FromArgb(56, 255, 255, 255));
         nav.Resources["NavigationViewContentGridCornerRadius"] = new CornerRadius(18, 0, 0, 0);
-        Tint(nav);
+        nav.Resources["NavigationViewItemBackgroundSelected"] = Brand.OrangeBrush(0.11);
+        nav.Resources["NavigationViewItemBackgroundSelectedPointerOver"] = Brand.OrangeBrush(0.17);
         NavigationViewItem? first = null;
         foreach (var tab in Enum.GetValues<Tab>())
         {

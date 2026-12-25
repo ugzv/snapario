@@ -51,6 +51,7 @@ static class AskWindow
         var scale = screen.Scale;
         var size = new Core.Size(330 * scale, (option is null ? 170 : 205) * scale);
         window.Place(new Core.Rect(screen.WorkArea.MidX - size.Width / 2, screen.WorkArea.MidY - size.Height / 2, size.Width, size.Height));
+        window.HideUntilDrawn();
         window.Activate();
         field.Focus(FocusState.Programmatic);
     }

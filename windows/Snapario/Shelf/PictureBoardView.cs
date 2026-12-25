@@ -167,7 +167,7 @@ sealed class PictureBoardView
             {
                 Background = Brand.OrangeBrush(), CornerRadius = new CornerRadius(15), Height = 30,
                 BorderBrush = Ui.White(), BorderThickness = new Thickness(1.5), Shadow = new ThemeShadow(), Translation = new(0, 0, 8),
-                Child = Ui.Glyph(ShelfGlyphs.Arrows, 14, Ui.White()), VerticalAlignment = VerticalAlignment.Center,
+                Child = Ui.Art(ShelfGlyphs.Arrows, 14, Ui.White()), VerticalAlignment = VerticalAlignment.Center,
             });
             holder.Children.Add(before);
             holder.Children.Add(handle);

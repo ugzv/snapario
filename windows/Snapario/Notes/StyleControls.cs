@@ -28,7 +28,7 @@ sealed class StyleControls : StackPanel
     readonly StackPanel size = new() { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Right };
     readonly NumberBox width = Dimension("Width");
     readonly NumberBox height = Dimension("Height");
-    readonly ToggleSwitch strip = new() { OnContent = "", OffContent = "", MinWidth = 0 };
+    readonly ToggleSwitch strip = new() { OnContent = "", OffContent = "", MinWidth = 0, Margin = Chrome.NoLabelGap };
     readonly StackPanel colored = new() { Spacing = 14 };
     readonly Button color = new() { Padding = new Thickness(0), MinHeight = 0, MinWidth = 0 };
     readonly Border swatch = new() { Width = 40, Height = 22, CornerRadius = new CornerRadius(5) };
@@ -50,7 +50,6 @@ sealed class StyleControls : StackPanel
     {
         (this.get, this.set, this.isDefault) = (get, set, isDefault);
         Spacing = 14;
-        NoteViews.Persimmon(this);
 
         foreach (var canvas in Enum.GetValues<CaptureFrame.Canvases>()) shape.Items.Add(Label(canvas));
         shape.SelectionChanged += (_, _) =>

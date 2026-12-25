@@ -562,6 +562,9 @@ static class SettingsPages
             Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent),
             Padding = new Thickness(0),
         };
+        // It is a row of the card, not a card of its own.
+        foreach (var part in new[] { "ExpanderHeaderBackground", "ExpanderHeaderBorderBrush", "ExpanderContentBackground", "ExpanderContentBorderBrush" })
+            expander.Resources[part] = new Microsoft.UI.Xaml.Media.SolidColorBrush(Microsoft.UI.Colors.Transparent);
         var list = new StackPanel { Padding = new Thickness(16, 4, 16, 12), Spacing = 6 };
         string? shown = null;
         void Fill()

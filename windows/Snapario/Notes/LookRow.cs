@@ -78,19 +78,6 @@ static class NoteViews
             HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
         </ControlTemplate>
         """));
-
-    /// <summary>The look of the controls that are on: the persimmon, not Windows' accent.</summary>
-    public static void Persimmon(FrameworkElement on)
-    {
-        var orange = new SolidColorBrush(Brand.Orange);
-        foreach (var key in new[]
-        {
-            "ToggleSwitchFillOn", "ToggleSwitchFillOnPointerOver", "ToggleSwitchFillOnPressed",
-            "ToggleSwitchStrokeOn", "ToggleSwitchStrokeOnPointerOver", "ToggleSwitchStrokeOnPressed",
-            "SliderTrackValueFill", "SliderTrackValueFillPointerOver", "SliderTrackValueFillPressed",
-            "SliderThumbBackground", "SliderThumbBackgroundPointerOver", "SliderThumbBackgroundPressed",
-        }) on.Resources[key] = orange;
-    }
 }
 
 /// <summary>
@@ -487,7 +474,8 @@ sealed class LookRow : Grid
         SetColumn(divider, 1);
         var adjust = new TileLabel("Adjust", "");
         SetColumn(adjust, 2);
-        var presenter = new Style(typeof(FlyoutPresenter));
+        // On top of the usual look, or it loses its round corners.
+        var presenter = new Style(typeof(FlyoutPresenter)) { BasedOn = (Style)Application.Current.Resources["DefaultFlyoutPresenterStyle"] };
         presenter.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(16)));
         presenter.Setters.Add(new Setter(Control.MinWidthProperty, 0.0));
         presenter.Setters.Add(new Setter(FrameworkElement.MaxWidthProperty, 400.0));

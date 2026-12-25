@@ -1,6 +1,7 @@
 using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 using Snapario.Capture;
 using Snapario.Platform;
 using Windows.Graphics;
@@ -74,6 +75,26 @@ static class Floating
 
     /// <summary>The window's scale: how many pixels one of its points takes on its display.</summary>
     public static double Scale(this Window window) => GetDpiForWindow(window.Handle()) / 96.0;
+
+    /// <summary>
+    /// A new window is a black box under a white title bar until its first frame, which on a slow
+    /// PC takes a while. This keeps it out of sight until then. Call it before the window is shown.
+    /// </summary>
+    public static void HideUntilDrawn(this Window window)
+    {
+        void Hide(int hidden) => DwmSetWindowAttribute(window.Handle(), DWMWA_CLOAK, ref hidden, sizeof(int));
+        Hide(1);
+        var frames = 0;
+        void Drawn(object? sender, object args)
+        {
+            // It is asked for before the frame is drawn, so the third time round the first is out.
+            if (window.Content is not FrameworkElement { IsLoaded: true } || ++frames < 3) return;
+            CompositionTarget.Rendering -= Drawn;
+            Hide(0);
+        }
+        CompositionTarget.Rendering += Drawn;
+        window.Closed += (_, _) => CompositionTarget.Rendering -= Drawn;
+    }
 
     /// <summary>Shows it without taking the keyboard from the app in front.</summary>
     public static void ShowQuietly(this Window window) => window.AppWindow.Show(activateWindow: false);

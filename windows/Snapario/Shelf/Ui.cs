@@ -18,7 +18,7 @@ static class ShelfGlyphs
     public const string Close = "", Camera = "", Video = "", More = "", Play = "";
     public const string Check = "", Edit = "", Copy = "", Folder = "", Refresh = "";
     public const string Pin = "", Unpin = "", Eye = "", EyeHidden = "", Person = "";
-    public const string Download = "", Sparkle = "\uE735", Pictures = "", Stack = "", Compare = "";
+    public const string Download = "", Sparkle = "\uE735", Pictures = "", Stack = "\uE81E", Compare = "\uE90C";
     public const string Combine = "", Terminal = "", Open = "", Swap = "", Arrows = "";
     public const string File = "", Photo = "", Library = "", Clear = "\uE894", Palette = "\uE790", Select = "\uE762";
 
@@ -27,6 +27,7 @@ static class ShelfGlyphs
     public static string? Drawing(string glyph) => glyph switch
     {
         Close => "M4 4 L12 12 M12 4 L4 12",
+        Arrows => "M2 8 H14 M5 5 L2 8 L5 11 M11 5 L14 8 L11 11",
         Clear => "M1.5 3.5 H14.5 M1.5 8 H6 M1.5 12.5 H5 M9 8 L14 13 M14 8 L9 13",
         Camera => "M3.3 4.5 H4.6 L5.55 3.1 Q5.85 2.6 6.5 2.6 H9.5 Q10.15 2.6 10.45 3.1 L11.4 4.5 H12.7 Q14.6 4.5 14.6 6.4 V11.5 Q14.6 13.4 12.7 13.4 H3.3 Q1.4 13.4 1.4 11.5 V6.4 Q1.4 4.5 3.3 4.5 Z M10.45 8.9 A2.45 2.45 0 1 1 5.55 8.9 A2.45 2.45 0 1 1 10.45 8.9 Z M12.45 6.6 H12.5",
         Video => "M3.4 3.75 H8.4 Q10.4 3.75 10.4 5.75 V10.25 Q10.4 12.25 8.4 12.25 H3.4 Q1.4 12.25 1.4 10.25 V5.75 Q1.4 3.75 3.4 3.75 Z M10.4 6.75 L13.75 4.4 Q14.6 3.85 14.6 4.9 V11.1 Q14.6 12.15 13.75 11.6 L10.4 9.25",

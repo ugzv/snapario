@@ -461,7 +461,8 @@ sealed class AreaCapture
                     // The place with its corners still on it, to be followed from.
                     if (pick is AreaPick) ground = taken.Of(screen)?.Portion(pick.Place(screen), screen.Bounds)?.Image;
                 }
-                if (picture is null && pick is AreaPick) picture = await Live(pick, screen);
+                // Windows can be too slow to freeze the screen in time. By now it may not be.
+                picture ??= await Live(pick, screen);
             }
             catch (Exception e) when (e is InvalidOperationException or OutOfMemoryException)
             {

@@ -52,6 +52,7 @@ public partial class App : Application, IXamlMetadataProvider
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         Resources.MergedDictionaries.Add(new XamlControlsResources());
+        Brand.Accent(Resources);
         CaptureStrip.Lockup = Brand.Lockup;
         Reading.Reader = new WindowsTextReader();
         PrivateDetails.Faces = WindowsFaceFinder.IfAvailable();
@@ -71,7 +72,7 @@ public partial class App : Application, IXamlMetadataProvider
                 Panel.Hide();
                 Capture.ToggleRecording();
             },
-            More: MenuFromShelf);
+            More: button => Panel.OpenMenu(AppMenu.Of(this), button));
         Panel = new ShelfPanel(Store, actions);
         // The parts that reach into each other, joined here so none needs to know the others.
         ItemMenu.OpenLooks = SetLooks.Open;
@@ -247,7 +248,7 @@ public partial class App : Application, IXamlMetadataProvider
     }
 
     /// <summary>Clears from the menu. The shelf comes up to say what went, and to undo it.</summary>
-    void Clear(Action those)
+    internal void Clear(Action those)
     {
         those();
         if (Panel.IsShown) return;
@@ -263,14 +264,6 @@ public partial class App : Application, IXamlMetadataProvider
     }
 
     public void ShowSettings() => Settings.SettingsWindow.Show();
-
-    /// <summary>The tray's menu, opened from the shelf, which stays while it is open.</summary>
-    void MenuFromShelf()
-    {
-        Timeout.Hold();
-        ShowMenu();
-        Timeout.HideAfter(ShelfTimeout.AskedFor);
-    }
 
     /// <summary>Captures the place an earlier capture showed once more.</summary>
     void CaptureAgain(ShelfItem item)
@@ -312,57 +305,6 @@ public partial class App : Application, IXamlMetadataProvider
             var opening = Opening;
             return Store.Sets.Any(set => !set.IsUsed && Grouper.IsCurrent(set, now) && set.Items.Any(i => opening.Shows(i.Source)));
         }
-    }
-
-    /// <summary>
-    /// The menu, in groups that say what each thing makes or acts on. It is built anew for each
-    /// opening, so it shows what can be done now.
-    /// </summary>
-    public void ShowMenu()
-    {
-        var keys = HotKeys.Shared;
-        var used = Store.Items.Where(i => i.UsedAt is not null && i.Pinned != true).ToList();
-        var menu = new NativeMenu()
-            .Section("Screenshot")
-            .Add("Area or Window", () => Capture.Begin(), keys.ShortcutFor(ShortcutAction.Capture))
-            .Add("Whole Screen", Capture.CaptureScreen, keys.ShortcutFor(ShortcutAction.CaptureScreen))
-            .Add("Long Page", Capture.BeginLong, keys.ShortcutFor(ShortcutAction.CaptureLong))
-            .Add("Take and Mark", () => Capture.Begin(forMarking: true), keys.ShortcutFor(ShortcutAction.CaptureToMark))
-            .Add("Same Area Again", Capture.RepeatLast, keys.ShortcutFor(ShortcutAction.CaptureAgain), Capture.CanRepeat)
-            .Section("Video");
-        switch (Capture.Phase)
-        {
-            case null:
-                menu.Add("Area or Window", () => Capture.ToggleRecording(), keys.ShortcutFor(ShortcutAction.Record))
-                    .Add("Whole Screen", () => Capture.ToggleRecording(wholeScreen: true), keys.ShortcutFor(ShortcutAction.RecordScreen));
-                break;
-            case RecordingPhase.Ready:
-                menu.Add("Start Recording", () => Capture.ToggleRecording(), keys.ShortcutFor(ShortcutAction.Record))
-                    .Add("Cancel", Capture.CancelRecording);
-                break;
-            case RecordingPhase.Recording:
-                menu.Add("Stop & Save", () => Capture.ToggleRecording(), keys.ShortcutFor(ShortcutAction.Record))
-                    .Add("Discard Recording", Capture.CancelRecording);
-                break;
-            case RecordingPhase.Saving:
-                menu.Add("Saving…", () => { }, enabled: false);
-                break;
-        }
-        menu.Section("Shelf")
-            .Add(Panel.IsShown ? "Hide Shelf" : "Show Shelf", ToggleShelf, keys.ShortcutFor(ShortcutAction.ToggleShelf))
-            .Add("Edit Latest", AnnotateLatest, keys.ShortcutFor(ShortcutAction.AddNotes), Store.Items.Any(i => i.Kind == ShelfItem.Kinds.Image))
-            .Add("Copy Latest", CopyLatestSet, keys.ShortcutFor(ShortcutAction.CopyLatest), Store.Items.Count > 0)
-            .Add("Clear Used", () => Clear(Store.ClearUsed), enabled: used.Count > 0)
-            .Add(Store.Items.Any(i => i.Pinned == true) ? "Clear Shelf, Pinned Too" : "Clear Shelf", () => Clear(Store.ClearAll),
-                enabled: Store.Items.Count > 0)
-            .Line()
-            .Add("Settings…", ShowSettings)
-            .Add("What’s New", Updater.OpenNotes);
-        if (Updater.Ready is not null) menu.Add("Restart to Update", () => Quit(restart: true));
-        else if (Updater.IsChecking) menu.Add("Checking for Updates…", () => { }, enabled: false);
-        else if (Updater.IsOn) menu.Add("Check for Updates…", Settings.SettingsWindow.CheckForUpdates);
-        menu.Add("Quit Snapario", () => Quit());
-        menu.Show();
     }
 
     /// <summary>Quits, with an update that is waiting. <paramref name="restart"/> opens Snapario again after it.</summary>

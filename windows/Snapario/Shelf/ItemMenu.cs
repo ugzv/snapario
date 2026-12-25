@@ -27,9 +27,9 @@ static class ItemMenu
     public static string Title(PrivacyLevel level) => level == PrivacyLevel.People ? "Other People’s Names" : "Private Details";
 
     /// <param name="detail">A second line under the title.</param>
-    static MenuFlyoutItem Action(string title, string glyph, Action run, string? detail = null, string? shortcut = null)
+    internal static MenuFlyoutItem Action(string title, string glyph, Action run, string? detail = null, string? shortcut = null, bool enabled = true)
     {
-        var entry = new MenuFlyoutItem { Text = detail is null ? title : $"{title}\n{detail}" };
+        var entry = new MenuFlyoutItem { Text = detail is null ? title : $"{title}\n{detail}", IsEnabled = enabled };
         if (glyph.Length != 0) entry.Icon = new FontIcon { Glyph = glyph, FontFamily = Ui.Icons };
         if (shortcut is not null) entry.KeyboardAcceleratorTextOverride = shortcut;
         entry.Click += (_, _) => run();

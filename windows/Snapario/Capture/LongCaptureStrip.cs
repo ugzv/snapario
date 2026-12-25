@@ -98,23 +98,7 @@ sealed class LongCaptureStrip : Window
         root.Children.Add(body);
         Content = root;
         body.SizeChanged += (_, _) => Fit();
-        HideUntilDrawn();
-    }
-
-    /// <summary>A new window is a black box until its first frame, which on a slow PC takes a while.</summary>
-    void HideUntilDrawn()
-    {
-        void Hide(int hidden) => DwmSetWindowAttribute(this.Handle(), DWMWA_CLOAK, ref hidden, sizeof(int));
-        Hide(1);
-        var frames = 0;
-        void Drawn(object? sender, object args)
-        {
-            // It is asked for before the frame is drawn, so the third time round the first is out.
-            if (!body.IsLoaded || ++frames < 3) return;
-            CompositionTarget.Rendering -= Drawn;
-            Hide(0);
-        }
-        CompositionTarget.Rendering += Drawn;
+        this.HideUntilDrawn();
     }
 
     void Attach(Core.Rect area, LongCapture capture)

@@ -151,10 +151,12 @@ What is there to build on:
 | Pointer events in any window | When the shelf draws anew, WinUI repeats the last place it knew there, even in another window that is being dragged in. Trust such a place only with `ShelfPanel.HasPointer` in the shelf, and with `IsInContact` during a drag elsewhere. |
 | Displays and their scales | `Platform/Screen.cs` |
 | Pictures of the screen and of windows; the window list | `Capture/ScreenShooter.cs`, `Capture/WindowProbe.cs` |
+| An ordinary window | Set its content, then `Chrome.ApplyTheme(window)`, then show it: icon, Ctrl+W, theme, and no black box before the first frame |
 | Buttons and the brand colour | `Support/Chrome.cs` (`Quiet`, `Primary`, `Pill`, `Subtle`), `Brand.Orange` |
+| What is on: switches, sliders, tabs, links | Nothing to do. `Brand.Accent` makes orange the accent of every WinUI control. A style of your own needs `BasedOn` the default one, or it loses its round corners |
 | Settings | `Setting` in `Support/Settings.cs`, same names as the Mac |
 | Shortcuts and their labels | `HotKeys.Shared`, `ShortcutAction.Title()` |
-| A menu at the pointer | `MenuFlyout`, or `Support/NativeMenu.cs` |
+| A menu at the pointer | `MenuFlyout`. The tray has no window to open one from, so `App/AppMenu.cs` lends it an unseen one |
 | Win32 calls | `Platform/Native.cs`; add what is missing in your own file |
 
 Rules:

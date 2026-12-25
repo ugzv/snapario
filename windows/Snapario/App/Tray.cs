@@ -53,8 +53,7 @@ sealed class Tray : IDisposable
             Icon = icons[Looks.Plain],
             NoLeftClickDelay = true,
             LeftClickCommand = new Command(Clicked),
-            // Once the icon is done with the click: the menu holds up whoever opens it.
-            RightClickCommand = new Command(() => app.Queue.TryEnqueue(app.ShowMenu)),
+            RightClickCommand = new Command(() => AppMenu.ShowAtPointer(app)),
         };
         try { icon.ForceCreate(); }
         catch (InvalidOperationException) when (!icon.IsCreated)
