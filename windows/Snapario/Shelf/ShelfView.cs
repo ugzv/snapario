@@ -36,7 +36,6 @@ sealed class ShelfView
 
     readonly Grid root = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
     readonly StackPanel column = new();
-    readonly Border reflection;
     readonly Dictionary<Guid, SetRow> rows = [];
     readonly StackPanel rowList = new() { Spacing = 6, Margin = new Thickness(ShelfLayout.Inset, 0, ShelfLayout.Inset, 0) };
     readonly ScrollViewer scroller = new();
@@ -60,7 +59,6 @@ sealed class ShelfView
         this.panel = panel;
         this.onClose = onClose;
         Ui.Dark = IsDark();
-        reflection = Glass.Reflection(root, () => panel.HasPointer);
         HotKeys.Shared.Changed += Invalidate;
         // The picture marked as copied may no longer be the one on the clipboard.
         Platform.MessageWindow.Shared.ClipboardChanged += Invalidate;
@@ -183,16 +181,11 @@ sealed class ShelfView
         root.Children.Clear();
         column.Children.Clear();
         root.Width = layout.Width;
-        column.Background = Glass.Surface();
+        column.Background = Ui.Contrasted ? Contrast.Window : Ui.Black(0.001);
         column.Children.Add(Header());
         foreach (var slot in new[] { taskSlot, newsSlot, projectSlot, bodySlot, selectionSlot, toastSlot, footerSlot }) column.Children.Add(slot);
         root.Children.Add(column);
-        root.Children.Add(new Border
-        {
-            CornerRadius = new CornerRadius(Glass.Corner),
-            BorderThickness = new Thickness(1), BorderBrush = Glass.Rim(), IsHitTestVisible = false,
-        });
-        root.Children.Add(reflection);
+        root.Children.Add(Fluent.Outline(Ui.Dark));
     }
 
     /// <summary>Asks for a draw soon: several changes in one go cost one.</summary>
@@ -346,29 +339,18 @@ sealed class ShelfView
 
     // MARK: The pieces
 
-    /// <summary>A round button on the shelf itself.</summary>
-    static Button RoundButton(string title, string glyph, Action click)
+    /// <summary>A button on the shelf itself: only its icon, until the pointer is on it.</summary>
+    static Button BarButton(string title, Glyph glyph, Action click)
     {
-        var icon = Ui.Art(glyph, 16);
-        // Two fills, as one gradient cannot fade into another.
-        Border Fill(bool hovering) => new() { CornerRadius = new CornerRadius(13), Background = Glass.Button(hovering), OpacityTransition = Ui.HoverFade };
-        Border rest = Fill(false), lit = Fill(true);
-        icon.OpacityTransition = Ui.HoverFade;
-        var face = new Grid
-        {
-            Width = 26, Height = 26,
-            Children = { rest, lit, icon, new Border { CornerRadius = new CornerRadius(13), BorderBrush = Glass.Rim(), BorderThickness = new Thickness(1) } },
-        };
+        var icon = Ui.Icon(glyph);
+        var face = new Border { Width = 28, Height = 28, CornerRadius = new CornerRadius(Fluent.ControlCorner), Child = icon, BackgroundTransition = Notes.NoteViews.HoverFade };
         void Paint(bool hovering)
         {
-            rest.Opacity = hovering ? 0 : 1;
-            lit.Opacity = hovering ? 1 : 0;
-            icon.Opacity = hovering ? 1 : Ui.Dark ? 0.88 : 0.74;
+            face.Background = Fluent.Bare(Ui.Dark, hovering);
+            icon.Opacity = hovering ? 1 : 0.8;
         }
         Paint(false);
         var button = Ui.Plain(face, click, Paint);
-        // The edge of the circle still accepts a click.
-        button.Width = button.Height = 28;
         ToolTipService.SetToolTip(button, title);
         AutomationProperties.SetName(button, title);
         return button;
@@ -379,14 +361,14 @@ sealed class ShelfView
     {
         var bar = new Grid { Height = 44, Padding = new Thickness(ShelfLayout.Inset, 0, ShelfLayout.Inset, 0), Background = Ui.Black(0.001), ColumnSpacing = 4 };
         for (var i = 0; i < 5; i++) bar.ColumnDefinitions.Add(new ColumnDefinition { Width = i == 1 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
-        var close = RoundButton("Hide Shelf", ShelfGlyphs.Close, onClose);
+        var close = BarButton("Hide Shelf", Glyph.Close, onClose);
         AutomationProperties.SetAutomationId(close, "hide");
-        capture = RoundButton("Screenshot", ShelfGlyphs.Camera, actions.Capture);
+        capture = BarButton("Screenshot", Glyph.Camera, actions.Capture);
         AutomationProperties.SetAutomationId(capture, "shelfCapture");
-        record = RoundButton("Record Video", ShelfGlyphs.Video, actions.Record);
+        record = BarButton("Record Video", Glyph.Video, actions.Record);
         AutomationProperties.SetAutomationId(record, "shelfVideo");
         Button more = null!;
-        more = RoundButton("More", ShelfGlyphs.More, () => actions.More(more));
+        more = BarButton("More", Glyph.More, () => actions.More(more));
         var grabber = new Border
         {
             Width = 32, Height = 4, CornerRadius = new CornerRadius(2), Background = Ui.Contrasted ? Contrast.Text : Ui.Ink(Ui.Dark ? 0.24 : 0.17), IsHitTestVisible = false,
@@ -437,7 +419,7 @@ sealed class ShelfView
 
     Grid TaskBar(List<ShelfItem> related)
     {
-        var review = Chrome.Pill(Ui.Labelled(ShelfGlyphs.Stack, $"Select {related.Count} that go together"), () =>
+        var review = Chrome.Pill(Ui.Labelled(Glyph.Stack, $"Select {related.Count} that go together"), () =>
         {
             // Inspect the exact images before grouping or dragging them.
             store.Selected = related.Select(i => i.Id).ToList();
@@ -451,7 +433,7 @@ sealed class ShelfView
     /// <summary>An update goes in where nobody sees it, so the shelf says so once, until it is answered.</summary>
     Grid NewsBar(string version)
     {
-        var open = Chrome.Pill(Ui.Labelled(ShelfGlyphs.Sparkle, layout.Small ? "What’s new" : $"What’s new in {version}"), () =>
+        var open = Chrome.Pill(Ui.Labelled(Glyph.Sparkle, layout.Small ? "What’s new" : $"What’s new in {version}"), () =>
         {
             Updater.OpenNotes();
             Invalidate();
@@ -472,7 +454,7 @@ sealed class ShelfView
             UsageCount.Answered();
             Invalidate();
         }
-        var open = Chrome.Pill(Ui.Labelled(ShelfGlyphs.Person, layout.Small ? "Users counted" : "Snapario now counts its users"), () =>
+        var open = Chrome.Pill(Ui.Labelled(Glyph.Person, layout.Small ? "Users counted" : "Snapario now counts its users"), () =>
         {
             Answer();
             Settings.SettingsWindow.ShowPrivacy();
@@ -488,7 +470,7 @@ sealed class ShelfView
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        var dismiss = RoundButton("Dismiss", ShelfGlyphs.Close, turnDown);
+        var dismiss = BarButton("Dismiss", Glyph.Close, turnDown);
         Grid.SetColumn(dismiss, 2);
         bar.Children.Add(button);
         bar.Children.Add(dismiss);
@@ -519,7 +501,7 @@ sealed class ShelfView
     Grid ClearBar()
     {
         var bar = new Grid { Height = Chrome.PillHeight + 2 * ShelfLayout.Inset, Padding = new Thickness(ShelfLayout.Inset, 0, ShelfLayout.Inset, 0), Background = Ui.Black(0.001) };
-        var button = Chrome.Pill(Ui.Labelled(ShelfGlyphs.Clear, "Clear Used"), store.ClearUsed);
+        var button = Chrome.Pill(Ui.Labelled(Glyph.Tidy, "Clear Used"), store.ClearUsed);
         AutomationProperties.SetName(button, "Clear Used");
         button.HorizontalAlignment = HorizontalAlignment.Right;
         button.VerticalAlignment = VerticalAlignment.Center;
@@ -555,7 +537,7 @@ sealed class ShelfView
             VerticalScrollMode = ScrollMode.Disabled,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
         };
-        var deselect = RoundButton("Deselect All", ShelfGlyphs.Close, () => store.Selected = []);
+        var deselect = BarButton("Deselect All", Glyph.Close, () => store.Selected = []);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         if (PictureBoard.Available(picked))
             buttons.Children.Add(Chrome.Pill("Combine", () => PictureBoardView.Open(picked, store, compare: false)));
@@ -610,7 +592,8 @@ sealed class SelectionThumbnail : Grid
     async Task Load(ShelfItem item)
     {
         var made = await ThumbnailCache.Shared.Preview(ThumbnailCache.Request(item, 96));
-        if (made.IsIcon) return;
-        Children.Insert(0, new Image { Source = made.Image, Stretch = Stretch.UniformToFill, Width = 28, Height = 28 });
+        // A file has no picture of its own, so its icon says what it is.
+        double side = made.IsIcon ? 20 : 28;
+        Children.Insert(0, new Image { Source = made.Image, Stretch = made.IsIcon ? Stretch.Uniform : Stretch.UniformToFill, Width = side, Height = side });
     }
 }

@@ -25,16 +25,13 @@ sealed class ShortcutRow
 
     public UIElement Root => row.Root;
 
-    public ShortcutRow(ShortcutAction action, string? title = null, string? glyph = null)
+    public ShortcutRow(ShortcutAction action, string? title = null)
     {
         this.action = action;
         field = new Microsoft.UI.Xaml.Controls.Button
         {
             MinWidth = 136,
             Padding = new Thickness(10, 4, 10, 5),
-            CornerRadius = new CornerRadius(9),
-            FontSize = 13,
-            FontWeight = FontWeights.SemiBold,
         };
         field.Click += (_, _) => Toggle();
         field.LostFocus += (_, _) =>
@@ -46,8 +43,8 @@ sealed class ShortcutRow
         AutomationProperties.SetHelpText(field, "Click, then type the new keys");
         ToolTipService.SetToolTip(field, "Click to change");
         // The orange ring marks the one that is waiting for keys.
-        outline = new Border { Child = field, BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(11) };
-        row = new RowView(title ?? action.Title(), null, outline, glyph);
+        outline = new Border { Child = field, BorderThickness = new Thickness(2), Margin = new Thickness(-2), CornerRadius = new CornerRadius(Fluent.ControlCorner + 2) };
+        row = new RowView(title ?? action.Title(), null, outline);
         Refresh();
         Form.WhileShown(row.Root, () =>
         {

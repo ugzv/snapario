@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Markup;
+using Snapario.Core;
 
 namespace Snapario.Settings;
 
@@ -21,7 +22,7 @@ static class Form
         (T)XamlReader.Load($"<{element} {Ns} {attributes}/>");
 
     /// <summary>Help text and values: the theme's quieter text colour.</summary>
-    public static TextBlock Secondary(string text, double size = 13)
+    public static TextBlock Secondary(string text, double size = 12)
     {
         var block = Load<TextBlock>("TextBlock", "Foreground=\"{ThemeResource TextFillColorSecondaryBrush}\" TextWrapping=\"Wrap\"");
         block.Text = text;
@@ -32,11 +33,11 @@ static class Form
     /// <summary>The rounded panel a section's rows sit in.</summary>
     public static Border Card()
     {
-        var card = new Border { CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(1) };
+        var card = new Border { CornerRadius = new CornerRadius(Fluent.Corner), BorderThickness = new Thickness(1) };
         void Paint()
         {
-            card.Background = Chrome.Frost(card);
-            card.BorderBrush = Chrome.Rim(card);
+            card.Background = Fluent.Card(card.ActualTheme == ElementTheme.Dark);
+            card.BorderBrush = Fluent.Edge(card.ActualTheme == ElementTheme.Dark);
         }
         Paint();
         card.ActualThemeChanged += (_, _) => Paint();
@@ -140,8 +141,8 @@ sealed class RowView
     public bool Quiet { get; private set; }
     readonly TextBlock help;
 
-    /// <param name="glyph">A Segoe Fluent icon to the left, in the brand colour unless <paramref name="plain"/>.</param>
-    public RowView(string title, string? text, FrameworkElement? trailing = null, string? glyph = null, bool plain = false)
+    /// <param name="glyph">An icon to the left.</param>
+    public RowView(string title, string? text, FrameworkElement? trailing = null, Glyph? glyph = null)
     {
         Root = new Grid { Padding = new Thickness(16, 8, 16, 8), MinHeight = 48, ColumnSpacing = 12 };
         Root.ColumnDefinitions.Add(new ColumnDefinition());
@@ -150,28 +151,17 @@ sealed class RowView
         var left = new Grid { VerticalAlignment = VerticalAlignment.Center };
         left.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         left.ColumnDefinitions.Add(new ColumnDefinition());
-        if (glyph is not null)
+        if (glyph is { } drawn)
         {
-            left.ColumnSpacing = 8;
-            var icon = new FontIcon { Glyph = glyph, FontSize = 17 };
-            AutomationProperties.SetAccessibilityView(icon, AccessibilityView.Raw);
-            var badge = new Border { Width = 30, Height = 30, Child = icon, CornerRadius = new CornerRadius(10) };
-            if (!plain)
-            {
-                badge.Background = Brand.OrangeBrush(0.11);
-                void Tint() => icon.Foreground = new Microsoft.UI.Xaml.Media.SolidColorBrush(
-                    icon.ActualTheme == ElementTheme.Dark ? Windows.UI.Color.FromArgb(255, 255, 151, 105) : Windows.UI.Color.FromArgb(255, 199, 61, 20));
-                Tint();
-                icon.ActualThemeChanged += (_, _) => Tint();
-            }
-            left.Children.Add(badge);
+            left.ColumnSpacing = 14;
+            left.Children.Add(Shelf.Ui.Icon(drawn, 20));
         }
         else
         {
             left.ColumnDefinitions[0].Width = new GridLength(0);
         }
         var stack = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
-        stack.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.Medium, TextWrapping = TextWrapping.Wrap });
+        stack.Children.Add(new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap });
         help = Form.Secondary("");
         stack.Children.Add(help);
         Grid.SetColumn(stack, 1);
@@ -236,7 +226,7 @@ sealed class Section
     {
         if (header is not null)
         {
-            var heading = new TextBlock { Text = header, FontSize = 15, FontWeight = FontWeights.SemiBold, Margin = new Thickness(4, 0, 0, 0), TextWrapping = TextWrapping.Wrap };
+            var heading = new TextBlock { Text = header, FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(4, 0, 0, 0), TextWrapping = TextWrapping.Wrap };
             AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level2);
             root.Children.Add(heading);
         }
@@ -289,8 +279,8 @@ sealed class PageView
         var heading = new TextBlock
         {
             Text = title,
-            FontSize = 24,
-            FontWeight = FontWeights.Bold,
+            FontSize = 28,
+            FontWeight = FontWeights.SemiBold,
             Margin = new Thickness(28, 16, 28, 0),
         };
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);

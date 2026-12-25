@@ -13,9 +13,6 @@ namespace Snapario;
 /// <summary>The menu of the tray icon and of the shelf's own button, drawn as every other menu here.</summary>
 static class AppMenu
 {
-    const string Area = "\uF407", Screen = "\uE7F4", Start = "\uE7C8", Stop = "\uE71A", Bin = "\uE74D";
-    const string Used = "\uE930", Gear = "\uE713", News = "\uE789", Update = "\uE895", Power = "\uE7E8";
-
     /// <summary>
     /// The menu, in groups that say what each thing makes or acts on. It is built anew for each
     /// opening, so it shows what can be done now.
@@ -28,14 +25,14 @@ static class AppMenu
         Action? picked = null;
         menu.Closed += (_, _) => picked?.Invoke();
 
-        MenuFlyoutItem Add(string title, string glyph, Action run, ShortcutAction? keys = null, bool enabled = true, string? detail = null)
+        MenuFlyoutItem Add(string title, Glyph glyph, Action run, ShortcutAction? keys = null, bool enabled = true, string? detail = null)
         {
             var shortcut = keys is { } action ? HotKeys.Shared.ShortcutFor(action)?.Label : null;
             var entry = ItemMenu.Action(title, glyph, () => picked = run, detail, shortcut, enabled);
             menu.Items.Add(entry);
             return entry;
         }
-        void AddRed(string title, string glyph, Action run, ShortcutAction? keys = null)
+        void AddRed(string title, Glyph glyph, Action run, ShortcutAction? keys = null)
         {
             var entry = Add(title, glyph, run, keys);
             if (!Contrast.On) entry.Icon.Foreground = Ui.Dark ? Ui.Rgb(255, 107, 104) : Ui.Rgb(196, 43, 28);
@@ -47,47 +44,47 @@ static class AppMenu
         }
 
         Section("Screenshot");
-        Add("Area or Window", Area, () => capture.Begin(), ShortcutAction.Capture);
-        Add("Whole Screen", Screen, capture.CaptureScreen, ShortcutAction.CaptureScreen);
-        Add("Long Page", ShelfGlyphs.Download, capture.BeginLong, ShortcutAction.CaptureLong);
-        Add("Take and Mark", ShelfGlyphs.Edit, () => capture.Begin(forMarking: true), ShortcutAction.CaptureToMark);
-        Add("Same Area Again", ShelfGlyphs.Refresh, capture.RepeatLast, ShortcutAction.CaptureAgain, capture.CanRepeat);
+        Add("Area or Window", Glyph.Area, () => capture.Begin(), ShortcutAction.Capture);
+        Add("Whole Screen", Glyph.Screen, capture.CaptureScreen, ShortcutAction.CaptureScreen);
+        Add("Long Page", Glyph.Page, capture.BeginLong, ShortcutAction.CaptureLong);
+        Add("Take and Mark", Glyph.Pencil, () => capture.Begin(forMarking: true), ShortcutAction.CaptureToMark);
+        Add("Same Area Again", Glyph.Again, capture.RepeatLast, ShortcutAction.CaptureAgain, capture.CanRepeat);
 
         Section("Video");
         switch (capture.Phase)
         {
             case null:
-                AddRed("Area or Window", Area, () => capture.ToggleRecording(), ShortcutAction.Record);
-                AddRed("Whole Screen", Screen, () => capture.ToggleRecording(wholeScreen: true), ShortcutAction.RecordScreen);
+                AddRed("Area or Window", Glyph.Area, () => capture.ToggleRecording(), ShortcutAction.Record);
+                AddRed("Whole Screen", Glyph.Screen, () => capture.ToggleRecording(wholeScreen: true), ShortcutAction.RecordScreen);
                 break;
             case RecordingPhase.Ready:
-                AddRed("Start Recording", Start, () => capture.ToggleRecording(), ShortcutAction.Record);
-                Add("Cancel", ShelfGlyphs.Close, capture.CancelRecording);
+                AddRed("Start Recording", Glyph.Record, () => capture.ToggleRecording(), ShortcutAction.Record);
+                Add("Cancel", Glyph.Close, capture.CancelRecording);
                 break;
             case RecordingPhase.Recording:
-                AddRed("Stop & Save", Stop, () => capture.ToggleRecording(), ShortcutAction.Record);
-                Add("Discard Recording", Bin, capture.CancelRecording);
+                AddRed("Stop & Save", Glyph.Stop, () => capture.ToggleRecording(), ShortcutAction.Record);
+                Add("Discard Recording", Glyph.Trash, capture.CancelRecording);
                 break;
             case RecordingPhase.Saving:
-                Add("Saving…", ShelfGlyphs.More, () => { }, enabled: false);
+                Add("Saving…", Glyph.More, () => { }, enabled: false);
                 break;
         }
 
         Section("Shelf");
-        Add(app.Panel.IsShown ? "Hide Shelf" : "Show Shelf", ShelfGlyphs.Library, app.ToggleShelf, ShortcutAction.ToggleShelf);
-        Add("Edit Latest", ShelfGlyphs.Edit, app.AnnotateLatest, ShortcutAction.AddNotes, store.Items.Any(i => i.Kind == ShelfItem.Kinds.Image));
-        Add("Copy Latest", ShelfGlyphs.Copy, app.CopyLatestSet, ShortcutAction.CopyLatest, store.Items.Count > 0);
-        Add("Clear Used", Used, () => app.Clear(store.ClearUsed), enabled: store.Items.Any(i => i.UsedAt is not null && i.Pinned != true));
-        Add("Clear Shelf", Bin, () => app.Clear(store.ClearAll), enabled: store.Items.Count > 0,
+        Add(app.Panel.IsShown ? "Hide Shelf" : "Show Shelf", Glyph.Shelf, app.ToggleShelf, ShortcutAction.ToggleShelf);
+        Add("Edit Latest", Glyph.Pencil, app.AnnotateLatest, ShortcutAction.AddNotes, store.Items.Any(i => i.Kind == ShelfItem.Kinds.Image));
+        Add("Copy Latest", Glyph.Copy, app.CopyLatestSet, ShortcutAction.CopyLatest, store.Items.Count > 0);
+        Add("Clear Used", Glyph.Tidy, () => app.Clear(store.ClearUsed), enabled: store.Items.Any(i => i.UsedAt is not null && i.Pinned != true));
+        Add("Clear Shelf", Glyph.Trash, () => app.Clear(store.ClearAll), enabled: store.Items.Count > 0,
             detail: store.Items.Any(i => i.Pinned == true) ? "Pinned ones too" : null);
 
         menu.Items.Add(new MenuFlyoutSeparator());
-        Add("Settings…", Gear, app.ShowSettings);
-        Add("What’s New", News, Updater.OpenNotes);
-        if (Updater.Ready is { } version) Add("Restart to Update", Update, () => app.Quit(restart: true), detail: $"Version {version} is ready");
-        else if (Updater.IsChecking) Add("Checking for Updates…", Update, () => { }, enabled: false);
-        else if (Updater.IsOn) Add("Check for Updates…", Update, Settings.SettingsWindow.CheckForUpdates);
-        Add("Quit Snapario", Power, () => app.Quit());
+        Add("Settings…", Glyph.Settings, app.ShowSettings);
+        Add("What’s New", Glyph.Sparkle, Updater.OpenNotes);
+        if (Updater.Ready is { } version) Add("Restart to Update", Glyph.Again, () => app.Quit(restart: true), detail: $"Version {version} is ready");
+        else if (Updater.IsChecking) Add("Checking for Updates…", Glyph.Again, () => { }, enabled: false);
+        else if (Updater.IsOn) Add("Check for Updates…", Glyph.Again, Settings.SettingsWindow.CheckForUpdates);
+        Add("Quit Snapario", Glyph.Power, () => app.Quit());
         return menu;
     }
 

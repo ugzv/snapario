@@ -47,7 +47,7 @@ sealed class Stage : IDisposable
 sealed class EditorPicture : UserControl
 {
     /// <summary>The room round the picture inside this view, in points.</summary>
-    const double SideRoom = 24, TopRoom = 8;
+    const double SideRoom = 24, TopRoom = 8, BottomRoom = 16;
     const double Corner = 10;
     /// <summary>Half a number's size, which the rest is measured from.</summary>
     const double Radius = MarkViews.Radius;
@@ -134,7 +134,7 @@ sealed class EditorPicture : UserControl
         Content = surface;
         surface.SizeChanged += (_, e) =>
         {
-            zoom.Fit(new Size(Math.Max(e.NewSize.Width - SideRoom * 2, 0), Math.Max(e.NewSize.Height - TopRoom, 0)));
+            zoom.Fit(new Size(Math.Max(e.NewSize.Width - SideRoom * 2, 0), Math.Max(e.NewSize.Height - TopRoom - BottomRoom, 0)));
             Invalidate();
         };
         surface.PointerPressed += Pressed;
@@ -214,7 +214,7 @@ sealed class EditorPicture : UserControl
     /// </summary>
     (Rect Room, Rect Picture, Rect Marks) Frames()
     {
-        var room = new Rect(SideRoom, TopRoom, Math.Max(ActualWidth - SideRoom * 2, 0), Math.Max(ActualHeight - TopRoom, 0));
+        var room = new Rect(SideRoom, TopRoom, Math.Max(ActualWidth - SideRoom * 2, 0), Math.Max(ActualHeight - TopRoom - BottomRoom, 0));
         var fit = zoom.FitSize(room.Size);
         double width = fit.Width * zoom.ShownScale, height = fit.Height * zoom.ShownScale;
         var picture = new Rect(room.MidX + zoom.ShownPan.Width - width / 2, room.MidY + zoom.ShownPan.Height - height / 2, width, height);
@@ -363,7 +363,7 @@ sealed class EditorPicture : UserControl
         if (picture.IsEmpty) return;
         var box = new SKRect((float)picture.MinX, (float)picture.MinY, (float)picture.MaxX, (float)picture.MaxY);
         using var round = new SKRoundRect(box, (float)Corner, (float)Corner);
-        using (var shadow = SKImageFilter.CreateDropShadowOnly(0, 6, 8, 8, new SKColor(0, 0, 0, (byte)(46 * opacity))))
+        using (var shadow = SKImageFilter.CreateDropShadowOnly(0, 3, 5, 5, new SKColor(0, 0, 0, (byte)(46 * opacity))))
         using (var paint = new SKPaint { Color = SKColors.Black, IsAntialias = true, ImageFilter = shadow })
             sk.DrawRoundRect(round, paint);
         sk.Save();

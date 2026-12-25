@@ -30,7 +30,7 @@ sealed class LongCaptureStrip : Window
     readonly StackPanel body = new() { Padding = new Thickness(8), Spacing = 8, Width = Wide, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     readonly Button done, cancel, scroll;
     readonly TextBlock scrollWords = new() { FontSize = 12 };
-    readonly FontIcon doneKey = new() { Glyph = "\uE751", FontSize = 12, Opacity = 0.75 };
+    readonly PathIcon doneKey = Shelf.Ui.Icon(Glyph.Enter);
     readonly Image picture = new() { Width = Across, Stretch = Stretch.Fill };
     readonly Border frame;
     readonly TextBlock message = new() { FontSize = 12, TextWrapping = TextWrapping.WrapWholeWords, TextAlignment = TextAlignment.Center, Foreground = new SolidColorBrush(Microsoft.UI.Colors.White) };
@@ -63,7 +63,7 @@ sealed class LongCaptureStrip : Window
         Title = "Long page";
         this.MakeFloating(takesFocus: false);
         SystemBackdrop = new DesktopAcrylicBackdrop();
-        this.Round(18);
+        this.Round(Fluent.Corner);
 
         done = Chrome.Primary(new StackPanel
         {
@@ -74,7 +74,7 @@ sealed class LongCaptureStrip : Window
         done.MinHeight = 34;
         AutomationProperties.SetAutomationId(done, "longDone");
         AutomationProperties.SetName(done, "Done");
-        cancel = Chrome.Quiet(new FontIcon { Glyph = "\uE711", FontSize = 11 }, () => capture?.Cancel());
+        cancel = Chrome.Quiet(Shelf.Ui.Icon(Glyph.Close), () => capture?.Cancel());
         cancel.MinHeight = 34;
         AutomationProperties.SetAutomationId(cancel, "longCancel");
         buttons.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -96,6 +96,7 @@ sealed class LongCaptureStrip : Window
         body.Children.Add(message);
         var root = new Grid { RequestedTheme = ElementTheme.Dark, Background = new SolidColorBrush(Color.FromArgb(232, 26, 27, 31)) };
         root.Children.Add(body);
+        root.Children.Add(Fluent.Outline(dark: true, Fluent.Corner));
         Content = root;
         body.SizeChanged += (_, _) => Fit();
         this.HideUntilDrawn();

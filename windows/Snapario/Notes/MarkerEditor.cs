@@ -109,7 +109,7 @@ sealed class EditorWindow : Window
         model.OnCropped = GoOn;
         content = new EditorContent(model, () => Close(), preview);
         Content = content;
-        Chrome.ApplyTheme(this, backdrop: true);
+        Chrome.ApplyTheme(this);
     }
 
     void GoOn(ShelfItem copy)
@@ -139,7 +139,8 @@ sealed class EditorWindow : Window
         var aspect = (double)(item.PixelWidth ?? 16) / Math.Max(item.PixelHeight ?? 10, 1);
         const double pictureHeight = 600;
         var width = Math.Min(Math.Max(pictureHeight * aspect, 640), 1180) + 48;
-        var height = pictureHeight + 120;
+        // The tools with the room above them, and the title bar.
+        var height = pictureHeight + 136 + 32;
         var work = screen.WorkArea;
         if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter)
         {
@@ -198,7 +199,6 @@ sealed class EditorContent : Grid
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Chrome.Wash(this);
 
         actions = new EditorActions(model, zoom, close) { Margin = new Thickness(18, 8, 18, 0) };
         picture = new EditorPicture(model, zoom) { Margin = new Thickness(0, 10, 0, 0) };

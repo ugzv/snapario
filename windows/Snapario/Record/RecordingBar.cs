@@ -82,6 +82,7 @@ sealed class RecordingBar : Window
         this.Round();
         var root = new Grid { RequestedTheme = ElementTheme.Dark, Background = new SolidColorBrush(Color.FromArgb(232, 26, 27, 31)) };
         root.Children.Add(content);
+        root.Children.Add(Fluent.Outline(dark: true, ButtonHeight / 2 + content.Padding.Top));
         // Return starts; Escape leaves, and only before recording: it never throws away.
         root.KeyDown += OnKeyDown;
         // A Return still held from picking the place must not start it: the button would take each repeat.
@@ -170,7 +171,7 @@ sealed class RecordingBar : Window
             {
                 Orientation = Orientation.Horizontal,
                 Spacing = 6,
-                Children = { RecordIcon(), Label("Start Recording"), new FontIcon { Glyph = "\uE751", FontSize = 12, Opacity = 0.7 } },
+                Children = { RecordIcon(), Label("Start Recording"), Shelf.Ui.Icon(Glyph.Enter) },
             }, () => session.Start());
             AutomationProperties.SetAutomationId(start, "recordStart");
             // Return then works at once, as the bar opens: the button is what holds the keyboard.
@@ -197,7 +198,7 @@ sealed class RecordingBar : Window
                 },
             }, () => session.Stop());
             AutomationProperties.SetAutomationId(stop, "recordStop");
-            var discard = Neutral(new FontIcon { Glyph = "", FontSize = 14 }, () => session.Cancel(), "Discard without saving");
+            var discard = Neutral(Shelf.Ui.Icon(Glyph.Trash), () => session.Cancel(), "Discard without saving");
             AutomationProperties.SetName(discard, "Discard Recording");
             row.Children.Add(dot);
             row.Children.Add(clock);

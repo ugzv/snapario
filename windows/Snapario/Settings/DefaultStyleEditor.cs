@@ -37,7 +37,6 @@ sealed class DefaultStyleEditor : Grid
             else _ = NoteViews.ReportLibrary(this, library);
         });
         var cancel = Chrome.Quiet("Cancel", close);
-        cancel.MinHeight = save.MinHeight = 34;
         AutomationProperties.SetAutomationId(cancel, "cancelDefault");
         AutomationProperties.SetAutomationId(save, "setDefault");
         var buttons = new StackPanel
@@ -56,7 +55,7 @@ sealed class DefaultStyleEditor : Grid
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
 
-        var title = new TextBlock { Text = StyleLibrary.Title(slot), FontSize = 22, FontWeight = FontWeights.Bold };
+        var title = new TextBlock { Text = StyleLibrary.Title(slot), FontSize = 28, FontWeight = FontWeights.SemiBold };
         var header = new StackPanel { Spacing = 2, Children = { title, help } };
         SetColumnSpan(header, 2);
         Children.Add(header);
@@ -72,7 +71,6 @@ sealed class DefaultStyleEditor : Grid
         Children.Add(settings);
         var tiles = Form.Card();
         tiles.HorizontalAlignment = HorizontalAlignment.Center;
-        tiles.CornerRadius = new CornerRadius(19);
         tiles.Child = new ScrollViewer
         {
             // The ring round the chosen tile reaches past it, and the scroller cuts off what is outside.

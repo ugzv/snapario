@@ -68,7 +68,7 @@ sealed class SetLooks : Window
         var buttons = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = 6,
+            Spacing = 8,
             HorizontalAlignment = HorizontalAlignment.Right,
             Margin = new Thickness(20, 0, 20, 0),
             Children = { cancel, apply },
@@ -78,7 +78,6 @@ sealed class SetLooks : Window
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        Chrome.Wash(root);
         Grid.SetRow(scroll, 0);
         Grid.SetRow(looks, 1);
         Grid.SetRow(buttons, 2);
@@ -92,7 +91,7 @@ sealed class SetLooks : Window
             else if (e.Key == VirtualKey.Enter && e.OriginalSource is not Microsoft.UI.Xaml.Controls.TextBox && !Chrome.IsOnButton(root.XamlRoot)) { e.Handled = true; Apply(); }
         };
         Content = root;
-        Chrome.ApplyTheme(this, backdrop: true);
+        Chrome.ApplyTheme(this);
 
         Closed += (_, _) => open.Remove(this);
         Place();

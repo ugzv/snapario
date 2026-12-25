@@ -13,7 +13,7 @@ namespace Snapario.Shelf;
 /// </summary>
 static class ItemControls
 {
-    sealed record Action(string Title, string Glyph, System.Action Run, bool Dimmed = false, double Width = ButtonWidth, double Height = ButtonHeight);
+    sealed record Action(string Title, Glyph Glyph, System.Action Run, bool Dimmed = false, double Width = ButtonWidth, double Height = ButtonHeight);
 
     const double ButtonWidth = 28, ButtonHeight = 22;
     /// <summary>The menu button's side on a small picture, of which it would otherwise cover much.</summary>
@@ -76,7 +76,7 @@ static class ItemControls
             }
             return view;
         }
-        var remove = new Action("Remove from Shelf", ShelfGlyphs.Close, () => store.Clear([item.Id]), Width: ButtonHeight);
+        var remove = new Action("Remove from Shelf", Glyph.Close, () => store.Clear([item.Id]), Width: ButtonHeight);
         var corner = Bar([remove], select, point);
         corner.HorizontalAlignment = HorizontalAlignment.Right;
         corner.VerticalAlignment = isLine ? VerticalAlignment.Center : VerticalAlignment.Top;
@@ -93,7 +93,7 @@ static class ItemControls
     }
 
     static Action More(ShelfItem item, ShelfStore store) =>
-        new("More", ShelfGlyphs.More, () => ItemMenu.Show([item], store, null), Width: ButtonHeight);
+        new("More", Glyph.More, () => ItemMenu.Show([item], store, null), Width: ButtonHeight);
 
     static List<Action> Actions(ShelfItem item, ShelfStore store)
     {
@@ -101,19 +101,19 @@ static class ItemControls
         {
             return
             [
-                new Action("Play", ShelfGlyphs.Play, () => store.OnPreview?.Invoke(item)),
-                new Action("Copy as Pictures", ShelfGlyphs.Photo, () => store.CopyKeyFrames(item.Id)),
+                new Action("Play", Glyph.Play, () => store.OnPreview?.Invoke(item)),
+                new Action("Copy as Pictures", Glyph.Picture, () => store.CopyKeyFrames(item.Id)),
             ];
         }
         var step = item.PrivacyStep();
         var privacy = new PrivacyToggle(step == ShelfItem.PrivacySteps.Show);
         var list = new List<Action>
         {
-            new("Edit", ShelfGlyphs.Edit, () => Notes.MarkerEditor.Open(store.Item(item.Id) ?? item, store)),
+            new("Edit", Glyph.Pencil, () => Notes.MarkerEditor.Open(store.Item(item.Id) ?? item, store)),
             new(privacy.Title, privacy.Glyph, () => store.TogglePrivateDetails(item.Id), Dimmed: step == ShelfItem.PrivacySteps.Nothing),
         };
         if (item.IsReadyPicture)
-            list.Insert(0, new Action("Next Background", ShelfGlyphs.Palette, () => store.NextBackground([item.Id])));
+            list.Insert(0, new Action("Next Background", Glyph.Palette, () => store.NextBackground([item.Id])));
         return list;
     }
 
@@ -127,7 +127,7 @@ static class ItemControls
         var wanted = Actions(item, store);
         if (wanted.Count > room) return [.. wanted.Take(Math.Max(0, room - 1)), More(item, store)];
         if (item.CapturedArea is not null && wanted.Count < room)
-            wanted.Add(new Action("Take Again", ShelfGlyphs.Refresh, () => store.OnCaptureAgain?.Invoke(item)));
+            wanted.Add(new Action("Take Again", Glyph.Again, () => store.OnCaptureAgain?.Invoke(item)));
         return wanted;
     }
 
@@ -160,7 +160,7 @@ static class ItemControls
             CornerRadius = new CornerRadius(action.Height / 2),
             Background = Ui.White(0),
             BackgroundTransition = Capture.Calm.On ? null : new BrushTransition { Duration = TimeSpan.FromMilliseconds(120) },
-            Child = Ui.Art(action.Glyph, action.Height < ButtonHeight ? 12 : 16, Ui.White(action.Dimmed ? 0.55 : 1)),
+            Child = Ui.Icon(action.Glyph, action.Height < ButtonHeight ? 12 : 16, Ui.White(action.Dimmed ? 0.55 : 1)),
         };
         var button = Ui.Plain(face, () => (Capture.CaptureNative.Ctrl ? select : action.Run)(), hovering =>
         {

@@ -52,7 +52,6 @@ sealed class PictureBoardView
         this.ids = ids;
         this.mode = mode;
         window = new Window { Title = "Compare & Combine" };
-        window.SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop();
 
         root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -123,10 +122,10 @@ sealed class PictureBoardView
         ShowArea();
     }
 
-    static StackPanel Message(string glyph, string title, string? detail = null)
+    static StackPanel Message(Glyph glyph, string title, string? detail = null)
     {
         var panel = new StackPanel { Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, MaxWidth = 380 };
-        panel.Children.Add(Ui.Glyph(glyph, 36, Ui.Ink(0.5)));
+        panel.Children.Add(Ui.Icon(glyph, 32, Ui.Ink(0.5)));
         panel.Children.Add(new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center });
         if (detail is not null)
             panel.Children.Add(new TextBlock { Text = detail, TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, Foreground = Ui.Ink(0.6) });
@@ -138,14 +137,14 @@ sealed class PictureBoardView
         area.Children.Clear();
         holder = null;
         if (Request() is null)
-            area.Children.Add(Message(ShelfGlyphs.Photo, "Pictures unavailable",
+            area.Children.Add(Message(Glyph.Picture, "Pictures unavailable",
                 "Give it a moment, or select them again on the shelf."));
         else if (rendered is null)
             area.Children.Add(new ProgressRing { IsActive = true, Width = 32, Height = 32, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
         else if (result is not null && pictures is not null)
             Picture(result, pictures);
         else
-            area.Children.Add(Message(ShelfGlyphs.Photo, "Couldn’t read a picture"));
+            area.Children.Add(Message(Glyph.Picture, "Couldn’t read a picture"));
     }
 
     void Picture(PictureBoard.Result shown, ImageSourceHolder images)
@@ -167,7 +166,7 @@ sealed class PictureBoardView
             {
                 Background = Brand.OrangeBrush(), CornerRadius = new CornerRadius(15), Height = 30,
                 BorderBrush = Ui.White(), BorderThickness = new Thickness(1.5), Shadow = new ThemeShadow(), Translation = new(0, 0, 8),
-                Child = Ui.Art(ShelfGlyphs.Arrows, 14, Ui.White()), VerticalAlignment = VerticalAlignment.Center,
+                Child = Ui.Icon(Glyph.Sideways, 16, Ui.White()), VerticalAlignment = VerticalAlignment.Center,
             });
             holder.Children.Add(before);
             holder.Children.Add(handle);
@@ -236,7 +235,7 @@ sealed class PictureBoardView
         }
         else if (mode == PictureBoard.Modes.Changes)
         {
-            left.Children.Add(Ui.Glyph("\uE91F", 12, Brand.OrangeBrush()));
+            left.Children.Add(Ui.Icon(Glyph.Dot, 12, Brand.OrangeBrush()));
             if (rendered is not null && result?.Changes is int count)
                 left.Children.Add(new TextBlock
                 {
@@ -264,7 +263,7 @@ sealed class PictureBoardView
             left.Children.Add(canvas);
         }
         var end = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center };
-        end.Children.Add(Chrome.Quiet(Ui.Labelled(ShelfGlyphs.Swap, ids.Count == 2 ? "Swap" : "Reverse", 13), () =>
+        end.Children.Add(Chrome.Quiet(Ui.Labelled(Glyph.Swap, ids.Count == 2 ? "Swap" : "Reverse"), () =>
         {
             ids.Reverse();
             Changed();

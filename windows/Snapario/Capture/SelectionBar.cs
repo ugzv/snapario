@@ -21,7 +21,7 @@ sealed class SelectionBar
     public abstract record Button(string Title, Action Click, bool Enabled = true) : Part;
     /// <param name="Main">The button that finishes the job, in solid orange.</param>
     /// <param name="Ringed">A white ring round the glyph, to set a colour apart from the bar.</param>
-    public sealed record Choice(string Title, string Glyph, string Key, bool On, Action Click, SKColor? Tint = null, bool Enabled = true,
+    public sealed record Choice(string Title, Glyph Glyph, string Key, bool On, Action Click, SKColor? Tint = null, bool Enabled = true,
         bool Main = false, bool Ringed = false) : Button(Title, Click, Enabled);
     /// <summary>One colour to mark with.</summary>
     public sealed record Swatch(string Title, SKColor Color, string Letter, bool On, Action Click) : Button(Title, Click);
@@ -60,39 +60,39 @@ sealed class SelectionBar
             return
             [
                 new Words("Click or drag to add. Click again to remove."),
-                new Choice("Undo", "undo", "Backspace", false, () => state.Batch.Picks.Undo(), Enabled: count != 0),
+                new Choice("Undo", Glyph.Undo, "Backspace", false, () => state.Batch.Picks.Undo(), Enabled: count != 0),
                 count == 0
-                    ? new Choice("Back", "back", "", false, () => events.Collect(false))
-                    : new Choice($"Save {count}", "check", "Enter", false, () => events.FinishBatch(), Main: true),
+                    ? new Choice("Back", Glyph.Back, "", false, () => events.Collect(false))
+                    : new Choice($"Save {count}", Glyph.Check, "Enter", false, () => events.FinishBatch(), Main: true),
                 new Separator(),
-                new Choice("Cancel", "xmark", "Esc", false, () => events.Done(null, [])),
+                new Choice("Cancel", Glyph.Close, "Esc", false, () => events.Done(null, [])),
             ];
         }
         var parts = new List<Part>
         {
-            new Choice("Screenshot", "camera", keys(ShortcutAction.Capture), !state.Recording, () => events.ChooseRecording(false)),
-            new Choice("Video", "video", keys(ShortcutAction.Record), state.Recording, () => events.ChooseRecording(true), Red),
+            new Choice("Screenshot", Glyph.Camera, keys(ShortcutAction.Capture), !state.Recording, () => events.ChooseRecording(false)),
+            new Choice("Video", Glyph.Video, keys(ShortcutAction.Record), state.Recording, () => events.ChooseRecording(true), Red),
             new Separator(),
-            new Choice("Area", "area", "click or drag", !state.WindowMode, () => events.WindowMode(false)),
-            new Choice("Window", "window", "hold Space", state.WindowMode, () => events.WindowMode(true)),
+            new Choice("Area", Glyph.Area, "click or drag", !state.WindowMode, () => events.WindowMode(false)),
+            new Choice("Window", Glyph.Window, "hold Space", state.WindowMode, () => events.WindowMode(true)),
             // A whole screen has no page to follow.
-            new Choice("Screen", "screen", keys(state.Recording ? ShortcutAction.RecordScreen : ShortcutAction.CaptureScreen), false, screen, Enabled: !state.ScrollChosen),
+            new Choice("Screen", Glyph.Screen, keys(state.Recording ? ShortcutAction.RecordScreen : ShortcutAction.CaptureScreen), false, screen, Enabled: !state.ScrollChosen),
         };
         if (state.Recording)
             parts.Add(new Words(state.WindowMode ? "Click a window" : "Click or drag an area", "Then press Enter to start", 150));
         else
-            parts.Add(new Choice("Long Page", "scroll", "S", state.ScrollChosen, events.ToggleScrolling, Drawing.Orange));
+            parts.Add(new Choice("Long Page", Glyph.Page, "S", state.ScrollChosen, events.ToggleScrolling, Drawing.Orange));
         // In the place of the two buttons it does not go with, so nothing moves.
         if (state.ScrollChosen)
             parts.Add(new Words(state.WindowMode ? "Click a window" : "Click or drag",
                 LongCapture.StartsItself ? "Then it scrolls" : "Then scroll down", 2 * CellWidth + Gap));
         else if (!state.Recording)
         {
-            parts.Add(new Choice("Several", "stack", "Shift+click", false, () => events.Collect(true)));
-            parts.Add(new Choice("Mark", "mark", "Alt", state.MarksNext, events.ToggleMarking));
+            parts.Add(new Choice("Several", Glyph.Several, "Shift+click", false, () => events.Collect(true)));
+            parts.Add(new Choice("Mark", Glyph.Pencil, "Alt", state.MarksNext, events.ToggleMarking));
         }
         parts.Add(new Separator());
-        parts.Add(new Choice("Cancel", "xmark", "Esc", false, () => events.Done(null, [])));
+        parts.Add(new Choice("Cancel", Glyph.Close, "Esc", false, () => events.Done(null, [])));
         return parts;
     }
 
@@ -103,14 +103,14 @@ sealed class SelectionBar
         var parts = new List<Part>();
         foreach (var style in Enum.GetValues<Marker.Styles>())
             parts.Add(new Choice(style.Title(), Glyphs.Of(style), style == shape.Next() ? "Tab" : "", style == shape, () => marking.Choose(style), Drawing.Orange));
-        parts.Add(new Choice("Color", "dot", session.Ink is int ink ? NameOf(ink) : "auto", session.ChoosingColor,
+        parts.Add(new Choice("Color", Glyph.Dot, session.Ink is int ink ? NameOf(ink) : "auto", session.ChoosingColor,
             () => session.ChoosingColor = !session.ChoosingColor, session.Ink is int own ? NoteLayout.ColorOf(own) : session.Clearest, Ringed: true));
         parts.Add(new Separator());
-        parts.Add(new Choice("Numbers", "number", session.Numbers ? "on" : "off", session.Numbers, marking.ToggleNumbers, Drawing.Orange));
-        parts.Add(new Choice("Undo", "undo", "Backspace", false, marking.Undo, Enabled: session.Marks.Count > 0));
-        parts.Add(new Choice("Copy", "check", "Ctrl+Enter", false, done, Main: true));
+        parts.Add(new Choice("Numbers", Glyph.Number, session.Numbers ? "on" : "off", session.Numbers, marking.ToggleNumbers, Drawing.Orange));
+        parts.Add(new Choice("Undo", Glyph.Undo, "Backspace", false, marking.Undo, Enabled: session.Marks.Count > 0));
+        parts.Add(new Choice("Copy", Glyph.Check, "Ctrl+Enter", false, done, Main: true));
         // The picture goes with it, so it says so.
-        parts.Add(new Choice("Discard", "trash", "Esc", false, cancel));
+        parts.Add(new Choice("Discard", Glyph.Trash, "Esc", false, cancel));
         return parts;
     }
 
@@ -337,7 +337,7 @@ sealed class SelectionBar
         var ink = choice.On || choice.Ringed ? choice.Tint ?? Drawing.White : Drawing.White.Fade(choice.Main ? 1 : 0.85);
         // A line is kept for a key it may get, so the names stay level.
         var top = rect.MinY;
-        Glyphs.Draw(canvas, choice.Glyph, rect.MidX, top + 15, 17, ink.Fade(ink.Alpha / 255.0 * opacity));
+        Icons.Draw(canvas, choice.Glyph, rect.MidX, top + 15, choice.Ringed ? 16 : 20, ink.Fade(ink.Alpha / 255.0 * opacity));
         if (choice.Ringed)
         {
             using var ring = Drawing.Stroke(Drawing.White, 1.5);

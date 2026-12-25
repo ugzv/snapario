@@ -167,7 +167,7 @@ static class SettingsPages
             note.Text = text ?? "";
             note.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
         }
-        var reveal = new Button { Content = new FontIcon { Glyph = "\uE8B7", FontSize = 16 } };
+        var reveal = new Button { Content = Snapario.Shelf.Ui.Icon(Glyph.Folder) };
         AutomationProperties.SetName(reveal, "Show in File Explorer");
         ToolTipService.SetToolTip(reveal, "Show in File Explorer");
         var stop = new Button { Content = "Stop" };
@@ -389,7 +389,7 @@ static class SettingsPages
                 menu.Items.Add(new MenuFlyoutSeparator());
                 Entry("Customize…", !found, "customize" + slot).Click += (_, _) => SettingsWindow.CustomizeDefault(slot);
             };
-            looks.Add(new RowView(StyleLibrary.Title(slot), null, button, Glyph(slot)));
+            looks.Add(new RowView(StyleLibrary.Title(slot), null, button, Drawn(slot)));
         }
         page.Add(looks.Root);
 
@@ -409,11 +409,11 @@ static class SettingsPages
         return page;
     }
 
-    static string Glyph(StyleLibrary.Slots slot) => slot switch
+    static Glyph Drawn(StyleLibrary.Slots slot) => slot switch
     {
-        StyleLibrary.Slots.Window => "\uE737",
-        StyleLibrary.Slots.Selection => "\uEF20",
-        _ => "",
+        StyleLibrary.Slots.Window => Glyph.Window,
+        StyleLibrary.Slots.Selection => Glyph.Card,
+        _ => Glyph.Crop,
     };
 
     static string CanvasName(CaptureFrame.Canvases canvas) => canvas switch
@@ -467,7 +467,7 @@ static class SettingsPages
                 }.Where(t => t is not null));
                 var remove = new Button { Content = "Remove…" };
                 AutomationProperties.SetName(remove, $"Stop hiding on {rule.Name}");
-                var row = new RowView(rule.Name, levels, remove, rule.Source is HideRule.Sources.Site ? "" : "", plain: true);
+                var row = new RowView(rule.Name, levels, remove, rule.Source is HideRule.Sources.Site ? Glyph.Globe : Glyph.Apps);
                 var captured = rule;
                 remove.Click += (_, _) => Form.Confirm(remove, "Stop hiding automatically?",
                     $"New screenshots from {captured.Name} will show everything. Agents you connected can see videos from there.",

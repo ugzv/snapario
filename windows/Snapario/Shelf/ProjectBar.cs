@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
+using Snapario.Core;
 
 namespace Snapario.Shelf;
 
@@ -91,7 +92,7 @@ sealed class ProjectBar : Grid
         if (on)
         {
             // Says that choosing it again lets everything back.
-            row.Children.Add(Ui.Inheriting(ShelfGlyphs.Close, 8));
+            row.Children.Add(Ui.Icon(Glyph.Close, 12));
         }
         else if (!narrow)
         {

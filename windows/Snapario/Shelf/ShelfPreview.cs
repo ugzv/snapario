@@ -105,7 +105,6 @@ sealed class ShelfPreview
         }
         var made = new Window { Title = item.OutgoingTitle };
         window = made;
-        made.SystemBackdrop = new MicaBackdrop();
         if (made.AppWindow.Presenter is OverlappedPresenter presenter) presenter.IsAlwaysOnTop = true;
         player = new MediaPlayer { Source = MediaSource.CreateFromUri(new Uri(item.Url)), AutoPlay = true };
         made.Content = new MediaPlayerElement { AreTransportControlsEnabled = true, Stretch = Stretch.Uniform };

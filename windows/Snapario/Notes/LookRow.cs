@@ -62,13 +62,6 @@ static class NoteViews
 
     public static SolidColorBrush Brush(Color color) => new(color);
 
-    public static Microsoft.UI.Xaml.Controls.FontIcon Icon(string glyph, double size = 16) => new()
-    {
-        Glyph = glyph,
-        FontSize = size,
-        FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
-    };
-
     /// <summary>A button with no look of its own: what is inside it is all there is.</summary>
     public static readonly Lazy<ControlTemplate> Plain = new(() => (ControlTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
         """
@@ -220,10 +213,10 @@ sealed class TileLabel : Button
     readonly Microsoft.UI.Xaml.Controls.TextBlock title;
     bool hovering;
 
-    public TileLabel(string name, string glyph)
+    public TileLabel(string name, Glyph glyph)
     {
         title = new Microsoft.UI.Xaml.Controls.TextBlock { Text = name, FontSize = 12, HorizontalAlignment = HorizontalAlignment.Center };
-        var icon = NoteViews.Icon(glyph, 15);
+        var icon = Shelf.Ui.Icon(glyph);
         box = new Border
         {
             Width = 46,
@@ -318,7 +311,7 @@ sealed class LookTile : Button
 
     void Apply()
     {
-        edge.BorderBrush = Chrome.Rim(this);
+        edge.BorderBrush = Fluent.Edge(ActualTheme == ElementTheme.Dark);
         ring.BorderBrush = new SolidColorBrush(Brand.Orange);
         ring.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
         var grow = hovering && !selected ? 1.05 : 1;
@@ -348,7 +341,7 @@ sealed class LookTiles : StackPanel
         (this.get, this.set, this.thumbnail) = (get, set, thumbnail);
         Orientation = Orientation.Horizontal;
         Spacing = 8;
-        more = new TileLabel("More", "");
+        more = new TileLabel("More", Glyph.Plus);
         var menu = new MenuFlyout();
         menu.Items.Add(Item("Import Picture…", Import));
         menu.Items.Add(Item("Solid Color", () => set(get().On(CaptureFrame.Backgrounds.Solid))));
@@ -472,7 +465,7 @@ sealed class LookRow : Grid
         };
         SetColumn(scroll, 0);
         SetColumn(divider, 1);
-        var adjust = new TileLabel("Adjust", "");
+        var adjust = new TileLabel("Adjust", Glyph.Adjust);
         SetColumn(adjust, 2);
         // On top of the usual look, or it loses its round corners.
         var presenter = new Style(typeof(FlyoutPresenter)) { BasedOn = (Style)Application.Current.Resources["DefaultFlyoutPresenterStyle"] };

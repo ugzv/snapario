@@ -164,7 +164,7 @@ sealed class SetRow : Grid
     bool consumed;
     /// <summary>What the pointer holds during a drag.</summary>
     List<DragLift> lifts = [];
-    readonly Microsoft.UI.Xaml.Media.Brush rim = Glass.Rim();
+    readonly Microsoft.UI.Xaml.Media.Brush edge = Fluent.Edge(Ui.Dark);
     string controlsKey = "";
     /// <summary>The item the controls are on now.</summary>
     Guid? controlled;
@@ -179,9 +179,9 @@ sealed class SetRow : Grid
         this.panel = panel;
         this.layout = layout;
         this.now = now;
-        CornerRadius = new CornerRadius(14);
+        CornerRadius = new CornerRadius(Fluent.Corner);
         BorderThickness = new Thickness(1);
-        Background = Glass.Pane();
+        Background = Fluent.Card(Ui.Dark);
         HorizontalAlignment = HorizontalAlignment.Stretch;
 
         clear = Chrome.Pill("Clear", () => store.Clear(Group.Items.Select(i => i.Id).ToList()));
@@ -288,7 +288,7 @@ sealed class SetRow : Grid
     {
         selection = store.Selected;
         dragging = store.Dragging.Count > 0;
-        BorderBrush = WholeSetTargeted ? Brand.OrangeBrush(0.65) : rim;
+        BorderBrush = WholeSetTargeted ? Brand.OrangeBrush(0.65) : edge;
         var items = Visible;
         UpdateHeader();
         UpdateContent(items);
@@ -397,10 +397,10 @@ sealed class SetRow : Grid
         extras.Children.Clear();
         extras.Visibility = pair || stacked ? Visibility.Visible : Visibility.Collapsed;
         if (pair)
-            extras.Children.Add(Chrome.Pill(Ui.Labelled(ShelfGlyphs.Compare, "Compare"), () => PictureBoardView.Open(group.Items, store, compare: true)));
+            extras.Children.Add(Chrome.Pill(Ui.Labelled(Glyph.Compare, "Compare"), () => PictureBoardView.Open(group.Items, store, compare: true)));
         if (stacked)
         {
-            extras.Children.Add(Chrome.Pill(Ui.Labelled(ShelfGlyphs.Stack, expanded ? "Hide Similar" : $"Show {folded.Count} Similar"), () =>
+            extras.Children.Add(Chrome.Pill(Ui.Labelled(Glyph.Stack, expanded ? "Hide Similar" : $"Show {folded.Count} Similar"), () =>
             {
                 expanded = !expanded;
                 Render();
@@ -426,8 +426,8 @@ sealed class SetRow : Grid
         // Room for "Clear", so it never covers the text.
         header.Padding = new Thickness(0, 0, ShowsClear ? 52 : 0, 0);
         UIElement icon;
-        if (group.IsPinned) icon = Ui.Art(ShelfGlyphs.Pin, 16, Brand.OrangeBrush());
-        else if (MixedApps) icon = Ui.Art(ShelfGlyphs.Stack, 16, Ui.Ink(0.55));
+        if (group.IsPinned) icon = Ui.Icon(Glyph.Pin, 16, Brand.OrangeBrush());
+        else if (MixedApps) icon = Ui.Icon(Glyph.Stack, 16, Ui.Ink(0.55));
         else icon = new SourceIcon(group.Items[0]) { Opacity = group.IsUsed ? 0.6 : 1 };
         ((FrameworkElement)icon).VerticalAlignment = VerticalAlignment.Center;
         header.Children.Add(icon);

@@ -315,7 +315,7 @@ sealed class StyleControls : StackPanel
     Slide AddSlide(string label, Func<CaptureFrame, double?> read, SlideWrite write, Func<CaptureFrame, double> fallback, double low, double high)
     {
         var slider = new Slider { Minimum = low, Maximum = high, StepFrequency = (high - low) / 200, VerticalAlignment = VerticalAlignment.Center };
-        var reset = Chrome.Subtle(NoteViews.Icon("\uE777", 12), () => Change((ref CaptureFrame f) => write(ref f, null)));
+        var reset = Chrome.Subtle(Shelf.Ui.Icon(Glyph.Undo), () => Change((ref CaptureFrame f) => write(ref f, null)));
         ToolTipService.SetToolTip(reset, "Let Snapario choose");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(reset, "Reset " + label);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(slider, label);

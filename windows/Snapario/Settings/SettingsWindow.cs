@@ -10,11 +10,12 @@ namespace Snapario.Settings;
 
 /// <summary>
 /// The settings window, and the welcome a new PC gets. The settings window is a NavigationView with
-/// the Mac's pages in the Mac's order, over acrylic. Each is built in <see cref="SettingsPages"/>.
+/// the Mac's pages in the Mac's order, over Mica. Each is built in <see cref="SettingsPages"/>.
 /// </summary>
 static class SettingsWindow
 {
     static Window? settings, setup;
+    static NavigationView? pages;
 
     // What the shelf's and the editor's ports give this window, so that it can offer what they own.
 
@@ -47,6 +48,7 @@ static class SettingsWindow
         {
             HotKeys.Shared.StopListening();
             settings = null;
+            pages = null;
         };
         window.Activate();
         Chrome.MakeRoom(window);
@@ -65,7 +67,7 @@ static class SettingsWindow
     {
         Show();
         // A default being styled keeps its draft: the page is there after it.
-        if (settings?.Content is not NavigationView { IsPaneVisible: true } nav) return;
+        if (pages is not { IsPaneVisible: true } nav) return;
         nav.SelectedItem = nav.MenuItems.OfType<NavigationViewItem>().First(item => item.Tag is Tab own && own == tab);
         nav.Content = Build(tab);
     }
@@ -101,10 +103,7 @@ static class SettingsWindow
                 else App.Current.ShowShelf();
             });
         });
-        window = Create("Set Up Snapario", SetupView.Width, SetupView.Height, content, resizable: false);
-        // The welcome's glow runs up behind the close button, as on the Mac, with no other buttons.
-        window.ExtendsContentIntoTitleBar = true;
-        window.AppWindow.TitleBar.ButtonBackgroundColor = window.AppWindow.TitleBar.ButtonInactiveBackgroundColor = Microsoft.UI.Colors.Transparent;
+        window = Create("Set Up Snapario", SetupView.Width, SetupView.Height, content, resizable: false, titled: false);
         if (window.AppWindow.Presenter is OverlappedPresenter presenter) presenter.IsMinimizable = false;
         setup = window;
         window.Closed += (_, _) =>
@@ -127,10 +126,10 @@ static class SettingsWindow
     }
 
     /// <summary>A window with a system backdrop behind it, as big as asked in points, in the middle of the screen the pointer is on.</summary>
-    static Window Create(string title, double width, double height, UIElement content, bool resizable)
+    static Window Create(string title, double width, double height, UIElement content, bool resizable, bool titled = true)
     {
         var window = new Window { Title = title, Content = content };
-        Chrome.ApplyTheme(window, backdrop: true);
+        Chrome.ApplyTheme(window, titled);
         var screen = Platform.Screen.UnderPointer();
         var scale = screen?.Scale ?? window.Scale();
         var area = screen?.WorkArea ?? new Rect(0, 0, 1920, 1080);
@@ -159,8 +158,9 @@ static class SettingsWindow
 
     static UIElement Navigation()
     {
+        // Its own colours, corners and selection are those of every Windows 11 settings window.
         var header = Header();
-        var nav = new NavigationView
+        var nav = pages = new NavigationView
         {
             PaneDisplayMode = NavigationViewPaneDisplayMode.Auto,
             ExpandedModeThresholdWidth = 680,
@@ -173,28 +173,19 @@ static class SettingsWindow
         };
         nav.DisplayModeChanged += (_, args) =>
             header.Visibility = args.DisplayMode == NavigationViewDisplayMode.Expanded ? Visibility.Visible : Visibility.Collapsed;
-        Chrome.Wash(nav);
-        nav.Resources["NavigationViewContentBackground"] = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
-        nav.Resources["NavigationViewContentGridBorderBrush"] = new SolidColorBrush(Windows.UI.Color.FromArgb(56, 255, 255, 255));
-        nav.Resources["NavigationViewContentGridCornerRadius"] = new CornerRadius(18, 0, 0, 0);
-        nav.Resources["NavigationViewItemBackgroundSelected"] = Brand.OrangeBrush(0.11);
-        nav.Resources["NavigationViewItemBackgroundSelectedPointerOver"] = Brand.OrangeBrush(0.17);
         NavigationViewItem? first = null;
         foreach (var tab in Enum.GetValues<Tab>())
         {
             // What only developers need stands apart.
             if (tab == Tab.Developers) nav.MenuItems.Add(new NavigationViewItemSeparator());
-            var item = new NavigationViewItem { Content = tab.ToString(), Tag = tab, CornerRadius = new CornerRadius(10), Icon = new FontIcon { Glyph = Glyph(tab), FontSize = 17 } };
+            var item = new NavigationViewItem { Content = tab.ToString(), Tag = tab, Icon = Shelf.Ui.Icon(Drawn(tab)) };
             AutomationProperties.SetAutomationId(item, "settings" + tab);
             nav.MenuItems.Add(item);
             first ??= item;
         }
         nav.SelectionChanged += (_, args) =>
         {
-            if (args.SelectedItem is not NavigationViewItem { Tag: Tab tab } selected) return;
-            foreach (var item in nav.MenuItems.OfType<NavigationViewItem>())
-                item.FontWeight = item == selected ? FontWeights.SemiBold : FontWeights.Normal;
-            nav.Content = Build(tab);
+            if (args.SelectedItem is NavigationViewItem { Tag: Tab tab }) nav.Content = Build(tab);
         };
         nav.SelectedItem = first;
         // Before it is shown the selection may not report itself.
@@ -217,7 +208,7 @@ static class SettingsWindow
     /// <summary>Give the preview the whole window. The draft stays here until saved or cancelled.</summary>
     public static void CustomizeDefault(StyleLibrary.Slots slot)
     {
-        if (settings?.Content is not NavigationView nav) return;
+        if (pages is not { } nav) return;
         nav.IsPaneVisible = false;
         nav.Content = new DefaultStyleEditor(slot, () =>
         {
@@ -226,15 +217,15 @@ static class SettingsWindow
         });
     }
 
-    static string Glyph(Tab tab) => tab switch
+    static Glyph Drawn(Tab tab) => tab switch
     {
-        Tab.General => "",
-        Tab.Capture => "",
-        Tab.Shelf => "",
-        Tab.Style => "\uE790",
-        Tab.Privacy => "",
-        Tab.Shortcuts => "",
-        _ => "\uE943",
+        Tab.General => Glyph.Settings,
+        Tab.Capture => Glyph.Camera,
+        Tab.Shelf => Glyph.Shelf,
+        Tab.Style => Glyph.Palette,
+        Tab.Privacy => Glyph.Lock,
+        Tab.Shortcuts => Glyph.Keyboard,
+        _ => Glyph.Code,
     };
 
     /// <summary>The app's icon, its name and its version, above the pages.</summary>
@@ -243,9 +234,9 @@ static class SettingsWindow
         var row = new Grid { ColumnSpacing = 8, Margin = new Thickness(14, 14, 8, 16) };
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         row.ColumnDefinitions.Add(new ColumnDefinition());
-        row.Children.Add(Brand.AppIcon(44));
+        row.Children.Add(Brand.AppIcon(36));
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(new TextBlock { Text = "Snapario", FontSize = 16, FontWeight = FontWeights.Bold });
+        text.Children.Add(new TextBlock { Text = "Snapario", FontWeight = FontWeights.SemiBold });
         if (typeof(SettingsWindow).Assembly.GetName().Version is Version version)
             text.Children.Add(Form.Secondary($"Version {version.Major}.{version.Minor}.{Math.Max(version.Build, 0)}", 12));
         Grid.SetColumn(text, 1);

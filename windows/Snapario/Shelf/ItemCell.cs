@@ -360,9 +360,9 @@ sealed class ItemCell : Grid
         return chip;
     }
 
-    static Border Mark(string glyph, string? word, bool round)
+    static Border Mark(Glyph glyph, string? word, bool round)
     {
-        var icon = Ui.Art(glyph, 12, Ui.White());
+        var icon = Ui.Icon(glyph, 12, Ui.White());
         var chip = Chip(icon, round);
         if (word is not null)
         {
@@ -388,7 +388,7 @@ sealed class ItemCell : Grid
         // Only a changed picture is marked: one that hides nothing needs no sign.
         if (item.Covered.Length != 0 && !lifted)
         {
-            var hidden = Mark(ShelfGlyphs.EyeHidden, null, round: true);
+            var hidden = Mark(Glyph.EyeOff, null, round: true);
             hidden.HorizontalAlignment = HorizontalAlignment.Left;
             hidden.VerticalAlignment = VerticalAlignment.Bottom;
             ToolTipService.SetToolTip(hidden, "Hidden areas stay covered when you share this picture");
@@ -409,10 +409,10 @@ sealed class ItemCell : Grid
         {
             // On a picture too small to spare the room, the play icon stands alone.
             var fits = new FirstThatFits { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom };
-            var word = Mark(ShelfGlyphs.Play, item.Duration is double d ? Ui.Clock(Math.Round(d)) : null, round: false);
+            var word = Mark(Glyph.Play, item.Duration is double d ? Ui.Clock(Math.Round(d)) : null, round: false);
             fits.Children.Add(new Grid { MinWidth = 80, Children = { word } });
             word.HorizontalAlignment = HorizontalAlignment.Left;
-            fits.Children.Add(Mark(ShelfGlyphs.Play, null, round: true));
+            fits.Children.Add(Mark(Glyph.Play, null, round: true));
             marks.Children.Add(fits);
         }
         if (showsSource && !lifted && (item.SourceBundleID is not null || item.SourceHost is not null))
@@ -430,11 +430,11 @@ sealed class ItemCell : Grid
             Image? Icon() => app?.Icon is { } icon ? new Image { Source = icon, Width = 12, Height = 12 } : null;
             // The word goes on a picture too small to spare the room.
             var fits = new FirstThatFits { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
-            var word = Mark(ShelfGlyphs.Check, app?.Name ?? "Used", round: false);
+            var word = Mark(Glyph.Check, app?.Name ?? "Used", round: false);
             if (Icon() is { } small) ((StackPanel)word.Tag).Children.Insert(1, small);
             word.HorizontalAlignment = HorizontalAlignment.Right;
             fits.Children.Add(new Grid { MinWidth = 110, Children = { word } });
-            fits.Children.Add(Icon() is { } alone ? Chip(alone, round: true) : Mark(ShelfGlyphs.Check, null, round: true));
+            fits.Children.Add(Icon() is { } alone ? Chip(alone, round: true) : Mark(Glyph.Check, null, round: true));
             ToolTipService.SetToolTip(fits, app?.Name is string name ? $"Used in {name}" : "Already used");
             marks.Children.Add(fits);
             // The app's icon can come a moment after the mark, which then pops in with it.
@@ -449,10 +449,10 @@ sealed class ItemCell : Grid
         else if (copied && !lifted)
         {
             var fits = new FirstThatFits { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
-            var word = Mark(ShelfGlyphs.Copy, "Copied", round: false);
+            var word = Mark(Glyph.Copy, "Copied", round: false);
             word.HorizontalAlignment = HorizontalAlignment.Right;
             fits.Children.Add(new Grid { MinWidth = 110, Children = { word } });
-            fits.Children.Add(Mark(ShelfGlyphs.Copy, null, round: true));
+            fits.Children.Add(Mark(Glyph.Copy, null, round: true));
             marks.Children.Add(fits);
         }
         used = item.UsedAt is not null;

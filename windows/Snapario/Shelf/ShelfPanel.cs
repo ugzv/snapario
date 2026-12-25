@@ -280,7 +280,7 @@ sealed class ShelfPanel
         made.Content = host;
         made.SystemBackdrop = new ShelfBackdrop();
         made.MakeFloating(onTop: true, resizable: false, takesFocus: false);
-        made.Round(Glass.Corner);
+        made.Round(Fluent.Corner);
         view = new ShelfView(store, layout, actions, this, Hide);
         host.Children.Add(view.Root);
         // Measured with no limit by the canvas, so the size is what the content asks for.

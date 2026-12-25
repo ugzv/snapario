@@ -151,8 +151,11 @@ What is there to build on:
 | Pointer events in any window | When the shelf draws anew, WinUI repeats the last place it knew there, even in another window that is being dragged in. Trust such a place only with `ShelfPanel.HasPointer` in the shelf, and with `IsInContact` during a drag elsewhere. |
 | Displays and their scales | `Platform/Screen.cs` |
 | Pictures of the screen and of windows; the window list | `Capture/ScreenShooter.cs`, `Capture/WindowProbe.cs` |
-| An ordinary window | Set its content, then `Chrome.ApplyTheme(window)`, then show it: icon, Ctrl+W, theme, and no black box before the first frame |
+| An ordinary window | Set its content, then `Chrome.ApplyTheme(window)`, then show it: title bar, Mica, Ctrl+W, theme, and no black box before the first frame |
 | Buttons and the brand colour | `Support/Chrome.cs` (`Quiet`, `Primary`, `Pill`, `Subtle`), `Brand.Orange` |
+| Cards, edges and corners | `Fluent` in `Support/Chrome.cs`: Windows 11's own colours for both themes and the contrast themes. A window without a frame gets `Fluent.Outline` |
+| An icon | `Ui.Icon(Glyph.Camera)` in a window, `Icons.Draw` in the picker. 16 points beside words, 20 above them, 12 on a picture. Never a font's |
+| A new icon | Add it to `Glyph` and to `Drawings` in `Snapario.Core/Icons.cs`, on 16 points with straight lines through the middle of a point (.5). They are moved onto whole pixels when shown |
 | What is on: switches, sliders, tabs, links | Nothing to do. `Brand.Accent` makes orange the accent of every WinUI control. A style of your own needs `BasedOn` the default one, or it loses its round corners |
 | Settings | `Setting` in `Support/Settings.cs`, same names as the Mac |
 | Shortcuts and their labels | `HotKeys.Shared`, `ShortcutAction.Title()` |
@@ -162,8 +165,10 @@ What is there to build on:
 Rules:
 
 - Behave as the Mac app does, and look like a Windows 11 app: Segoe UI Variable, Fluent
-  controls, Mica or Acrylic behind floating panels, 8-point corners. Keep the Mac's layout,
-  words and order. Shortcut labels come from `Shortcut.Label` ("Ctrl+Shift+3"), never ⌘.
+  controls, Mica behind windows and acrylic behind the shelf, flat cards, 8-point corners. No
+  gradients, glow or glass of our own, no icon where the words are enough, and orange only for the
+  main button and what is on. Keep the Mac's layout, words and order. Shortcut labels come from
+  `Shortcut.Label` ("Ctrl+Shift+3"), never ⌘.
 - Pictures come first on the shelf: they never shrink, turn to text or move on a timer.
   Actions on an item go on the item. A timed action shows its start, its running state, one
   Stop, and proof it landed.

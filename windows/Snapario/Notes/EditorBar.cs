@@ -26,7 +26,7 @@ sealed class EditorActions : UserControl
         for (var i = 0; i < 6; i++)
             body.ColumnDefinitions.Add(new ColumnDefinition { Width = i == 2 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
 
-        undo = Chrome.Quiet(NoteViews.Icon(""), model.Undo);
+        undo = Chrome.Quiet(Shelf.Ui.Icon(Glyph.Undo), model.Undo);
         ToolTipService.SetToolTip(undo, "Undo (Ctrl+Z)");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(undo, "Undo");
 
@@ -39,7 +39,7 @@ sealed class EditorActions : UserControl
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(clear);
         menu.Opening += (_, _) => Update();
-        more = Chrome.Quiet(NoteViews.Icon(""), () => { });
+        more = Chrome.Quiet(Shelf.Ui.Icon(Glyph.More), () => { });
         more.Flyout = menu;
         ToolTipService.SetToolTip(more, "More");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(more, "More");
@@ -47,7 +47,7 @@ sealed class EditorActions : UserControl
         level = Chrome.Quiet("", () => zoom.ZoomTo(zoom.Home, animated: true));
         ToolTipService.SetToolTip(level, "Fit the whole picture (Ctrl+0)");
 
-        save = Chrome.Quiet(NoteViews.Icon(""), SaveAs);
+        save = Chrome.Quiet(Shelf.Ui.Icon(Glyph.Save), SaveAs);
         ToolTipService.SetToolTip(save, "Save as a file (Ctrl+S)");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(save, "Save As…");
 
@@ -135,9 +135,9 @@ sealed class EditorBar : UserControl
     readonly Microsoft.UI.Xaml.Controls.TextBlock numbersTitle, highlightTitle;
     readonly Dictionary<PrivacyLevel, (Button Button, Microsoft.UI.Xaml.Controls.TextBlock Title)> hides = [];
     readonly List<ToolButton> tools = [];
-    readonly Border glass = new()
+    readonly Border plate = new()
     {
-        CornerRadius = new CornerRadius(22), Padding = new Thickness(5), HorizontalAlignment = HorizontalAlignment.Center,
+        CornerRadius = new CornerRadius(Fluent.Corner), Padding = new Thickness(4), HorizontalAlignment = HorizontalAlignment.Center,
         BorderThickness = new Thickness(1), Shadow = new ThemeShadow(), Translation = new(0, 0, 12),
     };
     readonly Border divider = new() { Width = 1, Height = 26, Margin = new Thickness(5, 0, 5, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -150,9 +150,9 @@ sealed class EditorBar : UserControl
 
         looks = new LookRow(() => model.Look, frame => model.Look = frame, () => model.Small);
 
-        (highlight, highlightTitle) = Pill("", "Highlight", model.ToggleHighlight, () => model.Highlights);
-        (numbers, numbersTitle) = Pill("#", "Numbers", model.ToggleNumbers, () => model.ShowsNumbers);
-        (remove, _) = Pill("", "Remove", () =>
+        (highlight, highlightTitle) = Pill(Glyph.Highlighter, "Highlight", model.ToggleHighlight, () => model.Highlights);
+        (numbers, numbersTitle) = Pill(Glyph.Number, "Numbers", model.ToggleNumbers, () => model.ShowsNumbers);
+        (remove, _) = Pill(Glyph.Trash, "Remove", () =>
         {
             if (model.Open is { } open) model.Remove(open);
         });
@@ -160,7 +160,7 @@ sealed class EditorBar : UserControl
         foreach (var level in PrivacyLevels.Each.Where(PrivateDetails.CanFind))
         {
             var kind = level;
-            var (button, title) = Pill(level == PrivacyLevel.People ? "" : "", "", () => model.ToggleHiding(kind),
+            var (button, title) = Pill(level == PrivacyLevel.People ? Glyph.Person : Glyph.Lock, "", () => model.ToggleHiding(kind),
                 tinted: () => Hiding(kind) > 0);
             hides[level] = (button, title);
         }
@@ -188,8 +188,8 @@ sealed class EditorBar : UserControl
             row.Children.Add(Tool(tool));
         row.Children.Add(divider);
         row.Children.Add(Tool(Tools.Background));
-        glass.Child = row;
-        body.Children.Add(glass);
+        plate.Child = row;
+        body.Children.Add(plate);
 
         ActualThemeChanged += (_, _) => Look();
         Loaded += (_, _) => Look();
@@ -206,35 +206,23 @@ sealed class EditorBar : UserControl
         HorizontalAlignment = HorizontalAlignment.Center,
     };
 
-    /// <summary>The glass the tools sit on, and the grey of the words above them.</summary>
+    /// <summary>The plate the tools sit on, and the grey of the words above them.</summary>
     void Look()
     {
         var dark = ActualTheme == ElementTheme.Dark;
-        glass.Background = Contrast.On ? Chrome.Frost(this) : new AcrylicBrush
-        {
-            TintColor = dark ? Color.FromArgb(255, 36, 36, 36) : Colors.White,
-            TintOpacity = 0.32,
-            FallbackColor = dark ? Color.FromArgb(245, 45, 45, 45) : Color.FromArgb(210, 248, 252, 255),
-        };
-        glass.BorderBrush = Chrome.Rim(this);
+        plate.Background = Fluent.Raised(dark);
+        plate.BorderBrush = Fluent.Edge(dark);
         divider.Background = Chrome.Ink(this, 0.12);
         message.Foreground = hint.Foreground = Chrome.Ink(this, 0.77);
     }
 
     int Hiding(PrivacyLevel level) => model.Hidden.At(level, onlyFound: true).Covered().Length;
 
-    static (Button Button, Microsoft.UI.Xaml.Controls.TextBlock Title) Pill(string? glyph, string text, Action click, Func<bool>? tinted = null, Func<bool>? lit = null)
+    static (Button Button, Microsoft.UI.Xaml.Controls.TextBlock Title) Pill(Glyph? glyph, string text, Action click, Func<bool>? tinted = null, Func<bool>? lit = null)
     {
         var title = new Microsoft.UI.Xaml.Controls.TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center };
         var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center };
-        if (glyph is not null)
-        {
-            // A short word stands in for a glyph, as the number sign does.
-            UIElement icon = glyph.Length == 1 && glyph[0] < 0x100
-                ? new Microsoft.UI.Xaml.Controls.TextBlock { Text = glyph, FontWeight = Microsoft.UI.Text.FontWeights.Bold, VerticalAlignment = VerticalAlignment.Center }
-                : NoteViews.Icon(glyph, 12);
-            content.Children.Add(icon);
-        }
+        if (glyph is { } drawn) content.Children.Add(Shelf.Ui.Icon(drawn));
         content.Children.Add(title);
         var button = Chrome.Pill(content, click, lit, tinted);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, text);
@@ -318,8 +306,8 @@ sealed class ToolButton : Button
 {
     readonly MarkupModel model;
     readonly Tools tool;
-    readonly Border face = new() { Height = 46, CornerRadius = new CornerRadius(16), BackgroundTransition = NoteViews.HoverFade };
-    readonly Grid icon = new() { Height = 19 };
+    readonly Border face = new() { Height = 46, CornerRadius = new CornerRadius(Fluent.ControlCorner), BackgroundTransition = NoteViews.HoverFade };
+    readonly Grid icon = new() { Height = 20 };
     readonly Border count = new()
     {
         MinWidth = 15,
@@ -334,7 +322,7 @@ sealed class ToolButton : Button
     readonly Microsoft.UI.Xaml.Controls.TextBlock number = new() { FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.Bold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     readonly Microsoft.UI.Xaml.Controls.TextBlock title = new() { FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.Medium, HorizontalAlignment = HorizontalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     readonly LookSwatch? swatch;
-    readonly FrameworkElement glyph;
+    readonly PathIcon glyph;
     bool hovering;
 
     public ToolButton(MarkupModel model, Tools tool)
@@ -342,7 +330,7 @@ sealed class ToolButton : Button
         (this.model, this.tool) = (model, tool);
         title.Text = Title(tool);
         face.Width = tool == Tools.Background ? 82 : 62;
-        glyph = Glyph(tool);
+        glyph = Shelf.Ui.Icon(Drawn(tool), 20);
         icon.Children.Add(glyph);
         if (tool == Tools.Background)
         {
@@ -350,7 +338,7 @@ sealed class ToolButton : Button
             swatch = new LookSwatch(26, 18, 5) { BorderThickness = new Thickness(1), Visibility = Visibility.Collapsed };
             icon.Children.Add(swatch);
         }
-        var stack = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center, Children = { icon, title } };
+        var stack = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center, Children = { icon, title } };
         count.Child = number;
         face.Child = new Grid { Children = { stack, count } };
         Content = face;
@@ -394,32 +382,14 @@ sealed class ToolButton : Button
         _ => "Change what the picture sits on",
     };
 
-    static FrameworkElement Glyph(Tools tool)
+    static Glyph Drawn(Tools tool) => tool switch
     {
-        switch (tool)
-        {
-            case Tools.Arrow:
-                var arrow = NoteViews.Icon("", 18);
-                arrow.RenderTransformOrigin = new Windows.Foundation.Point(0.5, 0.5);
-                arrow.RenderTransform = new RotateTransform { Angle = -45 };
-                return arrow;
-            case Tools.Hide:
-                // An eye with a line through it, which leans as in the shelf's menu.
-                var eye = new Grid { Width = 20, Height = 19 };
-                eye.Children.Add(NoteViews.Icon("", 18));
-                eye.Children.Add(new Microsoft.UI.Xaml.Shapes.Line
-                {
-                    X1 = 2, Y1 = 2, X2 = 18, Y2 = 17,
-                    StrokeThickness = 1.6,
-                    StrokeStartLineCap = PenLineCap.Round,
-                    StrokeEndLineCap = PenLineCap.Round,
-                });
-                return eye;
-            case Tools.Crop: return NoteViews.Icon("", 18);
-            case Tools.Background: return NoteViews.Icon("", 18);
-            default: return NoteViews.Icon("", 18);
-        }
-    }
+        Tools.Arrow => Glyph.Arrow,
+        Tools.Hide => Glyph.EyeOff,
+        Tools.Crop => Glyph.Crop,
+        Tools.Background => Glyph.Picture,
+        _ => Glyph.Pencil,
+    };
 
     public void Update()
     {
@@ -429,11 +399,7 @@ sealed class ToolButton : Button
         title.Foreground = foreground;
         title.FontWeight = selected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Medium;
         face.Background = selected ? Chrome.Accent() : Chrome.Ink(this, hovering ? 0.08 : 0);
-        glyph.SetForeground(foreground);
-        if (glyph is Grid slashed)
-        {
-            foreach (var line in slashed.Children.OfType<Microsoft.UI.Xaml.Shapes.Line>()) line.Stroke = foreground;
-        }
+        glyph.Foreground = foreground;
         if (swatch is not null)
         {
             var own = model.Look.Background != CaptureFrame.Backgrounds.Clean;
@@ -449,20 +415,5 @@ sealed class ToolButton : Button
         IsEnabled = tool is Tools.Crop or Tools.Background ? model.Store.Item(model.Item.Id)?.AwaitingCheck != true : true;
         Opacity = IsEnabled ? 1 : 0.4;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(this, selected ? "selected" : "");
-    }
-}
-
-static class Foregrounds
-{
-    /// <summary>Sets the colour of an icon, or of what is drawn in a grid of them.</summary>
-    public static void SetForeground(this FrameworkElement element, Brush brush)
-    {
-        switch (element)
-        {
-            case Microsoft.UI.Xaml.Controls.FontIcon icon: icon.Foreground = brush; break;
-            case Grid grid:
-                foreach (var child in grid.Children.OfType<Microsoft.UI.Xaml.Controls.FontIcon>()) child.Foreground = brush;
-                break;
-        }
     }
 }
