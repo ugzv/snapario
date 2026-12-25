@@ -55,6 +55,19 @@ public static partial class Naming
     }
 
     /// <summary>
+    /// True when a window's titles, read moments apart, are of one page. The same page may count
+    /// something in its title or add a word to it; another page has another one.
+    /// </summary>
+    public static bool IsSamePage(string? before, string? after)
+    {
+        static string Words(string? title) =>
+            " " + string.Join(' ', new string((title ?? "").ToLowerInvariant().Select(c => char.IsLetter(c) ? c : ' ').ToArray())
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries)) + " ";
+        string one = Words(before), two = Words(after), none = Words(null);
+        return one == two || (one != none && two != none && (one.Contains(two, StringComparison.Ordinal) || two.Contains(one, StringComparison.Ordinal)));
+    }
+
+    /// <summary>
     /// True when a title gives no more than the app does: none, the app's name alone, or one
     /// cut short.
     /// </summary>

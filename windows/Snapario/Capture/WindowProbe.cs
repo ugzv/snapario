@@ -126,7 +126,7 @@ static class WindowProbe
 
     /// <summary>Do not attach an address from a tab opened after the screen froze.</summary>
     public static bool SamePage(CapturedWindow window) =>
-        StillOpen(window.Handle, window.ProcessId) && Trimmed(WindowText(window.Handle), window.AppName) == window.Title;
+        StillOpen(window.Handle, window.ProcessId) && Naming.IsSamePage(window.Title, Trimmed(WindowText(window.Handle), window.AppName));
 
     static readonly Dictionary<string, string?> names = new(StringComparer.OrdinalIgnoreCase);
 
