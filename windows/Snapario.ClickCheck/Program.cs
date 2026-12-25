@@ -94,6 +94,7 @@ sealed partial class Check(string exe, string look)
         Scenario("shelf", ShelfShowsThePictures);
         Scenario("menu", MenuClosesOnAClickElsewhere);
         Scenario("drag out", PictureDragsOut);
+        Scenario("look closer", SpaceLooksCloser);
         Scenario("editor", EditorMarksAndKeeps);
         Scenario("recording", RecordingLands);
         Scenario("busy window", BusyWindowStillCaptures);
@@ -663,6 +664,13 @@ sealed partial class Check(string exe, string look)
         Expect(Wait(() => Items().Any(i => i.Marks > 0), 3), "a drag on the picture boxes what it went round, and the box is kept");
         Shot("editor-dragged");
         var marks = Items().Sum(i => i.Marks);
+        var marked = Items().First(i => i.Marks > 0).Id;
+        string? Box() => MarksOf(marked).FirstOrDefault()?.ToJsonString();
+        var drawn = Box();
+        // By its left edge, which is where the drag began: the box had nothing to catch on there.
+        Drag(new Point(from.X, middle.Y + 60), new Point(from.X - 40, middle.Y + 60));
+        Expect(Wait(() => Box() != drawn, 3) && Items().Sum(i => i.Marks) == marks, "a drag on its edge moves the box, and leaves no second one");
+        Shot("editor-moved");
         // Beside the picture, which closes the new mark's note, as a person would.
         Mouse.MoveTo(new Point(r.X + 40, middle.Y));
         Pause(0.2);
@@ -678,6 +686,24 @@ sealed partial class Check(string exe, string look)
         Pause(0.2);
         Mouse.Click();
         Expect(Wait(() => AppWindows().All(w => w.Properties.NativeWindowHandle.ValueOrDefault != handle), 3), "its close button closes it");
+    }
+
+    /// <summary>Space over a picture on the shelf opens it large, and Escape puts it away.</summary>
+    void SpaceLooksCloser()
+    {
+        var picture = TallestPicture();
+        if (!Expect(picture is not null, "the shelf has a picture to look at")) return;
+        var known = AppWindows().Select(w => w.Properties.NativeWindowHandle.ValueOrDefault).ToHashSet();
+        Glide(Middle(picture!));
+        Pause(0.4);
+        Keyboard.Type(SPACE);
+        var large = Wait(() => AppWindows().FirstOrDefault(w => !known.Contains(w.Properties.NativeWindowHandle.ValueOrDefault)), 5);
+        if (!Expect(large is not null, "Space over a picture opens it large")) return;
+        var handle = large!.Properties.NativeWindowHandle.ValueOrDefault;
+        Expect(Wait(() => ShowsBadge(large.BoundingRectangle)), "it shows the captured indigo badge");
+        Picture("look-closer", large);
+        Keyboard.Type(ESCAPE);
+        Expect(Wait(() => AppWindows().All(w => w.Properties.NativeWindowHandle.ValueOrDefault != handle), 3), "Escape puts it away");
     }
 
     static bool ShowsBadge(Rectangle editor)
