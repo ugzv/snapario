@@ -56,7 +56,7 @@ public sealed class SettingsFile
             if (unreadable && File.Exists(file)) File.Move(file, ShelfDisk.Aside(file));
             unreadable = false;
             var temp = file + ".tmp";
-            File.WriteAllText(temp, Values.ToJsonString(Json.Indented));
+            ShelfDisk.WriteThrough(temp, Values.ToJsonString(Json.Indented));
             File.Move(temp, file, overwrite: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }

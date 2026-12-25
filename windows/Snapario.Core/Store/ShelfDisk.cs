@@ -222,7 +222,7 @@ public sealed class ShelfDisk
         try
         {
             Directory.CreateDirectory(Folder);
-            File.WriteAllText(temp, text);
+            WriteThrough(temp, text);
             try { File.Move(temp, file, overwrite: true); }
             catch (UnauthorizedAccessException) when (OperatingSystem.IsWindows() && File.Exists(file))
             {
@@ -236,6 +236,14 @@ public sealed class ShelfDisk
             catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
             return false;
         }
+    }
+
+    /// <summary>Writes a file that is on the disk itself before this returns, so a power cut after the rename leaves no empty one.</summary>
+    internal static void WriteThrough(string file, string text)
+    {
+        using var stream = File.Create(file);
+        stream.Write(System.Text.Encoding.UTF8.GetBytes(text));
+        stream.Flush(flushToDisk: true);
     }
 
     // On Windows a normal rename can fail while the agent reads the previous list.
