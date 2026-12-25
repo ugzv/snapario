@@ -22,7 +22,7 @@ static class SettingsPages
     {
         var page = new PageView("General");
         var startup = new Section();
-        startup.Add(LoginRow());
+        AddLogin(startup);
         page.Add(startup.Root);
         if (Updater.IsOn) page.Add(Updates());
         return page;
@@ -38,9 +38,10 @@ static class SettingsPages
     }
 
     /// <summary>Whether Snapario opens when the person signs in to Windows. The welcome shows it too.</summary>
-    public static RowView LoginRow()
+    public static void AddLogin(Section section)
     {
         RowView? row = null;
+        FrameworkElement? blocked = null;
         row = Form.Switch("Open Snapario at login", null, LoginItem.IsOn, on =>
         {
             try
@@ -53,8 +54,20 @@ static class SettingsPages
                 row!.SetOn(LoginItem.IsOn);
                 row.SetHelp(e.Message);
             }
+            Show();
         });
-        return row;
+        section.Add(row);
+        blocked = section.Add(new RowView("Allow Snapario in Startup Apps to open it at login.", null,
+            Form.Push("Startup Apps…", () => Snapario.Shelf.ItemMenu.Launch("ms-settings:startupapps"))));
+        void Show()
+        {
+            var isBlocked = LoginItem.IsBlocked;
+            row!.SetOn(LoginItem.IsOn && !isBlocked);
+            row.Toggle!.IsEnabled = !isBlocked;
+            blocked!.Visibility = isBlocked ? Visibility.Visible : Visibility.Collapsed;
+        }
+        Show();
+        Form.WhileShown(row.Root, () => SettingsWindow.Reactivated += Show, () => SettingsWindow.Reactivated -= Show);
     }
 
     static UIElement Updates()
@@ -71,20 +84,32 @@ static class SettingsPages
             button.Content = Updater.Ready is null ? "Check Now" : "Restart Now";
             row.SetHelp(Updater.Ready is string version ? $"Version {version} is ready" : help);
         }
+        var checking = false;
         // Start, the running state, and what came of it.
         async void Check()
         {
+            checking = true;
             button.IsEnabled = false;
             button.Content = "Checking…";
             row.SetHelp("Looking for a new version…");
             Rest(await Updater.Check() == Updater.Found.Nothing ? "Snapario is up to date." : "Couldn’t get the update. Try again later.");
+            checking = false;
+        }
+        // It also looks once a day by itself.
+        void Follow()
+        {
+            if (checking) return;
+            if (Updater.IsChecking) Check();
+            else if (Updater.Ready is not null) Rest(null);
         }
         button.Click += (_, _) =>
         {
             if (Updater.Ready is null) Check();
             else App.Current!.Quit(restart: true);
         };
-        if (Updater.IsChecking) Check(); else Rest(LastChecked());
+        Rest(LastChecked());
+        Follow();
+        Form.WhileShown(row.Root, () => Updater.Changed += Follow, () => Updater.Changed -= Follow);
         section.Add(row);
         return section.Root;
     }
@@ -268,7 +293,7 @@ static class SettingsPages
         page.Add(opening.Root);
 
         var names = new Section("Names and groups");
-        // Windows names pictures with the model built into Copilot+ PCs; without one the option is not offered.
+        // Needs a language model, which Windows gives only to packaged apps. Without one it is not offered.
         if (Namer.IsReady)
         {
             names.Add(Form.SettingSwitch(Setting.NameImages, "Name screenshots by what they show",
@@ -316,7 +341,7 @@ static class SettingsPages
             AutomationProperties.SetName(button, StyleLibrary.Title(slot));
             void Show()
             {
-                swatch.Update(library.DefaultFrame(slot) ?? StyleLibrary.Automatic(slot), null);
+                swatch.Update(library.DefaultFrame(slot) ?? StyleLibrary.Automatic, null);
                 label.Text = Summary(library, slot);
                 ToolTipService.SetToolTip(button, label.Text);
                 AutomationProperties.SetItemStatus(button, label.Text);
@@ -341,7 +366,7 @@ static class SettingsPages
                 // The one a new PC starts with is kept as no choice at all.
                 foreach (var look in CaptureFrame.Looks)
                 {
-                    if (look == StyleLibrary.Automatic(slot).Background) Item(look.Title(), null, "automatic" + slot);
+                    if (look == StyleLibrary.Automatic.Background) Item(look.Title(), null, "automatic" + slot);
                     else Item(look.Title(), new CaptureFrame(look));
                 }
                 if (library.Presets.Count > 0)
@@ -395,7 +420,7 @@ static class SettingsPages
     /// <summary>The saved design in a few words: a preset's name, or its background and shape.</summary>
     static string Summary(StyleLibrary library, StyleLibrary.Slots slot)
     {
-        if (library.DefaultFrame(slot) is not CaptureFrame saved) return StyleLibrary.Automatic(slot).Background.Title();
+        if (library.DefaultFrame(slot) is not CaptureFrame saved) return StyleLibrary.Automatic.Background.Title();
         if (library.Presets.FirstOrDefault(p => p.Frame == saved) is { } preset) return preset.Name;
         var name = library.Assets.FirstOrDefault(a => a.Id == saved.Wallpaper)?.Name ?? saved.Background.Title();
         var shape = saved.Canvas ?? CaptureFrame.Canvases.Original;
@@ -452,8 +477,10 @@ static class SettingsPages
         var online = new Section("What goes online");
         // The shelf reads this setting when it asks for an icon, so turning it off stops the downloads.
         online.Add(Form.SettingSwitch(Setting.SiteIcons, "Get website icons", "From the sites you take screenshots of."));
-        online.Add(Form.SettingSwitch(Setting.CountCopies, "Count this PC",
-            "Once a day, snapario.com hears Snapario’s version, your Windows version and chip, and roughly how long you’ve had it. No ID, nothing about you or your screenshots. See for yourself at snapario.com/privacy."));
+        var count = Form.SettingSwitch(Setting.CountCopies, "Count this PC",
+            "Once a day, snapario.com hears Snapario’s version, your Windows version and chip, and roughly how long you’ve had it. No ID, nothing about you or your screenshots.");
+        count.AddLink("See for yourself", "https://snapario.com/privacy#count");
+        online.Add(count);
         page.Add(online.Root);
         return page;
     }
@@ -530,8 +557,12 @@ static class SettingsPages
             Padding = new Thickness(0),
         };
         var list = new StackPanel { Padding = new Thickness(16, 4, 16, 12), Spacing = 6 };
+        string? shown = null;
         void Fill()
         {
+            var signature = string.Join("\n", Store.Sites.OrderBy(s => s.Key, StringComparer.Ordinal).Select(s => $"{s.Key}|{s.Value}"));
+            if (signature == shown) return;
+            shown = signature;
             expander.Header = Store.Sites.Count == 0 ? "Websites in projects" : $"Websites in projects ({Store.Sites.Count})";
             list.Children.Clear();
             list.Children.Add(Form.Secondary("To add one, right-click a screenshot of it and choose Project, then “Always for…”.", 13));
@@ -561,6 +592,11 @@ static class SettingsPages
         }
         Fill();
         expander.Content = list;
+        Form.WhileShown(expander, () =>
+        {
+            Store.Changed += Fill;
+            Fill();
+        }, () => Store.Changed -= Fill);
         return expander;
     }
 

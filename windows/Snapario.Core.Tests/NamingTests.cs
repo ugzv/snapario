@@ -83,4 +83,18 @@ public class NamingTests
         Assert.False(Naming.IsNumbered("Claude pricing", "Claude"));
         Assert.False(Naming.IsNumbered("Claude 3b", "Claude"));
     }
+
+    /// Prevents a picture getting the site of the tab switched to right after it was taken.
+    [Theory]
+    [InlineData("(2) Inbox – Mail", "(3) Inbox – Mail", true)]
+    [InlineData("Song", "▶ Song – Player", true)]
+    [InlineData(null, null, true)]
+    [InlineData("Pricing – Acme", "Accounts – Bank", false)]
+    [InlineData("Pricing – Acme", null, false)]
+    [InlineData("Fox news", "X", false)]
+    public void ATitleTellsASwitchedTab(string? before, string? after, bool same)
+    {
+        Assert.Equal(same, Naming.IsSamePage(before, after));
+        Assert.Equal(same, Naming.IsSamePage(after, before));
+    }
 }

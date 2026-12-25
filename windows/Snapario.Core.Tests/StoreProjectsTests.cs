@@ -86,8 +86,10 @@ public class StoreProjectsTests
         var moved = store.Item(item.Id)!.Value;
         Assert.Equal(("Lisbon trip", ProjectEvidence.Hand), (moved.Project, moved.ProjectFrom));
         // A name only the shelf has is still a project to pick.
-        Assert.Contains(store.Projects, p => p.Name == "Lisbon trip" && p.Folder is null);
-        Assert.Contains(store.Projects, p => p.Name == "marigold.test" && p.Folder is not null);
+        var projects = await store.Projects();
+        Assert.Contains(projects, p => p.Name == "Lisbon trip" && p.Folder is null);
+        Assert.Contains(projects, p => p.Name == "marigold.test" && p.Folder is not null);
+        Assert.Equal(projects.Select(p => p.Name), store.ProjectNames);
         store.Move([item.Id], null);
         Assert.Equal((null, ProjectEvidence.Hand), (store.Item(item.Id)!.Value.Project, store.Item(item.Id)!.Value.ProjectFrom));
     });

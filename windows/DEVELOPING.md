@@ -118,8 +118,11 @@ which is why it is done while the page rests, before Done is pressed.
   `string` path, a web `URL` becomes `Uri`.
 - `Codable` becomes System.Text.Json with `Json.Options`: the same property names in camelCase, enums by
   name, and nulls left out. A private saved property gets `[JsonInclude]` and its Swift name.
-- Apple's text reader (Vision) and on-device model (FoundationModels) stay outside the core, behind an
-  interface. The Windows app fills it with `Windows.Media.Ocr` and the Windows AI APIs.
+- Apple's text reader and face finder (Vision), spell checker and on-device model (FoundationModels)
+  stay outside the core, behind interfaces. The Windows app fills the first three with what Windows
+  has built in (`Services/`). `Namer.Model` stays empty: the Windows AI APIs answer only an app with
+  a package identity, which Velopack's installer does not give. So Windows names no pictures, and
+  finds other people's names only beside a profile picture.
 - Keep the doc comments, in the same plain words.
 - Tests use xUnit: one class for each Swift test file, with the same test names in PascalCase. Draw
   test pictures with SkiaSharp, antialiased and on whole pixels as CoreGraphics would. If a tuned

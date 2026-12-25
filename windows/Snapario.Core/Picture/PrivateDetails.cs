@@ -143,6 +143,19 @@ public static partial class PrivateDetails
     }
 
     /// <summary>
+    /// The lines of a picture still in memory, and where its private details are, as shares of its
+    /// size from the top left. For the flight, which shows them before the picture is saved; the
+    /// saved picture is searched as every picture is.
+    /// </summary>
+    public static (IReadOnlyList<Rect> Lines, IReadOnlyList<Rect> Details)? Glance(PixelImage image)
+    {
+        if (Lines(image) is not { } lines) return null;
+        var own = OwnNames;
+        return (lines.Select(l => l.BoundingBox()).OfType<Rect>().ToList(),
+            lines.SelectMany(l => PrivateText.Matches(l.String, own).Select(m => l.BoundingBox(m.Range))).OfType<Rect>().ToList());
+    }
+
+    /// <summary>
     /// The text in a picture, line by line, for telling which project it shows. Null when it
     /// cannot be read.
     /// </summary>

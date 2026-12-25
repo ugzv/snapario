@@ -52,13 +52,8 @@ public sealed class StyleLibrary
         contents = loaded ?? new Contents();
     }
 
-    /// <summary>What such captures get until a default is picked for them.</summary>
-    public static CaptureFrame Automatic(Slots slot) => slot switch
-    {
-        Slots.Window => new CaptureFrame(CaptureFrame.Backgrounds.Desktop),
-        Slots.Selection => new CaptureFrame(CaptureFrame.Backgrounds.Adaptive),
-        _ => new CaptureFrame(),
-    };
+    /// <summary>What captures get until a default is picked for them: colours from the picture.</summary>
+    public static CaptureFrame Automatic => new(CaptureFrame.Backgrounds.Adaptive);
 
     public static string Title(Slots slot) => slot switch
     {
@@ -126,7 +121,7 @@ public sealed class StyleLibrary
     {
         var slot = capture.WindowID is not null ? Slots.Window
             : (capture.Frame?.Background ?? CaptureFrame.Backgrounds.Clean) == CaptureFrame.Backgrounds.Clean ? Slots.Plain : Slots.Selection;
-        return (DefaultFrame(slot) ?? Automatic(slot)).Applying(capture.Frame);
+        return (DefaultFrame(slot) ?? Automatic).Applying(capture.Frame);
     }
 
     public string Url(Guid id) => Path.Combine(Folder, ShelfIds.Text(id) + ".png");

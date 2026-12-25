@@ -53,10 +53,14 @@ public partial class App : Application, IXamlMetadataProvider
     {
         Resources.MergedDictionaries.Add(new XamlControlsResources());
         Reading.Reader = new WindowsTextReader();
+        PrivateDetails.Faces = WindowsFaceFinder.IfAvailable();
+        // The shelf may search a picture as it opens, so it waits for the name, but not for a slow network.
+        Task.Run(() => PrivateDetails.FullUserName = Account.FullName()).Wait(300);
         Annotator.Options.ShrinkCaptures = () => Setting.On(Setting.ShrinkCaptures);
 
-        Store = new ShelfStore(settings: new StoreSettings(), platform: StoreServices.Make(),
-            context: SynchronizationContext.Current);
+        var settings = new StoreSettings();
+        Store = new ShelfStore(settings: settings, platform: StoreServices.Make(),
+            projectFolders: new ProjectFolders(settings, spelling: new WindowsSpelling()), context: SynchronizationContext.Current);
         var actions = new ShelfActions(
             Capture: () => Capture?.Begin(),
             // With one already set up, its own bar is what starts and stops it.
@@ -156,8 +160,8 @@ public partial class App : Application, IXamlMetadataProvider
             if (name is Setting.ScreenshotFolder or SettingKeys.CopyDays) copyCleanup?.Cancel();
         };
 
-        // Not in the middle of a capture or an edit, nor while changes are not saved.
-        Updater.Start(() => Capture.IsBusy || MarkerEditor.HasOpen || Store.CanUndo || !Store.SaveUnsaved());
+        // Not in the middle of a capture or an edit, with a window open, nor while changes are not saved.
+        Updater.Start(() => Capture.IsBusy || MarkerEditor.HasOpen || Settings.SettingsWindow.HasOpen || Store.CanUndo || !Store.SaveUnsaved());
         UsageCount.Start();
     }
 
@@ -352,7 +356,8 @@ public partial class App : Application, IXamlMetadataProvider
             .Line()
             .Add("Settings…", ShowSettings)
             .Add("What’s New", Updater.OpenNotes);
-        if (Updater.IsOn && Updater.Ready is not null) menu.Add("Restart to Update", () => Quit(restart: true));
+        if (Updater.Ready is not null) menu.Add("Restart to Update", () => Quit(restart: true));
+        else if (Updater.IsChecking) menu.Add("Checking for Updates…", () => { }, enabled: false);
         else if (Updater.IsOn) menu.Add("Check for Updates…", Settings.SettingsWindow.CheckForUpdates);
         menu.Add("Quit Snapario", () => Quit());
         menu.Show();

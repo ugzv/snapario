@@ -200,6 +200,17 @@ sealed class RowView
         help.Visibility = string.IsNullOrEmpty(text) ? Visibility.Collapsed : Visibility.Visible;
     }
 
+    /// <summary>Ends the help with a link to a page.</summary>
+    public void AddLink(string text, string address)
+    {
+        help.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = " " });
+        help.Inlines.Add(new Microsoft.UI.Xaml.Documents.Hyperlink
+        {
+            NavigateUri = new Uri(address),
+            Inlines = { new Microsoft.UI.Xaml.Documents.Run { Text = text } },
+        });
+    }
+
     public void SetFolder(string path)
     {
         var name = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));

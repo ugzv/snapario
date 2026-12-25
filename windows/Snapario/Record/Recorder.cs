@@ -237,7 +237,11 @@ sealed class Recorder
             if (!whole && running.Exception is { } error) Trail.Note($"[record] {error.GetBaseException().Message}");
         }
         await Release();
-        if (whole) return path;
+        if (whole)
+        {
+            if (!await Task.Run(() => QuickStart.Apply(path))) Trail.Note("[record] The index stays at the end of the file.");
+            return path;
+        }
         DeleteFile(path);
         return null;
     }

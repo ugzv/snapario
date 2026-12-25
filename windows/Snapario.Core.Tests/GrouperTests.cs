@@ -311,4 +311,22 @@ public class GrouperTests
         Assert.Equal(source == ShelfItem.Sources.Snapario, ShelfOpening.Snapario.Shows(source));
         Assert.False(ShelfOpening.Manual.Shows(source));
     }
+
+    /// Prevents the dot leaving while a capture still waits, and an old pinned one asking for a
+    /// new look at a moment long past, over and over.
+    [Fact]
+    public void TheDotWaitsForTheLastUnusedSet()
+    {
+        var now = Start.AddDays(3);
+        DateTimeOffset? Until(params ShelfItem[] items) => Grouper.WaitsUntil(Grouper.Sets(items), now);
+        var day = TimeSpan.FromDays(3).TotalSeconds;
+        var old = Item(0);
+        Assert.Null(Until(old));
+        old.Pinned = true;
+        Assert.Equal(DateTimeOffset.MaxValue, Until(old));
+        old.UsedAt = now;
+        Assert.Null(Until(old));
+        Assert.Equal(now.AddSeconds(Grouper.CurrentWindow), Until(Item(day - 240), Item(day)));
+        Assert.Equal(now.AddSeconds(Grouper.CurrentWindow - 240), Until(Item(day - 240), Item(day, usedAt: day)));
+    }
 }

@@ -25,6 +25,8 @@ static class SettingsWindow
     /// <summary>The window came back to the front, so what changed elsewhere may be shown anew.</summary>
     public static event Action? Reactivated;
 
+    public static bool HasOpen => (settings ?? setup) is not null;
+
     /// <summary>The window to put a file picker over.</summary>
     internal static IntPtr Handle => (settings ?? setup)?.Handle() ?? IntPtr.Zero;
 

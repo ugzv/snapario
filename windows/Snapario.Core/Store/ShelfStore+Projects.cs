@@ -3,17 +3,48 @@ namespace Snapario.Core;
 /// <summary>Which project each item is from (see <see cref="Projects"/>), found on this PC.</summary>
 public sealed partial class ShelfStore
 {
-    /// <summary>Every project there is: the folders, and the names that only the shelf or a site has.</summary>
-    public List<Project> Projects
+    /// <summary>Names that only the shelf or a site has.</summary>
+    List<string> ExtraNames(IEnumerable<string> folders)
+    {
+        var taken = folders.Select(n => n.ToLowerInvariant()).ToHashSet();
+        return items.Where(i => i.Project is not null).Select(i => i.Project!).Concat(sites.Values)
+            .Where(n => !taken.Contains(n.ToLowerInvariant())).Distinct().Order(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>What every project there is goes by, for a menu: no repository is read for it.</summary>
+    public List<string> ProjectNames
     {
         get
         {
-            var folders = ProjectFolders.All();
-            var taken = folders.Select(f => f.Name.ToLowerInvariant()).ToHashSet();
-            var names = items.Where(i => i.Project is not null).Select(i => i.Project!).Concat(sites.Values)
-                .Where(n => !taken.Contains(n.ToLowerInvariant())).Distinct().OrderBy(n => n, StringComparer.Ordinal);
-            return [.. folders, .. names.Select(n => new Project(n, distinctive: ProjectFolders.IsDistinctive(n)))];
+            var folders = ProjectFolders.Names();
+            return [.. folders, .. ExtraNames(folders)];
         }
+    }
+
+    /// <summary>Every project there is. The folders and their repositories are read off the store's thread.</summary>
+    internal async Task<List<Project>> Projects()
+    {
+        var folders = await ProjectFolders.Scan().ConfigureAwait(false);
+        await ui.Switch();
+        var names = ExtraNames(folders.Select(f => f.Name));
+        return [.. folders, .. names.Select(n => new Project(n, distinctive: ProjectFolders.IsDistinctive(n)))];
+    }
+
+    /// <summary>The project a capture just joined, for the moment its place on the shelf stays lit.</summary>
+    public string? Joined { get; private set; }
+
+    static readonly TimeSpan Lit = TimeSpan.FromMilliseconds(1400);
+
+    /// <summary>Lights the project's place on the shelf, so a capture is seen to go where it belongs.</summary>
+    async Task Light(string project)
+    {
+        Joined = project;
+        Touch();
+        await Task.Delay(Lit).ConfigureAwait(false);
+        await ui.Switch();
+        if (Joined != project) return;
+        Joined = null;
+        Touch();
     }
 
     /// <summary>
@@ -26,7 +57,8 @@ public sealed partial class ShelfStore
     {
         try
         {
-            var projects = Projects;
+            var projects = await Projects().ConfigureAwait(false);
+            await ui.Switch();
             if (Item(id) is not ShelfItem item || item.ProjectFrom is not null) return;
             string? server = null;
             if (item.LocalPort is int port)
@@ -38,6 +70,7 @@ public sealed partial class ShelfStore
             var open = folders.Select(f => f is null ? null : ProjectFolders.ProjectAt(f, projects)).ToHashSet();
             await Place(id, projects, windowTitle, server, open).ConfigureAwait(false);
             await ui.Switch();
+            if (Item(id)?.Project is string project) _ = Light(project);
         }
         finally
         {
@@ -61,7 +94,8 @@ public sealed partial class ShelfStore
         try
         {
             await ui.Yield();
-            var projects = Projects;
+            var projects = await Projects().ConfigureAwait(false);
+            await ui.Switch();
             while (projects.Count != 0 && items.LastOrDefault(i => i.ProjectFrom is null && !unread.Contains(i.Id)) is { Url: not null } item)
             {
                 await Place(item.Id, projects).ConfigureAwait(false);

@@ -48,6 +48,23 @@ public static class Grouper
     }
 
     /// <summary>
+    /// Until when an unused set waits, for the dot on the app's icon. Null for none. Only the last
+    /// one to grow old turns the dot off, and a pinned one keeps it on until the shelf changes.
+    /// </summary>
+    public static DateTimeOffset? WaitsUntil(IEnumerable<ShelfSet> sets, DateTimeOffset now)
+    {
+        DateTimeOffset? until = null;
+        foreach (var set in sets.Where(s => !s.IsUsed))
+        {
+            if (set.IsPinned) return DateTimeOffset.MaxValue;
+            if (!IsCurrent(set, now)) continue;
+            var old = set.Newest.AddSeconds(CurrentWindow);
+            if (until is null || old > until) until = old;
+        }
+        return until;
+    }
+
+    /// <summary>
     /// Fast captures can span apps. Three within this interval, or a switch of source,
     /// make the run a set of its own even if older shots came from the same app.
     /// </summary>

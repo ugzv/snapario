@@ -26,15 +26,10 @@ public sealed class ProjectFolders
     }
 
     /// <summary>The folders that hold projects: those the person chose, or else those found.</summary>
-    public IReadOnlyList<string> Roots
-    {
-        get
-        {
-            if (onlyRoot is not null) return [onlyRoot];
-            var chosen = Chosen;
-            return chosen.Count == 0 ? found.Value : chosen;
-        }
-    }
+    public IReadOnlyList<string> Roots => RootsFor(Chosen);
+
+    IReadOnlyList<string> RootsFor(IReadOnlyList<string> chosen) =>
+        onlyRoot is not null ? [onlyRoot] : chosen.Count == 0 ? found.Value : chosen;
 
     /// <summary>The ones the person chose. Set to none, they are found again.</summary>
     public IReadOnlyList<string> Chosen
@@ -93,17 +88,35 @@ public sealed class ProjectFolders
         return result.Distinct(windows ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal).ToArray();
     }
 
-    /// <summary>Read anew each time, so a folder made a minute ago is already a project.</summary>
-    public List<Project> All() =>
-        Roots.SelectMany(FoldersIn).Select(folder =>
+    /// <summary>The projects' folders. Read anew each time, so a folder made a minute ago is already one.</summary>
+    static IEnumerable<string> Projects(IReadOnlyList<string> roots) =>
+        roots.SelectMany(FoldersIn).Where(folder =>
         {
             var name = PathText.Name(folder);
             // Where old and unfinished things go, which no capture is "from".
-            if (name == "archive" || name.StartsWith("untitled", StringComparison.Ordinal)) return (Project?)null;
+            return name != "archive" && !name.StartsWith("untitled", StringComparison.Ordinal);
+        });
+
+    public List<string> Names() => Projects(Roots).Select(PathText.Name).ToList();
+
+    public List<Project> All() => All(Roots);
+
+    /// <summary>The same list, read on another thread: there can be many repositories.</summary>
+    public Task<List<Project>> Scan()
+    {
+        // The settings are only for the thread this was called on.
+        var chosen = Chosen;
+        return Task.Run(() => All(RootsFor(chosen)));
+    }
+
+    List<Project> All(IReadOnlyList<string> roots) =>
+        Projects(roots).Select(folder =>
+        {
+            var name = PathText.Name(folder);
             // A project's repositories may sit one level down, as a frontend and a backend do.
             var repositories = new[] { folder }.Concat(FoldersIn(folder)).SelectMany(Remotes).ToArray();
             return new Project(name, folder, repositories, IsDistinctive(name));
-        }).Where(p => p is not null).Select(p => p!.Value).ToList();
+        }).ToList();
 
     /// <summary>
     /// The project something in <paramref name="folder"/> is from: the one it lies in, or else the

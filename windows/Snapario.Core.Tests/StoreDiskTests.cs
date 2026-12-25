@@ -212,9 +212,9 @@ public class StoreDiskTests
         Assert.Equal(new[] { "first", "second" }, loaded.Assets.Select(a => a.Name).Order());
         var shot = StoreFixture.Shot(window: 1);
         Assert.Equal(design, loaded.FrameFor(shot));
-        // Other kinds of capture keep what they had.
+        // Other kinds of capture get their colours from the picture.
         Assert.Equal(CaptureFrame.Backgrounds.Adaptive, loaded.FrameFor(shot with { WindowID = null, Frame = new CaptureFrame(CaptureFrame.Backgrounds.Adaptive) }).Background);
-        Assert.Equal(CaptureFrame.Backgrounds.Clean, loaded.FrameFor(shot with { WindowID = null }).Background);
+        Assert.Equal(CaptureFrame.Backgrounds.Adaptive, loaded.FrameFor(shot with { WindowID = null }).Background);
     });
 
     [Fact]

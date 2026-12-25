@@ -508,7 +508,7 @@ sealed partial class Check(string exe, string look)
         Picture("shelf", shelf!);
         Expect(pictures, $"it shows each picture ({count} of 3)");
         var work = Screen.PrimaryScreen!.WorkingArea;
-        var frame = shelf!.BoundingRectangle;
+        var frame = ShelfFrame();
         Expect(work.Contains(frame), $"it is wholly on screen, clear of the taskbar ({frame} in {work})");
     }
 
@@ -842,8 +842,14 @@ sealed partial class Check(string exe, string look)
             Keyboard.TypeSimultaneously(CONTROL, ALT, SHIFT, KEY_S);
             handle = Wait(ShelfHandle, 3);
         }
-        return handle == IntPtr.Zero ? null : Wait(() => automation.FromHandle(handle), 3);
+        // It can be replaced or gone at any moment while a capture lands, so each try looks anew.
+        return handle == IntPtr.Zero ? null : Wait(FindShelf, 3);
     }
+
+    AutomationElement? FindShelf() => ShelfHandle() is var handle && handle != IntPtr.Zero ? automation.FromHandle(handle) : null;
+
+    /// <summary>Where the shelf is, asked again while it is changing.</summary>
+    Rectangle ShelfFrame() => Wait(() => FindShelf()?.BoundingRectangle ?? Rectangle.Empty, 1);
 
     IntPtr ShelfHandle() => Native.Windows(app.Id).FirstOrDefault(w => Native.Title(w) == "Snapario");
 
@@ -877,11 +883,11 @@ sealed partial class Check(string exe, string look)
         if (shelf is null) return null;
         var still = Stopwatch.StartNew();
         var waited = Stopwatch.StartNew();
-        var last = shelf.BoundingRectangle;
+        var last = ShelfFrame();
         while (still.Elapsed < TimeSpan.FromSeconds(0.5) && waited.Elapsed < TimeSpan.FromSeconds(3))
         {
             Thread.Sleep(100);
-            if (shelf.BoundingRectangle is var now && now != last) { last = now; still.Restart(); }
+            if (ShelfFrame() is var now && now != last) { last = now; still.Restart(); }
         }
         return shelf;
     }

@@ -452,15 +452,20 @@ public sealed partial class ShelfStore
 
     /// <summary>
     /// <paramref name="byHand"/> is false for an agent reading through the agent server: that is no
-    /// reason for the shelf to leave.
+    /// reason for the shelf to leave. <paramref name="app"/> is where they went, by its program's
+    /// file name, when that is known.
     /// </summary>
-    public void MarkUsed(IEnumerable<Guid> ids, bool byHand = true)
+    public void MarkUsed(IEnumerable<Guid> ids, bool byHand = true, string? app = null)
     {
         var now = DateTimeOffset.Now;
         var wanted = ids.ToHashSet();
         var copy = Cloned();
         for (var index = 0; index < copy.Length; index++)
-            if (wanted.Contains(copy[index].Id)) copy[index].UsedAt = now;
+        {
+            if (!wanted.Contains(copy[index].Id)) continue;
+            copy[index].UsedAt = now;
+            if (app is not null) copy[index].UsedIn = app;
+        }
         items = copy;
         Save();
         if (byHand) OnUsed?.Invoke();
