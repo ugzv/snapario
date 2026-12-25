@@ -73,6 +73,8 @@ sealed class ItemCell : Grid
     double usedSince = double.NegativeInfinity;
     /// <summary>The preview last made for this cell.</summary>
     Made? made;
+    double opacity = 1;
+    Animator.Job? fading;
     int generation;
     int previewEpoch = -1;
     string marksKey = "";
@@ -163,10 +165,14 @@ sealed class ItemCell : Grid
             if (item.AwaitingCheck != true) _ = Load(run);
         }
         var shown = store.Arriving.Contains(item.Id) ? 0 : store.Dragging.Contains(item.Id) ? 0.25 : item.UsedAt is null ? 1 : 0.75;
-        if (shown == Opacity) return;
-        // At once under a card that lands on it, and softly as it is dragged off.
-        OpacityTransition = shown == 0 || Opacity == 0 || Capture.Calm.On ? null : new ScalarTransition { Duration = TimeSpan.FromMilliseconds(120) };
-        Opacity = shown;
+        if (shown == opacity) return;
+        opacity = shown;
+        fading?.Cancel();
+        // At once under a card that lands on it, and softly as it is dragged off. Not with an
+        // OpacityTransition: WinUI throws when a view has one and is also moved by its visual.
+        var from = Opacity;
+        if (shown == 0 || from == 0) Opacity = shown;
+        else fading = Animator.Run(0.12, t => Opacity = from + (shown - from) * Ease.Out(t));
     }
 
     CellShape ShapeNow()
