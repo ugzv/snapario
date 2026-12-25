@@ -85,7 +85,8 @@ public sealed partial class ShelfStore
         // A recording cannot be covered, so one a rule applies to is not copied by itself.
         if (!rules.MightCover(item.SourceBundleID, Browser.IsOne(item.SourceBundleID)))
         {
-            Show(platform.Board.SetFiles([recording.File]) ? "Video saved and copied."
+            item.Url = disk.Rename(recording.File, item.Title is string title ? Naming.FileName(title) : null);
+            Show(platform.Board.SetFiles([item.Url]) ? "Video saved and copied."
                 : "Video saved, not copied. The clipboard is busy.");
         }
         else

@@ -77,8 +77,16 @@ extension SelfCheck {
         expect(store.exports.plain(named) == plain, "the copy is made once for each name")
         store.update(first.id) { $0.title = "Warp" }
         expect(store.item(first.id)?.fileName == nil, "a title that is only the app's name leaves the file its own name")
-        store.unread.subtract([first.id, second.id])
-        store.remove([first.id, second.id], forGood: true)
+        let video = ShelfDisk.newRecording(at: Date())
+        try? Data("video".utf8).write(to: video)
+        let recorded = store.addRecording(Recording(file: video, area: .zero, window: window, size: .zero, seconds: 1))
+        let copied = NSPasteboard.shelf.string(forType: .fileURL).flatMap(URL.init(string:))
+        expect(copied.map { Naming.isNumbered($0.deletingPathExtension().lastPathComponent, from: "build-server") } == true
+               && copied?.pathExtension == "mp4" && copied == store.item(recorded)?.url
+               && copied.flatMap { try? Data(contentsOf: $0) } == Data("video".utf8),
+               "a new recording is pasted under its window's name")
+        store.unread.subtract([first.id, second.id, recorded])
+        store.remove([first.id, second.id, recorded], forGood: true)
     }
 
     private func checkScreenshotFolder() async {

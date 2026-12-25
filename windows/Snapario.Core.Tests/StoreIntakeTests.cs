@@ -134,7 +134,10 @@ public class StoreIntakeTests
         var id = store.AddRecording(new ShelfRecording(file, new Size(1280, 720), 4.5, new ShelfWindow("Contoso", "contoso.exe", "Demo")));
         var item = store.Item(id)!.Value;
         Assert.Equal((ShelfItem.Kinds.Video, 4.5, 1280, 720), (item.Kind, item.Duration, item.PixelWidth, item.PixelHeight));
-        Assert.Equal(new[] { file }, f.Board.Files);
+        // A paste gives it its window's name, as a screenshot's does.
+        var named = Path.Combine(f.Disk.Captures, "Demo.mp4");
+        Assert.Equal(new[] { named }, f.Board.Files);
+        Assert.Equal((named, "video"), (item.Url, File.ReadAllText(named)));
         Assert.Equal("Video saved and copied.", store.Toast);
 
         store.SetRule(PrivacyLevel.Details, on: true, new HideRule.Sources.App("contoso.exe"), "Contoso");
