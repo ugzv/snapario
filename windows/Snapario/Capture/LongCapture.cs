@@ -141,6 +141,7 @@ sealed class LongCapture
         watch.Interval = TimeSpan.FromMilliseconds(150);
         watch.Tick += (_, _) => Look();
         watch.Start();
+        Trail.Note("[scroll] Watching");
         if (asked)
         {
             Show();
@@ -172,6 +173,7 @@ sealed class LongCapture
         if (scrolledAt is null && !WasAsked)
         {
             if (Clock.Now - began > Grace) return;
+            Trail.Note("[scroll] The wheel turned");
             Start();
         }
         scrolledAt = Clock.Now;

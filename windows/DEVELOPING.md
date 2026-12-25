@@ -30,7 +30,7 @@ dotnet run --project windows/Snapario.ClickCheck -- <path to Snapario.exe> [fold
 
 The release workflow runs the same checks against the installed, signed x64 app. It sets
 `SNAPARIO_REAL_CAPTURE=1` so Windows leaves Snapario's own windows out of screenshots as it does
-in normal use. For pictures of the interface, use the Windows build's `look` artifact.
+in normal use. Judge long pictures only from such a run: otherwise the flying card can end up in them. For pictures of the interface, use the Windows build's `look` artifact.
 
 The shelf lives in `%LOCALAPPDATA%\SnaparioData`, outside the installation. Older versions
 kept it in `Snapario\Data`. The app and agent move that folder on a normal update. During

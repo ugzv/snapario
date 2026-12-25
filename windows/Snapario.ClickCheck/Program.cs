@@ -68,9 +68,9 @@ sealed partial class Check(string exe, string look)
         Pause(0.5);
         var start = new ProcessStartInfo(exe) { UseShellExecute = false };
         start.Environment["SNAPARIO_DATA"] = data;
-        // Leaves Snapario's windows in screen captures, so the pictures here show them.
-        if (Environment.GetEnvironmentVariable("SNAPARIO_REAL_CAPTURE") != "1")
-            start.Environment["SNAPARIO_CHECK"] = "clicks";
+        // Has it note what it does, and leave its windows in screen captures, so the pictures here
+        // show them. Not with SNAPARIO_REAL_CAPTURE=1, which it gets from here as well.
+        start.Environment["SNAPARIO_CHECK"] = "clicks";
         app = Process.Start(start) ?? throw new InvalidOperationException("Snapario did not start.");
         Say($"Started Snapario {app.Id} on {data}");
 
@@ -127,8 +127,9 @@ sealed partial class Check(string exe, string look)
         Pause(0.3);
         Mouse.Click();
         Keyboard.Release(SPACE);
-        // Right away, as a person would: a little later it is only reading on.
-        Pause(0.5);
+        // Right away, as a person would: a little later it is only reading on. An emulated PC needs
+        // seconds to put the picture away, and the page would be out of reach by then.
+        Pause(Emulated ? 2 : 0.5);
         Scroll(10);
         var taken = WaitForNew(before);
         if (!Expect(taken is not null, "the screenshot lands as always")) return;

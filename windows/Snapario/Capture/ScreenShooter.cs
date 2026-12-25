@@ -44,9 +44,11 @@ static class ScreenShooter
 
     /// <summary>
     /// True under a scripted check (SNAPARIO_CHECK), whose pictures of the desktop must show the
-    /// shelf and the selection. Snapario's own captures and recordings may then show them too.
+    /// shelf and the selection. Snapario's own captures and recordings may then show them too,
+    /// so a check of those sets SNAPARIO_REAL_CAPTURE=1 as well.
     /// </summary>
-    static readonly bool ShowsOwnWindows = Environment.GetEnvironmentVariable("SNAPARIO_CHECK") is { Length: > 0 };
+    static readonly bool ShowsOwnWindows = Environment.GetEnvironmentVariable("SNAPARIO_CHECK") is { Length: > 0 }
+        && Environment.GetEnvironmentVariable("SNAPARIO_REAL_CAPTURE") != "1";
 
     /// <summary>Part or all of one display as it looks now, without the pointer.</summary>
     public static Task<Shot?> Display(Screen screen, Rect? area = null) =>
