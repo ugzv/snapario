@@ -53,10 +53,14 @@ public partial class App : Application, IXamlMetadataProvider
     {
         Resources.MergedDictionaries.Add(new XamlControlsResources());
         Reading.Reader = new WindowsTextReader();
+        PrivateDetails.Faces = WindowsFaceFinder.IfAvailable();
+        // The shelf may search a picture as it opens, so it waits for the name, but not for a slow network.
+        Task.Run(() => PrivateDetails.FullUserName = Account.FullName()).Wait(300);
         Annotator.Options.ShrinkCaptures = () => Setting.On(Setting.ShrinkCaptures);
 
-        Store = new ShelfStore(settings: new StoreSettings(), platform: StoreServices.Make(),
-            context: SynchronizationContext.Current);
+        var settings = new StoreSettings();
+        Store = new ShelfStore(settings: settings, platform: StoreServices.Make(),
+            projectFolders: new ProjectFolders(settings, spelling: new WindowsSpelling()), context: SynchronizationContext.Current);
         var actions = new ShelfActions(
             Capture: () => Capture?.Begin(),
             // With one already set up, its own bar is what starts and stops it.
