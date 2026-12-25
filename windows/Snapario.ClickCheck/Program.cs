@@ -100,6 +100,7 @@ sealed partial class Check(string exe, string look)
         Scenario("locked clipboard", CaptureWithoutClipboard);
         Scenario("sources", OtherSourcesLand);
         Scenario("mark selection", () => ClickTakesWhatIsUnderIt(mark: true));
+        Scenario("mark tools", EveryToolMarks);
         Scenario("scroll on", ScrollingOnMakesItLonger);
         Scenario("scrolling page", () => AskedForAScrollingPage(itself: false));
         Scenario("scrolls itself", () => AskedForAScrollingPage(itself: true));
@@ -382,12 +383,7 @@ sealed partial class Check(string exe, string look)
         if (!OpenSelection()) return;
         if (mark)
         {
-            // The picker draws its own toolbar. Mark is one button left of Cancel.
-            var screen = Screen.FromPoint(card.At(0, 0));
-            var scale = Math.Min(card.PixelsPerPoint, screen.Bounds.Width / 794.0);
-            Mouse.Click(new Point(screen.Bounds.Left + screen.Bounds.Width / 2 + (int)(248 * scale),
-                screen.WorkingArea.Bottom - (int)(16 * card.PixelsPerPoint + 48 * scale)));
-            Pause(0.3);
+            if (!ClickBar("Mark")) return;
         }
         var badge = card.BadgeOnScreen;
         var middle = new Point(badge.X + badge.Width / 2, badge.Y + badge.Height / 2);
@@ -419,6 +415,93 @@ sealed partial class Check(string exe, string look)
         Expect(Wait(card.CanPastePng, 3), "another program can open the captured file from the clipboard");
         Pause(1.5);
         Expect(Items().Count == before.Count + 1, "only once: the clipboard watch knows Snapario's own copy");
+    }
+
+    /// <summary>
+    /// A button of the bar in the picker, by its name. Snapario draws it, so UI Automation sees nothing
+    /// inside it: under this check the app writes down where each button is.
+    /// </summary>
+    Point? OnBar(string title)
+    {
+        try
+        {
+            using var stream = File.Open(Path.Combine(data, "check.log"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            var last = reader.ReadToEnd().Split('\n').LastOrDefault(l => l.Contains("[bar] "));
+            var button = last?[(last.IndexOf("[bar] ") + 6)..].Trim().Split('|').Select(b => b.Split(',')).FirstOrDefault(b => b[0] == title);
+            return button is null ? null : new Point(int.Parse(button[1]), int.Parse(button[2]));
+        }
+        catch (IOException) { return null; }
+    }
+
+    bool ClickBar(string title)
+    {
+        Point? at = null;
+        if (!Expect(Wait(() => (at = OnBar(title)) is not null, 3), $"the bar has {title}")) return false;
+        Mouse.MoveTo(at!.Value);
+        Pause(0.2);
+        Mouse.Click();
+        Pause(0.4);
+        return true;
+    }
+
+    /// <summary>The marks of a picture as they were saved.</summary>
+    JsonObject[] MarksOf(Guid item) =>
+        ((ReadJson("items.json") as JsonArray)?.OfType<JsonObject>().FirstOrDefault(i => i["id"]?.ToString() == item.ToString())?["markers"] as JsonArray)?
+            .OfType<JsonObject>().ToArray() ?? [];
+
+    /// <summary>Ctrl+Shift+6, a pick, then each tool of the bar once, a colour, the numbers, a note and a mark moved.</summary>
+    void EveryToolMarks()
+    {
+        var before = Ids();
+        card.Front();
+        Pause(0.3);
+        Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_6);
+        if (!Expect(Wait(Overlay, 5) != IntPtr.Zero, "Ctrl+Shift+6 opens the picker")) return;
+        Pause(0.6);
+        Keyboard.Press(CONTROL);
+        Drag(card.At(20, 10), card.At(500, 290));
+        Keyboard.Release(CONTROL);
+        if (!Expect(Wait(() => OnBar("Pencil") is not null, 5), "the picked area stays, to be marked")) return;
+        Pause(0.8);
+        Shot("mark-ready");
+        Expect(Items().Count == before.Count, "the first click only takes the picture");
+
+        if (!ClickBar("Arrow")) return;
+        Mouse.MoveTo(card.At(260, 60));
+        Pause(0.8);
+        Shot("mark-preview");
+        Mouse.Click();
+        Pause(0.5);
+        Keyboard.Type("Too dark");
+        Pause(0.5);
+        Shot("mark-note");
+        if (!ClickBar("Box")) return;
+        Drag(card.At(60, 150), card.At(150, 200));
+        Pause(0.4);
+        Drag(card.At(150, 200), card.At(180, 220));
+        if (!ClickBar("Highlight")) return;
+        Drag(card.At(220, 150), card.At(320, 175));
+        if (!ClickBar("Pencil")) return;
+        Drag(card.At(380, 150), card.At(460, 200));
+        if (!ClickBar("Color")) return;
+        Shot("mark-colors");
+        if (!ClickBar("Color Blue")) return;
+        Drag(card.At(380, 220), card.At(460, 225));
+        if (!ClickBar("Numbers")) return;
+        Pause(0.6);
+        Shot("mark-all");
+        if (!ClickBar("Undo")) return;
+        Pause(0.4);
+        Shot("mark-undone");
+        Keyboard.TypeSimultaneously(CONTROL, RETURN);
+        var item = WaitForNew(before);
+        if (!Expect(item is not null, "Ctrl+Enter keeps the marked picture")) return;
+        var marks = MarksOf(item!.Id);
+        Say("Marks: " + string.Join(" ", marks.Select(m => m.ToJsonString())));
+        Expect(marks.Length == 4, $"every tool left its mark, and Undo took back the last: {marks.Length}");
+        Expect(marks.Length > 0 && marks[0]["note"]?.ToString() == "Too dark", "the note stayed with its arrow");
+        Expect(Wait(card.ClipboardHasPicture, 3), "the marked picture is on the clipboard");
     }
 
     void CtrlDragTakesTheArea()

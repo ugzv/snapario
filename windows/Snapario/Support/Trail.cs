@@ -12,6 +12,8 @@ static class Trail
     static readonly string? file = Environment.GetEnvironmentVariable("SNAPARIO_CHECK") is { Length: > 0 }
         ? Path.Combine(Folders.Data, "check.log") : null;
     static readonly object gate = new();
+    /// <summary>Whether a check reads along.</summary>
+    public static bool Watched => file is not null;
 
     public static void Note(string line)
     {

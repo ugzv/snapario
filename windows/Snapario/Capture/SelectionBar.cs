@@ -194,6 +194,11 @@ sealed class SelectionBar
 
     double TopAt(Size screen, double bottom, bool atTop) => atTop ? 40 : screen.Height - bottom - height * scale;
 
+    /// <summary>The buttons and where their middles are, for the click-through check, which cannot see inside this window.</summary>
+    public IEnumerable<(string Title, Point Middle)> Buttons =>
+        placed.Where(p => p.Part is Button).Select(p =>
+            (((Button)p.Part).Title, new Point(Frame.X + p.Rect.MidX * scale, (top?.Target ?? Frame.Y) + p.Rect.MidY * scale)));
+
     /// <summary>Where it would be at the other end of the screen, or here.</summary>
     public Rect FrameAt(Size screen, double bottom, bool atTop) => new(Frame.X, TopAt(screen, bottom, atTop), Frame.Width, Frame.Height);
 
