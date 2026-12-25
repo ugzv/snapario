@@ -139,6 +139,9 @@ static class Ui
 
     public static string Plural(int count, string one, string many) => count == 1 ? one : many;
 
+    /// <summary>The time a button takes to light up under the pointer, or none when Windows has animations off.</summary>
+    public static ScalarTransition? HoverFade => Capture.Calm.On ? null : new ScalarTransition { Duration = TimeSpan.FromMilliseconds(120) };
+
     /// <summary>Cuts a view to a rounded shape, as the Mac's clipShape does. Stays right as the view changes size.</summary>
     public static void RoundClip(FrameworkElement view, double radius)
     {
@@ -178,7 +181,8 @@ static class Ui
             button.PointerEntered += (_, _) => hover(true);
             button.PointerExited += (_, _) => hover(false);
             button.PointerCanceled += (_, _) => hover(false);
-            button.PointerCaptureLost += (_, _) => hover(false);
+            // A click ends with this too, and leaves the pointer where it was.
+            button.PointerCaptureLost += (_, _) => hover(button.IsPointerOver);
         }
         return button;
     }

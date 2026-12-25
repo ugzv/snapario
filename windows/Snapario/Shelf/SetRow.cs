@@ -164,6 +164,8 @@ sealed class SetRow : Grid
     List<DragLift> lifts = [];
     readonly Microsoft.UI.Xaml.Media.Brush rim = Glass.Rim();
     string controlsKey = "";
+    /// <summary>The item the controls are on now.</summary>
+    Guid? controlled;
 
     public Guid Id => group.Id;
     public ShelfSet Group => group;
@@ -612,11 +614,17 @@ sealed class SetRow : Grid
         var isLine = lines.ContainsKey(id);
         // The same controls stay as they are, so a press on one is not lost to a redraw.
         var key = $"{id}|{Math.Round(found.Width)}x{Math.Round(found.Height)}|{item.Kind}|{item.PrivacyStep()}|{item.IsReadyPicture}|{item.CapturedArea is not null}";
+            controlled = null;
         if (key != controlsKey || controls.Children.Count == 0)
         {
             controls.Children.Clear();
             controlsKey = key;
-            controls.Children.Add(ItemControls.Make(item, store, new Windows.Foundation.Size(found.Width, found.Height), isLine, item.Kind != ShelfItem.Kinds.File));
+            var made = ItemControls.Make(item, store, new Windows.Foundation.Size(found.Width, found.Height), isLine, item.Kind != ShelfItem.Kinds.File,
+                (found.X, body.ActualWidth - found.MaxX));
+            controls.Children.Add(made);
+            // In as the pointer comes onto the item, not again as one of its buttons changes.
+            if (controlled != id) Animator.Run(0.12, t => made.Opacity = Ease.Out(t));
+            controlled = id;
         }
         var view = controls.Children[0];
         Canvas.SetLeft(view, found.X);

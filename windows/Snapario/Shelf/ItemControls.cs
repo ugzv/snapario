@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Snapario.Core;
+using FontWeights = Microsoft.UI.Text.FontWeights;
 
 namespace Snapario.Shelf;
 
@@ -17,10 +18,13 @@ static class ItemControls
     const double ButtonWidth = 28, ButtonHeight = 22;
     // Keep the middle of the picture free for a drag or a double-click.
     const double RoomForTools = 68;
+    /// <summary>What a bar takes of a picture's edge, and a little air.</summary>
+    const double BarRoom = ButtonHeight + 8;
 
     /// <param name="size">The size of the item on the shelf.</param>
     /// <param name="isLine">True for a file's line, where there is only removal, at the line's end.</param>
-    public static Grid Make(ShelfItem item, ShelfStore store, Windows.Foundation.Size size, bool isLine, bool offersActions)
+    /// <param name="room">The room to the left and right of the item, for a button's name to reach into.</param>
+    public static Grid Make(ShelfItem item, ShelfStore store, Windows.Foundation.Size size, bool isLine, bool offersActions, (double Left, double Right) room)
     {
         var view = new Grid
         {
@@ -28,6 +32,32 @@ static class ItemControls
             Height = size.Height,
             Padding = new Thickness(isLine ? 6 : 3),
         };
+        // The pointed button's name, at once: Windows' own hint comes late.
+        var text = Ui.Text("", 11, FontWeights.Medium, Ui.White());
+        var name = new Border
+        {
+            Background = Ui.Black(0.66), BorderBrush = Ui.White(0.16), BorderThickness = new Thickness(0.5),
+            CornerRadius = new CornerRadius(10), Padding = new Thickness(8, 2, 8, 3),
+            Child = text, Visibility = Visibility.Collapsed,
+        };
+        // A canvas does not cut what reaches out of it.
+        var names = new Canvas { IsHitTestVisible = false, Margin = new Thickness(-view.Padding.Left), Children = { name } };
+        void point(string title, bool inside)
+        {
+            if (!inside)
+            {
+                if (text.Text == title) name.Visibility = Visibility.Collapsed;
+                return;
+            }
+            text.Text = title;
+            name.Visibility = Visibility.Visible;
+            name.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+            var (width, height) = (name.DesiredSize.Width, name.DesiredSize.Height);
+            // No further out than the row goes, and clear of the buttons.
+            var over = Math.Max(0, (width - size.Width) / 2);
+            Canvas.SetLeft(name, (size.Width - width) / 2 + Math.Max(0, over - room.Left) - Math.Max(0, over - room.Right));
+            Canvas.SetTop(name, isLine ? size.Height - height : offersActions && size.Height < RoomForTools ? BarRoom : size.Height - BarRoom - height);
+        }
         // Ctrl-click picks a picture out anywhere on it, and these cover much of a small one.
         void select() => store.ToggleSelection(item.Id);
         if (offersActions && size.Height < RoomForTools)
@@ -36,25 +66,27 @@ static class ItemControls
             // right-click menu and the entire surface stays available for dragging.
             if (size.Width >= 62)
             {
-                var menu = Bar([More(item, store)], select);
+                var menu = Bar([More(item, store)], select, point);
                 menu.HorizontalAlignment = HorizontalAlignment.Right;
                 menu.VerticalAlignment = VerticalAlignment.Top;
                 view.Children.Add(menu);
+                view.Children.Add(names);
             }
             return view;
         }
         var remove = new Action("Remove from Shelf", ShelfGlyphs.Close, () => store.Clear([item.Id]), Width: ButtonHeight);
-        var corner = Bar([remove], select);
+        var corner = Bar([remove], select, point);
         corner.HorizontalAlignment = HorizontalAlignment.Right;
         corner.VerticalAlignment = isLine ? VerticalAlignment.Center : VerticalAlignment.Top;
         view.Children.Add(corner);
         if (offersActions)
         {
-            var bottom = Bar(Fitting(item, store, size), select);
+            var bottom = Bar(Fitting(item, store, size), select, point);
             bottom.HorizontalAlignment = HorizontalAlignment.Center;
             bottom.VerticalAlignment = VerticalAlignment.Bottom;
             view.Children.Add(bottom);
         }
+        view.Children.Add(names);
         return view;
     }
 
@@ -98,12 +130,12 @@ static class ItemControls
     }
 
     /// <summary>The dark bar that buttons on a picture sit in, so they read on any picture.</summary>
-    static Border Bar(IEnumerable<Action> actions, System.Action select)
+    static Border Bar(IEnumerable<Action> actions, System.Action select, Action<string, bool> point)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var action in actions)
         {
-            row.Children.Add(Button(action, select));
+            row.Children.Add(Button(action, select, point));
         }
         return new Border
         {
@@ -117,7 +149,7 @@ static class ItemControls
         };
     }
 
-    static Button Button(Action action, System.Action select)
+    static Button Button(Action action, System.Action select, Action<string, bool> point)
     {
         var face = new Border
         {
@@ -125,10 +157,14 @@ static class ItemControls
             Height = ButtonHeight,
             CornerRadius = new CornerRadius(ButtonHeight / 2),
             Background = Ui.White(0),
+            BackgroundTransition = Capture.Calm.On ? null : new BrushTransition { Duration = TimeSpan.FromMilliseconds(120) },
             Child = Ui.Art(action.Glyph, 16, Ui.White(action.Dimmed ? 0.55 : 1)),
         };
-        var button = Ui.Plain(face, () => (Capture.CaptureNative.Ctrl ? select : action.Run)(), hovering => face.Background = Ui.White(hovering ? 0.24 : 0));
-        ToolTipService.SetToolTip(button, action.Title);
+        var button = Ui.Plain(face, () => (Capture.CaptureNative.Ctrl ? select : action.Run)(), hovering =>
+        {
+            face.Background = Ui.White(hovering ? 0.24 : 0);
+            point(action.Title, hovering);
+        });
         AutomationProperties.SetName(button, action.Title);
         return button;
     }

@@ -274,14 +274,19 @@ sealed class ShelfView
     static Button RoundButton(string title, string glyph, Action click)
     {
         var icon = Ui.Art(glyph, 16);
-        var face = new Border
+        // Two fills, as one gradient cannot fade into another.
+        Border Fill(bool hovering) => new() { CornerRadius = new CornerRadius(13), Background = Glass.Button(hovering), OpacityTransition = Ui.HoverFade };
+        Border rest = Fill(false), lit = Fill(true);
+        icon.OpacityTransition = Ui.HoverFade;
+        var face = new Grid
         {
             Width = 26, Height = 26, CornerRadius = new CornerRadius(13), Child = icon,
             BorderBrush = Glass.Rim(), BorderThickness = new Thickness(1),
         };
         void Paint(bool hovering)
         {
-            face.Background = Glass.Button(hovering);
+            rest.Opacity = hovering ? 0 : 1;
+            lit.Opacity = hovering ? 1 : 0;
             icon.Opacity = hovering ? 1 : Ui.Dark ? 0.88 : 0.74;
         }
         Paint(false);

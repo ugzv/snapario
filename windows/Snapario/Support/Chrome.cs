@@ -175,7 +175,7 @@ static class Chrome
     {
         b.Foreground = Ink(b, hovering || pressed ? 0.9 : 0.55);
         b.Background = new SolidColorBrush(Colors.Transparent);
-    }, padding: new Thickness(0), minHeight: 0, radius: 0);
+    }, padding: new Thickness(0), minHeight: 0, radius: 0, gives: false);
 
     /// <summary>Applies the look again, as after a lit or tinted state changed.</summary>
     public static void Refresh(Button button)
@@ -183,21 +183,29 @@ static class Chrome
         if (button.Tag is Action refresh) refresh();
     }
 
-    /// <summary>A button template with no colour states of its own: the look above is all there is.</summary>
-    static readonly Lazy<ControlTemplate> Plain = new(() => (ControlTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
-        """
+    /// <summary>
+    /// A button template with no colour states of its own: the look above is all there is. It eases
+    /// from one to the next, unless Windows has animations off.
+    /// </summary>
+    static ControlTemplate Plain => Capture.Calm.On ? still.Value : eased.Value;
+    static readonly Lazy<ControlTemplate> still = new(() => Template(""));
+    static readonly Lazy<ControlTemplate> eased = new(() => Template(
+        """<ContentPresenter.BackgroundTransition><BrushTransition Duration="0:0:0.12" /></ContentPresenter.BackgroundTransition>"""));
+
+    static ControlTemplate Template(string transition) => (ControlTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
+        $$"""
         <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="Button">
           <ContentPresenter Background="{TemplateBinding Background}" Foreground="{TemplateBinding Foreground}"
             BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
             CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}"
             Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
             HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
-            FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}" />
+            FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}">{{transition}}</ContentPresenter>
         </ControlTemplate>
-        """));
+        """);
 
     static Button Make(object content, Action click, Action<Button, bool, bool> look, Thickness padding,
-        double minHeight, double minWidth = 0, double radius = 8, double height = double.NaN)
+        double minHeight, double minWidth = 0, double radius = 8, double height = double.NaN, bool gives = true)
     {
         var button = new Button
         {
@@ -214,6 +222,11 @@ static class Chrome
         {
             look(button, hovering, pressed);
             button.Opacity = button.IsEnabled ? 1 : 0.4;
+            // A press gives a little under the click.
+            if (!gives) return;
+            button.ScaleTransition = Capture.Calm.On ? null : new Vector3Transition { Duration = TimeSpan.FromMilliseconds(100) };
+            button.CenterPoint = new((float)button.ActualWidth / 2, (float)button.ActualHeight / 2, 0);
+            button.Scale = pressed && !Capture.Calm.On ? new(0.97f, 0.97f, 1) : System.Numerics.Vector3.One;
         }
         button.Tag = (Action)Apply;
         button.Click += (_, _) => click();
@@ -225,7 +238,7 @@ static class Chrome
         button.ActualThemeChanged += (_, _) => Apply();
         button.Loaded += (_, _) => Apply();
         // WinUI's own template swaps in its colours on hover and press, which would undo these.
-        button.Template = Plain.Value;
+        button.Template = Plain;
         Apply();
         return button;
     }
