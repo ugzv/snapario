@@ -47,6 +47,8 @@ sealed class SelectionBar
     public Rect Frame { get; private set; }
     /// <summary>The titles of the choice the pointer is on and the one pressed: a bar is made anew each time, so only a name lasts.</summary>
     string? hovered, pressed;
+    /// <summary>How far each choice that was pointed at is lit.</summary>
+    readonly Dictionary<string, Eased> lights = [];
 
     /// <summary>What the bar offers while picking.</summary>
     public static List<Part> Picking(SelectionState state, SelectionEvents events, Action screen)
@@ -202,7 +204,7 @@ sealed class SelectionBar
     /// <summary>Where it would be at the other end of the screen, or here.</summary>
     public Rect FrameAt(Size screen, double bottom, bool atTop) => new(Frame.X, TopAt(screen, bottom, atTop), Frame.Width, Frame.Height);
 
-    public bool IsAnimating(double now) => top?.Active(now) == true;
+    public bool IsAnimating(double now) => top?.Active(now) == true || lights.Values.Any(l => l.Active(now));
 
     Point Local(Point point) => new((point.X - Frame.X) / scale, (point.Y - Frame.Y) / scale);
 
@@ -213,7 +215,20 @@ sealed class SelectionBar
         return placed.FirstOrDefault(p => p.Part is Button && p.Rect.Contains(local)).Part as Button;
     }
 
-    public void Hover(Point? point) => hovered = point is Point p ? At(p)?.Title : null;
+    public void Hover(Point? point)
+    {
+        var title = point is Point p ? At(p)?.Title : null;
+        if (title == hovered) return;
+        Light(hovered, 0);
+        Light(hovered = title, 1);
+    }
+
+    void Light(string? title, double level)
+    {
+        if (title is null) return;
+        if (!lights.TryGetValue(title, out var light)) lights[title] = light = new Eased();
+        light.To(level, Clock.Now, Calm.On ? 0 : 0.12);
+    }
 
     /// <summary>True when the press was on a choice, which then waits for the button to come up on it too.</summary>
     public bool Press(Point point)
@@ -306,12 +321,13 @@ sealed class SelectionBar
 
     void DrawChoice(SKCanvas canvas, Choice choice, Rect rect)
     {
-        var lit = choice.Enabled && choice.Title == hovered;
-        var back = choice.On ? 0.17 : lit ? (choice.Title == pressed ? 0.16 : 0.1) : 0;
+        var lit = choice.Enabled && lights.TryGetValue(choice.Title, out var light) ? light.At(Clock.Now) : 0;
+        var down = choice.Title == pressed && choice.Title == hovered;
+        var back = choice.On ? 0.17 : lit * (down ? 0.16 : 0.1);
         if (choice.Main || back > 0)
         {
             using var fill = Drawing.Fill(choice.Main
-                ? Drawing.Orange.Fade(lit ? (choice.Title == pressed ? 0.8 : 0.9) : 1)
+                ? Drawing.Orange.Fade(1 - lit * (down ? 0.2 : 0.1))
                 : Drawing.White.Fade(back));
             canvas.DrawRoundRect(Drawing.R(rect), 12, 12, fill);
         }

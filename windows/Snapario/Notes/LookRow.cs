@@ -17,6 +17,9 @@ namespace Snapario.Notes;
 static class NoteViews
 {
     /// <summary>A picture XAML can show, or null for none.</summary>
+    /// <summary>A background that eases as it is pointed at.</summary>
+    public static BrushTransition? HoverFade => Capture.Calm.On ? null : new() { Duration = TimeSpan.FromMilliseconds(120) };
+
     public static WriteableBitmap? ToBitmap(PixelImage? image) => image is null ? null : Shelf.Bitmaps.From(image);
 
     /// <summary>Asks for a picture file. Null when none was chosen. The window in front is its owner.</summary>
@@ -207,6 +210,7 @@ sealed class TileLabel : Button
             Width = 46,
             Height = LookTile.Size.Height,
             CornerRadius = new CornerRadius(9),
+            BackgroundTransition = NoteViews.HoverFade,
             Child = icon,
         };
         icon.HorizontalAlignment = HorizontalAlignment.Center;

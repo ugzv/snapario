@@ -302,7 +302,7 @@ sealed class ToolButton : Button
 {
     readonly MarkupModel model;
     readonly Tools tool;
-    readonly Border face = new() { Height = 46, CornerRadius = new CornerRadius(16) };
+    readonly Border face = new() { Height = 46, CornerRadius = new CornerRadius(16), BackgroundTransition = NoteViews.HoverFade };
     readonly Grid icon = new() { Height = 19 };
     readonly Border count = new()
     {

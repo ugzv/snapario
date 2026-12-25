@@ -3,7 +3,6 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
-using Microsoft.UI.Xaml.Media.Imaging;
 using Snapario.Core;
 using Snapario.Platform;
 using Windows.Graphics;
@@ -26,7 +25,6 @@ sealed class ShelfPreview
     CancellationTokenSource? timeout;
     Guid? pointed;
     bool keyOn;
-    int preview;
 
     public ShelfPreview(ShelfPanel shelf)
     {
@@ -77,22 +75,11 @@ sealed class ShelfPreview
         if (shelf.Store.Item(wanted) is ShelfItem item && row.PointedItemId == wanted) Show(item, shelf.Store);
     }
 
-    public async void Show(ShelfItem item, ShelfStore store)
+    public void Show(ShelfItem item, ShelfStore store)
     {
         StopPointing();
         if (item.Kind == ShelfItem.Kinds.File || item.AwaitingCheck == true) return;
         Close();
-        var request = preview;
-        if (item.Kind == ShelfItem.Kinds.Image) await store.WaitForExports([item]);
-        if (request != preview || store.Item(item.Id) is not ShelfItem current) return;
-        item = current;
-        // What the shelf would send: a picture with parts to hide is never shown whole.
-        string? file = item.Kind == ShelfItem.Kinds.Video ? item.Url : store.FileFor(item);
-        if (file is null)
-        {
-            store.Show("Not ready yet. Try again in a moment.");
-            return;
-        }
         var screen = shelf.Screen ?? Screen.UnderPointer() ?? Screen.All()[0];
         var scale = screen.Scale;
         var visible = screen.WorkArea;
@@ -102,24 +89,27 @@ sealed class ShelfPreview
             var fit = Math.Min(size.Width / pixels.Width, size.Height / pixels.Height);
             size = new Size(Math.Max(pixels.Width * fit, 320), Math.Max(pixels.Height * fit, 180));
         }
+        var w = (int)(size.Width * scale);
+        var h = (int)(size.Height * scale);
+        var frame = new Rect((int)(visible.MidX - w / 2), (int)(visible.MidY - h / 2), w, h);
+        if (item.Kind == ShelfItem.Kinds.Image)
+        {
+            // The editor itself, so what is seen can be marked, zoomed and read, a long page too.
+            var editor = Notes.MarkerEditor.Preview(item, store, frame);
+            window = editor;
+            editor.Closed += (_, _) =>
+            {
+                if (window == editor) window = null;
+            };
+            return;
+        }
         var made = new Window { Title = item.OutgoingTitle };
         window = made;
         made.SystemBackdrop = new MicaBackdrop();
         if (made.AppWindow.Presenter is OverlappedPresenter presenter) presenter.IsAlwaysOnTop = true;
-        if (item.Kind == ShelfItem.Kinds.Video)
-        {
-            player = new MediaPlayer { Source = MediaSource.CreateFromUri(new Uri(file)), AutoPlay = true };
-            made.Content = new MediaPlayerElement { AreTransportControlsEnabled = true, Stretch = Stretch.Uniform };
-            ((MediaPlayerElement)made.Content).SetMediaPlayer(player);
-        }
-        else
-        {
-            made.Content = new Grid
-            {
-                Padding = new Thickness(12),
-                Children = { new Image { Source = new BitmapImage(new Uri(file)), Stretch = Stretch.Uniform } },
-            };
-        }
+        player = new MediaPlayer { Source = MediaSource.CreateFromUri(new Uri(item.Url)), AutoPlay = true };
+        made.Content = new MediaPlayerElement { AreTransportControlsEnabled = true, Stretch = Stretch.Uniform };
+        ((MediaPlayerElement)made.Content).SetMediaPlayer(player);
         Chrome.ApplyTheme(made);
         // Escape closes it, as it does on the Mac.
         ((UIElement)made.Content).KeyDown += (_, e) =>
@@ -133,15 +123,12 @@ sealed class ShelfPreview
             player = null;
             if (window == made) window = null;
         };
-        var w = (int)(size.Width * scale);
-        var h = (int)(size.Height * scale);
-        made.AppWindow.MoveAndResize(new RectInt32((int)(visible.MidX - w / 2), (int)(visible.MidY - h / 2), w, h));
+        made.AppWindow.MoveAndResize(new RectInt32((int)frame.X, (int)frame.Y, w, h));
         made.Activate();
     }
 
     public void Close()
     {
-        preview++;
         var closing = window;
         window = null;
         closing?.Close();

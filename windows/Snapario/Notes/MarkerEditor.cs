@@ -41,9 +41,22 @@ static class MarkerEditor
             open.Raise(tool);
             return;
         }
-        var window = new EditorWindow(item, store, tool);
+        Keep(item, new EditorWindow(item, store, tool));
+    }
+
+    /// <summary>Opens a picture for a closer look, over everything else in <paramref name="frame"/>. Escape or Space closes it.</summary>
+    public static Window Preview(ShelfItem item, ShelfStore store, Core.Rect frame)
+    {
+        if (!windows.TryGetValue(item.Id, out var open)) return Keep(item, new EditorWindow(item, store, Tools.Mark, frame));
+        open.Raise(Tools.Mark);
+        return open;
+    }
+
+    static EditorWindow Keep(ShelfItem item, EditorWindow window)
+    {
         windows[item.Id] = window;
         window.Closed += (_, _) => windows.Remove(item.Id);
+        return window;
     }
 }
 
@@ -53,17 +66,19 @@ sealed class EditorWindow : Window
     readonly ShelfStore store;
     /// <summary>The pictures being edited, last, after the ones it was cropped from.</summary>
     readonly List<MarkupModel> models = [];
+    readonly bool preview;
     EditorContent? content;
 
-    public EditorWindow(ShelfItem item, ShelfStore store, Tools tool)
+    public EditorWindow(ShelfItem item, ShelfStore store, Tools tool, Core.Rect? preview = null)
     {
         this.store = store;
+        this.preview = preview is not null;
         Title = item.Title ?? "Edit Picture";
         var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Snapario.ico");
         if (File.Exists(icon)) AppWindow.SetIcon(icon);
         models.Add(new MarkupModel(store.Item(item.Id) ?? item, store) { Tool = tool });
         Mount();
-        Place(item);
+        if (preview is { } frame) Float(frame); else Place(item);
         Closed += (_, _) =>
         {
             content?.Detach();
@@ -94,7 +109,7 @@ sealed class EditorWindow : Window
         content?.Detach();
         var model = models[^1];
         model.OnCropped = GoOn;
-        content = new EditorContent(model, () => Close());
+        content = new EditorContent(model, () => Close(), preview);
         Content = content;
         Chrome.ApplyTheme(this, backdrop: true);
     }
@@ -110,6 +125,12 @@ sealed class EditorWindow : Window
             Mount();
         }));
         Mount();
+    }
+
+    void Float(Core.Rect frame)
+    {
+        if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter presenter) presenter.IsAlwaysOnTop = true;
+        AppWindow.MoveAndResize(new Windows.Graphics.RectInt32((int)frame.X, (int)frame.Y, (int)frame.Width, (int)frame.Height));
     }
 
     /// <summary>Sizes the window to the picture, on the screen the pointer is on, and puts it in the middle.</summary>
@@ -165,14 +186,16 @@ sealed class EditorContent : Grid
     readonly EditorPicture picture;
     readonly EditorActions actions;
     readonly EditorBar bar;
+    readonly bool preview;
     bool started, detached, drawing, siteIcon;
     Request? rendered;
 
     ShelfStore Store => model.Store;
 
-    public EditorContent(MarkupModel model, Action close)
+    public EditorContent(MarkupModel model, Action close, bool preview)
     {
         this.model = model;
+        this.preview = preview;
         this.close = close;
         RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -338,7 +361,7 @@ sealed class EditorContent : Grid
     void Pressing(object sender, KeyRoutedEventArgs e)
     {
         if (detached || !Inside(e.OriginalSource)) return;
-        if (Pressed(e.Key, Held(VirtualKey.Control), Held(VirtualKey.Shift))) e.Handled = true;
+        if (Pressed(e.Key, Held(VirtualKey.Control), Held(VirtualKey.Shift), again: e.KeyStatus.WasKeyDown)) e.Handled = true;
     }
 
     void Releasing(object sender, KeyRoutedEventArgs e)
@@ -349,7 +372,7 @@ sealed class EditorContent : Grid
     public void ReleaseKeys() => zoom.ReleaseKeys();
 
     /// <summary>True when the key was taken.</summary>
-    bool Pressed(VirtualKey key, bool ctrl, bool shift)
+    bool Pressed(VirtualKey key, bool ctrl, bool shift, bool again)
     {
         // Ctrl+Enter ends the edit, whatever else is going on.
         if (key == VirtualKey.Enter && ctrl)
@@ -374,6 +397,12 @@ sealed class EditorContent : Grid
         if (model.Tool == Tools.Crop && key == VirtualKey.Escape)
         {
             model.EndCrop();
+            return true;
+        }
+        if (preview && !ctrl && (key == VirtualKey.Escape || key == VirtualKey.Space && zoom.Scale == zoom.Home))
+        {
+            // The Space that opened it may still be down.
+            if (!again) close();
             return true;
         }
         if (key == VirtualKey.Enter && !ctrl && bar.Confirm()) return true;
