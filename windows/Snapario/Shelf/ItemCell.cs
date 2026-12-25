@@ -3,12 +3,14 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Hosting;
+using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using SkiaSharp;
 using Snapario.Core;
 using Windows.UI;
 using FontWeights = Microsoft.UI.Text.FontWeights;
+using IconPath = Microsoft.UI.Xaml.Shapes.Path;
 
 namespace Snapario.Shelf;
 
@@ -294,23 +296,24 @@ sealed class ItemCell : Grid
         if (item.Markers is not { Length: > 0 } markers || ActualWidth <= 0 || ActualHeight <= 0) return;
         var cell = new Rect(0, 0, ActualWidth, ActualHeight);
         var picture = Cells.Frame(Shape, cell.Size);
-        var color = Annotator.MarkerColor;
-        var paint = Color.FromArgb(color.Alpha, color.Red, color.Green, color.Blue);
         foreach (var marker in markers)
         {
+            var color = marker.Color is int own ? NoteLayout.ColorOf(own) : Annotator.MarkerColor;
+            var paint = Color.FromArgb(color.Alpha, color.Red, color.Green, color.Blue);
             var at = marker.Tip.ScaledTo(picture.Size);
             var spot = new Point(picture.X + at.X, picture.Y + at.Y);
-            if (marker.ArrowPath(picture.Size, 5) is { } shaft)
+            if ((marker.StrokePath(picture.Size) ?? marker.ArrowPath(picture.Size, 5)) is { } line)
             {
-                // Its corners are enough at this size: the round end is under a point wide.
-                var arrow = new Polygon
+                using (line)
                 {
-                    Stroke = new SolidColorBrush(paint), StrokeThickness = 1.5, StrokeLineJoin = PenLineJoin.Round,
-                    Clip = new RectangleGeometry { Rect = Ui.ToXaml(cell) },
-                };
-                using (shaft)
-                    foreach (var point in shaft.Points) arrow.Points.Add(new(picture.X + point.X, picture.Y + point.Y));
-                dots.Children.Add(arrow);
+                    line.Offset((float)picture.X, (float)picture.Y);
+                    dots.Children.Add(new IconPath
+                    {
+                        Data = (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), line.ToSvgPathData()),
+                        Stroke = new SolidColorBrush(paint), StrokeThickness = 1.5, StrokeLineJoin = PenLineJoin.Round,
+                        Clip = new RectangleGeometry { Rect = Ui.ToXaml(cell) },
+                    });
+                }
                 continue;
             }
             if (marker.Box is Rect shares)
