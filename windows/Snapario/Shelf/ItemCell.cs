@@ -69,6 +69,8 @@ sealed class ItemCell : Grid
     readonly ShelfStore store;
     ShelfItem item;
     bool ringed, lifted, showsSource, showsName, used, copied;
+    /// <summary>When it was seen to be used, which the mark pops in for.</summary>
+    double usedSince = double.NegativeInfinity;
     /// <summary>The preview last made for this cell.</summary>
     Made? made;
     int generation;
@@ -157,7 +159,11 @@ sealed class ItemCell : Grid
             var run = ++generation;
             if (item.AwaitingCheck != true) _ = Load(run);
         }
-        Opacity = store.Arriving.Contains(item.Id) ? 0 : store.Dragging.Contains(item.Id) ? 0.25 : item.UsedAt is null ? 1 : 0.75;
+        var shown = store.Arriving.Contains(item.Id) ? 0 : store.Dragging.Contains(item.Id) ? 0.25 : item.UsedAt is null ? 1 : 0.75;
+        if (shown == Opacity) return;
+        // At once under a card that lands on it, and softly as it is dragged off.
+        OpacityTransition = shown == 0 || Opacity == 0 || Capture.Calm.On ? null : new ScalarTransition { Duration = TimeSpan.FromMilliseconds(120) };
+        Opacity = shown;
     }
 
     CellShape ShapeNow()
@@ -404,17 +410,23 @@ sealed class ItemCell : Grid
                 HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(3),
             });
         }
+        if (item.UsedAt is not null && !used) usedSince = Capture.Clock.Now;
         if (item.UsedAt is not null && !copied && !lifted)
         {
+            // Where it went, when a drop or a paste told.
+            var app = item.UsedIn is string id ? ProgramIcons.Shared.Known(id, BuildMarks) : null;
+            Image? Icon() => app?.Icon is { } icon ? new Image { Source = icon, Width = 12, Height = 12 } : null;
             // The word goes on a picture too small to spare the room.
             var fits = new FirstThatFits { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
-            var word = Mark(ShelfGlyphs.Check, "Used", round: false);
+            var word = Mark(ShelfGlyphs.Check, app?.Name ?? "Used", round: false);
+            if (Icon() is { } small) ((StackPanel)word.Tag).Children.Insert(1, small);
             word.HorizontalAlignment = HorizontalAlignment.Right;
             fits.Children.Add(new Grid { MinWidth = 110, Children = { word } });
-            fits.Children.Add(Mark(ShelfGlyphs.Check, null, round: true));
-            ToolTipService.SetToolTip(fits, "Already used");
+            fits.Children.Add(Icon() is { } alone ? Chip(alone, round: true) : Mark(ShelfGlyphs.Check, null, round: true));
+            ToolTipService.SetToolTip(fits, app?.Name is string name ? $"Used in {name}" : "Already used");
             marks.Children.Add(fits);
-            if (!used && !Capture.Calm.On)
+            // The app's icon can come a moment after the mark, which then pops in with it.
+            if (Capture.Clock.Now - usedSince < 0.5 && !Capture.Calm.On)
             {
                 var visual = ElementCompositionPreview.GetElementVisual(fits);
                 fits.SizeChanged += (_, e) => visual.CenterPoint = new Vector3((float)e.NewSize.Width, 0, 0);
@@ -436,7 +448,7 @@ sealed class ItemCell : Grid
 
     void Apply(bool force)
     {
-        var key = $"{lifted}|{showsSource}|{showsName}|{item.Covered.Length}|{item.AwaitingCheck}|{item.Kind}|{item.Duration}|{item.UsedAt is not null}|{item.SourceHost}|{item.SourceBundleID}";
+        var key = $"{lifted}|{showsSource}|{showsName}|{item.Covered.Length}|{item.AwaitingCheck}|{item.Kind}|{item.Duration}|{item.UsedAt is not null}|{item.UsedIn}|{item.SourceHost}|{item.SourceBundleID}";
         if (force || key != marksKey)
         {
             marksKey = key;

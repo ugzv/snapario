@@ -30,6 +30,30 @@ sealed class ProgramIcons : IAppIcons
         return image;
     }
 
+    readonly Dictionary<string, (ImageSource? Icon, string? Name)> used = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The icon and the name of an app a picture went to, or null until Windows has found them:
+    /// then <paramref name="found"/> runs. Use it from the UI thread.
+    /// </summary>
+    public (ImageSource? Icon, string? Name)? Known(string appId, Action found)
+    {
+        if (used.TryGetValue(appId, out var known)) return known;
+        _ = Look();
+        return null;
+
+        async Task Look()
+        {
+            var icon = await Find(appId);
+            // The frame Windows puts round its own kind of apps goes by its own name, not theirs,
+            // and Snapario's own editor is no place a picture went to.
+            var path = appId.ToLowerInvariant() is "applicationframehost.exe" or "snapario.exe" ? null : await Task.Run(() => PathOf(appId));
+            var name = appId.Equals("explorer.exe", StringComparison.OrdinalIgnoreCase) ? "File Explorer" : Capture.WindowProbe.AppName(path);
+            used[appId] = path is null ? (null, null) : (icon is null ? null : Bitmaps.From(icon), name);
+            found();
+        }
+    }
+
     /// <summary>For the core, which asks from a thread of its own.</summary>
     public PixelImage? Icon(string appId) => Find(appId).GetAwaiter().GetResult();
 
