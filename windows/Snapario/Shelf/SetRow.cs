@@ -131,7 +131,6 @@ sealed class FileLine : Grid
 sealed class SetRow : Grid
 {
     const double HeaderHeight = Chrome.PillHeight;
-    const double Dragged = 52;
 
     readonly ShelfStore store;
     readonly ShelfPanel panel;
@@ -161,6 +160,8 @@ sealed class SetRow : Grid
     List<ShelfItem> pressed = [];
     Windows.Foundation.Point pressPoint;
     bool consumed;
+    /// <summary>What the pointer holds during a drag.</summary>
+    List<DragLift> lifts = [];
     readonly Microsoft.UI.Xaml.Media.Brush rim = Glass.Rim();
     string controlsKey = "";
 
@@ -552,6 +553,7 @@ sealed class SetRow : Grid
         if (HoveredItem != before) store.EndRestyling();
         // A pointer on the row may be about to drag it: get its pictures ready to hand out.
         if (entered) store.PrepareExports(group.Items);
+        if (HoveredItem is Guid id && id != before && store.Item(id) is ShelfItem pointed) DragPreview.Face(pointed, store);
         Render();
     }
 
@@ -718,6 +720,7 @@ sealed class SetRow : Grid
             if (store.Item(entry.Id) is ShelfItem item && store.FileFor(item) is string file) handed.Add((item, file));
         var files = new List<IStorageItem>();
         foreach (var (_, file) in handed) files.Add(await StorageFile.GetFileFromPathAsync(file));
+        var held = await DragPreview.Lift(handed.Select(h => h.Item).ToList(), this, store, pressPoint);
         // An edit, new privacy cover or removal while Windows opened the files invalidates the drag.
         if (pressed != requested || handed.Count != requested.Count || handed.Any(h => store.FileFor(h.Item) != h.File))
         {
@@ -726,8 +729,8 @@ sealed class SetRow : Grid
             return null;
         }
         pressed = handed.Select(h => h.Item).ToList();
-        var preview = DragPreview.Make(handed.Select(h => h.Item).ToList(), this, pressPoint);
-        if (preview is not null) e.DragUI.SetContentFromSoftwareBitmap(preview.Value.Image, preview.Value.Anchor);
+        lifts = held;
+        if (DragPreview.Held(lifts) is { } picture) e.DragUI.SetContentFromSoftwareBitmap(picture.Image, picture.Anchor);
         store.Dragging = pressed.Select(i => i.Id).ToHashSet();
         return files;
     }
@@ -739,21 +742,23 @@ sealed class SetRow : Grid
         var dragged = pressed;
         pressed = [];
         ClearHover();
+        Platform.Native.GetCursorPos(out var at);
+        var spot = new Point(at.X, at.Y);
         // A drop that nothing accepted is no use.
-        if (e.DropResult == DataPackageOperation.None) return;
+        if (e.DropResult == DataPackageOperation.None)
+        {
+            DragPreview.Return(lifts, dragged.Take(lifts.Count).Select(i => panel.PlaceOf(i.Id)).ToList(), spot);
+            return;
+        }
         // A drop back onto the shelf is not a use.
         if (panel.ContainsCursor()) return;
         Setting.Set(dragged.Count > 1 ? Setting.DraggedSet : Setting.DraggedOne, true);
         var ids = dragged.Select(i => i.Id).ToHashSet();
         store.Selected = store.Selected.Where(id => !ids.Contains(id)).ToList();
-        store.DidDragOut(dragged);
+        store.DidDragOut(dragged, Capture.WindowProbe.AppAt(spot));
     }
-
-    /// <summary>The size an item's cell has now, for the picture that lifts with a drag.</summary>
-    public Windows.Foundation.Size? CellSize(Guid id) =>
-        cells.TryGetValue(id, out var cell) && cell.ActualWidth > 0 ? new Windows.Foundation.Size(cell.ActualWidth, cell.ActualHeight) : null;
 
     public Rect? CellFrameInSurface(Guid id) => FrameOf(id, surface);
 
-    internal static double FallbackSize => Dragged;
+    internal const double FallbackSize = 52;
 }

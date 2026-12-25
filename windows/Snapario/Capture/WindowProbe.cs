@@ -104,6 +104,17 @@ static class WindowProbe
         return hit is null || Overlap(hit) <= 0 ? null : Describe(hit, windows);
     }
 
+    /// <summary>
+    /// The app whose window is at this point of the desktop, by its program's file name: where a drop
+    /// landed. The bare desktop is the Explorer's. Null on the taskbar, where what is under the
+    /// pointer is not a window to be found.
+    /// </summary>
+    public static string? AppAt(Point point)
+    {
+        if (AppWindows(popups: true).FirstOrDefault(w => w.Bounds.Contains(point)) is AppWindow window) return window.AppId;
+        return Platform.Screen.All().Any(s => s.WorkArea.Contains(point)) ? "explorer.exe" : null;
+    }
+
     /// <summary>The window with this handle, for a capture of one picked window.</summary>
     public static CapturedWindow? Window(IntPtr hwnd)
     {
