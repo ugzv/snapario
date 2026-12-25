@@ -4,6 +4,7 @@ namespace Snapario.Core;
 public enum ShelfOpening
 {
     All,
+    Captures,
     Snapario,
     Manual,
 }
@@ -11,7 +12,13 @@ public enum ShelfOpening
 public static class ShelfOpenings
 {
     public static bool Shows(this ShelfOpening opening, ShelfItem.Sources source) =>
-        opening == ShelfOpening.All || (opening == ShelfOpening.Snapario && source == ShelfItem.Sources.Snapario);
+        opening switch
+        {
+            ShelfOpening.All => true,
+            ShelfOpening.Captures => source.IsCapture(),
+            ShelfOpening.Snapario => source == ShelfItem.Sources.Snapario,
+            _ => false,
+        };
 }
 
 public static class Grouper

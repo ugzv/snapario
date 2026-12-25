@@ -256,7 +256,7 @@ static class SettingsPages
         var opening = new Section("Opening");
         var modes = new (string, string)[]
         {
-            ("For anything new", "all"), ("For Snapario’s screenshots", "snapario"), ("Only when I ask", "manual"),
+            ("For anything new", "all"), ("For screenshots and copied images", "captures"), ("For Snapario’s screenshots", "snapario"), ("Only when I ask", "manual"),
         };
         var current = Setting.Get<string>(Setting.Opening)?.ToLowerInvariant() ?? "all";
         var timed = new List<FrameworkElement>();

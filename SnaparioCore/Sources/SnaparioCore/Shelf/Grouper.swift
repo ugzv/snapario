@@ -2,10 +2,15 @@ import Foundation
 
 /// Only controls automatic presentation. Quiet arrivals still belong on the shelf.
 public enum ShelfOpening: String, Sendable {
-    case all, snapario, manual
+    case all, captures, snapario, manual
 
     public func shows(_ source: ShelfItem.Source) -> Bool {
-        self == .all || (self == .snapario && source == .snapario)
+        switch self {
+        case .all: true
+        case .captures: source.isCapture
+        case .snapario: source == .snapario
+        case .manual: false
+        }
     }
 }
 

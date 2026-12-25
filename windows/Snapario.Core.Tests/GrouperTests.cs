@@ -308,6 +308,7 @@ public class GrouperTests
     public void ShelfOpensOnlyForChosenSources(ShelfItem.Sources source)
     {
         Assert.True(ShelfOpening.All.Shows(source));
+        Assert.Equal(source is not (ShelfItem.Sources.Downloads or ShelfItem.Sources.Dropped), ShelfOpening.Captures.Shows(source));
         Assert.Equal(source == ShelfItem.Sources.Snapario, ShelfOpening.Snapario.Shows(source));
         Assert.False(ShelfOpening.Manual.Shows(source));
     }

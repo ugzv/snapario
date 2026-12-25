@@ -50,6 +50,7 @@ struct ShelfSettings: View {
         Section {
             Picker("Open the shelf", selection: $opening) {
                 Text("For anything new").tag(ShelfOpening.all)
+                Text("For screenshots and copied images").tag(ShelfOpening.captures)
                 Text("For Snapario’s screenshots").tag(ShelfOpening.snapario)
                 Text("Only when I ask").tag(ShelfOpening.manual)
             }

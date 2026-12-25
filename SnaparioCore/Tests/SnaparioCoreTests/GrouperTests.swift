@@ -243,6 +243,7 @@ func smartAndUnknownSettingsKeepSeparateLifetimes(_ days: Int) {
 @Test(arguments: [ShelfItem.Source.snapario, .clipboard, .screenshotFolder, .downloads, .dropped])
 func shelfOpensOnlyForChosenSources(_ source: ShelfItem.Source) {
     #expect(ShelfOpening.all.shows(source))
+    #expect(ShelfOpening.captures.shows(source) == (source != .downloads && source != .dropped))
     #expect(ShelfOpening.snapario.shows(source) == (source == .snapario))
     #expect(!ShelfOpening.manual.shows(source))
 }
