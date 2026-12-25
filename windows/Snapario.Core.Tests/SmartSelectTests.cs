@@ -398,5 +398,37 @@ public class SmartSelectTests
         Assert.Equal(Thing.Card, ThingOf(Kinds.Surface, 300, 200));
         Assert.Equal(Thing.Icon, ThingOf(Kinds.Picture, 32, 32));
         Assert.Equal(Thing.Image, ThingOf(Kinds.Picture, 400, 300));
+        // Once the picture is read, three dots are an icon and a short word is text, whatever their shape.
+        static Thing Read(double width, double height, bool writing) =>
+            Things.Of(new ScreenBox(new Rect(0, 0, width, height), Kinds.Content) { IsWriting = writing });
+        Assert.Equal(Thing.Icon, Read(16, 4, writing: false));
+        Assert.Equal(Thing.Icon, Read(8, 12, writing: false));
+        Assert.Equal(Thing.Image, Read(100, 110, writing: false));
+        Assert.Equal(Thing.Text, Read(240, 14, writing: false));
+        Assert.Equal(Thing.Text, Read(18, 16, writing: true));
+    }
+
+    /// <summary>
+    /// A box being drawn jumped to every word it passed, or never settled on what it was drawn
+    /// round. In the Mac tests this is with the marks.
+    /// </summary>
+    [Fact]
+    public void ADrawnBoxSettlesOnlyWhereTheHandDoes()
+    {
+        Rect window = new(0, 0, 800, 500), card = new(200, 100, 200, 120);
+        var targets = new SmartSelect.Targets([new ScreenBox(card, Kinds.Surface)]);
+        var fast = new SmartSelect.BoxDrag(new Point(197, 97), 0);
+        fast.Move(new Point(300, 160), 0.02, targets, window, snapping: true);
+        fast.Move(new Point(404, 223), 0.04, targets, window, snapping: true);
+        Assert.Null(fast.Held);
+        Assert.Equal(new Rect(197, 97, 207, 126), fast.Rect);
+        fast.Rest(new Point(404, 223), targets, window, snapping: true);
+        Assert.Equal(card, fast.Held);
+        Assert.Equal(card, fast.Rect);
+        var free = new SmartSelect.BoxDrag(new Point(197, 97), 0);
+        free.Move(new Point(404, 223), 2, targets, window, snapping: false);
+        free.Rest(new Point(404, 223), targets, window, snapping: false);
+        Assert.Null(free.Held);
+        Assert.Equal(207, free.Rect.Width);
     }
 }

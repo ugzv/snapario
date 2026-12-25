@@ -20,15 +20,29 @@ public static partial class SmartSelect
     static readonly Side[] AllSides = [Side.Left, Side.Right, Side.Top, Side.Bottom];
 
     /// <summary>
+    /// One set of detected boxes at one size. Separating lines from paragraphs takes a pass over
+    /// their neighbours. Do it once, on the first drag.
+    /// </summary>
+    public sealed class Targets(IReadOnlyList<ScreenBox> boxes)
+    {
+        public IReadOnlyList<ScreenBox> Boxes { get; } = boxes;
+        List<ScreenBox>? lines;
+        internal List<ScreenBox> Lines => lines ??= Pieces(Boxes);
+    }
+
+    public static Crop CropFor(Point anchor, Point point, IReadOnlyList<ScreenBox> boxes, Rect? window, Rect? bounds = null) =>
+        CropFor(anchor, point, new Targets(boxes), window, bounds);
+
+    /// <summary>
     /// What the two corners of a drag were meant to span. Where it holds whole things, they get
     /// the same room on every side, by how far from them the button went down. Otherwise each
     /// side catches on the edge of the window or of a thing near it, and never runs through a
     /// word or a line of text when a clean place is close by.
     /// </summary>
-    public static Crop CropFor(Point anchor, Point point, IReadOnlyList<ScreenBox> given, Rect? window, Rect? bounds = null)
+    public static Crop CropFor(Point anchor, Point point, Targets targets, Rect? window, Rect? bounds = null)
     {
         var raw = Rect.FromCorners(anchor, point);
-        var boxes = Pieces(given);
+        var boxes = targets.Lines;
         double side(Side edge)
         {
             var wanted = edge.Of(raw);
@@ -40,18 +54,19 @@ public static partial class SmartSelect
                 if (past >= -10 && past <= 24) return edge.Of(frame);
             }
             // A side that has run into writing takes it in, unless it barely grazed it.
-            var inside = cuts(wanted) > 0;
+            var crossed = cuts(wanted);
             double? near = null;
             foreach (var box in boxes)
             {
                 if (!edge.CrossOverlaps(box.Rect, raw, 24)) continue;
                 // A surface is caught on its edge; writing with room to breathe.
                 var room = box.IsDetail ? Air : 0;
-                foreach (var found in new[] { edge.Near(box.Rect) - room, edge.Far(box.Rect) + room })
+                for (var end = 0; end < 2; end++)
                 {
+                    var found = end == 0 ? edge.Near(box.Rect) - room : edge.Far(box.Rect) + room;
                     var moved = found - wanted;
-                    if (!(Math.Abs(moved) <= (near is double n ? Math.Abs(n - wanted) : Tolerance)
-                        && (!inside || moved * edge.Outward > 0 || Math.Abs(moved) <= 3)
+                    if (!(found != near && Math.Abs(moved) <= (near is double n ? Math.Abs(n - wanted) : Tolerance)
+                        && (crossed == 0 || moved * edge.Outward > 0 || Math.Abs(moved) <= 3)
                         && cuts(found) == 0
                         // An edge in line with writing would touch its letters.
                         && !boxes.Any(b => b.IsDetail && Math.Abs(edge.Of(b.Rect) - found) < 3 && edge.CrossOverlaps(b.Rect, raw, -3)))) continue;
@@ -59,7 +74,7 @@ public static partial class SmartSelect
                 }
             }
             if (near is double result) return result;
-            return Clear(wanted, edge, raw, boxes);
+            return crossed > 0 ? Clear(wanted, crossed, edge, raw, boxes) : wanted;
         }
         var ends = AllSides.Select(side).ToList();
         Rect? limit = bounds is Rect outer ? (window?.Intersection(outer) ?? outer) : window;
@@ -128,6 +143,62 @@ public static partial class SmartSelect
         var reach = caught ? 14.0 : 10.0;
         return crop.Held != null && Math.Min(Math.Abs(crop.Rect.MinX - at.X), Math.Abs(crop.Rect.MaxX - at.X)) <= reach
             && Math.Min(Math.Abs(crop.Rect.MinY - at.Y), Math.Abs(crop.Rect.MaxY - at.Y)) <= reach;
+    }
+
+    /// <summary>How fast the hand goes. A fast hand is on its way past things. Times are in seconds.</summary>
+    public struct Pace(Point at, double time)
+    {
+        double speed = 0;
+        (Point Point, double At) last = (at, time);
+
+        public readonly bool IsSlow => speed < 600;
+
+        public void Move(Point point, double time)
+        {
+            var passed = time - last.At;
+            if (!(passed > 0)) return;
+            speed = (speed + point.DistanceTo(last.Point) / passed) / 2;
+            last = (point, time);
+        }
+    }
+
+    /// <summary>
+    /// A box being drawn round something on a picture. It is under the hand while that moves, and
+    /// goes to the clean fit once the hand slows down on it, rests or lets go. Times are in seconds.
+    /// </summary>
+    public struct BoxDrag(Point press, double time)
+    {
+        public Point Press { get; } = press;
+        public Rect Rect { get; private set; } = new(press, Size.Zero);
+        /// <summary>What the box has caught on.</summary>
+        public Rect? Held { get; private set; }
+        Pace pace = new(press, time);
+        Point? rested;
+
+        public void Move(Point point, double time, Targets targets, Rect window, bool snapping)
+        {
+            pace.Move(point, time);
+            if (rested is Point still && point.DistanceTo(still) > 3) rested = null;
+            if (snapping)
+            {
+                var crop = CropFor(Press, point, targets, window);
+                if (rested != null || (Held != null || pace.IsSlow) && Catches(crop, point, Held != null))
+                {
+                    (Rect, Held) = (crop.Rect.Intersection(window), crop.Held);
+                    return;
+                }
+            }
+            (Rect, Held) = (Rect.FromCorners(Press, point).Intersection(window), null);
+        }
+
+        /// <summary>The hand has stopped, or let go: the box shows what is taken.</summary>
+        public void Rest(Point point, Targets targets, Rect window, bool snapping)
+        {
+            rested = point;
+            if (!snapping) return;
+            var crop = CropFor(Press, point, targets, window);
+            (Rect, Held) = (crop.Rect.Intersection(window), crop.Held);
+        }
     }
 
     /// <summary>
@@ -285,19 +356,22 @@ public static partial class SmartSelect
     /// The nearest place outward that runs through the least writing. Where lines leave no
     /// such place near, a side most of the way along them goes to their end.
     /// </summary>
-    static double Clear(double wanted, Side edge, Rect area, List<ScreenBox> boxes)
+    static double Clear(double wanted, int crossing, Side edge, Rect area, List<ScreenBox> boxes)
     {
-        var best = (At: wanted, Cuts: CutCount(wanted, edge, area, boxes));
-        if (!(best.Cuts > 0)) return wanted;
+        var best = (At: wanted, Cuts: crossing);
         var ends = boxes
             .Where(b => IsSmall(b, edge) && edge.CrossOverlaps(b.Rect, area, -3))
             .Select(b => (edge.Outward > 0 ? edge.Far(b.Rect) : edge.Near(b.Rect)) + Air * edge.Outward)
             .Where(v => (v - wanted) * edge.Outward > 0 && Math.Abs(v - wanted) <= 60)
             .OrderBy(v => Math.Abs(v - wanted))
             .ToList();
+        // Aligned lines have the same end. Count cuts there only once.
+        double? previous = null;
         foreach (var end in ends)
         {
             if (!(best.Cuts > 0)) break;
+            if (end == previous) continue;
+            previous = end;
             var cuts = CutCount(end, edge, area, boxes);
             if (cuts < best.Cuts) best = (end, cuts);
         }

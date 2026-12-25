@@ -15,8 +15,12 @@ public static class Things
             case ScreenBox.Kinds.Picture: return small ? Thing.Icon : Thing.Image;
             case ScreenBox.Kinds.Surface: return size.Height > 60 ? Thing.Card : size.Width <= 480 ? Thing.Button : Thing.Bar;
             case ScreenBox.Kinds.Group: return Thing.Group;
-            // Writing is wider than it is high, even a single short word.
             default:
+                if (box.IsWriting == true) return Thing.Text;
+                // A long low strip that could not be read is still more likely a line of writing.
+                if (box.IsWriting == false)
+                    return small ? Thing.Icon : size.Height <= 28 && size.Width >= size.Height * 3 ? Thing.Text : Thing.Image;
+                // Not read yet. Writing is wider than it is high, even a single short word.
                 var square = Math.Max(size.Width, size.Height) <= 1.35 * Math.Min(size.Width, size.Height);
                 return small && square && size.Height >= 12 ? Thing.Icon : Thing.Text;
         }
