@@ -743,9 +743,21 @@ sealed class EditorPicture : UserControl
 
     void Moved(object sender, PointerRoutedEventArgs e)
     {
-        var at = Local(e.GetCurrentPoint(surface).Position);
+        var current = e.GetCurrentPoint(surface);
+        var at = Local(current.Position);
         var (room, _, marks) = Frames();
         var touch = e.Pointer.PointerDeviceType == PointerDeviceType.Touch;
+        if (gesture != Gestures.None && !touch)
+        {
+            if (!current.IsInContact)
+            {
+                // With a button down this is an old place in the shelf, which WinUI repeats here.
+                if (!ButtonDown) CancelGesture();
+                return;
+            }
+            // Taken away by such a place: see Canceled.
+            if (surface.PointerCaptures is not { Count: > 0 }) surface.CapturePointer(e.Pointer);
+        }
         if (touch && touches.ContainsKey(e.Pointer.PointerId)) touches[e.Pointer.PointerId] = at;
         if (!touch || gesture == Gestures.None) zoom.Pointer = new Point(at.X - room.X, at.Y - room.Y);
         var spot = new Point(at.X - marks.X, at.Y - marks.Y);
@@ -962,8 +974,13 @@ sealed class EditorPicture : UserControl
         else model.ClickAt(spot, size);
     }
 
+    /// <summary>True while a mouse button is down, by what this window has been told so far.</summary>
+    static bool ButtonDown => Capture.CaptureNative.WasDown(1) || Capture.CaptureNative.WasDown(2) || Capture.CaptureNative.WasDown(4);
+
     void Canceled(object sender, PointerRoutedEventArgs e)
     {
+        // WinUI takes the pointer away when the shelf draws anew in the middle of a drag. The hand goes on.
+        if (e.Pointer.PointerDeviceType == PointerDeviceType.Mouse && gesture != Gestures.None && ButtonDown) return;
         touches.Remove(e.Pointer.PointerId);
         if (touches.Count == 0) CancelGesture();
     }

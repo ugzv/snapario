@@ -98,7 +98,7 @@ static class Glass
         : Wash(0, 1, (0, Ui.White(hover ? 0.95 : 0.77)), (1, Ui.White(hover ? 0.52 : 0.31)));
 
     // The light follows the hand across the rim without tinting the screenshots.
-    public static Border Reflection(Grid root)
+    public static Border Reflection(Grid root, Func<bool> hasPointer)
     {
         var highlight = new RadialGradientBrush
         {
@@ -116,7 +116,7 @@ static class Glass
         };
         root.PointerMoved += (_, e) =>
         {
-            if (Capture.Calm.On || Ui.Contrasted) { edge.Opacity = 0; return; }
+            if (Capture.Calm.On || Ui.Contrasted || !hasPointer()) { edge.Opacity = 0; return; }
             highlight.Center = highlight.GradientOrigin = e.GetCurrentPoint(root).Position;
             edge.Opacity = Ui.Dark ? 0.35 : 1;
         };

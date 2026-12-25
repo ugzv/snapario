@@ -102,10 +102,22 @@ sealed class ShelfPanel
     void CheckHover()
     {
         if (FrontIsOurs) Previewer.StopPointing();
-        if (MenuIsOpen || store.Dragging.Count != 0 || window is null) return;
-        GetCursorPos(out var at);
-        // A tip or a menu is a window of its own, which the shelf owns.
-        if (!ContainsCursor() || GetAncestor(WindowFromPoint(at), 3 /* GA_ROOTOWNER */) != window.Handle()) HoveredRow = null;
+        if (!MenuIsOpen && store.Dragging.Count == 0 && !HasPointer) HoveredRow = null;
+    }
+
+    /// <summary>
+    /// True when the pointer is really on the shelf, with no other window over it there. WinUI
+    /// repeats the last place it knew each time the shelf draws anew, also once the pointer has left.
+    /// </summary>
+    internal bool HasPointer
+    {
+        get
+        {
+            if (window is null || !ContainsCursor()) return false;
+            GetCursorPos(out var at);
+            // A tip or a menu is a window of its own, which the shelf owns.
+            return GetAncestor(WindowFromPoint(at), 3 /* GA_ROOTOWNER */) == window.Handle();
+        }
     }
 
     /// <summary>True while a window of Snapario's other than the shelf is in front.</summary>

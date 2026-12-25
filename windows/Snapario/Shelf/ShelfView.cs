@@ -60,7 +60,7 @@ sealed class ShelfView
         this.panel = panel;
         this.onClose = onClose;
         Ui.Dark = IsDark();
-        reflection = Glass.Reflection(root);
+        reflection = Glass.Reflection(root, () => panel.HasPointer);
         HotKeys.Shared.Changed += Invalidate;
         // The picture marked as copied may no longer be the one on the clipboard.
         Platform.MessageWindow.Shared.ClipboardChanged += Invalidate;

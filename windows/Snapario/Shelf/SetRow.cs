@@ -575,7 +575,7 @@ sealed class SetRow : Grid
 
     void Pointed(PointerRoutedEventArgs e)
     {
-        if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch) return;
+        if (e.Pointer.PointerDeviceType == Microsoft.UI.Input.PointerDeviceType.Touch || !panel.HasPointer) return;
         UpdateHover(e.GetCurrentPoint(body).Position);
     }
 
