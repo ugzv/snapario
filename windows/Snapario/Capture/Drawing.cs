@@ -238,9 +238,10 @@ static class Glyphs
                 Lines((-0.04, -0.36), (0.36, -0.36), (0.36, 0.04));
                 break;
             case "highlight":
-                using (var tint = Drawing.Fill(color.Fade(0.45)))
-                    canvas.DrawRoundRect(Box(-0.46, -0.16, 0.92, 0.32), 0.06f, 0.06f, tint);
-                Lines((-0.46, 0.34), (0.46, 0.34));
+                // A marker pen over its line, as in the editor.
+                Lines((-0.2, -0.04), (0.18, -0.46), (0.46, -0.2), (0.08, 0.22), (-0.2, -0.04));
+                Lines((-0.2, -0.04), (-0.3, 0.24), (0.08, 0.22));
+                Lines((-0.46, 0.46), (0.3, 0.46));
                 break;
             case "text":
                 Lines((-0.42, -0.3), (0.42, -0.3));

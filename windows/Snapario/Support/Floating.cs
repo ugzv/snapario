@@ -64,8 +64,13 @@ static class Floating
     }
 
     /// <summary>Places the window at a desktop rect, in pixels.</summary>
-    public static void Place(this Window window, Core.Rect desktop) =>
+    public static void Place(this Window window, Core.Rect desktop)
+    {
+        // Windows sizes a window anew as it moves to a screen with another scale, so it goes there first.
+        if (Platform.Screen.All().Holding(desktop) is { } home && home.Scale != window.Scale())
+            window.AppWindow.Move(new PointInt32((int)desktop.X, (int)desktop.Y));
         window.AppWindow.MoveAndResize(new RectInt32((int)desktop.X, (int)desktop.Y, (int)Math.Ceiling(desktop.Width), (int)Math.Ceiling(desktop.Height)));
+    }
 
     /// <summary>The window's scale: how many pixels one of its points takes on its display.</summary>
     public static double Scale(this Window window) => GetDpiForWindow(window.Handle()) / 96.0;

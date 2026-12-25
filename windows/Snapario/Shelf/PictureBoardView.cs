@@ -77,9 +77,8 @@ sealed class PictureBoardView
         window.Closed += (_, _) => work?.Cancel();
 
         var screen = Screen.UnderPointer() ?? Screen.All()[0];
-        var size = new SizeInt32((int)Math.Min(940 * screen.Scale, screen.WorkArea.Width), (int)Math.Min(680 * screen.Scale, screen.WorkArea.Height));
-        window.AppWindow.MoveAndResize(new RectInt32(
-            (int)(screen.WorkArea.MidX - size.Width / 2), (int)(screen.WorkArea.MidY - size.Height / 2), size.Width, size.Height));
+        double width = Math.Min(940 * screen.Scale, screen.WorkArea.Width), height = Math.Min(680 * screen.Scale, screen.WorkArea.Height);
+        window.Place(new Rect(screen.WorkArea.MidX - width / 2, screen.WorkArea.MidY - height / 2, width, height));
         window.Activate();
         Chrome.MakeRoom(window);
         // The app lives in the tray, so Windows may not bring a new window to the front by itself.

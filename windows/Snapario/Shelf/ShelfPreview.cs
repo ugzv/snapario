@@ -123,7 +123,7 @@ sealed class ShelfPreview
             player = null;
             if (window == made) window = null;
         };
-        made.AppWindow.MoveAndResize(new RectInt32((int)frame.X, (int)frame.Y, w, h));
+        made.Place(new Rect(frame.X, frame.Y, w, h));
         made.Activate();
     }
 
