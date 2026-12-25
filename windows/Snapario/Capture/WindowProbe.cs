@@ -163,8 +163,20 @@ static class WindowProbe
         string? name = null;
         try { name = FileVersionInfo.GetVersionInfo(path).FileDescription?.Trim(); }
         catch (FileNotFoundException) { }
-        if (string.IsNullOrEmpty(name)) name = System.IO.Path.GetFileNameWithoutExtension(path);
+        // Some Store apps give only their file's name there, as Windows Terminal does. Their package has the real one.
+        if (string.IsNullOrEmpty(name) || name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            name = PackageName(path) ?? System.IO.Path.GetFileNameWithoutExtension(path);
         return names[path] = name;
+    }
+
+    /// <summary>What the Store calls the app a program is part of. Its folder is named after its package.</summary>
+    static string? PackageName(string path)
+    {
+        var folders = path.Split('\\');
+        var at = Array.FindIndex(folders, f => f.Equals("WindowsApps", StringComparison.OrdinalIgnoreCase));
+        if (at < 0 || at + 2 >= folders.Length) return null;
+        try { return new Windows.Management.Deployment.PackageManager().FindPackageForUser("", folders[at + 1])?.DisplayName is { Length: > 0 } name ? name : null; }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or ArgumentException) { return null; }
     }
 
     /// <summary>Many apps end the title with their own name ("Pricing – Stripe - Google Chrome").</summary>

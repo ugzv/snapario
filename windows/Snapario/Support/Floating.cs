@@ -45,6 +45,24 @@ static class Floating
         ScreenShooter.Hide(hwnd);
     }
 
+    /// <summary>
+    /// Rounds the window's corners by so many points, or fully with none given. A frameless tool
+    /// window can stay square even with the Windows 11 corner preference, so the window itself is
+    /// clipped: the backdrop and the clickable area then follow the same curve.
+    /// </summary>
+    public static void Round(this Window window, double? corner = null)
+    {
+        window.AppWindow.Changed += (_, change) =>
+        {
+            if (!change.DidSizeChange) return;
+            var size = window.AppWindow.Size;
+            var across = corner is double points ? (int)Math.Round(2 * points * window.Scale()) : size.Height;
+            var region = CreateRoundRectRgn(0, 0, size.Width + 1, size.Height + 1, across, across);
+            // Windows takes ownership only on success.
+            if (region != IntPtr.Zero && SetWindowRgn(window.Handle(), region, true) == 0) DeleteObject(region);
+        };
+    }
+
     /// <summary>Places the window at a desktop rect, in pixels.</summary>
     public static void Place(this Window window, Core.Rect desktop) =>
         window.AppWindow.MoveAndResize(new RectInt32((int)desktop.X, (int)desktop.Y, (int)Math.Ceiling(desktop.Width), (int)Math.Ceiling(desktop.Height)));

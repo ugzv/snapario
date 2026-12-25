@@ -79,9 +79,7 @@ sealed class RecordingBar : Window
         Title = "Recording";
         this.MakeFloating(takesFocus: true);
         SystemBackdrop = new DesktopAcrylicBackdrop();
-        // Round corners, where Windows has them.
-        var round = 2;
-        DwmSetWindowAttribute(this.Handle(), DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int));
+        this.Round();
         var root = new Grid { RequestedTheme = ElementTheme.Dark, Background = new SolidColorBrush(Color.FromArgb(232, 26, 27, 31)) };
         root.Children.Add(content);
         // Return starts; Escape leaves, and only before recording: it never throws away.
@@ -219,8 +217,9 @@ sealed class RecordingBar : Window
         }
         content.Child = row;
         // Its buttons have their full size only once they are loaded: a first guess now, then again.
+        // On screen it waits for them, or the window would cut off what it still shows.
         row.Loaded += (_, _) => FitContent();
-        FitContent();
+        if (!AppWindow.IsVisible) FitContent();
     }
 
     /// <summary>

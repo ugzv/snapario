@@ -63,8 +63,7 @@ sealed class LongCaptureStrip : Window
         Title = "Long page";
         this.MakeFloating(takesFocus: false);
         SystemBackdrop = new DesktopAcrylicBackdrop();
-        var round = 2;
-        DwmSetWindowAttribute(this.Handle(), DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int));
+        this.Round(18);
 
         done = Chrome.Primary(new StackPanel
         {

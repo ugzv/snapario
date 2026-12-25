@@ -45,6 +45,7 @@ static class AskWindow
         window.Content = form;
         window.SystemBackdrop = new Microsoft.UI.Xaml.Media.MicaBackdrop();
         window.MakeFloating(onTop: true);
+        window.Round(12);
         window.Closed += (_, _) => { if (open == window) open = null; };
         var screen = Screen.UnderPointer() ?? Screen.All()[0];
         var scale = screen.Scale;
