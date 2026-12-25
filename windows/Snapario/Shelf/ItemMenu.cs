@@ -122,7 +122,7 @@ static class ItemMenu
     static MenuFlyoutSubItem? ProjectChoice(IReadOnlyList<ShelfItem> items, ShelfStore store)
     {
         if (items.Count == 0) return null;
-        var all = store.Projects.Select(p => p.Name).OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToList();
+        var all = store.ProjectNames.OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToList();
         var ids = items.Select(i => i.Id).ToList();
         // The project every one of them is in, or null when they differ or are in none.
         var common = items.Select(i => i.Project).Distinct().Count() == 1 ? items[0].Project : null;
@@ -167,7 +167,7 @@ static class ItemMenu
         {
             typed = typed.Trim();
             if (typed.Length == 0) return;
-            var name = store.Projects.Select(p => p.Name).FirstOrDefault(n => string.Equals(n, typed, StringComparison.CurrentCultureIgnoreCase)) ?? typed;
+            var name = store.ProjectNames.FirstOrDefault(n => string.Equals(n, typed, StringComparison.CurrentCultureIgnoreCase)) ?? typed;
             store.Move(ids, name);
             if (site is not null && always) store.AlwaysPlace(site, name);
         });
