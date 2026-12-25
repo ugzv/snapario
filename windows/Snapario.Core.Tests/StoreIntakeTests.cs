@@ -134,7 +134,7 @@ public class StoreIntakeTests
         var id = store.AddRecording(new ShelfRecording(file, new Size(1280, 720), 4.5, new ShelfWindow("Contoso", "contoso.exe", "Demo")));
         var item = store.Item(id)!.Value;
         Assert.Equal((ShelfItem.Kinds.Video, 4.5, 1280, 720), (item.Kind, item.Duration, item.PixelWidth, item.PixelHeight));
-        Assert.Equal(new[] { file }, f.Board.Files);
+        Assert.Equal(new[] { item.Url }, f.Board.Files);
         Assert.Equal("Video saved and copied.", store.Toast);
 
         store.SetRule(PrivacyLevel.Details, on: true, new HideRule.Sources.App("contoso.exe"), "Contoso");
@@ -149,6 +149,28 @@ public class StoreIntakeTests
         Assert.All(store.Items, i => Assert.Equal(PrivacyLevel.None, i.Searched));
         store.ReportLostRecording();
         Assert.Equal("Couldn’t save the video.", store.Toast);
+    });
+
+    // A paste gave "Recording 2026-…" where a drag of the same recording gave its title.
+    [Theory]
+    [InlineData("Demo", "Demo.mp4", "Demo 2.mp4")]
+    [InlineData("Contoso", "Recording 1.mp4", "Recording 2.mp4")]
+    [InlineData(null, "Recording 1.mp4", "Recording 2.mp4")]
+    public Task ARecordingIsPastedUnderTheNameItIsDraggedOutUnder(string? title, string first, string second) => StoreFixture.Run(f =>
+    {
+        var store = f.Open();
+        Directory.CreateDirectory(f.Disk.Captures);
+        foreach (var (number, expected) in new[] { (1, first), (2, second) })
+        {
+            var file = Path.Combine(f.Disk.Captures, $"Recording {number}.mp4");
+            File.WriteAllText(file, $"video {number}");
+            var id = store.AddRecording(new ShelfRecording(file, new Size(640, 360), 2, new ShelfWindow("Contoso", "contoso.exe", title)));
+            var pasted = Assert.Single(f.Board.Files);
+            Assert.Equal(expected, Path.GetFileName(pasted));
+            Assert.Equal($"video {number}", File.ReadAllText(pasted));
+            Assert.Equal(pasted, store.FileFor(store.Item(id)!.Value));
+        }
+        Assert.Equal(2, Directory.GetFiles(f.Disk.Captures, "*.mp4").Length);
     });
 
     [Fact]

@@ -328,6 +328,21 @@ public sealed class ShelfDisk
 
     public string NewRecording(DateTimeOffset date) => Unused(Captures, ShelfItem.TimeName("Recording", date), "mp4");
 
+    /// <summary>
+    /// Gives a new recording its name, before anything points at the file. Returns where it is now,
+    /// which is where it was when it could not be moved.
+    /// </summary>
+    internal static string Rename(string file, string name)
+    {
+        try
+        {
+            var target = Unused(Path.GetDirectoryName(file)!, name, Path.GetExtension(file).TrimStart('.'));
+            File.Move(file, target);
+            return target;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return file; }
+    }
+
     /// <summary>A file with this name that does not exist yet, numbered when the plain name is taken.</summary>
     public static string Unused(string folder, string name, string ext)
     {

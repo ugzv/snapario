@@ -61,10 +61,12 @@ extension ShelfStore {
         item.sourceBundleID = recording.window?.bundleID
         item.title = ShelfItem.captureTitle(window: recording.window?.title, tab: nil, app: recording.window?.appName)
         item.duration = recording.seconds
+        // Named before it is copied, so a paste gives it the name a drag does.
+        if let name = fileName(for: item) { item.url = ShelfDisk.rename(item.url, to: name) }
         // A recording cannot be covered, so one a rule applies to is not copied by itself.
         if !hideRules.mightCover(app: item.sourceBundleID, isBrowser: Browser.isOne(item.sourceBundleID)) {
             NSPasteboard.shelf.clearContents()
-            NSPasteboard.shelf.writeObjects([recording.file as NSURL])
+            NSPasteboard.shelf.writeObjects([item.url as NSURL])
             show(toast: "Video saved and copied.")
         } else {
             show(toast: "Video saved, not copied. You always hide private details there.")

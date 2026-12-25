@@ -92,6 +92,13 @@ enum ShelfDisk {
         unused(in: captures, name: ShelfItem.timeName("Recording", at: date), ext: "mp4")
     }
 
+    /// Gives a new recording its name, before anything points at the file. Returns where it is now,
+    /// which is where it was when it could not be moved.
+    static func rename(_ file: URL, to name: String) -> URL {
+        let target = unused(in: file.deletingLastPathComponent(), name: name, ext: file.pathExtension)
+        return (try? FileManager.default.moveItem(at: file, to: target)) == nil ? file : target
+    }
+
     /// A file with this name that does not exist yet, numbered when the plain name is taken.
     nonisolated static func unused(in folder: URL, name: String, ext: String) -> URL {
         var url = folder.appendingPathComponent("\(name).\(ext)")

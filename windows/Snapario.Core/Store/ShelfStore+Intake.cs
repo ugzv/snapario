@@ -82,10 +82,12 @@ public sealed partial class ShelfStore
             Title = ShelfItem.CaptureTitle(recording.Window?.Title, null, recording.Window?.AppName),
             Duration = recording.Seconds,
         };
+        // Named before it is copied, so a paste gives it the name a drag does.
+        if (FileNameFor(item) is string name) item.Url = ShelfDisk.Rename(item.Url, name);
         // A recording cannot be covered, so one a rule applies to is not copied by itself.
         if (!rules.MightCover(item.SourceBundleID, Browser.IsOne(item.SourceBundleID)))
         {
-            Show(platform.Board.SetFiles([recording.File]) ? "Video saved and copied."
+            Show(platform.Board.SetFiles([item.Url]) ? "Video saved and copied."
                 : "Video saved, not copied. The clipboard is busy.");
         }
         else
