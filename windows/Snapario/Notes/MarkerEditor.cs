@@ -319,8 +319,8 @@ sealed class EditorContent : Grid
         var item = now.Item;
         if (item.AwaitingCheck == true) return null;
         if (!now.Bare && Annotator.Stage(item, options, now.Pixels) is { } made)
-            return new Stage(made.Image, item.Covered, made.Place);
-        return Redactor.Picture(item.Url, item.Covered) is { } plain ? new Stage(plain, item.Covered) : null;
+            return new Stage(made.Image, item.Covered, item.Frame?.Background, made.Place);
+        return Redactor.Picture(item.Url, item.Covered, now.Pixels) is { } plain ? new Stage(plain, item.Covered, null) : null;
     }
 
     // Keys
@@ -354,7 +354,7 @@ sealed class EditorContent : Grid
         // Ctrl+Enter ends the edit, whatever else is going on.
         if (key == VirtualKey.Enter && ctrl)
         {
-            if (actions.CanFinish) close();
+            actions.Finish(close);
             return true;
         }
         // Delete takes the open mark away, when the keyboard is not in its note.

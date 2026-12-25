@@ -83,14 +83,11 @@ sealed class PictureZoom
     }
 
     /// <summary>
-    /// The pixels the picture's longer side needs to look sharp: what the room shows, in steps so
-    /// that resizing the window asks for few, or all there are once zoomed in.
+    /// The pixels the picture's longer side needs to look sharp, in steps, so that a resize or a pinch
+    /// does not ask for a new picture at every frame.
     /// </summary>
-    public int Pixels(double density)
-    {
-        if (Scale != 1) return int.MaxValue;
-        return Math.Max((int)Math.Ceiling(Math.Max(Room.Width, Room.Height) * density / 512), 2) * 512;
-    }
+    public int Pixels(double density) =>
+        Math.Max((int)Math.Ceiling(Math.Max(Room.Width, Room.Height) * density * Scale / 512), 2) * 512;
 
     /// <summary>The largest size at which the whole picture fits the room.</summary>
     public Size FitSize(Size room)
@@ -130,7 +127,7 @@ sealed class PictureZoom
         // The picture's centre moves away from the fixed spot by the same factor it grows.
         var centre = new Point(at.X - (at.X - middle.X - Pan.Width) * ratio, at.Y - (at.Y - middle.Y - Pan.Height) * ratio);
         var moved = Clamped(new Size(centre.X - middle.X, centre.Y - middle.Y), scale);
-        if (!animated)
+        if (!animated || Capture.Calm.On)
         {
             Settle(scale, moved);
             return;

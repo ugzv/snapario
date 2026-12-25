@@ -101,10 +101,15 @@ sealed class MarkupModel
     /// <summary>What is in the picture: the things a click can mean. Found once, at <c>scanned</c> size.</summary>
     List<ScreenBox> things = [];
     Size scanned = Size.Zero;
+    (Size Size, SmartSelect.Targets Targets, List<Rect> Content)? scaled;
+    /// <summary>The arrow last shown under the pointer.</summary>
+    Marker? shown;
+    /// <summary>The arrow placed by the last click, and where that was, in shares of the picture.</summary>
+    (Guid Arrow, Point Spot)? clicked;
 
     public void Learn(List<ScreenBox> boxes, Size size)
     {
-        (things, scanned) = (boxes, size);
+        (things, scanned, scaled) = (boxes, size, null);
         Changed?.Invoke();
     }
 
@@ -117,17 +122,26 @@ sealed class MarkupModel
         return (await ScreenBoxes.Read(ScreenBoxes.Find(image, size), image, size), size);
     });
 
-    /// <summary>What is in the picture, for a picture that is <paramref name="size"/> on screen.</summary>
-    public List<ScreenBox> ThingsAt(Size size)
+    /// <summary>
+    /// What is in the picture, for a picture that is <paramref name="size"/> on screen. Pointer moves share
+    /// it until a zoom, a resize or a new reading.
+    /// </summary>
+    public SmartSelect.Targets TargetsAt(Size size) => Scaled(size).Targets;
+
+    (Size Size, SmartSelect.Targets Targets, List<Rect> Content) Scaled(Size size)
     {
-        if (!(scanned.Width > 0 && scanned.Height > 0)) return [];
+        if (scaled is { } known && known.Size == size) return known;
+        if (!(scanned.Width > 0 && scanned.Height > 0)) return (size, new SmartSelect.Targets([]), []);
         double fx = size.Width / scanned.Width, fy = size.Height / scanned.Height;
-        return things.Select(box =>
+        var boxes = things.Select(box =>
         {
-            var scaled = box with { Rect = new Rect(box.Rect.MinX * fx, box.Rect.MinY * fy, box.Rect.Width * fx, box.Rect.Height * fy) };
-            scaled.CornerRadius = box.CornerRadius is double r ? r * Math.Min(fx, fy) : null;
-            return scaled;
+            var fitted = box with { Rect = new Rect(box.Rect.MinX * fx, box.Rect.MinY * fy, box.Rect.Width * fx, box.Rect.Height * fy) };
+            fitted.CornerRadius = box.CornerRadius is double r ? r * Math.Min(fx, fy) : null;
+            return fitted;
         }).ToList();
+        var made = (size, new SmartSelect.Targets(boxes), ArrowPlan.Content(boxes));
+        scaled = made;
+        return made;
     }
 
     CaptureFrame look;
@@ -182,6 +196,9 @@ sealed class MarkupModel
     public bool Processing { get; private set; }
     /// <summary>True once anything was changed here, so the finished picture is copied on the way out.</summary>
     public bool Edited { get; private set; }
+
+    /// <summary>Copy &amp; Close says it copies, also when nothing was changed.</summary>
+    public void CopyOnClose() => Edited = true;
 
     abstract record Step;
     sealed record MarkupStep(Marker[] Markers, HiddenArea[] Hidden) : Step;
@@ -341,12 +358,10 @@ sealed class MarkupModel
 
     public Click Meaning(Point point, Size size)
     {
-        var free = FreeHand;
-        var found = ThingsAt(size);
-        var target = free ? null : Marker.Target(point, found, new Rect(Point.Zero, size), finest: tool == Tools.Hide);
         // A click on an arrow or a box is about that mark, not a second one beside it. Every other
         // click leaves a mark.
-        if (tool is Tools.Mark or Tools.Arrow && Marker.Hit(point, size, Markers, HitReach) is { } hit) return new Click.Write(hit.Id);
+        if (Marks && Marker.Hit(point, size, Markers, HitReach) is { } hit) return new Click.Write(hit.Id);
+        var target = FreeHand ? null : Marker.Target(point, TargetsAt(size).Boxes, new Rect(Point.Zero, size), finest: tool == Tools.Hide);
         switch (tool)
         {
             case Tools.Mark:
@@ -354,7 +369,11 @@ sealed class MarkupModel
                 if (target is { } thing) return new Click.Box(thing);
                 return new Click.Pin(new Marker(point.X / size.Width, point.Y / size.Height));
             case Tools.Arrow:
-                return new Click.Arrow(Marker.Pointing(point, size, note: NoteRoom));
+                if (clicked is { } last && Markers.Exists(m => m.Id == last.Arrow) && last.Spot.ScaledTo(size).DistanceTo(point) <= SameSpot)
+                    return new Click.Write(last.Arrow);
+                var arrow = Plan(size).Arrow(target?.Rect ?? new Rect(point, Size.Zero), new Size(NoteRoom, MarkViews.Radius * 2), point, shown);
+                shown = arrow;
+                return new Click.Arrow(arrow);
             case Tools.Hide:
                 var spot = point.SharesOf(size);
                 var known = Hidden.FindIndex(a => a.Off == true && a.Rect.Contains(spot));
@@ -373,7 +392,10 @@ sealed class MarkupModel
         {
             case Click.Write w: Editing = w.Id; break;
             case Click.Box b: AddBox(b.Target.Rect, b.Target.CornerRadius, size); break;
-            case Click.Arrow a: Place(a.Mark); break;
+            case Click.Arrow a:
+                clicked = (a.Mark.Id, point.SharesOf(size));
+                Place(a.Mark);
+                break;
             case Click.Pin p: Place(p.Mark); break;
             case Click.Hide h: Cover(h.Target.Rect, size); break;
             case Click.HideAgain h:
@@ -422,7 +444,19 @@ sealed class MarkupModel
         Changed?.Invoke();
     }
 
-    public void AddArrow(Point tip, Point from, Size size) => Place(Marker.Pointing(tip, size, from));
+    /// <summary>How to point at things on this picture, clear of what is in it and of the other marks.</summary>
+    ArrowPlan Plan(Size size, Guid? without = null) =>
+        new(size, MarkViews.Radius, Scaled(size).Content, Markers.Where(m => m.Id != without).ToList(), numbered: ShowsNumbers);
+
+    /// <summary>The arrow a drag leaves, tidied unless Ctrl is held.</summary>
+    public Marker ArrowFrom(Point from, Point tip, Size size, Guid? without = null)
+    {
+        if (FreeHand) return Marker.Pointing(tip, size, from);
+        var thing = Marker.Target(tip, TargetsAt(size).Boxes, new Rect(Point.Zero, size));
+        return Plan(size, without).Drawn(from, tip, thing?.Rect);
+    }
+
+    public void AddArrow(Point tip, Point from, Size size) => Place(ArrowFrom(from, tip, size));
 
     public void AddBox(Rect rect, double? corner, Size size)
     {
@@ -439,7 +473,7 @@ sealed class MarkupModel
     {
         get
         {
-            var index = Markers.FindIndex(m => m.Id == editing && m.Width != null);
+            var index = Markers.FindIndex(m => m.Id == editing && m.IsBox);
             return (index >= 0 ? Markers[index].Style ?? BoxStyle : BoxStyle) == Marker.Styles.Highlight;
         }
     }
@@ -458,7 +492,7 @@ sealed class MarkupModel
     public void ToggleHighlight()
     {
         BoxStyle = Highlights ? Marker.Styles.Outline : Marker.Styles.Highlight;
-        var index = Markers.FindIndex(m => m.Id == editing && m.Width != null);
+        var index = Markers.FindIndex(m => m.Id == editing && m.IsBox);
         if (index >= 0)
         {
             var marker = Markers[index];
@@ -538,6 +572,31 @@ sealed class MarkupModel
             marker.Y = Math.Min(Math.Max(y, 0), 1 - (marker.Height ?? 0));
         }
         Markers[index] = marker;
+        Changed?.Invoke();
+    }
+
+    /// <summary>The mark a drag from <paramref name="point"/> moves, and by what: an arrow, or a box by its edge or corner.</summary>
+    public (Marker Mark, MarkerGrip Grip)? GripAt(Point point, Size size) =>
+        Marks && Marker.Hit(point, size, Markers, HitReach) is { } marker && MarkerGrip.At(point, marker, size, HitReach) is { } grip ? (marker, grip) : null;
+
+    /// <summary>
+    /// Moves what was gripped of a mark, which was <paramref name="marker"/> when the drag began. An arrow's tip
+    /// catches on what it is pointed at, as a new arrow's does.
+    /// </summary>
+    public void Drag(Marker marker, MarkerGrip grip, Point from, Point to, Size size)
+    {
+        var index = Markers.FindIndex(m => m.Id == marker.Id);
+        if (index < 0) return;
+        var now = grip.Dragged(marker, from, to, size);
+        var mark = Markers[index];
+        if (now.ArrowTail is Point tail)
+        {
+            if (!Clears(tail, now.Tip, size)) return;
+            if (grip != MarkerGrip.Whole) now = ArrowFrom(tail.ScaledTo(size), now.Tip.ScaledTo(size), size, marker.Id);
+            (mark.X, mark.Y, mark.ArrowTail, mark.Side) = (now.X, now.Y, now.ArrowTail, null);
+        }
+        else (mark.X, mark.Y, mark.Width, mark.Height) = (now.X, now.Y, now.Width, now.Height);
+        Markers[index] = mark;
         Changed?.Invoke();
     }
 

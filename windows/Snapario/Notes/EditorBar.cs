@@ -51,7 +51,7 @@ sealed class EditorActions : UserControl
         ToolTipService.SetToolTip(save, "Save as a file");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(save, "Save As…");
 
-        done = Chrome.Primary("Close", close);
+        done = Chrome.Primary("Copy & Close", () => Finish(close));
         ToolTipService.SetToolTip(done, "Ctrl+Enter");
 
         var parts = new UIElement[] { undo, more, new Border(), level, save, done };
@@ -63,8 +63,15 @@ sealed class EditorActions : UserControl
         Update();
     }
 
-    /// <summary>Ends the picture the same way the button does: Ctrl+Enter.</summary>
-    public bool CanFinish => IsEnabled;
+    /// <summary>Ends the picture and leaves it on the clipboard: the button, and Ctrl+Enter.</summary>
+    public void Finish(Action close)
+    {
+        if (!IsEnabled) return;
+        if (!Pending) model.CopyOnClose();
+        close();
+    }
+
+    bool Pending => model.Store.Item(model.Item.Id)?.AwaitingCheck == true;
 
     /// <summary>Asks where to save the finished picture, and saves it there.</summary>
     async void SaveAs()
@@ -83,7 +90,6 @@ sealed class EditorActions : UserControl
     public void Update()
     {
         var item = model.Store.Item(model.Item.Id);
-        var pending = item?.AwaitingCheck == true;
         IsEnabled = !(model.Processing || model.Tool == Tools.Crop);
         undo.IsEnabled = model.CanUndo;
         var covered = model.Hidden.Covered().Length != 0;
@@ -94,8 +100,8 @@ sealed class EditorActions : UserControl
         clear.IsEnabled = model.Markers.Count != 0 || covered;
         level.Visibility = zoom.Scale != zoom.Home ? Visibility.Visible : Visibility.Collapsed;
         level.Content = $"{(int)(zoom.Scale / zoom.Home * 100).Rounded()}%";
-        save.IsEnabled = !pending;
-        var title = model.Edited && !pending ? "Copy & Close" : "Close";
+        save.IsEnabled = !Pending;
+        var title = Pending ? "Close" : "Copy & Close";
         done.Content = title;
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(done, title);
     }
@@ -264,7 +270,7 @@ sealed class EditorBar : UserControl
         hint.Text = Hint();
         var open = model.Open;
         var marking = model.Marks;
-        highlight.Visibility = marking && (open is { } o ? o.Width != null : model.Tool == Tools.Mark) ? Visibility.Visible : Visibility.Collapsed;
+        highlight.Visibility = marking && (open is { } o ? o.IsBox : model.Tool == Tools.Mark) ? Visibility.Visible : Visibility.Collapsed;
         numbers.Visibility = marking && model.Markers.Count != 0 ? Visibility.Visible : Visibility.Collapsed;
         remove.Visibility = marking && open is not null ? Visibility.Visible : Visibility.Collapsed;
         ToolTipService.SetToolTip(highlight, model.Highlights ? "Draw a box around things" : "Color things in, like a marker pen");
