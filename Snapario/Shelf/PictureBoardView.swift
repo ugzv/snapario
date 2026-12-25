@@ -9,6 +9,8 @@ struct PictureBoardView: View {
     @State private var gap = 24
     @State private var paper = PictureBoard.Paper.dark
     @State private var divider = 0.5
+    /// The arrow keys move the line while the picture has the keyboard.
+    @FocusState private var steering: Bool
     @State private var rendered: PictureBoard.Request?
     @State private var result: PictureBoard.Result?
     @State private var saving = false
@@ -60,16 +62,12 @@ struct PictureBoardView: View {
                 }
             }
             HStack(spacing: 12) {
-                if mode == .wipe {
-                    Text("Show first picture")
-                    Slider(value: $divider, in: 0...1).frame(maxWidth: 300).accessibilityLabel("Show first picture")
-                    Text(divider, format: .percent.precision(.fractionLength(0))).monospacedDigit()
-                } else if mode == .changes {
+                if mode == .changes {
                     Image(systemName: "square.fill").foregroundStyle(Brand.orange)
                     if rendered == current, let count = result?.changes {
                         Text(count == 0 ? "They look the same" : "What changed is orange")
                     }
-                } else {
+                } else if mode != .wipe {
                     Picker("Spacing", selection: $gap) {
                         Text("None").tag(0)
                         Text("Small").tag(12)
@@ -121,8 +119,11 @@ struct PictureBoardView: View {
                     GeometryReader { proxy in
                         let x = divider * proxy.size.width
                         ZStack(alignment: .leading) {
+                            // Each name is on its own picture, so the line wipes it away with it.
+                            Color.clear.overlay(alignment: .bottomTrailing) { tag(olderFirst ? "After" : "Before") }
                             Image(decorative: before, scale: 1).resizable()
                                 .background(.background)
+                                .overlay(alignment: .bottomLeading) { tag(olderFirst ? "Before" : "After") }
                                 .mask(alignment: .leading) { Rectangle().frame(width: x) }
                             Rectangle().fill(Brand.orange).frame(width: 2)
                                 .overlay {
@@ -138,10 +139,42 @@ struct PictureBoardView: View {
                         .gesture(DragGesture(minimumDistance: 0).onChanged {
                             divider = min(1, max(0, $0.location.x / max(1, proxy.size.width)))
                         })
+                        .focusable()
+                        .focused($steering)
+                        .focusEffectDisabled()
+                        .onKeyPress(keys: [.leftArrow, .rightArrow], phases: [.down, .repeat]) {
+                            step($0.key == .leftArrow ? -0.02 : 0.02)
+                            return .handled
+                        }
+                        .onAppear { steering = true }
+                        .accessibilityElement()
+                        .accessibilityLabel("Before and after")
+                        .accessibilityValue(divider.formatted(.percent.precision(.fractionLength(0))))
+                        .accessibilityAdjustableAction { step($0 == .decrement ? -0.1 : 0.1) }
                     }
                 }
             }
             .asPrint()
+    }
+
+    private func step(_ by: Double) {
+        divider = min(1, max(0, divider + by))
+    }
+
+    /// The names go by when the pictures were taken, whichever is on the left.
+    private var olderFirst: Bool {
+        let taken = ids.compactMap(store.item).map(\.createdAt)
+        return taken.count < 2 || taken[0] <= taken[1]
+    }
+
+    private func tag(_ name: String) -> some View {
+        Text(name)
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(.black.opacity(0.66), in: .capsule)
+            .padding(12)
     }
 
     private func save(_ image: CGImage, for snapshot: PictureBoard.Request) {

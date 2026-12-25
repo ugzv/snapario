@@ -27,13 +27,13 @@ sealed class PictureBoardView
 
     readonly Grid area = new();
     readonly Grid bar = new() { ColumnSpacing = 12 };
+    /// <summary>Lies unseen over the picture, so the arrow keys and a screen reader can move the line too.</summary>
     Slider? slider;
-    TextBlock? percent;
     readonly SelectorBar modes = new() { HorizontalAlignment = HorizontalAlignment.Center };
     readonly Grid root = new() { Padding = new Thickness(20), RowSpacing = 16 };
     Grid? holder;
     Image? whole;
-    Image? before;
+    Grid? before;
     Grid? handle;
     ImageSourceHolder? pictures;
 
@@ -136,18 +136,19 @@ sealed class PictureBoardView
     {
         area.Children.Clear();
         holder = null;
+        slider = null;
         if (Request() is null)
             area.Children.Add(Message(Glyph.Picture, "Pictures unavailable",
                 "Give it a moment, or select them again on the shelf."));
         else if (rendered is null)
             area.Children.Add(new ProgressRing { IsActive = true, Width = 32, Height = 32, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
-        else if (result is not null && pictures is not null)
-            Picture(result, pictures);
+        else if (rendered is { } made && result is not null && pictures is not null)
+            Picture(made.Items, pictures);
         else
             area.Children.Add(Message(Glyph.Picture, "Couldn’t read a picture"));
     }
 
-    void Picture(PictureBoard.Result shown, ImageSourceHolder images)
+    void Picture(IReadOnlyList<ShelfItem> shownItems, ImageSourceHolder images)
     {
         whole = new Image { Source = images.Whole, Stretch = Stretch.Fill };
         // As a print: a small corner and a soft shadow, as in the editor, so a white one keeps its edge.
@@ -159,25 +160,56 @@ sealed class PictureBoardView
         holder.Children.Add(whole);
         if (images.Before is not null)
         {
-            before = new Image { Source = images.Before, Stretch = Stretch.Fill };
+            // The names go by when the pictures were taken, whichever is on the left. Each is on its
+            // own picture, so the line wipes it away with it.
+            var olderFirst = shownItems[0].CreatedAt <= shownItems[1].CreatedAt;
+            holder.Children.Add(Tag(olderFirst ? "After" : "Before", HorizontalAlignment.Right));
+            before = new Grid();
+            before.Children.Add(new Image { Source = images.Before, Stretch = Stretch.Fill });
+            before.Children.Add(Tag(olderFirst ? "Before" : "After", HorizontalAlignment.Left));
             handle = new Grid { Width = 30, HorizontalAlignment = HorizontalAlignment.Left };
             handle.Children.Add(new Border { Background = Brand.OrangeBrush(), Width = 2, HorizontalAlignment = HorizontalAlignment.Center });
-            handle.Children.Add(new Border
+            var knob = new Border
             {
                 Background = Brand.OrangeBrush(), CornerRadius = new CornerRadius(15), Height = 30,
                 BorderBrush = Ui.White(), BorderThickness = new Thickness(1.5), Shadow = new ThemeShadow(), Translation = new(0, 0, 8),
                 Child = Ui.Icon(Glyph.Sideways, 16, Ui.White()), VerticalAlignment = VerticalAlignment.Center,
-            });
+            };
+            handle.Children.Add(knob);
+            slider = new Slider { Minimum = 0, Maximum = 1, StepFrequency = 0.01, SmallChange = 0.02, LargeChange = 0.1, Value = divider, Opacity = 0, IsHitTestVisible = false };
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(slider, "Before and after");
+            slider.ValueChanged += (_, e) =>
+            {
+                divider = e.NewValue;
+                Wipe();
+            };
+            slider.GotFocus += (s, _) => knob.BorderThickness = new Thickness(((Slider)s).FocusState == FocusState.Keyboard ? 3 : 1.5);
+            slider.LostFocus += (_, _) => knob.BorderThickness = new Thickness(1.5);
+            // Someone going through the modes with the keyboard stays there.
+            slider.Loaded += (s, _) =>
+            {
+                if (FocusManager.GetFocusedElement(root.XamlRoot) is not SelectorBarItem { FocusState: FocusState.Keyboard })
+                    ((Slider)s).Focus(FocusState.Programmatic);
+            };
             holder.Children.Add(before);
             holder.Children.Add(handle);
+            holder.Children.Add(slider);
             holder.Background = Ui.Black(0.001);
-            holder.PointerPressed += (s, e) => { holder!.CapturePointer(e.Pointer); Drag(e); };
+            holder.PointerPressed += (s, e) => { holder!.CapturePointer(e.Pointer); slider?.Focus(FocusState.Pointer); Drag(e); };
             holder.PointerMoved += (s, e) => { if (e.GetCurrentPoint(holder).Properties.IsLeftButtonPressed) Drag(e); };
             holder.PointerReleased += (s, e) => holder!.ReleasePointerCapture(e.Pointer);
         }
         area.Children.Add(holder);
         Fit();
     }
+
+    /// <summary>A word in a lower corner of a picture, dark so it reads on any of them.</summary>
+    static Border Tag(string name, HorizontalAlignment side) => new()
+    {
+        Background = Ui.Black(0.66), CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 3, 8, 4), Margin = new Thickness(12),
+        HorizontalAlignment = side, VerticalAlignment = VerticalAlignment.Bottom,
+        Child = Ui.Text(name, 14, FontWeights.SemiBold, Ui.White()),
+    };
 
     void Drag(PointerRoutedEventArgs e)
     {
@@ -217,23 +249,7 @@ sealed class PictureBoardView
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var current = Request();
         var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, VerticalAlignment = VerticalAlignment.Center };
-        slider = null;
-        if (mode == PictureBoard.Modes.Wipe)
-        {
-            left.Children.Add(new TextBlock { Text = "Show first picture", VerticalAlignment = VerticalAlignment.Center });
-            slider = new Slider { Minimum = 0, Maximum = 1, StepFrequency = 0.01, Value = divider, Width = 300, VerticalAlignment = VerticalAlignment.Center };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(slider, "Show first picture");
-            percent = new TextBlock { Text = $"{divider * 100:0}%", VerticalAlignment = VerticalAlignment.Center };
-            slider.ValueChanged += (_, e) =>
-            {
-                divider = e.NewValue;
-                percent.Text = $"{divider * 100:0}%";
-                Wipe();
-            };
-            left.Children.Add(slider);
-            left.Children.Add(percent);
-        }
-        else if (mode == PictureBoard.Modes.Changes)
+        if (mode == PictureBoard.Modes.Changes)
         {
             left.Children.Add(Ui.Icon(Glyph.Dot, 12, Brand.OrangeBrush()));
             if (rendered is not null && result?.Changes is int count)
@@ -243,7 +259,7 @@ sealed class PictureBoardView
                     VerticalAlignment = VerticalAlignment.Center,
                 });
         }
-        else
+        else if (mode != PictureBoard.Modes.Wipe)
         {
             var spacing = new ComboBox();
             foreach (var (name, value) in new[] { ("None", 0), ("Small", 12), ("Medium", 24), ("Large", 48) })
