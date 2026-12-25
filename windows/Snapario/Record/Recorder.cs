@@ -307,11 +307,14 @@ sealed class Recorder
             using var frame = sender.TryGetNextFrame();
             if (frame is null) return;
             var size = frame.ContentSize;
+            var resized = size.Width != poolSize.Width || size.Height != poolSize.Height;
             lock (gate)
             {
                 if (closed || d3d is null) return;
                 int left = wholeItem ? 0 : crop.X, top = wholeItem ? 0 : crop.Y;
-                int right = Math.Min(left + crop.Width, size.Width), bottom = Math.Min(top + crop.Height, size.Height);
+                int right = Math.Min(left + crop.Width, Math.Min(size.Width, poolSize.Width)), bottom = Math.Min(top + crop.Height, Math.Min(size.Height, poolSize.Height));
+                // What the smaller window no longer covers must not stay in the picture.
+                if (resized) lock (d3d.Gate) d3d.Clear(latest);
                 if (right > left && bottom > top)
                 {
                     var texture = d3d.TextureOf(frame.Surface);
@@ -324,7 +327,7 @@ sealed class Recorder
                 }
             }
             // The display or the window changed size: the pool must be made for the new one.
-            if (size.Width != poolSize.Width || size.Height != poolSize.Height)
+            if (resized)
             {
                 poolSize = size;
                 lock (gate)

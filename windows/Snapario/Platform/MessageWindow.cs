@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Microsoft.UI.Dispatching;
 using static Snapario.Platform.Native;
 
 namespace Snapario.Platform;
@@ -17,6 +18,9 @@ sealed class MessageWindow : IDisposable
     public event Action? ClipboardChanged;
     /// <summary>The screen was locked or went dark: a quiet moment to restart for an update.</summary>
     public event Action? Unseen;
+    /// <summary>Windows is about to end the app, to sign out or shut down: starts what must be finished first.</summary>
+    public Func<Task>? Ending { get; set; }
+    Task finishing = Task.CompletedTask;
     /// <summary>Raw input asked for elsewhere: what the mouse, keys and touchpad do in any app.</summary>
     public event Action<IntPtr>? Input;
 
@@ -65,9 +69,33 @@ sealed class MessageWindow : IDisposable
                 && Marshal.PtrToStructure<Guid>(lParam) == DisplayState:
                 if (Marshal.ReadByte(lParam, 20) == 0) Unseen?.Invoke();
                 return 1;
+            case WM_QUERYENDSESSION:
+                finishing = Ending?.Invoke() ?? Task.CompletedTask;
+                // Windows shows these words while it waits, and ends an app without them after five seconds.
+                if (!finishing.IsCompleted) ShutdownBlockReasonCreate(Handle, "Saving your recording");
+                return 1;
+            case WM_ENDSESSION:
+                // The app is gone once this returns. When it is 0 somebody called the sign-out off.
+                if (wParam != IntPtr.Zero) WaitUntilFinished();
+                ShutdownBlockReasonDestroy(Handle);
+                return IntPtr.Zero;
         }
         return DefWindowProc(hwnd, msg, wParam, lParam);
     }
+
+    /// <summary>Holds the message, while this thread goes on with the work it waits for.</summary>
+    void WaitUntilFinished()
+    {
+        if (finishing.IsCompleted) return;
+        var queue = DispatcherQueue.GetForCurrentThread();
+        var done = new DispatcherExitDeferral();
+        _ = finishing.ContinueWith(_ => queue.TryEnqueue(done.Complete), TaskScheduler.Default);
+        queue.RunEventLoop(DispatcherRunOptions.None, done);
+    }
+
+    const uint WM_QUERYENDSESSION = 0x0011, WM_ENDSESSION = 0x0016;
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern bool ShutdownBlockReasonCreate(IntPtr hwnd, string reason);
+    [DllImport("user32.dll")] static extern bool ShutdownBlockReasonDestroy(IntPtr hwnd);
 
     const uint WM_INPUT = 0x00FF, WM_WTSSESSION_CHANGE = 0x02B1, WS_EX_TOOLWINDOW_U = 0x80;
     const int WTS_SESSION_LOCK = 7;

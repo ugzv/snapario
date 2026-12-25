@@ -135,6 +135,19 @@ sealed unsafe class Direct3D : IDisposable
             context, target, 0, 0, 0, 0, source, 0, &box);
     }
 
+    /// <summary>Makes a picture from <see cref="CreateTexture"/> black. Call with <see cref="Gate"/> held.</summary>
+    public void Clear(IntPtr target)
+    {
+        if (disposed) return;
+        IntPtr view;
+        // ID3D11Device::CreateRenderTargetView
+        Marshal.ThrowExceptionForHR(((delegate* unmanaged<IntPtr, IntPtr, IntPtr, IntPtr*, int>)Slot(device, 9))(device, target, IntPtr.Zero, &view));
+        var black = stackalloc float[] { 0, 0, 0, 1 };
+        // ID3D11DeviceContext::ClearRenderTargetView
+        ((delegate* unmanaged<IntPtr, IntPtr, float*, void>)Slot(context, 50))(context, view, black);
+        Marshal.Release(view);
+    }
+
     /// <summary>The whole of <paramref name="source"/>, copied into a picture of its own. Call with <see cref="Gate"/> held.</summary>
     public IntPtr Duplicate(IntPtr source, int width, int height)
     {
