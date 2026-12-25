@@ -65,9 +65,11 @@ public sealed partial class ShelfStore
             {
                 var running = await platform.LocalServers.Folders(port).ConfigureAwait(false);
                 await ui.Switch();
-                server = running.Select(f => ProjectFolders.ProjectAt(f, projects)).FirstOrDefault(p => p is not null);
+                server = (await ProjectFolders.ProjectsAt(running, projects).ConfigureAwait(false)).FirstOrDefault(p => p is not null);
+                await ui.Switch();
             }
-            var open = folders.Select(f => f is null ? null : ProjectFolders.ProjectAt(f, projects)).ToHashSet();
+            var open = (await ProjectFolders.ProjectsAt(folders, projects).ConfigureAwait(false)).ToHashSet();
+            await ui.Switch();
             await Place(id, projects, windowTitle, server, open).ConfigureAwait(false);
             await ui.Switch();
             if (Item(id)?.Project is string project) _ = Light(project);

@@ -56,11 +56,14 @@ internal sealed class FakeTrash : ITrash
 {
     public List<string> Trashed { get; } = [];
 
-    public bool MoveToTrash(string path)
+    /// <summary>What happens before the files go, while the shelf goes on.</summary>
+    public Action? Before { get; set; }
+
+    public void MoveToTrash(IReadOnlyList<string> paths)
     {
-        Trashed.Add(path);
-        File.Delete(path);
-        return true;
+        Before?.Invoke();
+        Trashed.AddRange(paths);
+        foreach (var path in paths) File.Delete(path);
     }
 }
 

@@ -144,15 +144,17 @@ public sealed partial class ShelfStore
     static readonly HashSet<string> VideoTypes = new(StringComparer.OrdinalIgnoreCase)
         { ".mp4", ".mov", ".m4v", ".webm", ".mkv", ".avi", ".wmv" };
 
-    /// <summary>Adds a file from a watched folder or a drop.</summary>
-    public void AddFile(string path, ShelfItem.Sources source)
+    Task lastFile = Task.CompletedTask;
+
+    /// <summary>Adds a file from a watched folder or a drop. With <paramref name="owns"/> it is a copy Snapario made.</summary>
+    public void AddFile(string path, ShelfItem.Sources source, bool owns = false)
     {
         if (source != ShelfItem.Sources.Dropped && recentCopies.Contains(path)) return;
         var extension = Path.GetExtension(path);
         var kind = ImageTypes.Contains(extension) ? ShelfItem.Kinds.Image
             : VideoTypes.Contains(extension) ? ShelfItem.Kinds.Video : ShelfItem.Kinds.File;
         if (source == ShelfItem.Sources.ScreenshotFolder && kind == ShelfItem.Kinds.File) return;
-        var item = new ShelfItem(path, kind, source, DateTimeOffset.Now);
+        var item = new ShelfItem(path, kind, source, DateTimeOffset.Now, ownsFile: owns);
         if (source.IsCapture())
         {
             // The app in front, which for a capture is the app that was captured.
@@ -160,15 +162,19 @@ public sealed partial class ShelfStore
             item.SourceApp = app?.Name;
             item.SourceBundleID = app?.Id;
         }
-        else
-        {
-            item.SourceHost = DownloadHost(path);
-        }
-        if (kind == ShelfItem.Kinds.Image && Upright.PixelSize(path) is var (width, height))
-        {
-            item.PixelWidth = width;
-            item.PixelHeight = height;
-        }
+        lastFile = ui.Track(ReadAndAdd(item, lastFile));
+    }
+
+    /// <summary>Reads the file off the store's thread, since its drive may be slow. Each waits for the one before, to keep their order.</summary>
+    async Task ReadAndAdd(ShelfItem item, Task previous)
+    {
+        await previous.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        var (host, size) = await Task.Run(() => (
+            item.Source.IsCapture() ? null : DownloadHost(item.Url),
+            item.Kind == ShelfItem.Kinds.Image ? Upright.PixelSize(item.Url) : null)).ConfigureAwait(false);
+        await ui.Switch();
+        item.SourceHost = host;
+        if (size is var (width, height)) (item.PixelWidth, item.PixelHeight) = (width, height);
         Add(item);
     }
 
