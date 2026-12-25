@@ -85,11 +85,11 @@ sealed class SetLooks : Window
         root.Children.Add(scroll);
         root.Children.Add(looks);
         root.Children.Add(buttons);
-        // Escape cancels and Enter applies, as the buttons do.
+        // Escape cancels and Enter applies, as the buttons do, unless Tab has gone to one of them.
         root.PreviewKeyDown += (_, e) =>
         {
             if (e.Key == VirtualKey.Escape) { e.Handled = true; Close(); }
-            else if (e.Key == VirtualKey.Enter && e.OriginalSource is not Microsoft.UI.Xaml.Controls.TextBox) { e.Handled = true; Apply(); }
+            else if (e.Key == VirtualKey.Enter && e.OriginalSource is not Microsoft.UI.Xaml.Controls.TextBox && !Chrome.IsOnButton(root.XamlRoot)) { e.Handled = true; Apply(); }
         };
         Content = root;
         Chrome.ApplyTheme(this, backdrop: true);
@@ -98,6 +98,7 @@ sealed class SetLooks : Window
         Place();
         Refresh();
         Activate();
+        Chrome.MakeRoom(this);
         SetForegroundWindow(this.Handle());
         _ = LoadThumbnail();
     }
@@ -151,7 +152,7 @@ sealed class Dressed : Grid
     readonly Microsoft.UI.Xaml.Controls.Image image = new() { Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10) };
     readonly ProgressRing waiting = new() { Width = 24, Height = 24, IsActive = true };
     int version;
-    /// <summary>Only one full-size picture at a time, even when a slider changes the whole grid.</summary>
+    /// <summary>Only one picture at a time, even when a slider changes the whole grid.</summary>
     static readonly SemaphoreSlim one = new(1);
 
     public Dressed(ShelfStore store, ShelfItem item)
@@ -177,7 +178,9 @@ sealed class Dressed : Grid
         try
         {
             if (mine != version) return;
-            made = await Task.Run(() => Annotator.Render(wanted, options)?.Image);
+            // No more pixels than the tile shows, so it keeps up with a slider.
+            var pixels = (int)(Math.Max(ActualWidth, 480) * (XamlRoot?.RasterizationScale ?? 2));
+            made = await Task.Run(() => Annotator.Render(wanted, options, longSide: pixels)?.Image);
         }
         finally { one.Release(); }
         if (mine != version) return;

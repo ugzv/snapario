@@ -74,8 +74,6 @@ sealed class EditorWindow : Window
         this.store = store;
         this.preview = preview is not null;
         Title = item.Title ?? "Edit Picture";
-        var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Snapario.ico");
-        if (File.Exists(icon)) AppWindow.SetIcon(icon);
         models.Add(new MarkupModel(store.Item(item.Id) ?? item, store) { Tool = tool });
         Mount();
         if (preview is { } frame) Float(frame); else Place(item);
@@ -361,7 +359,7 @@ sealed class EditorContent : Grid
     void Pressing(object sender, KeyRoutedEventArgs e)
     {
         if (detached || !Inside(e.OriginalSource)) return;
-        if (Pressed(e.Key, Held(VirtualKey.Control), Held(VirtualKey.Shift), again: e.KeyStatus.WasKeyDown)) e.Handled = true;
+        if (Pressed(e.Key, Chrome.CtrlHeld, Held(VirtualKey.Shift), again: e.KeyStatus.WasKeyDown)) e.Handled = true;
     }
 
     void Releasing(object sender, KeyRoutedEventArgs e)
@@ -380,6 +378,12 @@ sealed class EditorContent : Grid
             actions.Finish(close);
             return true;
         }
+        if (key == VirtualKey.S && ctrl)
+        {
+            if (!again) actions.SaveAs();
+            return true;
+        }
+        if (key is VirtualKey.Space or VirtualKey.Enter && Chrome.IsOnButton(XamlRoot)) return false;
         // Delete takes the open mark away, when the keyboard is not in its note.
         if (key == VirtualKey.Delete && !ctrl && model.Open is { } mark && FocusManager.GetFocusedElement(XamlRoot) is not Field)
         {
@@ -389,9 +393,9 @@ sealed class EditorContent : Grid
         if (model.Open is { } open)
         {
             // While a note is being typed the keys are the field's, but for those that end it and
-            // those that zoom. Until it has words, Space and Ctrl+Z are about the picture.
+            // those that zoom. Until it has words, Space, Ctrl+Z and Ctrl+Y are about the picture.
             var empty = open.Note.Length == 0;
-            var undoes = ctrl && key == VirtualKey.Z;
+            var undoes = ctrl && key is VirtualKey.Z or VirtualKey.Y;
             if (!(empty && (key == VirtualKey.Space || undoes) || ctrl && !undoes)) return model.EndNote(key);
         }
         if (model.Tool == Tools.Crop && key == VirtualKey.Escape)

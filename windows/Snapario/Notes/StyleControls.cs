@@ -265,7 +265,7 @@ sealed class StyleControls : StackPanel
             IsPrimaryButtonEnabled = false,
         };
         name.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = name.Text.Trim().Length != 0;
-        if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
+        if (await NoteViews.Ask(dialog) != ContentDialogResult.Primary) return;
         library.Save(get(), name.Text);
         await NoteViews.ReportLibrary(this, library);
     }

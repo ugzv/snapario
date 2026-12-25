@@ -22,24 +22,32 @@ static class NoteViews
 
     public static WriteableBitmap? ToBitmap(PixelImage? image) => image is null ? null : Shelf.Bitmaps.From(image);
 
-    /// <summary>Asks for a picture file. Null when none was chosen. The window in front is its owner.</summary>
+    /// <summary>Asks for a picture file. Null when none was chosen or Windows cannot ask. The window in front is its owner.</summary>
     public static async Task<string?> PickPicture()
     {
         var picker = new Windows.Storage.Pickers.FileOpenPicker { SuggestedStartLocation = Windows.Storage.Pickers.PickerLocationId.PicturesLibrary };
         foreach (var type in new[] { ".png", ".jpg", ".jpeg", ".heic", ".gif", ".bmp", ".tif", ".tiff", ".webp" }) picker.FileTypeFilter.Add(type);
         WinRT.Interop.InitializeWithWindow.Initialize(picker, GetForegroundWindow());
-        return (await picker.PickSingleFileAsync())?.Path;
+        try { return (await picker.PickSingleFileAsync())?.Path; }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            App.Beep();
+            return null;
+        }
     }
 
-    static bool alerting;
+    /// <summary>Shows a dialog and waits for the answer. While another is open this one is not asked, and the answer is none.</summary>
+    public static async Task<ContentDialogResult> Ask(ContentDialog dialog)
+    {
+        try { return await dialog.ShowAsync(); }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidOperationException) { return ContentDialogResult.None; }
+    }
 
     /// <summary>Tells the person something, with one OK.</summary>
     public static async Task Alert(FrameworkElement on, string title, string message)
     {
-        if (alerting || on.XamlRoot is null) return;
-        alerting = true;
-        try { await new ContentDialog { XamlRoot = on.XamlRoot, Title = title, Content = message, CloseButtonText = "OK" }.ShowAsync(); }
-        finally { alerting = false; }
+        if (on.XamlRoot is null) return;
+        await Ask(new ContentDialog { XamlRoot = on.XamlRoot, Title = title, Content = message, CloseButtonText = "OK" });
     }
 
     /// <summary>Tells the person what went wrong with the style library, once.</summary>
@@ -119,18 +127,42 @@ sealed class LookSwatch : Grid
         if (shown is { } was && was == key) return;
         shown = key;
         var mine = ++version;
-        var wallpaper = frame.Background switch
-        {
-            CaptureFrame.Backgrounds.Custom => frame.Wallpaper is Guid id ? App.Current!.Store.Styles.Url(id) : null,
-            CaptureFrame.Backgrounds.Desktop => new Services.Wallpaper().Display(null),
-            _ => null,
-        };
+        var wallpaper = Wallpaper(frame);
         _ = Draw();
 
         async Task Draw()
         {
             var made = await Task.Run(() => Render(frame, thumbnail, showsPicture, pixelWidth, pixelHeight, wallpaper));
             if (mine == version) picture.ImageSource = NoteViews.ToBitmap(made);
+        }
+    }
+
+    static string? Wallpaper(CaptureFrame frame) => frame.Background switch
+    {
+        CaptureFrame.Backgrounds.Custom => frame.Wallpaper is Guid id ? App.Current!.Store.Styles.Url(id) : null,
+        CaptureFrame.Backgrounds.Desktop => new Services.Wallpaper().Display(null),
+        _ => null,
+    };
+
+    /// <summary>A small square of the background, for its line in a menu. It fills in once it is drawn.</summary>
+    public static Microsoft.UI.Xaml.Controls.ImageIcon Sample(CaptureFrame frame)
+    {
+        const int side = 48;
+        var icon = new Microsoft.UI.Xaml.Controls.ImageIcon();
+        var wallpaper = Wallpaper(frame);
+        _ = Draw();
+        return icon;
+
+        async Task Draw()
+        {
+            var made = await Task.Run(() => Render(frame, null, false, side, side, wallpaper) is not { } flat ? null : PixelImage.Draw(side, side, c =>
+            {
+                using var round = new SKRoundRect(new SKRect(0, 0, side, side), side / 4f);
+                c.ClipRoundRect(round, SKClipOperation.Intersect, true);
+                using var source = flat.ToSkImage();
+                c.DrawImage(source, 0, 0);
+            }));
+            icon.Source = NoteViews.ToBitmap(made);
         }
     }
 

@@ -120,6 +120,8 @@ sealed class EditorPicture : UserControl
         this.zoom = zoom;
         IsTabStop = true;
         UseSystemFocusVisuals = false;
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, model.Item.Title ?? "Picture");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationControlType(this, Microsoft.UI.Xaml.Automation.Peers.AutomationControlType.Image);
         surface.Background = canvas;
         Loaded += (_, _) =>
         {
@@ -534,6 +536,10 @@ sealed class EditorPicture : UserControl
         if (prompt is not null) prompt.Visibility = open.Note.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
+    // A screen reader passes over a UserControl that has none.
+    protected override Microsoft.UI.Xaml.Automation.Peers.AutomationPeer OnCreateAutomationPeer() =>
+        new Microsoft.UI.Xaml.Automation.Peers.FrameworkElementAutomationPeer(this);
+
     static readonly Lazy<ControlTemplate> Bare = new(() => (ControlTemplate)Microsoft.UI.Xaml.Markup.XamlReader.Load(
         """
         <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -566,6 +572,7 @@ sealed class EditorPicture : UserControl
             SelectionHighlightColor = new SolidColorBrush(Windows.UI.Color.FromArgb(110, 255, 255, 255)),
             VerticalAlignment = VerticalAlignment.Top,
         };
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(text, MarkupModel.Prompt);
         var hint = new Microsoft.UI.Xaml.Controls.TextBlock
         {
             Text = MarkupModel.Prompt,
