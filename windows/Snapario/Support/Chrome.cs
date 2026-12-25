@@ -304,6 +304,8 @@ static class Chrome
             CornerRadius = new CornerRadius(radius),
             BorderThickness = new Thickness(0),
             AllowFocusOnInteraction = takesFocus,
+            // Its colours come from the contrast theme already: Windows would put a patch behind the words.
+            HighContrastAdjustment = ElementHighContrastAdjustment.None,
         };
         bool hovering = false, pressed = false;
         void Apply()

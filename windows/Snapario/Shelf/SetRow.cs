@@ -212,6 +212,8 @@ sealed class SetRow : Grid
         surface.PointerPressed += Pressed;
         surface.Tapped += SurfaceTapped;
         surface.DoubleTapped += SurfaceDoubleTapped;
+        surface.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => LetGo()), true);
+        surface.PointerCaptureLost += (_, _) => (held, onceUp) = (false, null);
         // On the body, so it opens over the buttons on a picture too: they cover much of a small one.
         body.ContextRequested += Menu;
         surface.DragStarting += Starting;
@@ -651,6 +653,7 @@ sealed class SetRow : Grid
         panel.Previewer.StopPointing();
         var point = e.GetCurrentPoint(surface);
         if (!point.Properties.IsLeftButtonPressed) return;
+        held = true;
         pressPoint = point.Position;
         var hit = ItemAt(point.Position);
         consumed = false;
@@ -683,7 +686,24 @@ sealed class SetRow : Grid
         var hit = ItemAt(e.GetPosition(surface));
         if (hit is ShelfItem { Kind: ShelfItem.Kinds.Video }) return;
         ShelfItem? target = hit ?? (pressed.Count > 0 ? pressed[0] : null);
-        if (target is ShelfItem first) Notes.MarkerEditor.Open(store.Item(first.Id) ?? first, store);
+        if (target is not ShelfItem first) return;
+        onceUp = () => Notes.MarkerEditor.Open(store.Item(first.Id) ?? first, store);
+        if (!held) LetGo();
+    }
+
+    /// <summary>True from a press on the pictures until the button is up.</summary>
+    bool held;
+    /// <summary>
+    /// What a double-click opens. It comes with the second press, and the shelf takes the keyboard as
+    /// the button goes up: a window opened before that would be left without it.
+    /// </summary>
+    Action? onceUp;
+
+    void LetGo()
+    {
+        var open = onceUp;
+        (held, onceUp) = (false, null);
+        if (open is not null) App.Current!.Queue.TryEnqueue(() => open());
     }
 
     /// <summary>Right click: the menu, the way to do the same without dragging.</summary>

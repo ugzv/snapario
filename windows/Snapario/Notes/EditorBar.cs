@@ -360,6 +360,7 @@ sealed class ToolButton : Button
         BorderThickness = new Thickness(0);
         // The keyboard stays in the note being typed.
         AllowFocusOnInteraction = false;
+        HighContrastAdjustment = ElementHighContrastAdjustment.None;
         Click += (_, _) =>
         {
             hovering = false;

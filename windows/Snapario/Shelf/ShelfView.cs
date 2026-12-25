@@ -388,7 +388,7 @@ sealed class ShelfView
         var more = RoundButton("More", ShelfGlyphs.More, actions.More);
         var grabber = new Border
         {
-            Width = 32, Height = 4, CornerRadius = new CornerRadius(2), Background = Ui.Ink(Ui.Dark ? 0.24 : 0.17), IsHitTestVisible = false,
+            Width = 32, Height = 4, CornerRadius = new CornerRadius(2), Background = Ui.Contrasted ? Contrast.Text : Ui.Ink(Ui.Dark ? 0.24 : 0.17), IsHitTestVisible = false,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         };
         Grid.SetColumn(capture, 2);
