@@ -15,6 +15,7 @@ struct ShelfSettings: View {
     @AppStorage(Setting.suggestTasks) private var suggest = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hasPosition = ShelfPanel.hasSavedSpot
+    @State private var downloadsBlocked = false
 
     var body: some View {
         Section {
@@ -27,10 +28,27 @@ struct ShelfSettings: View {
                 Text("Downloads")
                 Text("The files stay in your Downloads folder.")
             }
+            if downloads && downloadsBlocked {
+                LabeledContent {
+                    Button("Allow…") {
+                        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders") {
+                            NSWorkspace.shared.open(url)
+                        }
+                    }
+                    .buttonStyle(.borderedProminent)
+                } label: {
+                    Text("macOS is blocking your Downloads folder")
+                    Text("Turn it on for Snapario in System Settings.")
+                }
+            }
         } header: {
             Text("Also put on the shelf")
         }
         .onChange(of: [screenshots, clipboard, downloads]) { updateSources() }
+        .task(id: downloads) { await checkDownloads() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await checkDownloads() }
+        }
 
         Section {
             Picker("Clear old ones", selection: $keepDays) {
@@ -96,6 +114,14 @@ struct ShelfSettings: View {
         } header: {
             Text("Names and groups")
         }
+    }
+
+    /// Off the main thread, since macOS may first ask the person. Starts the watch once it is allowed.
+    private func checkDownloads() async {
+        guard downloads else { return }
+        let blocked = await Task.detached { FolderWatcher.isBlocked(FolderWatcher.downloads) }.value
+        if downloadsBlocked && !blocked { updateSources() }
+        downloadsBlocked = blocked
     }
 
     private var cleanupNote: String {
