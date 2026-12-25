@@ -308,7 +308,7 @@ static class SettingsPages
             AutomationProperties.SetName(button, StyleLibrary.Title(slot));
             void Show()
             {
-                swatch.Update(library.DefaultFrame(slot) ?? StyleLibrary.Automatic(slot), null);
+                swatch.Update(library.DefaultFrame(slot) ?? StyleLibrary.Automatic, null);
                 label.Text = Summary(library, slot);
                 ToolTipService.SetToolTip(button, label.Text);
                 AutomationProperties.SetItemStatus(button, label.Text);
@@ -333,7 +333,7 @@ static class SettingsPages
                 // The one a new PC starts with is kept as no choice at all.
                 foreach (var look in CaptureFrame.Looks)
                 {
-                    if (look == StyleLibrary.Automatic(slot).Background) Item(look.Title(), null, "automatic" + slot);
+                    if (look == StyleLibrary.Automatic.Background) Item(look.Title(), null, "automatic" + slot);
                     else Item(look.Title(), new CaptureFrame(look));
                 }
                 if (library.Presets.Count > 0)
@@ -387,7 +387,7 @@ static class SettingsPages
     /// <summary>The saved design in a few words: a preset's name, or its background and shape.</summary>
     static string Summary(StyleLibrary library, StyleLibrary.Slots slot)
     {
-        if (library.DefaultFrame(slot) is not CaptureFrame saved) return StyleLibrary.Automatic(slot).Background.Title();
+        if (library.DefaultFrame(slot) is not CaptureFrame saved) return StyleLibrary.Automatic.Background.Title();
         if (library.Presets.FirstOrDefault(p => p.Frame == saved) is { } preset) return preset.Name;
         var name = library.Assets.FirstOrDefault(a => a.Id == saved.Wallpaper)?.Name ?? saved.Background.Title();
         var shape = saved.Canvas ?? CaptureFrame.Canvases.Original;

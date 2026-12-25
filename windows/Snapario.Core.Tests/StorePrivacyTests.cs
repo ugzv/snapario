@@ -273,6 +273,7 @@ public class StorePrivacyTests
     {
         f.Settings.SetOn(SettingKeys.ContextStrip, false);
         var store = f.Open();
+        store.Styles.SetDefault(new CaptureFrame(), StyleLibrary.Slots.Plain);
         var id = (await store.AddCaptureAsync(StoreFixture.Shot(), new ShelfWindow("Slack", "slack.exe", null), hold: true))!.Value;
         await store.Idle();
         store.Release(id);

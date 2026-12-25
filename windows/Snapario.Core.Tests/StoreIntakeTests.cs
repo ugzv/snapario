@@ -75,8 +75,8 @@ public class StoreIntakeTests
         // The plain picture is on the clipboard at once, so a paste never waits.
         Assert.Equal(item.Url, f.Board.PictureFile);
         Assert.Equal(File.ReadAllBytes(item.Url), f.Board.Picture);
-        // A window capture gets the design chosen for windows.
-        Assert.Equal(CaptureFrame.Backgrounds.Desktop, item.Frame!.Value.Background);
+        // With no default chosen, the background takes its colours from the picture.
+        Assert.Equal(CaptureFrame.Backgrounds.Adaptive, item.Frame!.Value.Background);
         await store.Idle();
     });
 

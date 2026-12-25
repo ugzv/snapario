@@ -26,7 +26,7 @@ sealed class DefaultStyleEditor : Grid
     public DefaultStyleEditor(StyleLibrary.Slots slot, Action close)
     {
         var library = store.Styles;
-        draft = library.DefaultFrame(slot) ?? StyleLibrary.Automatic(slot);
+        draft = library.DefaultFrame(slot) ?? StyleLibrary.Automatic;
         var thumbnail = sample.Scaled(0.3);
         looks = new LookTiles(() => draft, Update, () => thumbnail);
         controls = new StyleControls(() => draft, Update, isDefault: true);
