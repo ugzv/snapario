@@ -190,7 +190,7 @@ sealed class SourceIcon : Grid
         if (string.IsNullOrEmpty(label))
         {
             Background = null;
-            Children.Add(Ui.Icon(item.Source.IsCapture() ? Glyph.Camera : Glyph.Download, 16, Ui.Ink(0.65)));
+            Children.Add(Ui.Icon(item.Kind == ShelfItem.Kinds.Video ? Glyph.Video : item.Source.IsCapture() ? Glyph.Camera : Glyph.Download, 16, Ui.Ink(0.65)));
             return;
         }
 
