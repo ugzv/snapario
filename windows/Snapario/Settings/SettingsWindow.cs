@@ -132,8 +132,6 @@ static class SettingsWindow
     {
         var window = new Window { Title = title, Content = content };
         Chrome.ApplyTheme(window, backdrop: true);
-        var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Snapario.ico");
-        if (File.Exists(icon)) window.AppWindow.SetIcon(icon);
         var screen = Platform.Screen.UnderPointer();
         var scale = screen?.Scale ?? window.Scale();
         var area = screen?.WorkArea ?? new Rect(0, 0, 1920, 1080);
@@ -149,6 +147,8 @@ static class SettingsWindow
 
         var pixelWidth = (int)Math.Min(width * scale, area.Width);
         var pixelHeight = (int)Math.Min(height * scale, area.Height);
+        // First onto the screen: Windows sizes a window anew as it moves to one with another scale.
+        window.AppWindow.Move(new Windows.Graphics.PointInt32((int)area.X + 80, (int)area.Y + 80));
         window.Place(new Rect(area.MidX - pixelWidth / 2.0, area.MidY - pixelHeight / 2.0, pixelWidth, pixelHeight));
 
         // Restore the normal shortcuts as soon as this window loses focus.
@@ -247,10 +247,10 @@ static class SettingsWindow
         Tab.General => "",
         Tab.Capture => "",
         Tab.Shelf => "",
-        Tab.Style => "",
+        Tab.Style => "\uE790",
         Tab.Privacy => "",
         Tab.Shortcuts => "",
-        _ => "",
+        _ => "\uE943",
     };
 
     /// <summary>The app's icon, its name and its version, above the pages.</summary>

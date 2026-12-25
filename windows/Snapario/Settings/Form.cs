@@ -112,14 +112,7 @@ static class Form
             CloseButtonText = "Cancel",
             DefaultButton = ContentDialogButton.Close,
         };
-        try
-        {
-            if (await dialog.ShowAsync() == ContentDialogResult.Primary) run();
-        }
-        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidOperationException)
-        {
-            // Another dialog is already open: this one is not asked.
-        }
+        if (await Notes.NoteViews.Ask(dialog) == ContentDialogResult.Primary) run();
     }
 
     /// <summary>How long ago, in the words the Mac's relative dates use.</summary>

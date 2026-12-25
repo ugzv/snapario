@@ -75,7 +75,8 @@ sealed class DefaultStyleEditor : Grid
         tiles.CornerRadius = new CornerRadius(19);
         tiles.Child = new ScrollViewer
         {
-            Content = looks, Padding = new Thickness(12, 8, 12, 8),
+            // The ring round the chosen tile reaches past it, and the scroller cuts off what is outside.
+            Content = new Border { Padding = new Thickness(4), Child = looks }, Padding = new Thickness(8, 4, 8, 4),
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollMode = ScrollMode.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, VerticalScrollMode = ScrollMode.Disabled,
         };
