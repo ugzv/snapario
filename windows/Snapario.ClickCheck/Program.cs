@@ -118,8 +118,11 @@ sealed partial class Check(string exe, string look)
     /// <summary>A screenshot of the page, then a few turns of the wheel: one long picture takes its place.</summary>
     void ScrollingOnMakesItLonger()
     {
+        static bool Tells(string line) => line.Contains("[scroll] Watching") || line.Contains("[scroll] Ready to follow");
+        int Watches() => Noted().Count(l => l.Contains("[scroll] Watching"));
         using var page = OpenPage();
         var before = Ids();
+        var watches = Watches();
         Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_3);
         if (!Expect(Wait(Overlay, 5) != IntPtr.Zero, "the selection opens")) return;
         Pause(0.6);
@@ -130,8 +133,9 @@ sealed partial class Check(string exe, string look)
         Mouse.Click();
         Keyboard.Release(SPACE);
         // Right away, as a person would: a little later it is only reading on. An emulated PC needs
-        // seconds to put the picture away, and the page would be out of reach by then.
-        Pause(Emulated ? 2 : 0.5);
+        // seconds to start following, and the page would be out of reach by then.
+        if (Emulated) Wait(() => Watches() > watches && Noted().Last(Tells).Contains("Ready to follow"), 1);
+        else Pause(0.5);
         Scroll(10);
         var taken = WaitForNew(before);
         if (!Expect(taken is not null, "the screenshot lands as always")) return;
@@ -427,15 +431,21 @@ sealed partial class Check(string exe, string look)
     /// </summary>
     Point? OnBar(string title)
     {
+        var last = Noted().LastOrDefault(l => l.Contains("[bar] "));
+        var button = last?[(last.IndexOf("[bar] ") + 6)..].Trim().Split('|').Select(b => b.Split(',')).FirstOrDefault(b => b[0] == title);
+        return button is null ? null : new Point(int.Parse(button[1]), int.Parse(button[2]));
+    }
+
+    /// <summary>What the app wrote down so far. None while the file cannot be read.</summary>
+    string[] Noted()
+    {
         try
         {
             using var stream = File.Open(Path.Combine(data, "check.log"), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             using var reader = new StreamReader(stream);
-            var last = reader.ReadToEnd().Split('\n').LastOrDefault(l => l.Contains("[bar] "));
-            var button = last?[(last.IndexOf("[bar] ") + 6)..].Trim().Split('|').Select(b => b.Split(',')).FirstOrDefault(b => b[0] == title);
-            return button is null ? null : new Point(int.Parse(button[1]), int.Parse(button[2]));
+            return reader.ReadToEnd().Split('\n');
         }
-        catch (IOException) { return null; }
+        catch (IOException) { return []; }
     }
 
     bool ClickBar(string title)

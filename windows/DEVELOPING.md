@@ -50,6 +50,8 @@ For x64 software emulation on an Arm host, set `SNAPARIO_EMULATED=1` for ClickCh
 It gives the driver eight times as long to wait and doubles pauses between actions.
 The checks and app timeouts stay the same. Keep this variable unset for native timing checks.
 To run only some of the steps, name them: `SNAPARIO_ONLY="scroll on,scrolling page"`.
+"shelf" counts the pictures that "click", "drag" and "window" take, so name those with it. Run "look
+closer" before "editor": opening the editor from a shelf that was away has broken where a fresh one worked.
 
 The Windows workflow also runs ClickCheck with `SNAPARIO_TILE_CHECK=1`. It restores photos and
 documents together, checks the rendered previews and icons, and hovers over both photos.
@@ -146,6 +148,7 @@ What is there to build on:
 | A floating window: no frame, no taskbar button, on top, out of captures | `window.MakeFloating()`, `Place(rect)`, `ShowQuietly()` in `Support/Floating.cs` |
 | A see-through layer over everything, clicks pass through | `Platform/LayeredWindow.cs`, drawn with SkiaSharp into a `PixelImage` |
 | Drawing in the editor | Draw into an `SKBitmap` and copy its pixels to a WinUI `WriteableBitmap` as in `Notes/EditorPicture.cs`. The old `SKXamlCanvas` needs native libraries missing on clean PCs. |
+| Pointer events in any window | When the shelf draws anew, WinUI repeats the last place it knew there, even in another window that is being dragged in. Trust such a place only with `ShelfPanel.HasPointer` in the shelf, and with `IsInContact` during a drag elsewhere. |
 | Displays and their scales | `Platform/Screen.cs` |
 | Pictures of the screen and of windows; the window list | `Capture/ScreenShooter.cs`, `Capture/WindowProbe.cs` |
 | Buttons and the brand colour | `Support/Chrome.cs` (`Quiet`, `Primary`, `Pill`, `Subtle`), `Brand.Orange` |
