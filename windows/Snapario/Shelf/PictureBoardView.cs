@@ -66,11 +66,10 @@ sealed class PictureBoardView
         {
             if (sender.SelectedItem?.Tag is PictureBoard.Modes picked && picked != this.mode) { this.mode = picked; Changed(); }
         };
-        var card = new Border { CornerRadius = new CornerRadius(16), Background = Ui.Black(0.13), Child = area };
-        Grid.SetRow(card, 1);
+        Grid.SetRow(area, 1);
         Grid.SetRow(bar, 2);
         root.Children.Add(modes);
-        root.Children.Add(card);
+        root.Children.Add(area);
         root.Children.Add(bar);
         area.SizeChanged += (_, _) => Fit();
         window.Content = root;
@@ -150,7 +149,12 @@ sealed class PictureBoardView
     void Picture(PictureBoard.Result shown, ImageSourceHolder images)
     {
         whole = new Image { Source = images.Whole, Stretch = Stretch.Fill };
-        holder = new Grid { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        // As a print: a small corner and a soft shadow, as in the editor, so a white one keeps its edge.
+        holder = new Grid
+        {
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            CornerRadius = new CornerRadius(8), Shadow = new ThemeShadow(), Translation = new(0, 0, 16),
+        };
         holder.Children.Add(whole);
         if (images.Before is not null)
         {
@@ -160,6 +164,7 @@ sealed class PictureBoardView
             handle.Children.Add(new Border
             {
                 Background = Brand.OrangeBrush(), CornerRadius = new CornerRadius(15), Height = 30,
+                BorderBrush = Ui.White(), BorderThickness = new Thickness(1.5), Shadow = new ThemeShadow(), Translation = new(0, 0, 8),
                 Child = Ui.Glyph(ShelfGlyphs.Arrows, 14, Ui.White()), VerticalAlignment = VerticalAlignment.Center,
             });
             holder.Children.Add(before);
