@@ -12,6 +12,7 @@ static class ShortcutTitles
         ShortcutAction.Capture => "Area or window",
         ShortcutAction.CaptureScreen => "Whole screen",
         ShortcutAction.CaptureAgain => "Same area again",
+        ShortcutAction.CaptureToMark => "Take and mark",
         ShortcutAction.CaptureLong => "Long page",
         ShortcutAction.Record => "Area or window, then start and stop",
         ShortcutAction.RecordScreen => "Whole screen",

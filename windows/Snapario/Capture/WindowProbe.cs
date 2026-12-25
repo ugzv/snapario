@@ -14,7 +14,11 @@ sealed record CapturedWindow(
     string? Title,
     /// <summary>True when this is the app's frontmost window, the one a browser reports its address for.</summary>
     bool IsFrontWindow,
-    IntPtr Handle);
+    IntPtr Handle)
+{
+    /// <summary>False when what was picked is a menu or a panel, whichever window it is named after.</summary>
+    public bool IsOrdinary { get; init; } = true;
+}
 
 static class WindowProbe
 {
@@ -105,14 +109,24 @@ static class WindowProbe
     }
 
     /// <summary>
-    /// The app whose window is at this point of the desktop, by its program's file name: where a drop
-    /// landed. The bare desktop is the Explorer's. Null on the taskbar, where what is under the
-    /// pointer is not a window to be found.
+    /// The program whose window is at this place on the desktop, such as "chrome.exe": where a drop
+    /// landed. The bare desktop is Explorer's. Null on the taskbar, where what is under the pointer
+    /// is not a window to be found.
     /// </summary>
-    public static string? AppAt(Point point)
+    public static string? AppAt(Point desktop) =>
+        AppWindows(popups: true).FirstOrDefault(w => w.Bounds.Contains(desktop)) is { } window ? window.AppId
+            : Platform.Screen.All().Any(s => s.WorkArea.Contains(desktop)) ? "explorer.exe" : null;
+
+    /// <summary>
+    /// The window a pick was made in, among those on screen then. A menu or a panel says little
+    /// itself, so its app's own window under it is named, which has the title and the page. A menu
+    /// with none is named after the app that shows it.
+    /// </summary>
+    public static CapturedWindow Of(AppWindow source, Rect area, IReadOnlyCollection<AppWindow> snapshot)
     {
-        if (AppWindows(popups: true).FirstOrDefault(w => w.Bounds.Contains(point)) is AppWindow window) return window.AppId;
-        return Platform.Screen.All().Any(s => s.WorkArea.Contains(point)) ? "explorer.exe" : null;
+        if (source.IsOrdinary) return Describe(source, snapshot);
+        var under = Under(area, snapshot.Where(w => w.ProcessId == source.ProcessId));
+        return (under ?? Describe(source, snapshot)) with { IsOrdinary = false };
     }
 
     /// <summary>The window with this handle, for a capture of one picked window.</summary>
@@ -128,7 +142,7 @@ static class WindowProbe
         return new CapturedWindow(
             window.ProcessId, appName, window.AppId, Trimmed(window.Title, appName),
             windows.FirstOrDefault(w => w.ProcessId == window.ProcessId && w.IsOrdinary)?.Handle == window.Handle,
-            window.Handle);
+            window.Handle) { IsOrdinary = window.IsOrdinary };
     }
 
     /// <summary>A closed window's handle can be reused by an unrelated process.</summary>

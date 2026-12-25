@@ -100,8 +100,8 @@ public partial record struct CaptureFrame
 
     readonly (PixelImage Image, Rect Rect, double Radius)? Cutout(PixelImage image, bool exporting)
     {
-        if (!(Background == Backgrounds.Adaptive || (exporting && Background == Backgrounds.Transparent))
-            || Rounding != null || Math.Min(image.Width, image.Height) < 16) return null;
+        // The page round the corners is never part of the picture, on any background.
+        if (Rounding != null || Math.Min(image.Width, image.Height) < 16) return null;
         var bounds = new Rect(0, 0, image.Width, image.Height);
         var selection = exporting ? null : CopyPixels(image);
         var source = exporting ? image : selection!.MakeImage();
@@ -130,13 +130,14 @@ public partial record struct CaptureFrame
         if (Card.Find(source, exporting) is not { Count: > 0 } cards)
         {
             if (AvatarCutout(source) is { } avatar) return (avatar, bounds, 0);
+            if (OutlineCutout(source, exporting) is { } outlined) return outlined;
             if (!exporting || PhotoEdges.Find(source) is not PhotoEdges edges) return null;
             return edges.Cut(source) is { } cut ? (cut, edges.Rect, edges.Radius) : null;
         }
         var first = cards[0];
         if (selection != null)
         {
-            return Isolate(first, selection) is { } isolated ? (isolated, bounds, first.Radius) : null;
+            return Isolate(first, selection) is var (isolated, round) ? (isolated, bounds, round) : null;
         }
         if (cards.Count > 1) return GridCutout(image, cards);
         if (image.Cropping(first.Rect) is not { } crop) return null;
@@ -146,6 +147,12 @@ public partial record struct CaptureFrame
         var rect = new Rect(Point.Zero, first.Rect.Size);
         var rim = RimColor(copied, crop.Width, rect, allowPair: true);
         if (!(copied[0].A == 255 || copied[0].A == 0)) return null;
+        if (Hairline.Find(copied, crop.Width, rect, first.Radius, Hairline.Cut(first.Rect, bounds)) is Hairline line)
+        {
+            var inner = line.Inner(rect);
+            line.ClearCorners(copied, crop.Width, inner);
+            return copy.MakeImage().Cropping(inner) is { } photo ? (photo, inner.Offset(first.Rect.MinX, first.Rect.MinY), line.Radius) : null;
+        }
         if (rim is { } edge && CompleteBorder(copy, edge, first.Radius, first.Rect, bounds) is { } fixedImage)
         {
             return (fixedImage, first.Rect, first.Radius);
@@ -157,13 +164,46 @@ public partial record struct CaptureFrame
         return (copy.MakeImage(), first.Rect, first.Radius);
     }
 
-    static PixelImage? Isolate(Card fit, PixelCanvas context)
+    /// <summary>On a page of more than one colour, as a wallpaper, only the thing's own outline can be followed.</summary>
+    static (PixelImage Image, Rect Rect, double Radius)? OutlineCutout(PixelImage image, bool exporting)
+    {
+        var context = CopyPixels(image);
+        var pixels = context.Pixels;
+        var grid = new PixelGrid(context.Width, context.Height, pixels);
+        var bounds = new Rect(0, 0, grid.Width, grid.Height);
+        foreach (var i in new[] { 0, grid.Width - 1, grid.Width * (grid.Height - 1), grid.Width * grid.Height - 1 })
+            if (pixels[i].A != 255) return null;
+        Rect rect;
+        var box = RoundedOutline.Find(grid);
+        if (box is not { Miss: < 0.004 } && FillOutline.Find(grid) is { } shape)
+        {
+            // Not a circle's corners, or a tail: the edge is followed as it is.
+            shape.Apply(pixels);
+            rect = shape.Rect;
+        }
+        else if (box is { } found)
+        {
+            found.Clear(grid);
+            rect = found.Rect;
+        }
+        else return null;
+        var radius = box?.Radii.Max() ?? 0;
+        // A margin someone dragged is theirs until the picture is shared.
+        if (!exporting && !rect.Inset(-2, -2).Contains(bounds)) return null;
+        var result = context.MakeImage();
+        if (!exporting) return (result, bounds, radius);
+        return result.Cropping(rect) is { } cropped ? (cropped, rect, radius) : null;
+    }
+
+    static (PixelImage Image, double Radius)? Isolate(Card fit, PixelCanvas context)
     {
         var pixels = context.Pixels;
         if (pixels[0].A != 255) return null;
         int w = context.Width, h = context.Height;
-        int left = (int)fit.Rect.MinX, right = (int)fit.Rect.MaxX;
-        int top = (int)fit.Rect.MinY, bottom = (int)fit.Rect.MaxY;
+        var line = Hairline.Find(pixels, w, fit.Rect, fit.Radius, Hairline.Cut(fit.Rect, new Rect(0, 0, w, h)));
+        var card = line?.Inner(fit.Rect) ?? fit.Rect;
+        int left = (int)card.MinX, right = (int)card.MaxX;
+        int top = (int)card.MinY, bottom = (int)card.MaxY;
         if (left > 0 || top > 0 || right < w || bottom < h)
         {
             for (var y = 0; y < h; y++)
@@ -179,9 +219,14 @@ public partial record struct CaptureFrame
                 }
             }
         }
+        if (line is { } thin)
+        {
+            thin.ClearCorners(pixels, w, card);
+            return (context.MakeImage(), thin.Radius);
+        }
         var rim = RimColor(pixels, w, fit.Rect);
         ClearCorners(pixels, w, fit.Rect, fit.Radius, rim);
-        return context.MakeImage();
+        return (context.MakeImage(), fit.Radius);
     }
 
     /// <summary>
@@ -191,7 +236,7 @@ public partial record struct CaptureFrame
     public readonly PixelImage? AvatarCutout(PixelImage image)
     {
         int w = image.Width, h = image.Height;
-        if (!(Background == Backgrounds.Adaptive && Rounding == null && w >= 32 && w <= 512 && Math.Abs(w - h) <= w / 10)) return null;
+        if (!(Rounding == null && w >= 32 && w <= 512 && Math.Abs(w - h) <= w / 10)) return null;
         var context = CopyPixels(image);
         var pixels = context.Pixels;
         var page = pixels[0];

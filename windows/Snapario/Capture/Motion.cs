@@ -11,6 +11,28 @@ static class Clock
     public static double Now => watch.Elapsed.TotalSeconds;
 }
 
+/// <summary>Something to do once a moment has passed, unless something else comes first.</summary>
+sealed class Pause
+{
+    CancellationTokenSource? turn;
+
+    public void Cancel() => turn?.Cancel();
+
+    public void Then(int milliseconds, Action act)
+    {
+        Cancel();
+        var mine = turn = new CancellationTokenSource();
+        _ = Run();
+
+        async Task Run()
+        {
+            try { await Task.Delay(milliseconds, mine.Token); }
+            catch (OperationCanceledException) { return; }
+            if (!mine.IsCancellationRequested) act();
+        }
+    }
+}
+
 /// <summary>Whether the person has turned animations off in Windows.</summary>
 static class Calm
 {
@@ -39,6 +61,18 @@ static class Easing
         t = Math.Clamp(t, 0, 1);
         return 1 - (1 - t) * (1 - t) * (1 - t);
     }
+
+    /// <summary>How far a spring has come after so many seconds: a little past its end, and back. It rests after <see cref="SpringTime"/>.</summary>
+    public static double Spring(double seconds)
+    {
+        const double damping = 0.62, omega = 2 * Math.PI / 0.28;
+        if (seconds <= 0) return 0;
+        if (seconds >= SpringTime) return 1;
+        var turning = omega * Math.Sqrt(1 - damping * damping);
+        return 1 - Math.Exp(-damping * omega * seconds) * (Math.Cos(turning * seconds) + damping * omega / turning * Math.Sin(turning * seconds));
+    }
+
+    public const double SpringTime = 0.5;
 }
 
 /// <summary>A number that moves to its next value over a short time and can be turned round on the way.</summary>

@@ -8,7 +8,7 @@ namespace Snapario;
 /// downloads what is new for this kind of PC. It sends nothing about the person or the PC.
 ///
 /// A tray app is rarely quit, so an update left for that could wait for weeks. It goes in when
-/// the screen locks instead, where nobody sees the app restart, or else when Snapario quits.
+/// the screen locks or goes dark instead, where nobody sees the app restart, or else when Snapario quits.
 /// </summary>
 static class Updater
 {
@@ -27,6 +27,11 @@ static class Updater
 
     /// <summary>The version that is downloaded and goes in at the next chance.</summary>
     public static string? Ready => ready?.TargetFullRelease.Version.ToString();
+
+    /// <summary>Called on the UI thread when a check starts, and when a version is ready.</summary>
+    public static event Action? Changed;
+
+    static void Announce() => App.Current?.Queue.TryEnqueue(() => Changed?.Invoke());
 
     public static bool IsChecking => checking is { IsCompleted: false };
 
@@ -49,7 +54,7 @@ static class Updater
     {
         isBusy = busy;
         if (!IsOn) return;
-        Platform.MessageWindow.Shared.Locked += InstallIfReady;
+        Platform.MessageWindow.Shared.Unseen += InstallIfReady;
         daily = new System.Threading.Timer(_ => { if (IsAutomatic) _ = Check(); }, null, TimeSpan.FromMinutes(1), TimeSpan.FromHours(24));
     }
 
@@ -59,7 +64,13 @@ static class Updater
     /// </summary>
     public static Task<Found> Check()
     {
-        lock (gate) return IsChecking ? checking! : checking = Look();
+        lock (gate)
+        {
+            if (IsChecking) return checking!;
+            checking = Look();
+        }
+        Announce();
+        return checking;
     }
 
     static async Task<Found> Look()
@@ -72,6 +83,7 @@ static class Updater
             if (update is null) return ready is null ? Found.Nothing : Found.Ready;
             await manager.DownloadUpdatesAsync(update);
             ready = update;
+            Announce();
             // A release that changed nothing on Windows comes without notes, and is not announced.
             if (!string.IsNullOrEmpty(update.TargetFullRelease.NotesMarkdown)) Setting.Set(Setting.UpdateNews, Ready);
             return Found.Ready;

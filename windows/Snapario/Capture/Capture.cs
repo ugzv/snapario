@@ -39,10 +39,10 @@ sealed record WindowPick(uint Id, Rect Bounds) : Pick;
 /// <param name="WindowId">The window that was picked, if one was: with the area, what it takes to capture the same place again.</param>
 sealed record Taken(PixelImage Image, double Scale, Rect Area, CapturedWindow? Source, uint? WindowId = null, CaptureFrame? Frame = null)
 {
-    /// <summary>The boxes drawn while capturing.</summary>
+    /// <summary>What was marked while capturing.</summary>
     public Marker[] Marks { get; init; } = [];
     /// <summary>Whether they carry numbers.</summary>
-    public bool Numbered { get; init; }
+    public Numbering? Numbering { get; init; }
     /// <summary>Set on a picture that grew by scrolling.</summary>
     public Growth? Longer { get; init; }
     public Guid? Batch { get; init; }
@@ -55,8 +55,7 @@ sealed record Taken(PixelImage Image, double Scale, Rect Area, CapturedWindow? S
     public static Taken From(Shot shot, Rect area, CapturedWindow? source, uint? windowId = null, CaptureFrame? frame = null) =>
         new(shot.Image, shot.Scale, area, source, windowId, frame);
 
-    public ShelfCapture ToShelf() => new(Image, Scale, Area, WindowId, Marks, Frame, Batch, Longer?.Png,
-        Numbered && Marks.Length > 0 ? Numbering.Always : null);
+    public ShelfCapture ToShelf() => new(Image, Scale, Area, WindowId, Marks, Frame, Batch, Longer?.Png, Numbering);
 
     /// <summary>What a picture grown by scrolling brings with it.</summary>
     /// <param name="Png">It already packed.</param>

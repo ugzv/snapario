@@ -14,7 +14,7 @@ namespace Snapario.Capture;
 /// captured.
 ///
 /// The screen is frozen as the selection opens, and a picture is cut from that. With Alt held,
-/// or the Mark button, the pick stays up to have boxes drawn on it before it is copied.
+/// the Mark button or the setting, the pick stays up to be marked before it is copied.
 /// </summary>
 sealed class AreaCapture
 {
@@ -35,6 +35,8 @@ sealed class AreaCapture
     bool selectingForRecording;
     /// <summary>True while the Scroll button is on: what is picked is followed while it scrolls.</summary>
     bool scrolling;
+    /// <summary>True when the selection opens with the Mark button on.</summary>
+    bool startsMarking;
     /// <summary>The screenshot that is getting longer, or could, if one is.</summary>
     LongCapture? longer;
     /// <summary>The window that had the keyboard before the selection took it, to give it back.</summary>
@@ -123,16 +125,17 @@ sealed class AreaCapture
         Begin(forScrolling: true);
     }
 
-    public void Begin(bool forRecording = false, bool forScrolling = false)
+    public void Begin(bool forRecording = false, bool forScrolling = false, bool forMarking = false)
     {
         // Already picking: Ctrl+Shift+3 and Ctrl+Shift+4 switch between a picture and a video.
         if (panels.Count > 0 || freezing is not null)
         {
             Choose(forRecording);
+            if (forMarking) MarkNext();
             return;
         }
         if (!Ready()) return;
-        (selectingForRecording, scrolling) = (forRecording, forScrolling);
+        (selectingForRecording, scrolling, startsMarking) = (forRecording, forScrolling, forMarking);
         var turn = Guid.NewGuid();
         freezing = turn;
         before = GetForegroundWindow();
@@ -167,8 +170,13 @@ sealed class AreaCapture
             // Keep each panel as it is made, so failure on a later display releases all of them.
             foreach (var screen in screens)
                 panels.Add(new SelectionPanel(screen, windows, frozen?.Image(screen), batch, Events(screen)));
-            foreach (var each in panels) each.View.State.ScrollChosen = scrolling;
+            foreach (var each in panels)
+            {
+                each.View.State.SetScrolling(scrolling);
+                each.View.State.MarkFirst = !startsMarking && Setting.Get<bool>(Setting.MarkFirst);
+            }
             Choose(selectingForRecording);
+            if (startsMarking) MarkNext();
             GetCursorPos(out var at);
             var pointer = new Point(at.X, at.Y);
             foreach (var each in panels)
@@ -238,10 +246,9 @@ sealed class AreaCapture
         },
         ToggleMarking: () =>
         {
-            var on = panels.FirstOrDefault()?.View.State.MarkChosen != true;
+            foreach (var each in panels) each.View.State.ToggleMarking();
             // A long picture is not marked while it is taken.
-            if (on && scrolling) ScrollNext(false);
-            foreach (var each in panels) each.View.State.MarkChosen = on;
+            if (scrolling) ScrollNext(false);
             Refresh();
         },
         ToggleScrolling: () => ScrollNext(!scrolling),
@@ -256,6 +263,20 @@ sealed class AreaCapture
         Done: (pick, marks) => Finish(pick, marks, screen),
         Collect: on => Collect(on, screen),
         FinishBatch: () => SaveBatch(screen));
+
+    /// <summary>Turns the Mark button on, unless something is being marked or gathered already.</summary>
+    void MarkNext()
+    {
+        startsMarking = true;
+        if (panels.Any(p => p.View.State.Marking is not null || p.View.State.Batch.Collecting)) return;
+        if (scrolling) ScrollNext(false);
+        foreach (var each in panels.ToList())
+        {
+            each.View.State.MarkChosen = true;
+            each.View.SetWindowMode(false);
+        }
+        Refresh();
+    }
 
     void Refresh()
     {
@@ -326,8 +347,7 @@ sealed class AreaCapture
         scrolling = on;
         foreach (var each in panels.ToList())
         {
-            each.View.State.ScrollChosen = on;
-            if (on) each.View.State.MarkChosen = false;
+            each.View.State.SetScrolling(on);
             each.View.SetWindowMode(false);
         }
     }
@@ -399,7 +419,7 @@ sealed class AreaCapture
         if (panels.Count == 0) return;
         var chosen = panels.FirstOrDefault(p => p.Screen.DisplayId() == screen.DisplayId());
         var correction = chosen?.View.AcceptedCorrection;
-        var numbered = chosen?.View.State.Marking?.Numbers == true;
+        Numbering? numbering = marks.Length == 0 ? null : chosen?.View.State.Marking?.Numbers == true ? Numbering.Always : Numbering.Never;
         var forRecording = selectingForRecording;
         var asked = scrolling && !forRecording;
         // What was picked stays in sight until its picture is there to lift off it. A page to
@@ -452,7 +472,7 @@ sealed class AreaCapture
                 App.Beep();
                 return;
             }
-            Deliver(picture with { Marks = marks, Numbered = numbered, Correction = correction, Release = release, Selection = staying },
+            Deliver(picture with { Marks = marks, Numbering = numbering, Correction = correction, Release = release, Selection = staying },
                 asked, ground);
         }
     }

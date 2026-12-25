@@ -272,6 +272,8 @@ sealed class SelectionPanel : IDisposable
                     tracking = TrackMouseEvent(ref track);
                 }
                 View.MouseMoved(PointOf(l), control);
+                // What it is over is only known now, after Windows has asked for the cursor.
+                SetCursor(LoadCursor(IntPtr.Zero, View.Cursor));
                 return Done();
             case WM_MOUSELEAVE:
                 tracking = false;

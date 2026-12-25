@@ -53,11 +53,14 @@ sealed class ShortcutRow
         {
             HotKeys.Shared.Changed += Refresh;
             HeldChanged += Refresh;
+            // The Snipping Tool's key can be switched in Windows' settings meanwhile.
+            SettingsWindow.Reactivated += Refresh;
             Refresh();
         }, () =>
         {
             HotKeys.Shared.Changed -= Refresh;
             HeldChanged -= Refresh;
+            SettingsWindow.Reactivated -= Refresh;
             if (HotKeys.Shared.Listening == action) HotKeys.Shared.StopListening();
         });
     }

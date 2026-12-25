@@ -21,23 +21,23 @@ static class MarkViews
     /// <summary>The widest a note runs before its words wrap, when the picture has not said.</summary>
     public const double NoteWidest = 240;
 
+    /// <summary>
+    /// How a note is set: one that suits a window, or one with the size its words have in the finished picture.
+    /// </summary>
+    public readonly record struct NoteLook(double Font, double InsetX, double InsetY, double Corner)
+    {
+        public static readonly NoteLook Window = new(NoteFontSize, NoteInsetX, NoteInsetY, NoteCorner);
+
+        public static NoteLook Finished(double font) => new(font, font * 0.6, font * 0.35, font * 0.57);
+    }
+
     public static string Title(this Marker.Styles style) => style switch
     {
-        Marker.Styles.Outline => "Outline",
+        Marker.Styles.Outline => "Box",
         Marker.Styles.Arrow => "Arrow",
-        _ => "Highlight",
+        Marker.Styles.Highlight => "Highlight",
+        _ => "Pencil",
     };
-
-    /// <summary>The glyph of a style in Segoe Fluent Icons. Turn it by <see cref="IconAngle"/>.</summary>
-    public static string Icon(this Marker.Styles style) => style switch
-    {
-        Marker.Styles.Outline => "",
-        Marker.Styles.Arrow => "",
-        _ => "",
-    };
-
-    /// <summary>How far to turn <see cref="Icon"/>, in degrees: the arrow points up and to the right.</summary>
-    public static double IconAngle(this Marker.Styles style) => style == Marker.Styles.Arrow ? -45 : 0;
 
     static SKRect Box(Rect rect) => new((float)rect.MinX, (float)rect.MinY, (float)rect.MaxX, (float)rect.MaxY);
 
@@ -51,10 +51,11 @@ static class MarkViews
     /// The box of a mark, with its arrow when it has one. A highlight tints what is under it and keeps
     /// only a fine edge, as in the picture that is sent; an outline is a bold line with a white edge.
     /// <paramref name="multiply"/> tints by multiplying, which needs the picture underneath on the same
-    /// canvas: on a see-through layer pass false and the tint is laid over instead.
+    /// canvas: on a see-through layer pass false and the tint is laid over instead. <paramref name="faint"/> is only a
+    /// fine line, for what is not there yet.
     /// </summary>
     public static void Shape(SKCanvas canvas, Rect rect, Rect bounds, Marker.Styles style, SKColor color,
-        double unit, double corner = 4, bool multiply = true)
+        double unit, double corner = 4, bool multiply = true, bool faint = false)
     {
         if (rect.IsEmpty) return;
         var highlighter = style == Marker.Styles.Highlight;
@@ -66,12 +67,12 @@ static class MarkViews
             tint.BlendMode = multiply ? SKBlendMode.Multiply : SKBlendMode.SrcOver;
             canvas.DrawPath(path, tint);
         }
-        else
+        else if (!faint)
         {
             using var edge = Line(SKColors.White, 5);
             canvas.DrawPath(path, edge);
         }
-        using (var line = Line(highlighter ? color.WithAlpha(217) : color, highlighter ? 1.5 : 3))
+        using (var line = Line(highlighter ? color.WithAlpha(217) : color, highlighter || faint ? 1.5 : 3))
             canvas.DrawPath(path, line);
         if (style == Marker.Styles.Arrow && Marker.ArrowTo(rect, bounds, unit) is { } arrow)
         {
@@ -85,6 +86,18 @@ static class MarkViews
         using (var fill = Fill(color)) canvas.DrawPath(path, fill);
         using var edge = Line(SKColors.White, 1.5);
         canvas.DrawPath(path, edge);
+    }
+
+    /// <summary>A line drawn by hand: the colour, on a white edge.</summary>
+    public static void Pencil(SKCanvas canvas, SKPath path, SKColor color, double unit)
+    {
+        var width = unit * Core.Pencil.Width;
+        foreach (var (ink, across) in new[] { (SKColors.White, width + 3), (color, width) })
+        {
+            using var line = Line(ink, across);
+            (line.StrokeCap, line.StrokeJoin) = (SKStrokeCap.Round, SKStrokeJoin.Round);
+            canvas.DrawPath(path, line);
+        }
     }
 
     /// <summary>A mark's number, <paramref name="radius"/> from its middle to its edge.</summary>
@@ -130,51 +143,38 @@ static class MarkViews
     }
 
     /// <summary>The room a note takes: its words, wrapped at <paramref name="widest"/>, inside the label.</summary>
-    public static Size NoteSize(string text, double widest = NoteWidest)
+    public static Size NoteSize(string text, double widest = NoteWidest, NoteLook? look = null)
     {
-        using var font = Fonts.Semibold(NoteFontSize);
+        var set = look ?? NoteLook.Window;
+        using var font = Fonts.Semibold(set.Font);
         var measured = Words.Measure(text, font, Math.Max(widest - NoteTrail, 1));
-        return new Size(Math.Ceiling(measured.Width) + NoteTrail + NoteInsetX * 2, Math.Ceiling(measured.Height) + NoteInsetY * 2);
+        return new Size(Math.Ceiling(measured.Width) + NoteTrail + set.InsetX * 2, Math.Ceiling(measured.Height) + set.InsetY * 2);
     }
 
     /// <summary>The label a note is shown in, with no words: a coloured box with a white edge and a shadow.</summary>
-    public static void NoteBubble(SKCanvas canvas, Rect bubble, SKColor color)
+    public static void NoteBubble(SKCanvas canvas, Rect bubble, SKColor color, NoteLook? look = null)
     {
+        var corner = (look ?? NoteLook.Window).Corner;
         using var path = new SKPath();
-        path.AddRoundRect(Box(bubble), (float)NoteCorner, (float)NoteCorner);
+        path.AddRoundRect(Box(bubble), (float)corner, (float)corner);
         using (var shadow = SKImageFilter.CreateDropShadow(0, 1, 2, 2, new SKColor(0, 0, 0, 77)))
         using (var fill = Fill(color, shadow))
             canvas.DrawPath(path, fill);
         using var edge = new SKPath();
-        edge.AddRoundRect(Box(bubble.Inset(0.75)), (float)(NoteCorner - 0.75), (float)(NoteCorner - 0.75));
+        edge.AddRoundRect(Box(bubble.Inset(0.75)), (float)(corner - 0.75), (float)(corner - 0.75));
         using var line = Line(SKColors.White, 1.5);
         canvas.DrawPath(edge, line);
     }
 
     /// <summary>A note: its label, with <paramref name="text"/> in white. The label is as large as <see cref="NoteSize"/> says.</summary>
-    public static void Note(SKCanvas canvas, Rect bubble, string text, SKColor color)
+    public static void Note(SKCanvas canvas, Rect bubble, string text, SKColor color, NoteLook? look = null)
     {
-        NoteBubble(canvas, bubble, color);
+        var set = look ?? NoteLook.Window;
+        NoteBubble(canvas, bubble, color, set);
         if (text.Length == 0) return;
-        using var font = Fonts.Semibold(NoteFontSize);
-        var lines = Words.Wrap(text, font, Math.Max(bubble.Width - NoteInsetX * 2 - NoteTrail, 1));
-        Words.DrawLines(canvas, lines, font, bubble.X + NoteInsetX, bubble.Y + NoteInsetY, SKColors.White);
-    }
-
-    /// <summary>
-    /// One outward ripple round a box, <paramref name="progress"/> from 0 to 1 as it spreads. Nothing
-    /// is drawn at either end, so a caller can run it from 0 to 1 once.
-    /// </summary>
-    public static void Pulse(SKCanvas canvas, Rect rect, double corner, SKColor color, double progress)
-    {
-        if (rect.IsEmpty || progress <= 0 || progress >= 1) return;
-        var spread = 9 * progress;
-        var alpha = Math.Min(progress * 6, 1 - progress) * 0.85;
-        using var glow = SKImageFilter.CreateDropShadow(0, 0, 1.5f, 1.5f, color);
-        using var line = Line(color.WithAlpha((byte)(alpha * 255)), 2 - progress);
-        line.ImageFilter = glow;
-        var r = (float)(corner + spread);
-        canvas.DrawRoundRect(Box(rect.Inset(-spread)), r, r, line);
+        using var font = Fonts.Semibold(set.Font);
+        var lines = Words.Wrap(text, font, Math.Max(bubble.Width - set.InsetX * 2 - NoteTrail, 1));
+        Words.DrawLines(canvas, lines, font, bubble.X + set.InsetX, bubble.Y + set.InsetY, SKColors.White);
     }
 
     /// <summary>Darkens everything in <paramref name="area"/> but <paramref name="cutout"/>.</summary>

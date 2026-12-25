@@ -1,3 +1,4 @@
+using SkiaSharp;
 using Snapario.Core;
 
 namespace Snapario.Capture;
@@ -41,12 +42,29 @@ sealed class SelectionState
     public Point? Suggestion;
     /// <summary>Where the choices along the edge of the screen are, when they show.</summary>
     public Rect? Bar;
-    /// <summary>True while the Mark button is on, or Alt is held: what is picked next is marked first.</summary>
+    /// <summary>
+    /// What is picked next is marked first: with the Mark button on, by the setting, or while Alt is
+    /// held. With the setting on, Alt takes one straight away instead.
+    /// </summary>
     public bool MarkChosen;
+    public bool MarkFirst;
     public bool OptionHeld;
+    public bool MarksNext => !Recording && !ScrollChosen && (MarkChosen || MarkFirst != OptionHeld);
     /// <summary>True while the Scroll button is on: what is picked next is followed while it scrolls.</summary>
-    public bool ScrollChosen;
-    public bool MarksNext => !Recording && !ScrollChosen && (MarkChosen || OptionHeld);
+    public bool ScrollChosen { get; private set; }
+
+    public void ToggleMarking()
+    {
+        var on = !ScrollChosen && (MarkChosen || MarkFirst);
+        (MarkChosen, MarkFirst, ScrollChosen) = (!on, false, false);
+    }
+
+    public void SetScrolling(bool on)
+    {
+        ScrollChosen = on;
+        if (on) MarkChosen = false;
+    }
+
     /// <summary>The pick being marked, once made.</summary>
     public MarkSession? Marking;
 
@@ -72,55 +90,114 @@ sealed class SelectionState
         if (rect is null || fit is not null) Suggestion = null;
     }
 
-    /// <summary>A mark: a box drawn on the pick, or a spot clicked, which has no size.</summary>
-    public sealed class Mark(Rect rect, double? cornerRadius = null)
+    /// <summary>
+    /// One mark, which can take any shape and go back to the one it had. All of it is in the
+    /// overlay's points, but <see cref="Arrow"/>, which is saved as it is.
+    /// </summary>
+    /// <param name="Rect">The thing it is about, or the box drawn.</param>
+    public sealed record Mark(Rect Rect, double? CornerRadius = null)
     {
-        public Rect Rect = rect;
-        public double? CornerRadius = cornerRadius;
-        public string Note = "";
-        public Marker.Styles Style = Marker.Styles.Outline;
+        /// <summary>Where it was clicked, so a second click there is about this mark.</summary>
+        public Point? Spot { get; init; }
+        /// <summary>The arrow as it was drawn or planned. Null until the mark is one.</summary>
+        public Marker? Arrow { get; init; }
+        /// <summary>The line as it was drawn by hand. Null until the mark has one.</summary>
+        public IReadOnlyList<Point>? Stroke { get; init; }
+        /// <summary>Null for the colour that stands out from the picture.</summary>
+        public int? Color { get; init; }
+        public Marker.Styles Style { get; init; } = Marker.Styles.Arrow;
+        public string Note { get; init; } = "";
+        /// <summary>The side its note was opened on, so it does not jump while it is typed.</summary>
+        public Marker.Sides? Side { get; init; }
+
+        /// <summary>The mark as it is saved with a picture that lies at <paramref name="picture"/>.</summary>
+        public Marker ToMarker(Rect picture)
+        {
+            Marker marker;
+            if (Style == Marker.Styles.Arrow && Arrow is Marker arrow) marker = arrow;
+            else if (Style == Marker.Styles.Pencil && Stroke is { } stroke) marker = Marker.Drawn(stroke, picture);
+            else marker = new Marker(Rect, picture, CornerRadius) { Style = Style };
+            (marker.Side, marker.Color, marker.Note) = (Side, Color, Note.Trim());
+            return marker;
+        }
     }
 
-    public sealed class MarkSession(Rect rect)
+    /// <summary>A pick held still to be marked.</summary>
+    public sealed class MarkSession
     {
-        /// <summary>A number's circle, as drawn while marking.</summary>
-        public const double NumberRadius = 11;
-
         /// <summary>Where the picked picture is.</summary>
-        public Rect Rect = rect;
+        public Rect Rect { get; }
+        /// <summary>
+        /// The size words have in the finished picture, in points here. Everything drawn while
+        /// marking is measured from it, so what is seen is what the picture gets.
+        /// </summary>
+        public double Font { get; }
+        /// <summary>A number's circle.</summary>
+        public double Radius => Font * 0.95;
+        /// <summary>Room left between a note and the picture's edge.</summary>
+        double Margin => Font * 0.4;
+        /// <summary>The room a note of a few words takes, before there are any.</summary>
+        public Size FewWords => new(Font * 8, Bubble("").Height);
+
         /// <summary>A picked window, drawn over whatever else was in front of it.</summary>
         public PixelImage? Picture;
-        /// <summary>Boxes drawn so far, and spots clicked, which have no size.</summary>
         public List<Mark> Marks = [];
-        public Marker.Styles Style = Marker.Styles.Outline;
+        /// <summary>The shape the next mark gets.</summary>
+        public Marker.Styles Style;
         /// <summary>Whether marks carry numbers, here and in the finished picture.</summary>
         public bool Numbers = Setting.Get<bool>(Setting.MarkNumbers);
-        public Rect? Draft;
-        /// <summary>What a click would put a box round.</summary>
+        /// <summary>The colour the next mark gets, or null for <see cref="Clearest"/>.</summary>
+        public int? Color = Setting.Get<int?>(Setting.MarkColor);
+        /// <summary>The colour that stands out from this picture, as the finished one will have it.</summary>
+        public SKColor Clearest = Annotator.MarkerColor;
+        /// <summary>Whether the colours to choose from are out.</summary>
+        public bool ChoosingColor;
+        /// <summary>What the drag under way would leave, and what its box has caught on.</summary>
+        public Mark? Draft;
+        public Rect? DraftHeld;
+        /// <summary>What a click would leave, once the hand has stopped.</summary>
         public Mark? Hover;
-        public bool Stepped;
         /// <summary>The mark whose note is being typed.</summary>
         public int? Editing;
 
-        /// <summary>
-        /// Which side of its number, or of where one would be, a note goes, and how high: right of it, or left near the
-        /// picture's right edge, and raised so it never lies across its own box.
-        /// </summary>
-        public (bool Right, Point Centre) NotePlace(Rect mark, double height)
+        /// <param name="scale">How many pixels a point is.</param>
+        public MarkSession(Rect rect, double scale)
         {
-            var number = NumberCentre(mark);
-            var right = number.X < Rect.MinX + Rect.Width * 0.62;
-            var clear = mark.MinY - 5 - height / 2;
-            return (right, new Point(number.X + (right ? 18 : -18),
-                mark.Width > 0 && clear - height / 2 > 0 ? Math.Min(number.Y, clear) : number.Y));
+            Rect = rect;
+            var pixels = new Size(rect.Width * scale, rect.Height * scale);
+            Font = NoteLayout.FontSizeFor(pixels.Width, Annotator.FinishedScale(pixels, Setting.On(Setting.ShrinkCaptures))) / scale;
+            Style = Enum.TryParse<Marker.Styles>(Setting.Get<string>(Setting.MarkStyle), ignoreCase: true, out var style) ? style : Marker.Styles.Arrow;
         }
 
-        /// <summary>Where a mark's number sits, as in the finished picture: off a box's corner.</summary>
-        public Point NumberCentre(Rect mark)
+        /// <summary>The shape in force: the open mark's, or else the next one's.</summary>
+        public Marker.Styles Shape => Editing is int index ? Marks[index].Style : Style;
+        /// <summary>The colour in force: the open mark's, or else the next one's.</summary>
+        public int? Ink => Editing is int index ? Marks[index].Color : Color;
+        public SKColor ColorOf(Mark mark) => mark.Color is int own ? NoteLayout.ColorOf(own) : Clearest;
+
+        /// <summary>The bubble round these words.</summary>
+        public Size Bubble(string note) => NoteField.SizeFor(note, Font, NoteLayout.WidestFor(Rect.Width, Font));
+
+        public NoteSpot SpotOf(Mark mark) => new(mark.ToMarker(Rect), Rect.Size, Radius, Numbers);
+
+        /// <summary>
+        /// How to point at things on this picture, clear of what is in it and of every mark but
+        /// the one at <paramref name="without"/>. <paramref name="content"/> is in the picture's own points.
+        /// </summary>
+        public ArrowPlan Plan(IReadOnlyList<Rect> content, int? without = null)
         {
-            var off = mark.Width > 0 ? NumberRadius * NoteSpot.NumberOffset : 0;
-            return new Point(Math.Max(mark.MinX - off, Rect.MinX + NumberRadius), Math.Max(mark.MinY - off, Rect.MinY + NumberRadius));
+            var others = Marks.Where((_, index) => index != without).ToList();
+            return new ArrowPlan(Rect.Size, Radius, content, others.Select(m => m.ToMarker(Rect)).ToList(),
+                others.Where(m => m.Note.Length > 0).Select(m => PlaceOf(Bubble(m.Note), m).Offset(-Rect.MinX, -Rect.MinY)), Numbers);
         }
+
+        Marker.Sides SideOf(Mark mark, Size note) => mark.Side ?? SpotOf(mark).SideFor(note, Margin);
+
+        /// <summary>Whether a note there stays off its own mark.</summary>
+        public bool Fits(Size note, Marker.Sides side, Mark mark) => SpotOf(mark).Fits(note, side, Margin);
+
+        /// <summary>Where a mark's note goes, in the overlay's points.</summary>
+        public Rect PlaceOf(Size note, Mark mark) => SpotOf(mark).Place(note, SideOf(mark, note), Margin).Offset(Rect.MinX, Rect.MinY);
     }
 
     public sealed record Pointed(

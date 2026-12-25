@@ -24,9 +24,12 @@ sealed class Stage : IDisposable
     public readonly Rect Place;
     /// <summary>The hidden parts this already covers.</summary>
     public readonly HiddenArea[] Covered;
+    /// <summary>What it lies on. A new one fades in over the old.</summary>
+    public readonly CaptureFrame.Backgrounds? Background;
 
-    public Stage(PixelImage image, HiddenArea[] covered, Rect? place = null)
+    public Stage(PixelImage image, HiddenArea[] covered, CaptureFrame.Backgrounds? background, Rect? place = null)
     {
+        Background = background;
         Drawable = image.ToSkImage();
         Size = new Size(image.Width, image.Height);
         Covered = covered;
@@ -55,16 +58,25 @@ sealed class EditorPicture : UserControl
     readonly PictureZoom zoom;
     readonly ImageBrush canvas = new() { Stretch = Stretch.Fill };
     SKBitmap? backdrop;
-    (Guid Stage, double Scale, Rect Room, Rect Picture, bool Clipped)? drawnBackdrop;
+    (Guid Stage, double Scale, Rect Room, Rect Picture, bool Clipped, double Fade)? drawnBackdrop;
     bool paintPending;
     XamlRoot? display;
     readonly Layer overlay = new();
     readonly Grid surface = new();
     Stage? stage;
+    /// <summary>The picture on its last background, while the new one fades in over it.</summary>
+    Stage? before;
+    double fadeStart;
 
     // The box or arrow being drawn, in the picture's own points.
     Rect? draft;
     Marker? drawn;
+    /// <summary>The box under the hand, its way to what it catches on, and its wait for the hand to stop.</summary>
+    SmartSelect.BoxDrag box;
+    readonly Capture.EasedRect drafted = new();
+    readonly Capture.Pause resting = new();
+    /// <summary>The mark taken hold of by its line, as it was, and by what.</summary>
+    (Marker Mark, MarkerGrip Grip)? held;
     /// <summary>What a click would do where the pointer is.</summary>
     MarkupModel.Click click = new MarkupModel.Click.Nothing();
     /// <summary>True while a mark is picked up, so its note goes where the mark leaves it room.</summary>
@@ -149,8 +161,12 @@ sealed class EditorPicture : UserControl
             var old = stage;
             stage = value;
             zoom.Picture = value?.Size ?? Size.Zero;
+            before?.Dispose();
+            var fades = old is not null && value is not null && old.Background != value.Background && !Capture.Calm.On;
+            before = fades ? old : null;
+            fadeStart = Capture.Clock.Now;
             Refresh();
-            old?.Dispose();
+            if (!fades) old?.Dispose();
         }
     }
 
@@ -164,8 +180,8 @@ sealed class EditorPicture : UserControl
         Invalidate();
     }
 
-    /// <summary>The marker's colour: what the picture sent will use.</summary>
-    SKColor NoteColor => layout?.Color ?? Annotator.MarkerColor;
+    /// <summary>A mark's colour: its own, or what the picture sent will use.</summary>
+    SKColor NoteColor(Marker marker) => marker.Color is int own ? NoteLayout.ColorOf(own) : layout?.Color ?? Annotator.MarkerColor;
 
     /// <summary>Works out the colour and side of each note on a small copy of the picture, off the UI thread.</summary>
     void Layout()
@@ -291,18 +307,32 @@ sealed class EditorPicture : UserControl
         }
         var (room, picture, marks) = Frames();
         var clipped = zoom.ShownScale > 1;
-        var key = (stage.Id, scale, room, picture, clipped);
+        var now = Capture.Clock.Now;
+        var fade = before is null ? 1 : Capture.Easing.Out((now - fadeStart) / 0.22);
+        if (fade >= 1)
+        {
+            before?.Dispose();
+            before = null;
+        }
+        var key = (stage.Id, scale, room, picture, clipped, fade);
         if (drawnBackdrop != key)
         {
             using var background = new SKCanvas(backdrop);
             background.Clear(SKColors.Transparent);
             Prepare(background);
-            DrawPicture(background, picture);
+            if (before is not null)
+            {
+                var fit = Math.Min(room.Width / before.Size.Width, room.Height / before.Size.Height) * zoom.ShownScale;
+                double wide = before.Size.Width * fit, tall = before.Size.Height * fit;
+                DrawPicture(background, before, new Rect(picture.MidX - wide / 2, picture.MidY - tall / 2, wide, tall));
+            }
+            DrawPicture(background, stage, picture, fade);
             background.Flush();
             drawnBackdrop = key;
         }
 
         Shelf.Bitmaps.Update(bitmap, PaintMarks);
+        if (before is not null || draft is not null && drafted.Active(now)) Invalidate();
 
         void Prepare(SKCanvas sk)
         {
@@ -326,17 +356,17 @@ sealed class EditorPicture : UserControl
         }
     }
 
-    void DrawPicture(SKCanvas sk, Rect picture)
+    static void DrawPicture(SKCanvas sk, Stage stage, Rect picture, double opacity = 1)
     {
-        if (picture.IsEmpty || stage is null) return;
+        if (picture.IsEmpty) return;
         var box = new SKRect((float)picture.MinX, (float)picture.MinY, (float)picture.MaxX, (float)picture.MaxY);
         using var round = new SKRoundRect(box, (float)Corner, (float)Corner);
-        using (var shadow = SKImageFilter.CreateDropShadowOnly(0, 6, 8, 8, new SKColor(0, 0, 0, 46)))
+        using (var shadow = SKImageFilter.CreateDropShadowOnly(0, 6, 8, 8, new SKColor(0, 0, 0, (byte)(46 * opacity))))
         using (var paint = new SKPaint { Color = SKColors.Black, IsAntialias = true, ImageFilter = shadow })
             sk.DrawRoundRect(round, paint);
         sk.Save();
         sk.ClipRoundRect(round, SKClipOperation.Intersect, true);
-        using var draw = new SKPaint { IsAntialias = true };
+        using var draw = new SKPaint { IsAntialias = true, Color = SKColors.White.WithAlpha((byte)(255 * opacity)) };
         sk.DrawImage(stage.Drawable, box, new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear), draw);
         sk.Restore();
     }
@@ -347,17 +377,22 @@ sealed class EditorPicture : UserControl
         var bounds = new Rect(Point.Zero, size);
         foreach (var area in model.Hidden) DrawHidden(sk, area, size);
         DrawPreview(sk, size);
-        var color = NoteColor;
         foreach (var marker in model.Markers)
         {
+            if (marker.StrokePath(size) is { } line)
+            {
+                using (line) MarkViews.Pencil(sk, line, NoteColor(marker), Radius);
+                continue;
+            }
             if (marker.Box?.ScaledTo(size) is not { } box) continue;
-            MarkViews.Shape(sk, box, bounds, marker.Style ?? Marker.Styles.Outline, color, Radius, marker.CornerRadius(box.Size) ?? 4);
+            MarkViews.Shape(sk, box, bounds, marker.Style ?? Marker.Styles.Outline, NoteColor(marker), Radius, marker.CornerRadius(box.Size) ?? 4);
         }
         // Numbers and notes answer to both marking tools, so any mark can get a note, be moved or
         // be removed. Hiding leaves them alone, so a cover can start anywhere.
         for (var i = 0; i < model.Markers.Count; i++)
         {
             var marker = model.Markers[i];
+            var color = NoteColor(marker);
             if (marker.ArrowPath(size, Radius) is { } shaft)
             {
                 using (shaft) MarkViews.Arrow(sk, shaft, color);
@@ -376,9 +411,9 @@ sealed class EditorPicture : UserControl
             if (Bubble(index, size) is not { } bubble) continue;
             var marker = model.Markers[index];
             // The words of the note being typed are the field's to show.
-            MarkViews.Note(sk, bubble, model.Editing == marker.Id ? "" : marker.Note, color);
+            MarkViews.Note(sk, bubble, model.Editing == marker.Id ? "" : marker.Note, NoteColor(marker));
         }
-        if (model.Open is { ArrowTail: not null } open) MarkViews.Tip(sk, open.Tip.ScaledTo(size), color);
+        if (model.Open is { ArrowTail: not null } open) MarkViews.Tip(sk, open.Tip.ScaledTo(size), NoteColor(open));
     }
 
     /// <summary>The marks' indexes, drawn first to last. The open note goes last.</summary>
@@ -420,7 +455,7 @@ sealed class EditorPicture : UserControl
             MarkupModel.Click.Keep k => k.Target,
             _ => null,
         };
-        var rect = draft ?? hover?.Rect;
+        Rect? rect = draft is null ? hover?.Rect : drafted.At(Capture.Clock.Now).Rect;
         var corner = draft is null ? hover?.CornerRadius ?? 4 : 4;
         switch (model.Tool)
         {
@@ -453,7 +488,7 @@ sealed class EditorPicture : UserControl
                 }
                 break;
             case MarkupModel.Tools.Crop:
-                var kept = draft ?? model.Crop?.ScaledTo(size);
+                var kept = draft is null ? model.Crop?.ScaledTo(size) : rect;
                 if (kept is { } part)
                 {
                     sk.Save();
@@ -606,7 +641,9 @@ sealed class EditorPicture : UserControl
     void Forget()
     {
         var had = draft is not null || drawn is not null || click is not MarkupModel.Click.Nothing;
-        (draft, drawn, click) = (null, null, new MarkupModel.Click.Nothing());
+        resting.Cancel();
+        drafted.Clear();
+        (draft, drawn, held, click) = (null, null, null, new MarkupModel.Click.Nothing());
         if (had) Invalidate();
         UpdateCursor();
     }
@@ -751,19 +788,33 @@ sealed class EditorPicture : UserControl
     /// <summary>The box or arrow a drag has made so far.</summary>
     void DrawTo(Point at, Point to, Rect marks)
     {
-        if (!onPicture || !moved && double.Hypot(at.X - start.X, at.Y - start.Y) < 6) return;
-        moved = true;
+        // A shorter drag is a click with an unsteady hand.
+        if (!onPicture || !moved && double.Hypot(at.X - start.X, at.Y - start.Y) < MarkupModel.ShortestDrag) return;
         var from = new Point(start.X - marks.X, start.Y - marks.Y);
         var size = marks.Size;
+        if (!moved)
+        {
+            moved = true;
+            held = model.GripAt(from, size);
+            box = new SmartSelect.BoxDrag(from, Capture.Clock.Now);
+        }
+        if (held is { } grip)
+        {
+            model.Drag(grip.Mark, grip.Grip, from, to, size);
+            return;
+        }
         switch (model.Tool)
         {
             case MarkupModel.Tools.Arrow:
-                drawn = Marker.Pointing(to, size, from);
+                drawn = model.ArrowFrom(from, to, size);
                 break;
             case MarkupModel.Tools.Mark or MarkupModel.Tools.Crop:
-                // What was meant by a drag: the thing it went round, unless Ctrl is held.
-                draft = MarkupModel.FreeHand ? Rect.FromCorners(from, to)
-                    : SmartSelect.CropFor(from, to, model.ThingsAt(size), new Rect(Point.Zero, size)).Rect;
+                // The box under the hand, which goes to the thing it is drawn round once the hand
+                // slows down there or stops. Ctrl leaves it as drawn.
+                var was = box.Held;
+                box.Move(to, Capture.Clock.Now, model.TargetsAt(size), new Rect(Point.Zero, size), !MarkupModel.FreeHand);
+                ShowBox(was);
+                resting.Then(140, () => Settle(to, size));
                 break;
             // Never fitted to what is there: a cover must reach as far as it was drawn.
             case MarkupModel.Tools.Hide:
@@ -772,6 +823,22 @@ sealed class EditorPicture : UserControl
         }
         Invalidate();
         UpdateCursor();
+    }
+
+    /// <summary>The hand has stopped, or let go: the box shows what is taken.</summary>
+    void Settle(Point at, Size size)
+    {
+        resting.Cancel();
+        var was = box.Held;
+        box.Rest(at, model.TargetsAt(size), new Rect(Point.Zero, size), !MarkupModel.FreeHand);
+        ShowBox(was);
+        Invalidate();
+    }
+
+    void ShowBox(Rect? was)
+    {
+        draft = box.Rect;
+        drafted.To(box.Rect, 4, Capture.Clock.Now, box.Held == was || Capture.Calm.On ? 0 : 0.16);
     }
 
     void Hover(Point at, Point spot, Rect marks)
@@ -851,18 +918,21 @@ sealed class EditorPicture : UserControl
     {
         var (_, _, marks) = Frames();
         var from = new Point(start.X - marks.X, start.Y - marks.Y);
+        if (held is not null)
+        {
+            model.Save();
+            return;
+        }
+        if (model.Tool is MarkupModel.Tools.Mark or MarkupModel.Tools.Crop) Settle(to, size);
         switch (model.Tool)
         {
             case MarkupModel.Tools.Arrow:
                 model.AddArrow(to, from, size);
                 break;
             case MarkupModel.Tools.Mark:
-                if (draft is { } box)
-                {
-                    var matched = model.ThingsAt(size).Cast<ScreenBox?>().FirstOrDefault(t =>
-                        t!.Value.Rect.Inset(-2, -2).Contains(box) && box.Inset(-2, -2).Contains(t.Value.Rect));
-                    model.AddBox(box, matched?.CornerRadius, size);
-                }
+                // Too thin to be a box: the click it started as.
+                if (draft is not { Width: > 4, Height: > 4 } meant) model.ClickAt(from, size);
+                else model.AddBox(meant, model.TargetsAt(size).Boxes.Where(b => b.Rect.IsClose(meant, 2)).Select(b => b.CornerRadius).FirstOrDefault(), size);
                 break;
             case MarkupModel.Tools.Crop:
                 if (draft is { } part) model.KeepPart(part, size);
@@ -896,7 +966,7 @@ sealed class EditorPicture : UserControl
     {
         if (gesture is Gestures.Pan) zoom.EndDrag();
         grabbed = false;
-        if (gesture is Gestures.Carry or Gestures.Pull or Gestures.Aim && moved) model.Save();
+        if ((gesture is Gestures.Carry or Gestures.Pull or Gestures.Aim || held is not null) && moved) model.Save();
         gesture = Gestures.None;
         Forget();
     }
@@ -937,7 +1007,9 @@ sealed class EditorPicture : UserControl
         layoutVersion++;
         StopDrawing();
         RemoveField();
+        resting.Cancel();
         stage?.Dispose();
-        stage = null;
+        before?.Dispose();
+        (stage, before) = (null, null);
     }
 }

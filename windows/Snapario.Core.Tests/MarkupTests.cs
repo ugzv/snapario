@@ -252,6 +252,162 @@ public class MarkupTests
         Assert.True(free.X < 0.5);
     }
 
+    static bool Near(Point a, Point b) => a.DistanceTo(b) < 0.01;
+
+    static Rect BoundsOf(SkiaSharp.SKPath path) => new(path.TightBounds.Left, path.TightBounds.Top, path.TightBounds.Width, path.TightBounds.Height);
+
+    /// A click in the middle of a long line put the arrow at the line's far end.
+    [Theory]
+    [InlineData(60)]
+    [InlineData(300)]
+    [InlineData(500)]
+    [InlineData(940)]
+    public void AnArrowIsWhereTheClickWas(double x)
+    {
+        Size size = new(1000, 600), note = new(120, 22);
+        var plan = new ArrowPlan(size, 11, []);
+        Rect line = new(40, 300, 920, 24), column = new(480, 10, 40, 580);
+        foreach (var (thing, spot) in new[] { (line, new Point(x, 312)), (column, new Point(500, x * 0.6)) })
+        {
+            var arrow = plan.Arrow(thing, note, spot);
+            Assert.True(arrow.Tip.ScaledTo(size).DistanceTo(spot) < 80);
+            using var path = arrow.ArrowPath(size, 11)!;
+            Assert.False(BoundsOf(path).Intersects(thing));
+        }
+    }
+
+    /// A mark could only be taken away and made again, never moved.
+    [Fact]
+    public void AMarkMovesByWhatWasGripped()
+    {
+        var size = new Size(400, 200);
+        var arrow = Marker.Pointing(new Point(100, 100), size, new Point(300, 100));
+        MarkerGrip? Grip(Marker marker, double x, double y) => MarkerGrip.At(new Point(x, y), marker, size, 7);
+        Assert.Equal([MarkerGrip.Tip, MarkerGrip.Whole, MarkerGrip.Tail], new[] { Grip(arrow, 104, 100), Grip(arrow, 200, 103), Grip(arrow, 295, 98) });
+        var box = new Marker(new Rect(100, 50, 100, 60), new Rect(Point.Zero, size)) { Style = Marker.Styles.Highlight };
+        Assert.Equal([MarkerGrip.Corner(true, true), MarkerGrip.Whole, null], new[] { Grip(box, 198, 112), Grip(box, 150, 50), Grip(box, 150, 80) });
+
+        Marker Moved(Marker marker, MarkerGrip grip, double x, double y) => grip.Dragged(marker, Point.Zero, new Point(x, y), size);
+        Assert.Equal(arrow.ArrowTail, Moved(arrow, MarkerGrip.Tip, 0, 40).ArrowTail);
+        Assert.Equal(arrow.Tip, Moved(arrow, MarkerGrip.Tail, 0, 40).Tip);
+        // Pushed past the edge, a mark keeps its size and an arrow its direction.
+        var pushed = Moved(arrow, MarkerGrip.Whole, 300, 0);
+        Assert.True(pushed.ArrowTail!.Value.X == 1 && Math.Abs(pushed.X - 0.5) < 0.001);
+        Assert.True(Moved(box, MarkerGrip.Whole, -300, 0).Box!.Value.ScaledTo(size).IsClose(new Rect(0, 50, 100, 60), 0.01));
+        // A corner dragged past the opposite one turns the box over.
+        Assert.True(Moved(box, MarkerGrip.Corner(true, true), -150, 0).Box!.Value.ScaledTo(size).IsClose(new Rect(50, 50, 50, 60), 0.01));
+    }
+
+    /// An arrow let go on a word lay across it, and one let go on a face in a photo must not be
+    /// moved to the photo's edge.
+    [Fact]
+    public void AnArrowStopsAtASmallThingAndGoesIntoALargeOne()
+    {
+        var size = new Size(1000, 600);
+        var plan = new ArrowPlan(size, 10, []);
+        Rect word = new(200, 100, 120, 20), photo = new(200, 100, 300, 200);
+        Point start = new(60, 110), end = new(260, 110);
+        Point Tip(Point from, Rect thing) => plan.Drawn(from, end, thing).Tip.ScaledTo(size);
+        Assert.True(Near(Tip(start, word), new Point(196.5, 110)));
+        Assert.True(Near(Tip(start, photo), end));
+        // Drawn within the thing, it goes where it was let go.
+        Assert.True(Near(Tip(new Point(210, 110), word), end));
+    }
+
+    /// A hand is a few degrees off level. A clear slant is meant.
+    [Fact]
+    public void ANearlyLevelArrowIsMadeLevel()
+    {
+        var size = new Size(1000, 600);
+        var plan = new ArrowPlan(size, 10, []);
+        var level = plan.Drawn(new Point(100, 310), new Point(300, 300), null);
+        Assert.Equal(level.Y, level.ArrowTail!.Value.Y);
+        var slanted = plan.Drawn(new Point(100, 350), new Point(300, 300), null);
+        Assert.True(Near(slanted.ArrowTail!.Value.ScaledTo(size), new Point(100, 350)));
+    }
+
+    /// Arrows lay across the words beside what they pointed at, and across each other.
+    [Fact]
+    public void AnArrowGoesRoundWhatIsInTheWay()
+    {
+        Size size = new(1000, 600), note = new(80, 20);
+        var thing = new Rect(450, 280, 100, 30);
+        // Words everywhere but to the right.
+        Rect[] words = [new(0, 0, 1000, 270), new(0, 320, 1000, 280), new(0, 280, 440, 30)];
+        var arrow = new ArrowPlan(size, 10, words).Arrow(thing, note);
+        Assert.True(arrow.ArrowTail!.Value.X > 0.55 && arrow.Side == Marker.Sides.Right);
+
+        var first = new ArrowPlan(size, 10, []).Arrow(thing, note);
+        var second = new ArrowPlan(size, 10, [], [first]).Arrow(thing.Offset(-20, 40), note);
+        using var a = first.ArrowPath(size, 10)!;
+        using var b = second.ArrowPath(size, 10)!;
+        using var both = a.Op(b, SkiaSharp.SKPathOp.Intersect);
+        Assert.True(both.IsEmpty);
+    }
+
+    public static TheoryData<Rect> ArrowTargets => new()
+    {
+        new Rect(400, 200, 120, 30), new Rect(0, 0, 120, 30), new Rect(880, 570, 120, 30),
+        new Rect(0, 570, 1000, 30), new Rect(0, 0, 1000, 30), new Rect(10, 300, 980, 30),
+    };
+
+    /// A clicked thing's arrow ran across the thing or off the picture.
+    [Theory]
+    [MemberData(nameof(ArrowTargets))]
+    public void AnArrowAtAThingStaysClearOfIt(Rect thing)
+    {
+        var size = new Size(1000, 600);
+        using var path = new ArrowPlan(size, 11, []).Arrow(thing, new Size(120, 22)).ArrowPath(size, 11)!;
+        var shaft = BoundsOf(path);
+        Assert.True(new Rect(Point.Zero, size).Contains(shaft) && !shaft.Intersects(thing));
+    }
+
+    static List<Point> Wobbly(int count, Func<double, Point> at) => Enumerable.Range(0, count + 1).Select(step =>
+        at(step / (double)count).Offset(step % 3 == 0 ? 1.5 : -1, step % 4 == 0 ? -1.5 : 1)).ToList();
+
+    /// Holding still turned a scribble, a tick or a square into a circle or a line.
+    [Fact]
+    public void OnlyARoughLineOrCircleIsTidied()
+    {
+        var line = Pencil.Tidied(Wobbly(30, t => new Point(20 + t * 200, 60 + t * 6)))!;
+        Assert.True(line.Length == 2 && line[0].Y == line[1].Y);
+        var circle = Pencil.Tidied(Wobbly(40, t => new Point(100 + Math.Cos(t * 6.1) * 60, 80 + Math.Sin(t * 6.1) * 25)))!;
+        Assert.True(circle.Length > 20 && Near(circle[0], circle[^1]));
+
+        Assert.Null(Pencil.Tidied(Wobbly(60, t => new Point(20 + t * 160, 60 + Math.Sin(t * 25) * 14))));
+        Assert.Null(Pencil.Tidied(Wobbly(30, t => t < 0.3 ? new Point(20 + t * 60, 60 + t * 60) : new Point(38 + (t - 0.3) * 90, 78 - (t - 0.3) * 90))));
+        Assert.Null(Pencil.Tidied(Wobbly(80, t => new Point(100 + Math.Cos(t * 12.4) * 60, 80 + Math.Sin(t * 12.4) * 40))));
+        Assert.Null(Pencil.Tidied(Wobbly(40, t =>
+        {
+            var side = Math.Min((int)(t * 4), 3);
+            var along = (t * 4 - side) * 80;
+            return new[] { new Point(along, 0), new Point(80, along), new Point(80 - along, 80), new Point(0, 80 - along) }[side];
+        })));
+    }
+
+    /// A version from before the pencil could not read the whole shelf once one was on it.
+    [Fact]
+    public void APencilsLineIsReadByOldVersionsAndSurvives()
+    {
+        var page = new Rect(0, 0, 400, 200);
+        var mark = Marker.Drawn([new Point(100, 100), new Point(200, 50), new Point(300, 100)], page);
+        mark.Color = Marker.Palette[1];
+        var saved = Json.Write(mark);
+        Assert.Contains("\"style\":\"outline\"", saved);
+        Assert.Contains("\"stroke\":[[", saved);
+        Assert.Equal(Marker.Styles.Pencil, mark.Style);
+        Assert.Equal(mark, Json.Read<Marker>(saved));
+
+        // It answers on its line, not inside its box, and a crop leaves what is left in place.
+        Assert.NotNull(Marker.Hit(new Point(200, 54), page.Size, [mark], 6));
+        Assert.Null(Marker.Hit(new Point(200, 90), page.Size, [mark], 6));
+        using var path = mark.Cropped(new Rect(0.5, 0, 0.5, 1))!.Value.StrokePath(new Size(200, 200))!;
+        Assert.True(new Point(path.LastPoint.X, path.LastPoint.Y).DistanceTo(new Point(100, 100)) < 0.1);
+
+        mark.Style = Marker.Styles.Highlight;
+        Assert.True(mark.Style == Marker.Styles.Highlight && mark.StrokePath(page.Size) is null);
+    }
+
     // A cover drawn over a found detail and what is beside it shrank to the detail.
     [Fact]
     public void ADrawnCoverHidesAllOfItsBox()

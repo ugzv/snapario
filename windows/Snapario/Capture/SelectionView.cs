@@ -30,6 +30,7 @@ sealed class SelectionView
         set
         {
             boxes = value;
+            targets = new SmartSelect.Targets(value);
             if (closed) return;
             if (State.Area is not null) UpdateDrag(); else UpdateHover();
             Panel.Invalidate();
@@ -38,7 +39,6 @@ sealed class SelectionView
 
     /// <summary>A drag smaller than this is a slip of the hand: a click, and a mark on one spot.</summary>
     public const double MinSide = 4;
-    const double CatchingSpeed = 600;
 
     sealed class Drag(Point press)
     {
@@ -55,13 +55,14 @@ sealed class SelectionView
     readonly SelectionOverlay overlay;
     readonly SKImage? still;
     List<ScreenBox> boxes = [];
+    /// <summary>The same, worked out once for drags to catch on.</summary>
+    SmartSelect.Targets targets = new([]);
     Drag? drag;
     bool closed, finished, shownSettled, leftDown, barPressed, entered, barAtTop, abandoned;
-    /// <summary>How fast the pointer is going, in points a second, and when it last moved. A fast hand is on its way past things.</summary>
-    (double Speed, double At) pace;
+    SmartSelect.Pace pace;
     /// <summary>Where the hand has stopped during a drag, so the frame shows what a release would take.</summary>
     Point? restedAt;
-    CancellationTokenSource? waiting;
+    readonly Pause waiting = new();
     /// <summary>The card last looked for, as looking again at every move is slow.</summary>
     (Rect Near, (Rect Rect, double Radius)? Found)? card;
     /// <summary>While Space moves a drag, where the pointer last was.</summary>
@@ -98,9 +99,10 @@ sealed class SelectionView
         LayoutBar();
     }
 
-    /// <summary>What the cursor looks like here: the crosshair, and the arrow where the bar is.</summary>
+    /// <summary>What the cursor looks like here: the crosshair, the arrow where the bar is, and over a mark how it moves.</summary>
     public IntPtr Cursor => State.OverBar ? IDC_ARROW
-        : marking?.Field is { } note && State.Pointer is Point at && note.Holds(at) ? IDC_IBEAM : IDC_CROSS;
+        : marking is null ? IDC_CROSS
+        : marking.Field is { } note && State.Pointer is Point at && note.Holds(at) ? IDC_IBEAM : marking.Cursor;
 
     // Setting up
 
@@ -116,7 +118,7 @@ sealed class SelectionView
     public void Close()
     {
         closed = true;
-        waiting?.Cancel();
+        waiting.Cancel();
         marking?.Close();
         overlay.Close();
         still?.Dispose();
@@ -149,7 +151,7 @@ sealed class SelectionView
         Panel.Invalidate();
     }
 
-    public bool IsAnimating(double now) => overlay.IsAnimating(now);
+    public bool IsAnimating(double now) => overlay.IsAnimating(now) || marking?.IsAnimating(now) == true || bar.IsAnimating(now);
 
     public void Draw(SKCanvas canvas, double now)
     {
@@ -197,12 +199,21 @@ sealed class SelectionView
         }
     }
 
-    void LayoutBar()
+    void LayoutBar(bool gliding = false)
     {
-        var parts = State.Marking is not null
-            ? SelectionBar.Marking(State, () => marking?.Undo(), CopyMarked, () => events.Done(null, []))
-            : SelectionBar.Picking(State, events, () => Take(new AreaPick(Screen.Whole())));
-        bar.Place(parts, Screen.Points, barBottom, barAtTop && State.Marking is not null);
+        if (State.Marking is { } session && marking is not null)
+            bar.Place(SelectionBar.Marking(session, marking, CopyMarked, () => events.Done(null, [])), SelectionBar.Below(session, marking),
+                Screen.Points, barBottom, barAtTop, gliding);
+        else
+            bar.Place(SelectionBar.Picking(State, events, () => Take(new AreaPick(Screen.Whole()))), null, Screen.Points, barBottom, atTop: false);
+    }
+
+    /// <summary>Moves the bar to the other end of the screen when it lies on <paramref name="mark"/>, if it is clear there.</summary>
+    void KeepBarOff(Rect mark)
+    {
+        if (!bar.FrameAt(Screen.Points, barBottom, barAtTop).Intersects(mark) || bar.FrameAt(Screen.Points, barBottom, !barAtTop).Intersects(mark)) return;
+        barAtTop = !barAtTop;
+        LayoutBar(gliding: true);
     }
 
     /// <summary>The click-through check presses a choice of the bar by its name.</summary>
@@ -345,13 +356,14 @@ sealed class SelectionView
         }
         State.Pointer = point;
         State.OverBar = bar.Holds(point);
-        marking?.Moved(point);
+        if (State.OverBar) marking?.Left(); else marking?.Moved(point, snapping: Snaps(control));
     }
 
     public void MouseExited()
     {
         entered = false;
         bar.Hover(null);
+        marking?.Left();
         PointerMoved(null);
     }
 
@@ -404,7 +416,7 @@ sealed class SelectionView
         }
         leftDown = true;
         drag = new Drag(point) { Snapping = Snaps(control) };
-        pace = (0, Clock.Now);
+        pace = new SmartSelect.Pace(point, Clock.Now);
     }
 
     void Dragged(Point point, bool control)
@@ -421,12 +433,7 @@ sealed class SelectionView
             d.Anchor = new Point(d.Anchor.X + point.X - last.X, d.Anchor.Y + point.Y - last.Y);
             movingFrom = point;
         }
-        var time = Clock.Now - pace.At;
-        if (time > 0)
-        {
-            var speed = point.DistanceTo(d.Corner) / time;
-            pace = ((pace.Speed + speed) / 2, Clock.Now);
-        }
+        pace.Move(point, Clock.Now);
         d.Corner = point;
         d.Snapping = Snaps(control);
         State.Target = null;
@@ -443,21 +450,12 @@ sealed class SelectionView
     }
 
     /// <summary>Runs <paramref name="then"/> after a wait, unless something else has since taken its place.</summary>
-    void Wait(int milliseconds, Action then)
+    void Wait(int milliseconds, Action then) => waiting.Then(milliseconds, () =>
     {
-        waiting?.Cancel();
-        var turn = waiting = new CancellationTokenSource();
-        _ = Run();
-
-        async Task Run()
-        {
-            try { await Task.Delay(milliseconds, turn.Token); }
-            catch (OperationCanceledException) { return; }
-            if (turn.IsCancellationRequested || closed) return;
-            then();
-            Panel.Invalidate();
-        }
-    }
+        if (closed) return;
+        then();
+        Panel.Invalidate();
+    });
 
     /// <summary>Keeps the frame under the hand, or on the clean fit it has caught on or come to rest near.</summary>
     void UpdateDrag()
@@ -474,7 +472,7 @@ sealed class SelectionView
             return;
         }
         var crop = CropOf(d);
-        var catches = (State.Fit is not null || pace.Speed < CatchingSpeed) && SmartSelect.Catches(crop, d.Corner, State.Fit is not null);
+        var catches = (State.Fit is not null || pace.IsSlow) && SmartSelect.Catches(crop, d.Corner, State.Fit is not null);
         State.Suggestion = crop.Suggestion;
         if (restedAt is not null || catches)
         {
@@ -488,7 +486,7 @@ sealed class SelectionView
         }
     }
 
-    SmartSelect.Crop CropOf(Drag d) => SmartSelect.CropFor(d.Anchor, d.Corner, boxes, WindowUnder(d.Press), Bounds);
+    SmartSelect.Crop CropOf(Drag d) => SmartSelect.CropFor(d.Anchor, d.Corner, targets, WindowUnder(d.Press), Bounds);
 
     /// <summary>What a release would take, with the outline of the card that is, if it is one.</summary>
     (Rect Rect, SelectionState.CaughtFit? Fit) Settled(SmartSelect.Crop crop, Drag d)
@@ -500,7 +498,7 @@ sealed class SelectionView
 
     void EndDrag()
     {
-        waiting?.Cancel();
+        waiting.Cancel();
         drag = null;
         movingFrom = null;
         restedAt = null;
@@ -526,7 +524,7 @@ sealed class SelectionView
         State.OptionHeld = Alt;
         // On a quick release Windows can combine or skip the last mouse moves.
         if (drag.Corner != point || drag.Snapping != Snaps(control)) Dragged(point, control);
-        waiting?.Cancel();
+        waiting.Cancel();
         if (State.Area is not Rect shown || drag is not { } d)
         {
             drag = null;
@@ -576,13 +574,13 @@ sealed class SelectionView
 
     public void RightMouseDown()
     {
-        waiting?.Cancel();
+        waiting.Cancel();
         events.Done(null, []);
     }
 
     // Picking
 
-    /// <summary>Hands the pick over, or holds it to be marked first, with a box round <paramref name="thing"/> if given.</summary>
+    /// <summary>Hands the pick over, or holds it to be marked first, starting with <paramref name="thing"/> if given.</summary>
     public void Take(Pick pick, SelectionState.Mark? thing = null)
     {
         if (!State.MarksNext)
@@ -610,12 +608,13 @@ sealed class SelectionView
         {
             if ((await events.Picture(id))?.Image is not { } picture || State.Marking is not { } marked || closed) return;
             marked.Picture = picture;
+            marking?.Look(picture);
+            Panel.Invalidate();
             var rect = marked.Rect;
             var found = await Task.Run(() => ScreenBoxes.Find(picture, rect.Size));
             var read = await ScreenBoxes.Read(found, picture, rect.Size);
             if (closed || marking is null) return;
-            marking.Boxes = read.Select(b => b.Offset(rect.MinX, rect.MinY)).ToList();
-            Panel.Invalidate();
+            marking.See(read.Select(b => b.Offset(rect.MinX, rect.MinY)).ToList());
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or OperationCanceledException) { }
     }
@@ -625,11 +624,12 @@ sealed class SelectionView
         picked = pick;
         State.Target = null;
         State.Drag(null);
-        State.Marking = new SelectionState.MarkSession(rect);
-        marking = new SelectionMarking(State, this, boxes.Where(b => rect.Inset(-3, -3).Contains(b.Rect)).ToList(), CopyMarked);
+        State.Marking = new SelectionState.MarkSession(rect, Screen.Scale);
+        marking = new SelectionMarking(State, this, boxes.Where(b => rect.Inset(-3, -3).Contains(b.Rect)).ToList(), CopyMarked, KeepBarOff);
+        marking.Look(FrozenImage?.Cropping(Pick.Pixels(new Rect(rect.X * Screen.Scale, rect.Y * Screen.Scale, rect.Width * Screen.Scale, rect.Height * Screen.Scale))));
         events.Marking(this);
         // Along the far side from what is pointed at, or else along the bottom unless the pick reaches down there.
-        barAtTop = clearOf is Rect thing ? thing.MidY > Bounds.Height / 2 : rect.MaxY > Bounds.Height - barBottom - SelectionBar.Height;
+        barAtTop = clearOf is Rect thing ? thing.MidY > Bounds.Height / 2 : rect.MaxY > Bounds.Height - barBottom - SelectionBar.MarkingHeight;
         barHidden = false;
         LayoutBar();
     }
@@ -637,17 +637,13 @@ sealed class SelectionView
     public void CopyMarked()
     {
         if (picked is null || State.Marking is not { } marked) return;
-        events.Done(picked, marked.Marks.Select(mark =>
-        {
-            var marker = new Marker(mark.Rect, marked.Rect, mark.CornerRadius);
-            marker.Style = mark.Style;
-            marker.Note = mark.Note.Trim();
-            return marker;
-        }).ToArray());
+        marking?.Finish();
+        events.Done(picked, marked.Marks.Select(mark => mark.ToMarker(marked.Rect)).ToArray());
     }
 
     /// <summary>
-    /// Mark keeps the highlighted area for drawing. Alt+click alone marks the item in its window.
+    /// A click without a drag takes what is highlighted. With Alt it points at it: the window around
+    /// it is taken, with the thing marked and its note ready to type.
     /// </summary>
     void Click()
     {
@@ -665,7 +661,7 @@ sealed class SelectionView
         if (!State.MarksNext) AcceptedCorrection = target.Correction;
         if (target.Window?.Id is uint id && hovered is not null && Hwnd.Id(hovered.Handle) == id && (hovered.IsOrdinary || !State.Recording))
             Take(new WindowPick(id, hovered.Bounds));
-        else if (State.MarksNext && !State.MarkChosen && hovered is not null)
+        else if (State.OptionHeld && State.MarksNext && hovered is not null)
             Take(new WindowPick(Hwnd.Id(hovered.Handle), hovered.Bounds), new SelectionState.Mark(target.Rect, target.CornerRadius));
         else
             Take(new AreaPick(target.Rect, target.Frame, target.Source?.Id));
@@ -729,7 +725,7 @@ sealed class SelectionView
         }
         else if (key == VK_ESCAPE)
         {
-            waiting?.Cancel();
+            waiting.Cancel();
             // Escape in a note leaves the note, not the picture.
             if (marking?.Field is not null) marking.Key(key);
             else events.Done(null, []);
@@ -758,6 +754,7 @@ sealed class SelectionView
         {
             if (key == VK_RETURN) CopyMarked();
             else if (undoes) marking?.Undo();
+            else if (key == VK_TAB) marking?.NextShape(back: IsDown(VK_SHIFT));
         }
         else if (key == 'S' && !Ctrl && !State.Recording && !State.Batch.Collecting && drag is null)
         {

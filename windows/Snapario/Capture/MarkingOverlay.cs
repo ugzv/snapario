@@ -1,13 +1,24 @@
 using SkiaSharp;
 using Snapario.Core;
+using Snapario.Notes;
 
 namespace Snapario.Capture;
 
-/// <summary>Draws a pick being marked: held still, with its boxes, numbers and notes.</summary>
+/// <summary>Draws a pick being marked: held still, with its marks and notes.</summary>
 sealed class MarkingOverlay
 {
     SKImage? shown;
     PixelImage? source;
+
+    // What has been seen on the way, to animate from.
+    /// <summary>When each mark came. One more is one just made.</summary>
+    readonly List<double> since = [];
+    SelectionState.Mark? hovered;
+    readonly Eased hovering = new();
+    readonly EasedRect drafted = new();
+    Rect? draftHeld;
+
+    public bool IsAnimating { get; private set; }
 
     public void Close()
     {
@@ -15,11 +26,11 @@ sealed class MarkingOverlay
         shown = null;
     }
 
-    public void Draw(SKCanvas canvas, SelectionState.MarkSession marking, NoteField? editing, Rect screen)
+    public void Draw(SKCanvas canvas, SelectionState.MarkSession marking, NoteField? editing, Rect screen, double now)
     {
+        IsAnimating = false;
+        var calm = Calm.On;
         var rect = marking.Rect;
-        var radius = SelectionState.MarkSession.NumberRadius;
-        var red = Annotator.MarkerColor;
 
         var whole = marking.Picture is null;
         Drawing.Dim(canvas, screen, whole ? rect : Rect.Zero, 0, Drawing.Black(whole ? 0.45 : 0.66));
@@ -36,83 +47,95 @@ sealed class MarkingOverlay
         using (var edge = Drawing.Stroke(Drawing.White.Fade(0.9), 1))
             canvas.DrawRect(Drawing.R(rect.Inset(0.5)), edge);
 
-        // What a click would put a box round.
-        if (marking.Hover is { } hover) Shape(canvas, hover.Rect, rect, marking.Style, Drawing.Orange, radius, hover.CornerRadius ?? 4);
-        if (marking.Draft is { } draft) Shape(canvas, draft, rect, marking.Style, Drawing.Orange, radius, 4);
+        // What a click would leave, faintly, and then what the drag under way would.
+        if (marking.Hover is { } hover) hovered = hover;
+        hovering.To(marking.Hover is null ? 0 : 1, now, calm ? 0 : 0.14);
+        IsAnimating |= hovering.Active(now);
+        if (hovered is { } faint && hovering.At(now) is > 0 and var seen)
+            Shape(canvas, marking, faint, seen * (faint.Style is Marker.Styles.Arrow or Marker.Styles.Pencil ? 0.55 : 0.8), faint: true);
+        if (marking.Draft is { } draft) Shape(canvas, marking, Gliding(draft, marking.DraftHeld, now, calm));
+        else drafted.Clear();
 
+        while (since.Count > marking.Marks.Count) since.RemoveAt(since.Count - 1);
+        while (since.Count < marking.Marks.Count) since.Add(calm ? double.NegativeInfinity : now);
+        for (var index = 0; index < marking.Marks.Count; index++)
+        {
+            var passed = now - since[index];
+            IsAnimating |= passed < Easing.SpringTime;
+            Shape(canvas, marking, marking.Marks[index], Easing.Out(passed / 0.14));
+        }
+        // Words and numbers go on top of every line.
         for (var index = 0; index < marking.Marks.Count; index++)
         {
             var mark = marking.Marks[index];
-            Shape(canvas, mark.Rect, rect, mark.Style, red, radius, mark.CornerRadius ?? 4);
-            // The number sits where the finished picture will have it.
-            if (marking.Numbers) Drawing.Badge(canvas, index + 1, marking.NumberCentre(mark.Rect), radius, red);
-            // A bare spot keeps a small pin, as there too.
-            else if (mark.Rect.Width == 0) Pin(canvas, marking.NumberCentre(mark.Rect), radius * NoteSpot.PinRadius, red);
+            var color = marking.ColorOf(mark);
+            if (marking.Numbers)
+            {
+                var center = marking.SpotOf(mark).Center.Offset(rect.MinX, rect.MinY);
+                var size = 0.2 + 0.8 * Easing.Spring(now - since[index]);
+                MarkViews.Number(canvas, center, index + 1, color, marking.Radius * size);
+            }
             // The note being typed is the field's to show.
-            if (mark.Note.Length > 0 && marking.Editing != index) Note(canvas, mark.Note, marking.NotePlace(mark.Rect, NoteField.Size.Height), red);
+            if (mark.Note.Length > 0 && marking.Editing != index) Note(canvas, marking, mark, color);
         }
         editing?.Draw(canvas);
     }
 
-    /// <summary>The box of a mark, with its arrow when it has one.</summary>
-    static void Shape(SKCanvas canvas, Rect rect, Rect bounds, Marker.Styles style, SKColor color, double unit, double corner)
+    /// <summary>A box glides to what it catches on and back; otherwise it is under the hand.</summary>
+    SelectionState.Mark Gliding(SelectionState.Mark draft, Rect? held, double now, bool calm)
     {
-        if (rect.IsEmpty) return;
-        var highlighter = style == Marker.Styles.Highlight;
-        // A highlight tints what is under it and keeps only a fine edge, as in the picture that is sent;
-        // an outline is a bold line with a white edge.
-        if (highlighter)
-        {
-            using var tint = Drawing.Fill(color.Fade(0.34));
-            tint.BlendMode = SKBlendMode.Multiply;
-            canvas.DrawRoundRect(Drawing.R(rect), (float)corner, (float)corner, tint);
-        }
-        else
-        {
-            using var white = Drawing.Stroke(Drawing.White, 5);
-            canvas.DrawRoundRect(Drawing.R(rect), (float)corner, (float)corner, white);
-        }
-        using (var line = Drawing.Stroke(color.Fade(highlighter ? 0.85 : 1), highlighter ? 1.5 : 3))
-            canvas.DrawRoundRect(Drawing.R(rect), (float)corner, (float)corner, line);
-        if (style == Marker.Styles.Arrow && Marker.ArrowTo(rect, bounds, unit) is { } path)
-        {
-            using (path)
-            {
-                using var fill = Drawing.Fill(color);
-                canvas.DrawPath(path, fill);
-                using var edge = Drawing.Stroke(Drawing.White, 1.5);
-                canvas.DrawPath(path, edge);
-            }
-        }
+        if (draft.Style is not (Marker.Styles.Outline or Marker.Styles.Highlight)) return draft;
+        var glides = !calm && drafted.Has && held != draftHeld;
+        drafted.To(draft.Rect, draft.CornerRadius ?? 4, now, glides ? 0.16 : 0);
+        draftHeld = held;
+        IsAnimating |= drafted.Active(now);
+        var (rect, corner) = drafted.At(now);
+        return draft with { Rect = rect, CornerRadius = corner };
     }
 
-    static void Pin(SKCanvas canvas, Point at, double radius, SKColor color)
+    /// <summary>Drawn from the mark as it will be saved, so this is what the picture gets.</summary>
+    static void Shape(SKCanvas canvas, SelectionState.MarkSession marking, SelectionState.Mark mark, double opacity = 1, bool faint = false)
     {
-        using (var white = Drawing.Fill(Drawing.White)) canvas.DrawCircle((float)at.X, (float)at.Y, (float)radius + 1.5f, white);
-        using var fill = Drawing.Fill(color);
-        canvas.DrawCircle((float)at.X, (float)at.Y, (float)radius, fill);
-    }
-
-    static SKFont NoteFont => Drawing.Font(13, SKFontStyleWeight.SemiBold);
-
-    /// <summary>Where the label of a written note lies, to draw it and to click it.</summary>
-    public static Rect Bubble(string text, (bool Right, Point Centre) place)
-    {
-        var width = Math.Min(Drawing.Width(text, NoteFont) + 20, 280);
-        return new Rect(place.Right ? place.Centre.X : place.Centre.X - width, place.Centre.Y - 16, width, 32);
-    }
-
-    /// <summary>The red label a note is shown in, on the picture, while marking.</summary>
-    static void Note(SKCanvas canvas, string text, (bool Right, Point Centre) place, SKColor color)
-    {
-        var font = NoteFont;
-        var box = Bubble(text, place);
-        Drawing.Shadowed(canvas, box, 10, Drawing.Black(0.3), 8, 1);
-        using (var fill = Drawing.Fill(color)) canvas.DrawRoundRect(Drawing.R(box), 10, 10, fill);
-        using (var edge = Drawing.Stroke(Drawing.White, 1.5)) canvas.DrawRoundRect(Drawing.R(box.Inset(0.75)), 9.25f, 9.25f, edge);
+        var color = marking.ColorOf(mark);
+        var origin = marking.Rect.Origin;
         canvas.Save();
-        canvas.ClipRect(Drawing.R(box.Inset(10, 0)));
-        Drawing.Text(canvas, text, box.MinX + 10, Drawing.Middle(font, box.MinY, box.Height), font, Drawing.White);
+        if (opacity < 1)
+        {
+            // A highlight darkens what is under it, so its layer has to as well.
+            using var layer = new SKPaint { Color = SKColors.White.WithAlpha((byte)(255 * opacity)) };
+            if (mark.Style == Marker.Styles.Highlight) layer.BlendMode = SKBlendMode.Multiply;
+            canvas.SaveLayer(layer);
+        }
+        if (mark.Style is Marker.Styles.Arrow or Marker.Styles.Pencil)
+        {
+            var marker = mark.ToMarker(marking.Rect);
+            canvas.Translate((float)origin.X, (float)origin.Y);
+            using var path = marker.StrokePath(marking.Rect.Size) ?? marker.ArrowPath(marking.Rect.Size, marking.Radius);
+            if (path is not null && mark.Style == Marker.Styles.Pencil) MarkViews.Pencil(canvas, path, color, marking.Radius);
+            else if (path is not null) MarkViews.Arrow(canvas, path, color);
+        }
+        else MarkViews.Shape(canvas, mark.Rect, marking.Rect, mark.Style, color, marking.Radius, mark.CornerRadius ?? 4, multiply: opacity >= 1, faint);
+        if (opacity < 1) canvas.Restore();
         canvas.Restore();
+    }
+
+    /// <summary>A written note, on one line: it says it all in the finished picture.</summary>
+    static void Note(SKCanvas canvas, SelectionState.MarkSession marking, SelectionState.Mark mark, SKColor color)
+    {
+        var look = MarkViews.NoteLook.Finished(marking.Font);
+        var place = marking.PlaceOf(marking.Bubble(mark.Note), mark);
+        MarkViews.NoteBubble(canvas, place, color, look);
+        var font = Drawing.Font(marking.Font, SKFontStyleWeight.SemiBold);
+        Drawing.Text(canvas, Shortened(mark.Note, font, place.Width - look.InsetX * 2), place.MinX + look.InsetX,
+            Drawing.Middle(font, place.MinY, place.Height), font, Drawing.White);
+    }
+
+    /// <summary>The words that fit in this width, with an ellipsis where they end early.</summary>
+    static string Shortened(string text, SKFont font, double width)
+    {
+        if (Drawing.Width(text, font) <= width) return text;
+        var fits = (int)font.BreakText(text, (float)Math.Max(width - Drawing.Width("…", font), 0));
+        if (fits > 0 && char.IsHighSurrogate(text[fits - 1])) fits--;
+        return text[..fits].TrimEnd() + "…";
     }
 }

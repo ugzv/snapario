@@ -134,3 +134,34 @@ internal sealed class PointArrayConverter : JsonConverter<Point>
         writer.WriteEndArray();
     }
 }
+
+/// <summary>Points that are equal when they are the same ones, saved as a list of <c>[x, y]</c>.</summary>
+[JsonConverter(typeof(PointListConverter))]
+internal readonly struct PointList(Point[] points) : IEquatable<PointList>
+{
+    public Point[] Points { get; } = points;
+
+    public bool Equals(PointList other) => Points.AsSpan().SequenceEqual(other.Points);
+    public override bool Equals(object? obj) => obj is PointList other && Equals(other);
+    public override int GetHashCode() => Points.Length == 0 ? 0 : HashCode.Combine(Points.Length, Points[0], Points[^1]);
+}
+
+internal sealed class PointListConverter : JsonConverter<PointList>
+{
+    static readonly PointArrayConverter Each = new();
+
+    public override PointList Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.StartArray) throw new JsonException("A line is a list of points");
+        var points = new List<Point>();
+        while (reader.Read() && reader.TokenType != JsonTokenType.EndArray) points.Add(Each.Read(ref reader, typeof(Point), options));
+        return new PointList([.. points]);
+    }
+
+    public override void Write(Utf8JsonWriter writer, PointList value, JsonSerializerOptions options)
+    {
+        writer.WriteStartArray();
+        foreach (var point in value.Points) Each.Write(writer, point, options);
+        writer.WriteEndArray();
+    }
+}

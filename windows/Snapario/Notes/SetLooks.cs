@@ -48,8 +48,9 @@ sealed class SetLooks : Window
         draft = items[0].Frame ?? new CaptureFrame();
         Title = $"Background for {items.Count} Pictures";
 
-        // The pictures as they will look, as many to a row as fit.
-        var grid = new AdaptiveGrid(ids.Length < 5 ? 360 : 240, 230, 18) { Margin = new Thickness(20) };
+        // Two or four share two columns. Three, and more than four, go three across, so a set of
+        // three is all in view. A few pictures sit in the middle of the room, not at its top.
+        var grid = new AdaptiveGrid(ids.Length == 3 || ids.Length > 4 ? 240 : 360, 230, 18) { Margin = new Thickness(20), VerticalAlignment = VerticalAlignment.Center };
         foreach (var id in ids)
         {
             if (store.Item(id) is not { } item) continue;
@@ -150,6 +151,8 @@ sealed class Dressed : Grid
     readonly Microsoft.UI.Xaml.Controls.Image image = new() { Stretch = Stretch.Uniform, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10) };
     readonly ProgressRing waiting = new() { Width = 24, Height = 24, IsActive = true };
     int version;
+    /// <summary>Only one full-size picture at a time, even when a slider changes the whole grid.</summary>
+    static readonly SemaphoreSlim one = new(1);
 
     public Dressed(ShelfStore store, ShelfItem item)
     {
@@ -169,7 +172,14 @@ sealed class Dressed : Grid
         catch (TaskCanceledException) { return; }
         if (mine != version) return;
         var options = await store.Exports.Presentation(wanted);
-        var made = await Task.Run(() => Annotator.Render(wanted, options)?.Image);
+        await one.WaitAsync();
+        PixelImage? made;
+        try
+        {
+            if (mine != version) return;
+            made = await Task.Run(() => Annotator.Render(wanted, options)?.Image);
+        }
+        finally { one.Release(); }
         if (mine != version) return;
         image.Source = NoteViews.ToBitmap(made);
         waiting.IsActive = false;

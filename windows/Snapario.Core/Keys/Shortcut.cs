@@ -131,6 +131,7 @@ public record struct Shortcut
 /// <item>capture (picture of an area): Ctrl+Shift+3, as the Mac's ⌘3</item>
 /// <item>captureScreen (whole screen): Ctrl+Shift+Alt+3, as ⇧⌘3</item>
 /// <item>captureAgain (same place as last time): Ctrl+Shift+2, since Ctrl+Shift+Alt+3 is taken. ⌥⌘3 has no neighbour here that Windows leaves free</item>
+/// <item>captureToMark (an area, marked before it is copied): Ctrl+Shift+6, the last of the row. The Mac's is ⌃⌘3</item>
 /// <item>captureLong (a page, followed while it scrolls): Ctrl+Shift+5, the next number. The Mac's is ⌃⌥3</item>
 /// <item>record (video of an area): Ctrl+Shift+4, as ⌘4</item>
 /// <item>recordScreen (whole screen): Ctrl+Shift+Alt+4, as ⇧⌘4</item>
@@ -142,7 +143,7 @@ public record struct Shortcut
 /// </summary>
 public enum ShortcutAction
 {
-    Capture, CaptureScreen, CaptureAgain, CaptureLong, Record, RecordScreen, ToggleShelf, AddNotes, CopyLatest,
+    Capture, CaptureScreen, CaptureAgain, CaptureToMark, CaptureLong, Record, RecordScreen, ToggleShelf, AddNotes, CopyLatest,
 }
 
 public static class ShortcutActions
@@ -157,6 +158,7 @@ public static class ShortcutActions
         ShortcutAction.Capture => "capture",
         ShortcutAction.CaptureScreen => "captureScreen",
         ShortcutAction.CaptureAgain => "captureAgain",
+        ShortcutAction.CaptureToMark => "captureToMark",
         ShortcutAction.CaptureLong => "captureLong",
         ShortcutAction.Record => "record",
         ShortcutAction.RecordScreen => "recordScreen",
@@ -165,12 +167,13 @@ public static class ShortcutActions
         _ => "copyLatest",
     };
 
-    /// <summary>3 makes a picture, 4 a video and 5 a long picture; Alt as well takes the whole screen.</summary>
+    /// <summary>3 makes a picture, 4 a video, 5 a long picture and 6 one to mark; Alt as well takes the whole screen.</summary>
     public static Shortcut Standard(this ShortcutAction action) => action switch
     {
         ShortcutAction.Capture => new Shortcut('3', "3", Ctrl | Shift),
         ShortcutAction.CaptureScreen => new Shortcut('3', "3", Ctrl | Shift | Alt),
         ShortcutAction.CaptureAgain => new Shortcut('2', "2", Ctrl | Shift),
+        ShortcutAction.CaptureToMark => new Shortcut('6', "6", Ctrl | Shift),
         ShortcutAction.CaptureLong => new Shortcut('5', "5", Ctrl | Shift),
         ShortcutAction.Record => new Shortcut('4', "4", Ctrl | Shift),
         ShortcutAction.RecordScreen => new Shortcut('4', "4", Ctrl | Shift | Alt),

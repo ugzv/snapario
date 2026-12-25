@@ -22,4 +22,17 @@ static class LoginItem
             else run.DeleteValue(Name, throwOnMissingValue: false);
         }
     }
+
+    /// <summary>
+    /// True when it is switched off in Windows' own list of startup apps, which wins over the Run
+    /// key. Task Manager and Settings write it: an odd first byte is off.
+    /// </summary>
+    public static bool IsBlocked
+    {
+        get
+        {
+            using var approved = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run");
+            return IsOn && approved?.GetValue(Name) is byte[] { Length: > 0 } state && (state[0] & 1) == 1;
+        }
+    }
 }

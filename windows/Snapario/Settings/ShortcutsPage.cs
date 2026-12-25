@@ -12,7 +12,7 @@ static class ShortcutsPage
         var page = new PageView("Shortcuts");
 
         var screenshots = new Section("Screenshots");
-        foreach (var action in new[] { ShortcutAction.Capture, ShortcutAction.CaptureLong, ShortcutAction.CaptureScreen, ShortcutAction.CaptureAgain })
+        foreach (var action in new[] { ShortcutAction.Capture, ShortcutAction.CaptureToMark, ShortcutAction.CaptureLong, ShortcutAction.CaptureScreen, ShortcutAction.CaptureAgain })
             screenshots.Add(new ShortcutRow(action).Root);
         var note = screenshots.AddNote("");
         page.Add(screenshots.Root);

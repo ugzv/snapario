@@ -1,69 +1,135 @@
 using System.Runtime.InteropServices;
 using SkiaSharp;
 using Snapario.Core;
+using Snapario.Notes;
 using static Snapario.Capture.CaptureNative;
 using static Snapario.Platform.Native;
 
 namespace Snapario.Capture;
 
-/// <summary>The field a note is typed in, in the bubble the finished note has.</summary>
-sealed class NoteField(string text)
+/// <summary>
+/// The field a note is typed in: a caret alone until there are words, then the bubble the
+/// finished note has, as wide as they are.
+/// </summary>
+sealed class NoteField(string text, double size, SKColor color)
 {
-    public static readonly Size Size = new(250, 32);
-    const double Side = 9;
+    /// <summary>How long the caret shows, and how long it does not, in milliseconds.</summary>
+    public const int Blink = 550;
 
     public string Text { get; private set; } = text;
     /// <summary>Where it is, in the screen's points.</summary>
-    public Point Origin { get; set; }
+    public Rect Frame { get; set; }
+    public SKColor Color { get; set; } = color;
     public bool CaretOn { get; set; } = true;
-    int caret = text.Length;
+    /// <summary>Where the next letter goes, and the other end of what is selected.</summary>
+    int caret = text.Length, anchor = text.Length;
 
-    public bool Holds(Point point) => new Rect(Origin, Size).Contains(point);
+    (int From, int To) Selected => (Math.Min(caret, anchor), Math.Max(caret, anchor));
+    double Inset => size * 0.6;
+    SKFont Font => Drawing.Font(size, SKFontStyleWeight.SemiBold);
+
+    /// <summary>The bubble round these words, on one line. Words past the widest scroll.</summary>
+    public static Size SizeFor(string note, double size, double widest)
+    {
+        var font = Drawing.Font(size, SKFontStyleWeight.SemiBold);
+        // A little room after the last word, for the caret.
+        return new Size(Math.Min(Math.Ceiling(Drawing.Width(note, font)) + 4, widest) + size * 1.2,
+            Math.Max(Math.Ceiling(TextBox.LineHeight(font)) + size * 0.7, size * 1.9));
+    }
+
+    /// <summary>Whether a point is on its words. A bare caret is not in anyone's way.</summary>
+    public bool Holds(Point point) => Text.Length > 0 && Frame.Contains(point);
+
+    /// <summary>Puts the caret by the letter at <paramref name="point"/>, or selects as far as there.</summary>
+    public void Click(Point point, bool selecting)
+    {
+        var x = point.X - Frame.MinX - Inset + Shift;
+        var at = 0;
+        for (var next = Next(0); at < Text.Length && Drawing.Width(Text[..at], Font) + Drawing.Width(Text[at..next], Font) / 2 < x; next = Next(at)) at = next;
+        MoveTo(at, selecting);
+    }
+
+    void MoveTo(int at, bool selecting)
+    {
+        caret = at;
+        if (!selecting) anchor = at;
+        CaretOn = true;
+    }
 
     /// <summary>A character typed. False when it is not one that goes in a note.</summary>
     public bool Type(char character)
     {
         if (char.IsControl(character)) return false;
-        Text = Text.Insert(caret, character.ToString());
-        caret++;
-        CaretOn = true;
+        Insert(character.ToString());
         return true;
+    }
+
+    void Insert(string words)
+    {
+        var (from, to) = Selected;
+        Text = Text[..from] + words + Text[to..];
+        MoveTo(from + words.Length, selecting: false);
     }
 
     /// <summary>The keys that move through the words or take some away. True when the words changed.</summary>
     public bool Key(int key)
     {
-        CaretOn = true;
+        var selecting = IsDown(VK_SHIFT);
+        var (from, to) = Selected;
         switch (key)
         {
-            case VK_LEFT: caret = Math.Max(0, caret - StepBack()); break;
-            case VK_RIGHT: caret = Math.Min(Text.Length, caret + StepOn()); break;
-            case VK_HOME: caret = 0; break;
-            case VK_END: caret = Text.Length; break;
-            case VK_BACK when caret > 0:
-                var back = StepBack();
-                Text = Text.Remove(caret - back, back);
-                caret -= back;
+            case VK_LEFT: MoveTo(from != to && !selecting ? from : Ctrl ? WordBefore(caret) : Before(caret), selecting); break;
+            case VK_RIGHT: MoveTo(from != to && !selecting ? to : Ctrl ? WordAfter(caret) : Next(caret), selecting); break;
+            case VK_HOME: MoveTo(0, selecting); break;
+            case VK_END: MoveTo(Text.Length, selecting); break;
+            case 'A' when Ctrl: (anchor, caret) = (0, Text.Length); break;
+            case VK_BACK or VK_DELETE:
+                if (from == to) anchor = key == VK_BACK ? Ctrl ? WordBefore(caret) : Before(caret) : Ctrl ? WordAfter(caret) : Next(caret);
+                if (anchor == caret) break;
+                Insert("");
                 return true;
-            case VK_DELETE when caret < Text.Length:
-                Text = Text.Remove(caret, StepOn());
+            case 'C' or 'X' when Ctrl && from != to:
+                if (!Copied(Text[from..to]) || key == 'C') break;
+                Insert("");
                 return true;
-            case 'V' when Ctrl:
-                if (Pasted() is { Length: > 0 } pasted)
-                {
-                    Text = Text.Insert(caret, pasted);
-                    caret += pasted.Length;
-                    return true;
-                }
-                break;
+            case 'V' when Ctrl && Pasted() is { Length: > 0 } pasted:
+                Insert(pasted);
+                return true;
         }
         return false;
     }
 
-    /// <summary>One letter, which takes two characters when it is beyond the first plane.</summary>
-    int StepBack() => caret >= 2 && char.IsLowSurrogate(Text[caret - 1]) && char.IsHighSurrogate(Text[caret - 2]) ? 2 : 1;
+    /// <summary>One letter on, which takes two characters when it is beyond the first plane.</summary>
+    int Next(int at) => at + 1 < Text.Length && char.IsSurrogatePair(Text, at) ? at + 2 : Math.Min(at + 1, Text.Length);
 
-    int StepOn() => caret + 1 < Text.Length && char.IsHighSurrogate(Text[caret]) && char.IsLowSurrogate(Text[caret + 1]) ? 2 : 1;
+    int Before(int at) => at >= 2 && char.IsSurrogatePair(Text, at - 2) ? at - 2 : Math.Max(at - 1, 0);
+
+    int WordBefore(int at)
+    {
+        while (at > 0 && Text[at - 1] == ' ') at--;
+        while (at > 0 && Text[at - 1] != ' ') at--;
+        return at;
+    }
+
+    int WordAfter(int at)
+    {
+        while (at < Text.Length && Text[at] != ' ') at++;
+        while (at < Text.Length && Text[at] == ' ') at++;
+        return at;
+    }
+
+    static bool Copied(string words)
+    {
+        try
+        {
+            var package = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            package.SetText(words);
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(package);
+            Windows.ApplicationModel.DataTransfer.Clipboard.Flush();
+            return true;
+        }
+        catch (COMException) { return false; }
+    }
 
     /// <summary>The text on the clipboard as one line.</summary>
     static string? Pasted()
@@ -76,33 +142,44 @@ sealed class NoteField(string text)
             if (data == IntPtr.Zero) return null;
             var locked = GlobalLock(data);
             if (locked == IntPtr.Zero) return null;
-            try { return string.Concat((Marshal.PtrToStringUni(locked) ?? "").Where(c => !char.IsControl(c))); }
+            try { return string.Concat((Marshal.PtrToStringUni(locked) ?? "").ReplaceLineEndings(" ").Where(c => !char.IsControl(c))); }
             finally { GlobalUnlock(data); }
         }
         finally { CloseClipboard(); }
     }
 
+    /// <summary>How far long words are moved left, to keep the caret in sight.</summary>
+    double Shift => Math.Max(0, Drawing.Width(Text[..caret], Font) - (Frame.Width - Inset * 2) + 4);
+
     public void Draw(SKCanvas canvas)
     {
-        var box = new Rect(Origin, Size);
-        Drawing.Shadowed(canvas, box, 10, Drawing.Black(0.3), 8, 1);
-        using (var fill = Drawing.Fill(Annotator.MarkerColor)) canvas.DrawRoundRect(Drawing.R(box), 10, 10, fill);
-        using (var edge = Drawing.Stroke(Drawing.White, 1.5)) canvas.DrawRoundRect(Drawing.R(box.Inset(0.75)), 9.25f, 9.25f, edge);
-
-        var font = Drawing.Font(13, SKFontStyleWeight.SemiBold);
-        var room = Size.Width - 2 * Side;
-        var caretAt = Drawing.Width(Text[..caret], font);
-        // A long note scrolls to keep the caret in sight.
-        var shift = Math.Max(0, caretAt - room + 2);
+        var tall = size * 1.35;
+        if (Text.Length == 0)
+        {
+            if (!CaretOn) return;
+            var bar = new Rect(Frame.MinX + Inset, Frame.MidY - tall / 2, Math.Max(2.5, size * 0.14), tall);
+            // A white glow sets the lone caret apart from what is under it.
+            using (var glow = Drawing.Fill(Drawing.White).Blurred(1.5)) canvas.DrawRoundRect(Drawing.R(bar.Inset(-1)), 2, 2, glow);
+            using var ink = Drawing.Fill(Color);
+            canvas.DrawRoundRect(Drawing.R(bar), 1.25f, 1.25f, ink);
+            return;
+        }
+        MarkViews.NoteBubble(canvas, Frame, Color, MarkViews.NoteLook.Finished(size));
+        var left = Frame.MinX + Inset - Shift;
+        double At(int index) => left + Drawing.Width(Text[..index], Font);
         canvas.Save();
-        canvas.ClipRect(Drawing.R(new Rect(box.MinX + Side, box.MinY, room, Size.Height)));
-        var baseline = Drawing.Middle(font, box.MinY, Size.Height);
-        if (Text.Length == 0) Drawing.Text(canvas, "Add a note", box.MinX + Side, baseline, font, Drawing.White.Fade(0.65));
-        else Drawing.Text(canvas, Text, box.MinX + Side - shift, baseline, font, Drawing.White);
+        canvas.ClipRect(Drawing.R(Frame.Inset(Inset - 2, 0)));
+        var (from, to) = Selected;
+        if (from != to)
+        {
+            using var chosen = Drawing.Fill(Drawing.White.Fade(0.35));
+            canvas.DrawRect(Drawing.R(new Rect(At(from), Frame.MidY - tall / 2, At(to) - At(from), tall)), chosen);
+        }
+        Drawing.Text(canvas, Text, left, Drawing.Middle(Font, Frame.MinY, Frame.Height), Font, Drawing.White);
         if (CaretOn)
         {
             using var line = Drawing.Fill(Drawing.White);
-            canvas.DrawRect((float)(box.MinX + Side + caretAt - shift), (float)(box.MinY + 8), 1.5f, (float)(Size.Height - 16), line);
+            canvas.DrawRect((float)At(caret), (float)(Frame.MidY - tall / 2), 1.5f, (float)tall, line);
         }
         canvas.Restore();
     }
