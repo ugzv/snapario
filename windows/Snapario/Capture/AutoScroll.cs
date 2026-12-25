@@ -28,6 +28,8 @@ sealed class AutoScroll : IDisposable
     /// <summary>Time spent held does not count.</summary>
     double clock;
     double? last;
+    /// <summary>Windows still has the last turn.</summary>
+    volatile bool turning;
 
     /// <summary><paramref name="whereabouts"/> says how far down the page is known to be, in points, and whether that was lost.</summary>
     public AutoScroll(double height, IntPtr window, Func<(int Place, bool IsLost)> whereabouts, Func<bool> isOnPage, Action onHold, Action<End> onEnd)
@@ -54,7 +56,7 @@ sealed class AutoScroll : IDisposable
             IsHeld = held;
             onHold();
         }
-        if (held) return;
+        if (held || turning) return;
         clock += passed;
         var (place, lost) = whereabouts();
         var step = pilot.Next(clock, place, lost);
@@ -73,10 +75,19 @@ sealed class AutoScroll : IDisposable
         }
     }
 
-    static void Wheel(int delta)
+    /// <summary>
+    /// Not on the UI thread. Windows may hold a turn back, and lets the timer in meanwhile: the turn
+    /// inside the turn then never came back, and Snapario stopped answering.
+    /// </summary>
+    void Wheel(int delta)
     {
-        var input = new Input { Type = 0 /* mouse */, Mouse = new() { Data = delta, Flags = 0x800 /* MOUSEEVENTF_WHEEL */, Extra = RawInput.Own } };
-        if (SendInput(1, ref input, Marshal.SizeOf<Input>()) == 0) Trail.Note("[scroll] The wheel could not be turned.");
+        turning = true;
+        _ = Task.Run(() =>
+        {
+            var input = new Input { Type = 0 /* mouse */, Mouse = new() { Data = delta, Flags = 0x800 /* MOUSEEVENTF_WHEEL */, Extra = RawInput.Own } };
+            if (SendInput(1, ref input, Marshal.SizeOf<Input>()) == 0) Trail.Note("[scroll] The wheel could not be turned.");
+            turning = false;
+        });
     }
 
     public void Dispose() => timer.Stop();
