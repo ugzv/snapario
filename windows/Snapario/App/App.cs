@@ -155,8 +155,8 @@ public partial class App : Application, IXamlMetadataProvider
             if (name is Setting.ScreenshotFolder or SettingKeys.CopyDays) copyCleanup?.Cancel();
         };
 
-        // Not in the middle of a capture or an edit, nor while changes are not saved.
-        Updater.Start(() => Capture.IsBusy || MarkerEditor.HasOpen || Store.CanUndo || !Store.SaveUnsaved());
+        // Not in the middle of a capture or an edit, with a window open, nor while changes are not saved.
+        Updater.Start(() => Capture.IsBusy || MarkerEditor.HasOpen || Settings.SettingsWindow.HasOpen || Store.CanUndo || !Store.SaveUnsaved());
         UsageCount.Start();
     }
 
@@ -350,7 +350,8 @@ public partial class App : Application, IXamlMetadataProvider
             .Line()
             .Add("Settings…", ShowSettings)
             .Add("What’s New", Updater.OpenNotes);
-        if (Updater.IsOn && Updater.Ready is not null) menu.Add("Restart to Update", () => Quit(restart: true));
+        if (Updater.Ready is not null) menu.Add("Restart to Update", () => Quit(restart: true));
+        else if (Updater.IsChecking) menu.Add("Checking for Updates…", () => { }, enabled: false);
         else if (Updater.IsOn) menu.Add("Check for Updates…", Settings.SettingsWindow.CheckForUpdates);
         menu.Add("Quit Snapario", () => Quit());
         menu.Show();
