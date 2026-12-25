@@ -206,7 +206,12 @@ sealed class SelectionView
                 Screen.Points, barBottom, barAtTop, gliding);
         else
             bar.Place(SelectionBar.Picking(State, events, () => Take(new AreaPick(Screen.Whole()))), null, Screen.Points, barBottom, atTop: false);
+        if (!Trail.Watched) return;
+        var line = "[bar] " + string.Join("|", bar.Buttons.Select(b =>
+            $"{b.Title},{(int)(Screen.Bounds.X + b.Middle.X * Screen.Scale)},{(int)(Screen.Bounds.Y + b.Middle.Y * Screen.Scale)}"));
+        if (line != noted) Trail.Note(noted = line);
     }
+    string? noted;
 
     /// <summary>Moves the bar to the other end of the screen when it lies on <paramref name="mark"/>, if it is clear there.</summary>
     void KeepBarOff(Rect mark)
