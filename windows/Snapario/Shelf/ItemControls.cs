@@ -13,9 +13,11 @@ namespace Snapario.Shelf;
 /// </summary>
 static class ItemControls
 {
-    sealed record Action(string Title, string Glyph, System.Action Run, bool Dimmed = false, double Width = ButtonWidth);
+    sealed record Action(string Title, string Glyph, System.Action Run, bool Dimmed = false, double Width = ButtonWidth, double Height = ButtonHeight);
 
     const double ButtonWidth = 28, ButtonHeight = 22;
+    /// <summary>The menu button's side on a small picture, of which it would otherwise cover much.</summary>
+    const double SmallButton = 18;
     // Keep the middle of the picture free for a drag or a double-click.
     const double RoomForTools = 68;
     /// <summary>What a bar takes of a picture's edge, and a little air.</summary>
@@ -66,7 +68,7 @@ static class ItemControls
             // right-click menu and the entire surface stays available for dragging.
             if (size.Width >= 62)
             {
-                var menu = Bar([More(item, store)], select, point);
+                var menu = Bar([More(item, store) with { Width = SmallButton, Height = SmallButton }], select, point);
                 menu.HorizontalAlignment = HorizontalAlignment.Right;
                 menu.VerticalAlignment = VerticalAlignment.Top;
                 view.Children.Add(menu);
@@ -130,7 +132,7 @@ static class ItemControls
     }
 
     /// <summary>The dark bar that buttons on a picture sit in, so they read on any picture.</summary>
-    static Border Bar(IEnumerable<Action> actions, System.Action select, Action<string, bool> point)
+    static Border Bar(IReadOnlyList<Action> actions, System.Action select, Action<string, bool> point)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var action in actions)
@@ -143,7 +145,7 @@ static class ItemControls
             BorderBrush = Ui.White(0.23),
             BorderThickness = new Thickness(0.5),
             // WinUI stretches an oversized radius into an ellipse on wide toolbars.
-            CornerRadius = new CornerRadius(ButtonHeight / 2 + 2),
+            CornerRadius = new CornerRadius((actions.Count > 0 ? actions[0].Height : ButtonHeight) / 2 + 2),
             Padding = new Thickness(1.5),
             Child = row,
         };
@@ -154,11 +156,11 @@ static class ItemControls
         var face = new Border
         {
             Width = action.Width,
-            Height = ButtonHeight,
-            CornerRadius = new CornerRadius(ButtonHeight / 2),
+            Height = action.Height,
+            CornerRadius = new CornerRadius(action.Height / 2),
             Background = Ui.White(0),
             BackgroundTransition = Capture.Calm.On ? null : new BrushTransition { Duration = TimeSpan.FromMilliseconds(120) },
-            Child = Ui.Art(action.Glyph, 16, Ui.White(action.Dimmed ? 0.55 : 1)),
+            Child = Ui.Art(action.Glyph, action.Height < ButtonHeight ? 12 : 16, Ui.White(action.Dimmed ? 0.55 : 1)),
         };
         var button = Ui.Plain(face, () => (Capture.CaptureNative.Ctrl ? select : action.Run)(), hovering =>
         {
