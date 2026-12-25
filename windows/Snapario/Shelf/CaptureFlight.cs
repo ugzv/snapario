@@ -8,8 +8,9 @@ namespace Snapario.Shelf;
 
 /// <summary>
 /// Carries a fresh capture from where it was taken into its cell on the shelf, lifting off the
-/// page as the mark shows. It flies in a see-through window of its own that takes no clicks,
-/// while the cell waits empty. With Windows' animation effects off, the picture simply appears.
+/// page as the mark shows. On the way it shows one thing Snapario found in it: private details,
+/// the lines it read, or else light round its edge. It flies in a see-through window of its own
+/// that takes no clicks, while the cell waits empty. With Windows' animation effects off, the picture simply appears.
 ///
 /// It goes in two steps, so that saving the capture never holds the card back: <see cref="Lift"/>
 /// as soon as there is a picture, then <see cref="Land"/> once it is on the shelf.
@@ -18,15 +19,24 @@ sealed class CaptureFlight
 {
     /// <summary>Time for the shelf to appear and lay out its rows before the cell's place is read.</summary>
     static readonly TimeSpan Settle = TimeSpan.FromMilliseconds(280);
+    /// <summary>
+    /// How long the beat waits to know what the picture holds. Past that it goes by what the
+    /// selection saw, and what was found later is left to the shelf.
+    /// </summary>
+    static readonly TimeSpan LookTime = TimeSpan.FromMilliseconds(200);
+    /// <summary>Captures one after another get less of the show.</summary>
+    static readonly FlightPace pace = new();
 
     readonly FlightCard card;
     readonly LayeredWindow layer;
     readonly Screen screen;
     /// <summary>The picture's size in desktop pixels.</summary>
     readonly Size size;
+    readonly Flight.Calm calm;
 
-    CaptureFlight(FlightCard card, LayeredWindow layer, Screen screen, Size size)
+    CaptureFlight(FlightCard card, LayeredWindow layer, Screen screen, Size size, Flight.Calm calm)
     {
+        this.calm = calm;
         this.card = card;
         this.layer = layer;
         this.screen = screen;
@@ -51,12 +61,34 @@ sealed class CaptureFlight
         if (Screen.All().FirstOrDefault(s => s.Bounds.Contains(middle)) is not { } screen) return null;
         var whole = new Rect(middle.X - size.Width / 2, middle.Y - size.Height / 2, size.Width, size.Height);
 
+        var calm = pace.Next();
         var layer = new LayeredWindow();
-        var card = new FlightCard(layer, image, area, whole, screen.Scale, from?.Corner ?? 0);
+        var points = Math.Max(screen.Scale, 1);
+        var weight = Flight.WeightOf(new Size(area.Width / points, area.Height / points), new Size(screen.Bounds.Width / points, screen.Bounds.Height / points));
+        var card = new FlightCard(layer, image, area, whole, screen.Scale, from?.Corner ?? 0, weight);
         var colors = Glow(image);
         card.Lift(colors[0]);
-        if (from is not null) card.Shine(from, colors);
-        return new CaptureFlight(card, layer, screen, size);
+        if (from is not null && calm == Flight.Calm.Full) _ = Play(card, image, from, colors);
+        return new CaptureFlight(card, layer, screen, size, calm);
+    }
+
+    /// <summary>Looks at the picture, then plays the one beat that fits what is in it.</summary>
+    static async Task Play(FlightCard card, PixelImage image, Release release, SKColor[] colors)
+    {
+        var looking = Task.Run(() => PrivateDetails.Glance(image));
+        var found = await Task.WhenAny(looking, Task.Delay(LookTime)) == looking && looking.IsCompletedSuccessfully ? looking.Result : null;
+        if (card.Flying) return;
+        // The selection's lines are in reading order; text recognition's are the fallback for a
+        // capture with no selection to go by.
+        var lines = release.Lines is { Count: >= Flight.FewestLines } seen ? seen.Select(card.OnPicture).ToList()
+            : (found?.Lines ?? []).OrderBy(l => l.MinY).ThenBy(l => l.MinX).Select(card.OnPictureShares).ToList();
+        var details = found?.Details ?? [];
+        switch (Flight.BeatFor(details.Count, lines.Count))
+        {
+            case Flight.Beat.PrivateDetails: card.Mark(details.Select(card.OnPictureShares).ToList(), release); break;
+            case Flight.Beat.Reading: card.Read(lines, release); break;
+            default: card.Shine(release, colors); break;
+        }
     }
 
     /// <summary>
@@ -81,10 +113,10 @@ sealed class CaptureFlight
                 SetWindowPos(layer.Handle, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                 var shape = new CellShape(size.Width / size.Height, landing.TrueSize(1));
                 var edge = Ui.Dark ? new SKColor(255, 255, 255, 38) : new SKColor(0, 0, 0, 38);
-                var flying = card.Fly(cell, Cells.Frame(shape, cell.Size), edge);
+                var flying = card.Fly(cell, Cells.Frame(shape, cell.Size), edge, calm);
                 await Task.Delay(TimeSpan.FromSeconds(flying));
                 if (!CanLand(landing.Id, store, panel) || Cell(landing.Id, panel) is not Rect target || !target.Intersects(cell)) return;
-                card.SetDown(target, Cells.Frame(shape, target.Size), new SKColor(Brand.Orange.R, Brand.Orange.G, Brand.Orange.B));
+                card.SetDown(target, Cells.Frame(shape, target.Size), new SKColor(Brand.Orange.R, Brand.Orange.G, Brand.Orange.B), calm);
                 await Task.Delay(TimeSpan.FromSeconds(FlightCard.SetDownTime));
                 // The cell comes back under the card before the card goes, so it never blinks.
                 Arrived(store, landing.Id);

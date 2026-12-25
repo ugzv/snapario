@@ -683,10 +683,12 @@ sealed class SelectionView
         var rect = Local(area);
         var hand = State.Pointer ?? new Point(rect.MaxX, rect.MaxY);
         var scale = Screen.Scale;
+        List<Rect> Pixels(List<Rect> found) => found.Select(t => new Rect(t.MinX * scale, t.MinY * scale, t.Width * scale, t.Height * scale)).ToList();
         return new Shelf.Release(
             new Point((hand.X - rect.MinX) * scale, (hand.Y - rect.MinY) * scale),
-            SmartSelect.Things(rect, boxes).Select(t => new Rect(t.MinX * scale, t.MinY * scale, t.Width * scale, t.Height * scale)).ToList(),
-            (State.Fit?.CornerRadius ?? State.Target?.OutlineRadius ?? 0) * scale);
+            Pixels(SmartSelect.Things(rect, boxes)),
+            (State.Fit?.CornerRadius ?? State.Target?.OutlineRadius ?? 0) * scale,
+            Pixels(SmartSelect.Lines(rect, boxes)));
     }
 
     // Keys
