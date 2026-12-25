@@ -27,15 +27,15 @@ public interface IBoard
     /// change count after the write, or -1 if the clipboard is busy.
     /// </summary>
     long SetHeldPicture(string file, Func<byte[]?> provide);
-    /// <summary>True while Ctrl is held, which is what a paste looks like from here.</summary>
+    /// <summary>True while Ctrl, or Shift and Insert, is held, which is what a paste looks like from here.</summary>
     bool PasteKeyHeld { get; }
 }
 
-/// <summary>Moves a file to the Recycle Bin.</summary>
+/// <summary>Moves files to the Recycle Bin.</summary>
 public interface ITrash
 {
-    /// <summary>True when the file is in the Recycle Bin now.</summary>
-    bool MoveToTrash(string path);
+    /// <summary>All in one go, off the store's thread. A file that is gone already is passed over.</summary>
+    void MoveToTrash(IReadOnlyList<string> paths);
 }
 
 /// <summary>The app in front.</summary>
@@ -168,7 +168,7 @@ public sealed class StorePlatform
         public bool PasteKeyHeld => false;
     }
 
-    sealed class NoTrash : ITrash { public bool MoveToTrash(string path) => false; }
+    sealed class NoTrash : ITrash { public void MoveToTrash(IReadOnlyList<string> paths) { } }
     sealed class NoFrontApp : IFrontApp { public FrontApp? Current() => null; }
     sealed class NoKeyFrames : IKeyFrames { public Task<IReadOnlyList<KeyFrame>> Write(string video, string folder) => Task.FromResult<IReadOnlyList<KeyFrame>>([]); }
     sealed class NoToasts : IToasts { public void Show(string message) { } }

@@ -123,6 +123,8 @@ public sealed partial class ShelfStore
 
     /// <summary>What was just taken off by hand and the places it had, for as long as that can be undone.</summary>
     (int Place, ShelfItem Item)[] removed = [];
+    /// <summary>What is off the shelf for good, but whose files are still on their way to the Recycle Bin.</summary>
+    (int Place, ShelfItem Item)[] leaving = [];
     /// <summary>True while the message on the shelf tells of a removal that can be taken back.</summary>
     public bool CanUndo => removed.Length != 0;
 
@@ -480,20 +482,42 @@ public sealed partial class ShelfStore
     public void Remove(IEnumerable<Guid> ids, bool forGood = false)
     {
         var wanted = ids.ToHashSet();
-        LetGo(items.Where(i => wanted.Contains(i.Id)).ToArray(), forGood);
+        LetGo(Placed(wanted), forGood);
         TakeOff(wanted);
         Save();
     }
 
-    void LetGo(IEnumerable<ShelfItem> gone, bool forGood)
+    (int Place, ShelfItem Item)[] Placed(HashSet<Guid> wanted) =>
+        items.Select((item, place) => (Place: place, Item: item)).Where(i => wanted.Contains(i.Item.Id)).ToArray();
+
+    void LetGo((int Place, ShelfItem Item)[] gone, bool forGood)
     {
-        foreach (var item in gone)
+        foreach (var (_, item) in gone)
         {
             if (forGood) DeleteOwnedFile(item);
-            else if (item.OwnsFile) platform.Trash.MoveToTrash(item.Url);
             Exports.Forget(item.Id);
             awaitingFolder.Remove(item.Id);
             DeleteFolder(disk.FramesFor(item.Id));
+        }
+        var owned = gone.Where(g => g.Item.OwnsFile).ToArray();
+        if (forGood || owned.Length == 0) return;
+        leaving = [.. leaving, .. owned];
+        ui.Track(Bin(owned));
+    }
+
+    /// <summary>
+    /// The Recycle Bin takes its time, so the files go there off the store's thread. The saved list
+    /// keeps their items until then: a listed item whose file is gone is dropped at the next start,
+    /// while a picture that is on no list would stay on the disk for ever.
+    /// </summary>
+    async Task Bin((int Place, ShelfItem Item)[] gone)
+    {
+        try { await Task.Run(() => platform.Trash.MoveToTrash(gone.Select(g => g.Item.Url).ToList())).ConfigureAwait(false); }
+        finally
+        {
+            await ui.Switch();
+            leaving = leaving.Except(gone).ToArray();
+            Save();
         }
     }
 
@@ -511,13 +535,13 @@ public sealed partial class ShelfStore
     public void Clear(IEnumerable<Guid> ids)
     {
         var wanted = ids.ToHashSet();
-        var gone = items.Select((item, place) => (place, item)).Where(i => wanted.Contains(i.item.Id)).ToArray();
+        var gone = Placed(wanted);
         if (gone.Length == 0) return;
         EndUndo();
         removed = gone;
         TakeOff(wanted);
         // Files in your own folders stay there, so not all of them go to the Recycle Bin.
-        Show((gone.All(g => g.item.OwnsFile), gone.Length) switch
+        Show((gone.All(g => g.Item.OwnsFile), gone.Length) switch
         {
             (true, 1) => "Moved to the Recycle Bin.",
             (true, var many) => $"{many} moved to the Recycle Bin.",
@@ -532,7 +556,7 @@ public sealed partial class ShelfStore
     {
         if (!CanUndo) return;
         var back = removed.Select(r => r.Item.Id).ToArray();
-        items = WithRemoved();
+        items = With(removed);
         removed = [];
         Toast = null;
         Save();
@@ -548,24 +572,26 @@ public sealed partial class ShelfStore
     }
 
     /// <summary>
-    /// The removal stands: its files go to the Recycle Bin. Call before quitting. The list is saved
-    /// last, since a listed item whose file is gone is dropped at the next start, while a picture
-    /// that is on no list would stay on the disk for ever.
+    /// The removal stands: its files go to the Recycle Bin. Call before quitting, and wait for
+    /// <see cref="Idle"/>.
     /// </summary>
     public void EndUndo()
     {
         if (!CanUndo) return;
-        LetGo(removed.Select(r => r.Item), forGood: false);
+        LetGo(removed, forGood: false);
         removed = [];
         Save();
     }
 
-    /// <summary>The list with what was just removed in its old places. One whose file is gone, or is on the shelf again, is left out.</summary>
-    ShelfItem[] WithRemoved()
+    /// <summary>
+    /// The list with these in their old places. One of ours whose file is gone, or one that is on the
+    /// shelf again, is left out. Other files are not looked for: their drive may be slow to answer.
+    /// </summary>
+    ShelfItem[] With(IEnumerable<(int Place, ShelfItem Item)> gone)
     {
         var all = items.ToList();
-        foreach (var (place, item) in removed)
-            if (File.Exists(item.Url) && !all.Any(i => PathText.Same(i.Url, item.Url))) all.Insert(Math.Min(place, all.Count), item);
+        foreach (var (place, item) in gone)
+            if ((!item.OwnsFile || File.Exists(item.Url)) && !all.Any(i => PathText.Same(i.Url, item.Url))) all.Insert(Math.Min(place, all.Count), item);
         return [.. all];
     }
 
@@ -581,13 +607,40 @@ public sealed partial class ShelfStore
     {
         var now = DateTimeOffset.Now;
         var keepDays = settings.GetInt(SettingKeys.KeepDays);
-        var stale = items.Where(i => Grouper.IsExpired(i, now, keepDays) || !File.Exists(i.Url)).ToList();
+        Drop(items.Where(i => Grouper.IsExpired(i, now, keepDays) || i.OwnsFile && !File.Exists(i.Url)).ToList());
+        foreach (var root in items.Where(i => !i.OwnsFile).GroupBy(i => PathText.Root(i.Url), StringComparer.OrdinalIgnoreCase))
+            if (looking.Add(root.Key)) Looking = Task.WhenAll(Looking, DropMissing(root.Key, root.ToArray()));
+        NameUnnamed();
+    }
+
+    void Drop(List<ShelfItem> stale)
+    {
         var unused = stale.Where(i => i.UsedAt is null).Select(i => i.Id).ToList();
         if (unused.Count != 0) Remove(unused);
         var used = stale.Where(i => i.UsedAt is not null).Select(i => i.Id).ToList();
         if (used.Count != 0) Remove(used, forGood: true);
-        NameUnnamed();
     }
+
+    /// <summary>The drives and shares whose files are being looked for now.</summary>
+    readonly HashSet<string> looking = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Not tracked: quitting would wait for a share that does not answer.</summary>
+    internal Task Looking { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Looks for the person's own files off the store's thread, one drive at a time, since a share can take long to answer.</summary>
+    async Task DropMissing(string root, ShelfItem[] files)
+    {
+        var gone = await Task.Run(() => files.Where(i => IsGone(i.Url, root, File.Exists, Directory.Exists)).ToList()).ConfigureAwait(false);
+        await ui.Switch();
+        looking.Remove(root);
+        Drop(gone.Where(g => Item(g.Id)?.Url == g.Url).ToList());
+    }
+
+    /// <summary>
+    /// True for a file that was deleted or moved. With its USB drive or network share away it may be
+    /// back later. The file is looked for once more, in case the drive came back in between.
+    /// </summary>
+    internal static bool IsGone(string path, string root, Func<string, bool> fileExists, Func<string, bool> folderExists) =>
+        !fileExists(path) && folderExists(root) && !fileExists(path);
 
     static void DeleteOwnedFile(ShelfItem item)
     {
@@ -670,7 +723,7 @@ public sealed partial class ShelfStore
     {
         var saved = list switch
         {
-            SavedList.Items => disk.Save(CanUndo ? WithRemoved() : items),
+            SavedList.Items => disk.Save(With([.. removed, .. leaving])),
             SavedList.Rules => disk.Save(rules),
             _ => disk.Save(sites),
         };

@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Snapario.Core;
 using Windows.ApplicationModel.DataTransfer;
@@ -32,14 +33,14 @@ sealed class FileLabel : Grid
     readonly TextBlock stem;
     readonly TextBlock suffix;
 
-    public FileLabel(string name, double size = 13, Microsoft.UI.Xaml.Media.Brush? ink = null)
+    public FileLabel(string name, double size = 13, Windows.UI.Text.FontWeight? weight = null, Microsoft.UI.Xaml.Media.Brush? ink = null)
     {
         HorizontalAlignment = HorizontalAlignment.Left;
         VerticalAlignment = VerticalAlignment.Center;
         ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        stem = Ui.Text("", size, FontWeights.SemiBold, ink);
-        suffix = Ui.Text("", size, FontWeights.SemiBold, ink);
+        stem = Ui.Text("", size, weight ?? FontWeights.SemiBold, ink);
+        suffix = Ui.Text("", size, weight ?? FontWeights.SemiBold, ink);
         stem.TextTrimming = TextTrimming.CharacterEllipsis;
         AutomationProperties.SetAutomationId(stem, "fileName");
         SetColumn(suffix, 1);
@@ -156,6 +157,7 @@ sealed class SetRow : Grid
     readonly Canvas controls = new();
     readonly StackPanel extras = new() { Orientation = Orientation.Horizontal, Spacing = 6, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 8) };
     readonly Button clear;
+    ToolTip? tip;
     // What a press would take, and where it was.
     List<ShelfItem> pressed = [];
     Windows.Foundation.Point pressPoint;
@@ -206,6 +208,7 @@ sealed class SetRow : Grid
         body.PointerMoved += (_, e) => Pointed(e);
         body.PointerExited += (_, _) => Leave();
         Unloaded += (_, _) => Leave();
+        ToolTipService.SetPlacement(surface, PlacementMode.Left);
         surface.PointerPressed += Pressed;
         surface.Tapped += SurfaceTapped;
         surface.DoubleTapped += SurfaceDoubleTapped;
@@ -305,7 +308,9 @@ sealed class SetRow : Grid
         if (surface.Tag as string != dragTip)
         {
             surface.Tag = dragTip;
-            ToolTipService.SetToolTip(surface, dragTip);
+            // Beside the shelf: over the pointer it would cover the heading and the picture's buttons.
+            tip = dragTip is null ? null : new ToolTip { Content = dragTip, Placement = PlacementMode.Left };
+            ToolTipService.SetToolTip(surface, tip);
         }
         // The controls follow the layout, which happens after this.
         if (HoveredItem is not null || controls.Children.Count > 0)
@@ -432,18 +437,18 @@ sealed class SetRow : Grid
         header.Children.Add(fits);
     }
 
+    /// <summary>Quieter than the pictures, which are what the eye should find first.</summary>
     Grid Heading(string? origin)
     {
         var line = new Grid { ColumnSpacing = 5, VerticalAlignment = VerticalAlignment.Center };
         var quiet = Ui.Ink(Ui.Dark ? 0.72 : 0.61);
-        var ink = group.IsUsed ? quiet : Ui.Ink(Ui.Dark ? 0.94 : 0.83);
         line.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         var column = 1;
         if (!group.IsCapture && !ListsByName && (HoveredItem is Guid id && !lines.ContainsKey(id) || group.Items.Length == 1))
-            line.Children.Add(new FileLabel(Title, ink: ink));
+            line.Children.Add(new FileLabel(Title, 12, FontWeights.Medium, quiet));
         else
         {
-            var title = Ui.Text(Title, 13, FontWeights.SemiBold, ink);
+            var title = Ui.Text(Title, 12, FontWeights.Medium, quiet);
             title.TextTrimming = TextTrimming.CharacterEllipsis;
             line.Children.Add(title);
         }
@@ -594,6 +599,8 @@ sealed class SetRow : Grid
     public void ClearHover()
     {
         panel.Previewer.StopPointing();
+        // Windows takes it down only when it sees the pointer leave.
+        if (tip is { IsOpen: true }) tip.IsOpen = false;
         SetHover(RowHover.Outside);
     }
 

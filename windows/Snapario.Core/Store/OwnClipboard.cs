@@ -6,7 +6,8 @@ namespace Snapario.Core;
 /// The file and the picture are first copied the ordinary way, so a clipboard history keeps
 /// them. Shortly after, they are written again marked as not for history, with the picture
 /// held back: an app that pastes it has to ask for it. Some apps also ask with nobody
-/// pasting, so a request counts only while Ctrl is held. A paste from a menu goes unnoticed,
+/// pasting, so a request counts only while Ctrl, or Shift and
+/// Insert, is held. A paste from a menu goes unnoticed,
 /// which is better than the shelf leaving on a paste that never happened.
 /// </summary>
 public sealed class OwnClipboard

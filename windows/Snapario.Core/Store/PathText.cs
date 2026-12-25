@@ -60,6 +60,13 @@ public static class PathText
         return text[..cut];
     }
 
+    /// <summary>The drive or network share a path is on: "C:\" or "\\server\share", and "/" for the other kind.</summary>
+    public static string Root(string path)
+    {
+        if (!IsWindowsStyle(path)) return "/";
+        return path.StartsWith(@"\\", StringComparison.Ordinal) ? @"\\" + string.Join('\\', Parts(path).Take(2)) : path[..2] + "\\";
+    }
+
     /// <summary>The last part of the path, with either separator.</summary>
     public static string Name(string path) => SwiftSupport.LastPathComponent(path);
 

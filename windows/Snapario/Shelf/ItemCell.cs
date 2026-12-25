@@ -382,7 +382,7 @@ sealed class ItemCell : Grid
             {
                 Background = Ui.Black(0.66), VerticalAlignment = VerticalAlignment.Bottom,
                 Padding = new Thickness(5, 2, 5, 3), CornerRadius = new CornerRadius(0, 0, 7, 7),
-                Child = new FileLabel(item.DisplayName, 11, Ui.White()),
+                Child = new FileLabel(item.DisplayName, 11, ink: Ui.White()),
             });
         }
         // Only a changed picture is marked: one that hides nothing needs no sign.

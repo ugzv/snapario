@@ -39,14 +39,14 @@ sealed class ShelfPreview
 
     /// <summary>
     /// Space, taken only while the pointer is over a picture. The shelf must leave keyboard focus
-    /// with the destination app during an ordinary drag.
+    /// with the destination app during an ordinary drag. Snapario's own windows keep their spaces.
     /// </summary>
     public void Point(ShelfItem? item)
     {
         var id = item is { IsReadyPicture: true } ? item?.Id : null;
         if (pointed == id) return;
         StopPointing();
-        if (id is not Guid wanted || !shelf.IsShown || IsOpen) return;
+        if (id is not Guid wanted || !shelf.IsShown || shelf.FrontIsOurs || IsOpen) return;
         pointed = wanted;
         // A parked pointer must not keep taking spaces from another app.
         var cancel = timeout = new CancellationTokenSource();

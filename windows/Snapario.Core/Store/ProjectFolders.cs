@@ -122,7 +122,17 @@ public sealed class ProjectFolders
     /// The project something in <paramref name="folder"/> is from: the one it lies in, or else the
     /// repository it is part of, wherever that is kept.
     /// </summary>
-    public string? ProjectAt(string folder, IReadOnlyList<Project> among)
+    public string? ProjectAt(string folder, IReadOnlyList<Project> among) => ProjectAt(folder, among, Chosen);
+
+    /// <summary>The same for several, read on another thread. Null stands for a place that is in no folder.</summary>
+    public Task<string?[]> ProjectsAt(IReadOnlyList<string?> folders, IReadOnlyList<Project> among)
+    {
+        // The settings are only for the thread this was called on.
+        var chosen = Chosen;
+        return Task.Run(() => folders.Select(f => f is null ? null : ProjectAt(f, among, chosen)).ToArray());
+    }
+
+    string? ProjectAt(string folder, IReadOnlyList<Project> among, IReadOnlyList<string> chosen)
     {
         // The system gives real paths, and a projects folder may be a link to another disk.
         var projects = among.Select(p => p with { Folder = p.Folder is null ? null : RealPath(p.Folder) }).ToList();
@@ -135,7 +145,7 @@ public sealed class ProjectFolders
         // What is in a projects folder and yet no project was left out on purpose, and what is
         // hidden is a tool's own.
         if (!PathText.IsInside(repo, homePath) || PathText.Same(repo, homePath)) return null;
-        if (Roots.Any(root => PathText.IsInside(repo, RealPath(root)))) return null;
+        if (RootsFor(chosen).Any(root => PathText.IsInside(repo, RealPath(root)))) return null;
         var below = PathText.Parts(repo).Skip(PathText.Parts(homePath).Length);
         if (below.Any(part => part.StartsWith('.') || (windows && part.Equals("AppData", StringComparison.OrdinalIgnoreCase)))) return null;
         return PathText.Name(repo);

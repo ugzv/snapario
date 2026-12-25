@@ -169,8 +169,8 @@ static class SettingsPages
             note.Visibility = text is null ? Visibility.Collapsed : Visibility.Visible;
         }
         var reveal = new Button { Content = new FontIcon { Glyph = "\uE8B7", FontSize = 16 } };
-        AutomationProperties.SetName(reveal, "Show in Explorer");
-        ToolTipService.SetToolTip(reveal, "Show in Explorer");
+        AutomationProperties.SetName(reveal, "Show in File Explorer");
+        ToolTipService.SetToolTip(reveal, "Show in File Explorer");
         var stop = new Button { Content = "Stop" };
         var choose = new Button();
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };

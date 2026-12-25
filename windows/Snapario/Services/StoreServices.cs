@@ -106,7 +106,10 @@ sealed class Board : IBoard
 
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
 
-    public bool PasteKeyHeld => (GetAsyncKeyState(0x11) & 0x8000) != 0;
+    static bool Held(int key) => (GetAsyncKeyState(key) & 0x8000) != 0;
+
+    // Ctrl, or Shift and Insert.
+    public bool PasteKeyHeld => Held(0x11) || Held(0x10) && Held(0x2D);
 
     static DataPackage Package()
     {
@@ -149,7 +152,7 @@ sealed class Board : IBoard
     static IRandomAccessStream Stream(byte[] bytes) => new MemoryStream(bytes, writable: false).AsRandomAccessStream();
 }
 
-/// <summary>Sends a file to the Recycle Bin without asking, as the Mac moves it to the Trash.</summary>
+/// <summary>Sends files to the Recycle Bin without asking, as the Mac moves them to the Trash.</summary>
 sealed class RecycleBin : ITrash
 {
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
@@ -170,7 +173,18 @@ sealed class RecycleBin : ITrash
     const uint FO_DELETE = 3;
     const ushort FOF_SILENT = 0x4, FOF_NOCONFIRMATION = 0x10, FOF_ALLOWUNDO = 0x40, FOF_NOERRORUI = 0x400;
 
-    public bool MoveToTrash(string path) => Recycle(path, 0);
+    public void MoveToTrash(string path) => MoveToTrash([path]);
+
+    public void MoveToTrash(IReadOnlyList<string> paths)
+    {
+        var found = paths.Where(File.Exists).Select(p => (Path: p, Written: File.GetLastWriteTimeUtc(p))).ToList();
+        if (found.Count == 0) return;
+        Delete(string.Join('\0', found.Select(f => f.Path)), 0);
+        // One that is open somewhere can stop the rest, so those left go one by one. A file written
+        // since is a new capture that took a freed name.
+        foreach (var (path, written) in found)
+            if (File.GetLastWriteTimeUtc(path) == written) Recycle(path, 0);
+    }
 
     // Keep copies on network and removable drives. Ask if Windows would bypass the bin.
     public static bool RecycleCopy(string path)
@@ -188,13 +202,19 @@ sealed class RecycleBin : ITrash
     static bool Recycle(string path, ushort flags)
     {
         if (!File.Exists(path) && !Directory.Exists(path)) return false;
+        return Delete(path, flags) && !File.Exists(path);
+    }
+
+    /// <summary>Several paths have a null between them.</summary>
+    static bool Delete(string paths, ushort flags)
+    {
         var op = new SHFILEOPSTRUCT
         {
             wFunc = FO_DELETE,
-            pFrom = path + "\0\0",
+            pFrom = paths + "\0\0",
             fFlags = (ushort)(FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI | flags),
         };
-        return SHFileOperation(ref op) == 0 && !op.fAnyOperationsAborted && !File.Exists(path);
+        return SHFileOperation(ref op) == 0 && !op.fAnyOperationsAborted;
     }
 }
 

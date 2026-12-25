@@ -249,6 +249,7 @@ public class StoreTests
         else if (end == "another message") store.Show("Text copied.");
         else if (end == "quitting") store.EndUndo();
         else for (var i = 0; i < 200 && store.CanUndo; i++) await Task.Delay(20);
+        await store.Idle();
         Assert.Equal(new[] { gone.Url }, f.Trash.Trashed);
         store.TakeBack();
         Assert.DoesNotContain(store.Items, i => i.Id == gone.Id);
@@ -264,6 +265,54 @@ public class StoreTests
         store.Clear([item.Id]);
         Assert.Equal(item.Id, Assert.Single(f.Open().Items).Id);
         Assert.True(File.Exists(item.Url));
+    });
+
+    /// Prevents: pictures on the disk that no list names, when the app ends while they go to the Recycle Bin.
+    [Fact]
+    public Task ACrashOnTheWayToTheRecycleBinLeavesNothingBehind() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var items = new[] { "a", "b" }.Select(n => f.Add(store, n)).ToList();
+        await store.Idle();
+        using var hold = new ManualResetEventSlim();
+        f.Trash.Before = hold.Wait;
+        store.Clear(items.Select(i => i.Id));
+        store.EndUndo();
+        Assert.Empty(store.Items);
+        // Another change is saved meanwhile.
+        var late = f.Add(store, "late");
+        Assert.Equal([.. items.Select(i => i.Id), late.Id], f.Disk.Items()!.Select(i => i.Id));
+        hold.Set();
+        await store.Idle();
+        Assert.Equal(items.Select(i => i.Url), f.Trash.Trashed);
+        Assert.Equal([late.Id], f.Disk.Items()!.Select(i => i.Id));
+    });
+
+    /// Prevents: files on a USB drive or a share leaving the shelf because it was unplugged for a moment.
+    [Theory]
+    [InlineData(@"E:\Photos\a.png", @"E:\")]
+    [InlineData(@"\\nas\team\Photos\a.png", @"\\nas\team")]
+    public void OnlyAFileWhoseDriveIsThereIsGone(string path, string root)
+    {
+        Assert.Equal(root, PathText.Root(path));
+        Assert.True(ShelfStore.IsGone(path, root, _ => false, r => r == root));
+        Assert.False(ShelfStore.IsGone(path, root, _ => false, _ => false));
+        Assert.False(ShelfStore.IsGone(path, root, _ => true, _ => true));
+        // The drive comes back between the two looks.
+        var back = false;
+        Assert.False(ShelfStore.IsGone(path, root, _ => back, _ => back = true));
+    }
+
+    [Fact]
+    public Task AFileOfThePersonsThatWasDeletedLeavesTheShelf() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var download = f.Add(store, "download", ShelfItem.Sources.Downloads, owned: false);
+        var kept = f.Add(store, "kept", ShelfItem.Sources.Downloads, owned: false);
+        File.Delete(download.Url);
+        store.Purge();
+        await store.Looking;
+        Assert.Equal(kept.Id, Assert.Single(store.Items).Id);
     });
 
     [Fact]
@@ -415,6 +464,7 @@ public class StoreTests
         f.Front.App = new FrontApp("Notepad", "notepad.exe");
         var screenshot = f.Picture("from-folder", 120, 80);
         store.AddFile(screenshot, ShelfItem.Sources.ScreenshotFolder);
+        await store.Idle();
         var item = store.Items.Single();
         Assert.Equal((120, 80), (item.PixelWidth, item.PixelHeight));
         Assert.Equal(ShelfItem.Kinds.Image, item.Kind);
@@ -425,10 +475,11 @@ public class StoreTests
         var text = Path.Combine(f.Root, "notes.txt");
         File.WriteAllText(text, "hi");
         store.AddFile(text, ShelfItem.Sources.ScreenshotFolder);
+        await store.Idle();
         Assert.Single(store.Items);
         store.AddFile(text, ShelfItem.Sources.Dropped);
-        Assert.Equal(ShelfItem.Kinds.File, store.Items.Last().Kind);
         await store.Idle();
+        Assert.Equal(ShelfItem.Kinds.File, store.Items.Last().Kind);
     });
 
     [Theory]

@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Snapario.Core;
 using Windows.ApplicationModel.DataTransfer;
+using Windows.Storage;
 using Windows.UI.ViewManagement;
 using FontWeights = Microsoft.UI.Text.FontWeights;
 
@@ -88,7 +89,11 @@ sealed class ShelfView
         scroller.Unloaded += (_, _) => panel.Scrolling = false;
 
         root.PointerEntered += (_, _) => panel.RaisePointedAt();
-        root.PointerExited += (_, _) => panel.RaisePointedAt();
+        root.PointerExited += (_, _) =>
+        {
+            panel.RaisePointedAt();
+            if (!panel.ContainsCursor()) GiveListItsHeight();
+        };
         root.AllowDrop = true;
         root.DragOver += (_, e) =>
         {
@@ -102,12 +107,18 @@ sealed class ShelfView
         {
             if (store.Dragging.Count != 0 || !e.DataView.Contains(StandardDataFormats.StorageItems)) return;
             var deferral = e.GetDeferral();
+            var failed = false;
             try
             {
-                foreach (var dropped in await e.DataView.GetStorageItemsAsync())
-                    if (dropped.Path is { Length: > 0 } path) store.AddFile(path, ShelfItem.Sources.Dropped);
+                foreach (var dropped in await e.DataView.GetStorageItemsAsync()) failed |= !await TakeIn(dropped);
+            }
+            catch (Exception error)
+            {
+                Trail.Note($"[shelf] The drop could not be read: {error.Message}");
+                failed = true;
             }
             finally { deferral.Complete(); }
+            if (failed) store.Show("Couldn’t add that file.");
         };
         root.ActualThemeChanged += (_, _) => Rebuild();
         colors.ColorValuesChanged += (_, _) => queue.TryEnqueue(() => { if (IsDark() != Ui.Dark) Rebuild(); });
@@ -118,6 +129,29 @@ sealed class ShelfView
         clock.Tick += (_, _) => Refresh();
         Build();
         Refresh();
+    }
+
+    /// <summary>Adds what was dropped. A mail attachment or a file inside a zip has no path of its own, so it is copied to the shelf's folder.</summary>
+    async Task<bool> TakeIn(IStorageItem dropped)
+    {
+        if (dropped.Path is { Length: > 0 } path)
+        {
+            store.AddFile(path, ShelfItem.Sources.Dropped);
+            return true;
+        }
+        if (dropped is not StorageFile file) return false;
+        try
+        {
+            var folder = await StorageFolder.GetFolderFromPathAsync(store.Disk.Captures);
+            var copy = await file.CopyAsync(folder, PathText.SafeFileName(file.Name), NameCollisionOption.GenerateUniqueName);
+            store.AddFile(copy.Path, ShelfItem.Sources.Dropped, owns: true);
+            return true;
+        }
+        catch (Exception error)
+        {
+            Trail.Note($"[shelf] A dropped file could not be copied: {error.Message}");
+            return false;
+        }
     }
 
     bool IsDark()
@@ -193,6 +227,38 @@ sealed class ShelfView
         foreach (var row in rows.Values) row.ClearHover();
     }
 
+    // MARK: The list's height
+
+    /// <summary>The tallest the list may be for now, less than usual once it gave room to what came up under it.</summary>
+    double listLimit = double.PositiveInfinity;
+    /// <summary>A list shorter than this has nothing to spare.</summary>
+    const double LeastList = 96;
+
+    /// <summary>Makes the list so much shorter, in points. False when it has nothing to spare.</summary>
+    public bool TakeFromList(double points)
+    {
+        var left = Math.Floor(scroller.ActualHeight - points);
+        if (scroller.Parent is null || left < LeastList) return false;
+        listLimit = left;
+        FitList();
+        return true;
+    }
+
+    /// <summary>Call once the pointer has left the shelf.</summary>
+    public void GiveListItsHeight()
+    {
+        if (double.IsPositiveInfinity(listLimit)) return;
+        listLimit = double.PositiveInfinity;
+        FitList();
+    }
+
+    void FitList()
+    {
+        var most = Math.Min(layout.ListHeight, listLimit);
+        scroller.Height = rowList.Children.Count > LazyAfter ? most : double.NaN;
+        scroller.MaxHeight = most;
+    }
+
     // MARK: Drawing
 
     public void Refresh()
@@ -230,9 +296,8 @@ sealed class ShelfView
         else
         {
             Slot(bodySlot, "list", () => scroller);
-            var long_ = shown.Count > LazyAfter;
-            scroller.Height = long_ ? layout.ListHeight : double.NaN;
-            scroller.MaxHeight = layout.ListHeight;
+            if (!panel.ContainsCursor()) listLimit = double.PositiveInfinity;
+            FitList();
         }
         if (store.Selected.Count == 0) Slot(selectionSlot, "", () => new Grid());
         else Selection(store.Selection);

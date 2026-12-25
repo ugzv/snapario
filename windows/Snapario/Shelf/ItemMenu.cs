@@ -26,11 +26,11 @@ static class ItemMenu
 
     public static string Title(PrivacyLevel level) => level == PrivacyLevel.People ? "Other People’s Names" : "Private Details";
 
-    static MenuFlyoutItem Action(string title, string glyph, Action run, string? tip = null, string? shortcut = null)
+    /// <param name="detail">A second line under the title.</param>
+    static MenuFlyoutItem Action(string title, string glyph, Action run, string? detail = null, string? shortcut = null)
     {
-        var entry = new MenuFlyoutItem { Text = title };
+        var entry = new MenuFlyoutItem { Text = detail is null ? title : $"{title}\n{detail}" };
         if (glyph.Length != 0) entry.Icon = new FontIcon { Glyph = glyph, FontFamily = Ui.Icons };
-        if (tip is not null) ToolTipService.SetToolTip(entry, tip);
         if (shortcut is not null) entry.KeyboardAcceleratorTextOverride = shortcut;
         entry.Click += (_, _) => run();
         return entry;
@@ -106,10 +106,10 @@ static class ItemMenu
             if (item.IsReadyPicture)
                 menu.Items.Add(Action("Look Closer", ShelfGlyphs.Eye, () => store.OnPreview?.Invoke(item), shortcut: "Space"));
             menu.Items.Add(Action(item.Kind == ShelfItem.Kinds.Image ? "Open Original" : "Open", ShelfGlyphs.Open, () => Launch(item.Url),
-                tip: item.KeepsWordsIn ? "Shows what you’ve hidden" : null));
+                detail: item.KeepsWordsIn ? "Shows what you’ve hidden" : null));
         }
-        menu.Items.Add(Action("Show in Explorer", ShelfGlyphs.Folder, () => ShowInExplorer(items.Select(i => i.Url)),
-            tip: items.Any(i => i.KeepsWordsIn) ? "Shows what you’ve hidden" : null));
+        menu.Items.Add(Action("Show in File Explorer", ShelfGlyphs.Folder, () => ShowInExplorer(items.Select(i => i.Url)),
+            detail: items.Any(i => i.KeepsWordsIn) ? "Shows what you’ve hidden" : null));
         menu.Items.Add(Action("Copy Notes and Source", ShelfGlyphs.File, () => store.CopyDetails(items.Select(i => store.Item(i.Id) ?? i).ToList())));
         if (one is { IsReadyPicture: true } ready)
             menu.Items.Add(Action("Copy for Coding Agent", ShelfGlyphs.Terminal, () => store.CopyForAgent(ready.Id)));
