@@ -94,7 +94,7 @@ static class Bitmaps
 }
 
 /// <summary>One preview, as made.</summary>
-sealed class Made(PixelImage pixels, bool isIcon, int side, DateTime? modified)
+sealed class Made(PixelImage pixels, bool isIcon, PreviewRequest request, DateTime? modified)
 {
     public PixelImage Pixels { get; } = pixels;
     /// <summary>
@@ -103,12 +103,17 @@ sealed class Made(PixelImage pixels, bool isIcon, int side, DateTime? modified)
     /// </summary>
     public bool IsIcon { get; } = isIcon;
     /// <summary>
-    /// The pixels asked for on the longer side. A bigger cell or a sharper screen needs a new
-    /// preview; a smaller one reuses this.
+    /// What was asked for. A bigger cell or a sharper screen needs a new preview; a smaller one
+    /// reuses this.
     /// </summary>
-    public int Side { get; } = side;
+    public PreviewRequest Request { get; } = request;
     /// <summary>When the file was last changed, as the preview was made.</summary>
     public DateTime? Modified { get; } = modified;
+
+    /// <summary>The memory its pixels take, in bytes.</summary>
+    public long Cost => 4L * Pixels.Width * Pixels.Height;
+    /// <summary>When it was last asked for, so the cache lets go of what was not looked at the longest.</summary>
+    public long LastUsed { get; set; }
 
     ImageSource? image;
     /// <summary>The picture XAML draws. Ask on the UI thread.</summary>
@@ -133,6 +138,9 @@ sealed record PreviewRequest(string Url, ShelfItem.Kinds Kind, HiddenArea[] Hidi
             return $"{Url}#{hash.ToHashCode()}";
         }
     }
+
+    /// <summary>The same file with the same parts covered. The hash in the key alone could be another's.</summary>
+    public bool Shows(PreviewRequest other) => Url == other.Url && Hiding.SequenceEqual(other.Hiding);
 }
 
 /// <summary>Makes and keeps file previews. Use it from the UI thread.</summary>
@@ -140,9 +148,10 @@ sealed class ThumbnailCache
 {
     public static ThumbnailCache Shared { get; } = new();
 
-    const int Capacity = 400;
+    const int Capacity = 128;
+    const long MemoryLimit = 32 * 1024 * 1024;
     readonly Dictionary<string, Made> cache = [];
-    readonly Queue<string> order = new();
+    long uses;
     /// <summary>Previews being made now, so two askers share one piece of work.</summary>
     readonly Dictionary<string, Task<Made>> making = [];
     /// <summary>Four at a time: a shelf of fifty pictures should not wake fifty decoders.</summary>
@@ -171,7 +180,14 @@ sealed class ThumbnailCache
     /// A preview that is already made, for use where waiting is not possible. It may be a little
     /// out of date; <see cref="Preview"/> checks.
     /// </summary>
-    public Made? Cached(string url, HiddenArea[] hiding) => cache.GetValueOrDefault(new PreviewRequest(url, ShelfItem.Kinds.Image, hiding, 0).Key);
+    public Made? Cached(string url, HiddenArea[] hiding) => Hit(new PreviewRequest(url, ShelfItem.Kinds.Image, hiding, 0));
+
+    Made? Hit(PreviewRequest request)
+    {
+        if (!cache.TryGetValue(request.Key, out var hit) || !hit.Request.Shows(request)) return null;
+        hit.LastUsed = ++uses;
+        return hit;
+    }
 
     /// <summary>True when a preview should be asked for again soon: the file may still be arriving.</summary>
     public bool IsUnsettled(Made made, PreviewRequest request)
@@ -196,24 +212,24 @@ sealed class ThumbnailCache
         var key = request.Key;
         // A dropped file can live on a network drive. Even checking its date can block.
         var modified = await Task.Run(() => ModifiedAt(request.Url));
-        if (cache.TryGetValue(key, out var hit) && hit.Side >= request.Pixels && hit.Modified == modified
+        if (Hit(request) is { } hit && hit.Request.Pixels >= request.Pixels && hit.Modified == modified
             && !(hit.IsIcon && request.Kind != ShelfItem.Kinds.File))
             return hit;
-        if (making.TryGetValue(key, out var running) && await running is { } current && current.Side >= request.Pixels) return current;
+        if (making.TryGetValue(key, out var running) && await running is { } current
+            && current.Request.Pixels >= request.Pixels && current.Request.Shows(request)) return current;
         var task = Task.Run(() => Make(request, modified));
         making[key] = task;
         Made made;
         try { made = await task; }
         finally { if (making.GetValueOrDefault(key) == task) making.Remove(key); }
-        Keep(key, made);
-        return made;
-    }
-
-    void Keep(string key, Made made)
-    {
-        if (!cache.ContainsKey(key)) order.Enqueue(key);
+        // A small selection preview can finish after the full cell.
+        if (Hit(request) is { IsIcon: false } larger && larger.Modified == modified && larger.Request.Pixels >= request.Pixels) return larger;
+        made.LastUsed = ++uses;
         cache[key] = made;
-        while (cache.Count > Capacity && order.TryDequeue(out var oldest)) cache.Remove(oldest);
+        // Cells keep what they show, so letting go of it here takes nothing off the screen.
+        while (cache.Count > 1 && (cache.Count > Capacity || cache.Values.Sum(m => m.Cost) > MemoryLimit))
+            cache.Remove(cache.MinBy(entry => entry.Value.LastUsed).Key);
+        return made;
     }
 
     static async Task<Made> Make(PreviewRequest request, DateTime? modified)
@@ -235,7 +251,7 @@ sealed class ThumbnailCache
                 (image, icon) = (DocumentIcon(request.Url), true);
             // Nothing is drawn for a picture that cannot be covered: a clear stand-in keeps its place.
             if (image is null) (image, icon) = (new PixelImage(1, 1, new byte[4]), true);
-            return new Made(image, icon, request.Pixels, modified);
+            return new Made(image, icon, request, modified);
         }
         finally
         {

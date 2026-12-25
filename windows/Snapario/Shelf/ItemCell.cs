@@ -88,6 +88,8 @@ sealed class ItemCell : Grid
     readonly Border ring = new() { IsHitTestVisible = false, BorderBrush = Brand.OrangeBrush(), BorderThickness = new Thickness(2), Opacity = 0 };
 
     public ShelfItem Item => item;
+    /// <summary>The preview it shows now.</summary>
+    public Made? Shown => made;
     /// <summary>The picture's shape and true size, which the row's layout reads.</summary>
     public CellShape Shape { get; private set; } = new(1);
 

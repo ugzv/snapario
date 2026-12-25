@@ -46,7 +46,7 @@ static class DragPreview
             // One in another row of the shelf is held by its middle.
             var start = row.CellFrameInSurface(item.Id) ?? new Rect(pointer.X - size / 2, pointer.Y - size / 2, size, size);
             var face = made[place] is { IsCompletedSuccessfully: true } done ? done.Result : null;
-            return new DragLift(start, Thumbnail(item, start.Size, scale), face, place, items.Count, pointer, scale);
+            return new DragLift(start, Thumbnail(item, row.Shown(item.Id), start.Size, scale), face, place, items.Count, pointer, scale);
         }).ToList();
     }
 
@@ -98,12 +98,12 @@ static class DragPreview
     }
 
     /// <summary>The thumbnail drawn the way the shelf shows it: the same part of the picture.</summary>
-    static PixelImage Thumbnail(ShelfItem item, Size size, double scale) =>
+    static PixelImage Thumbnail(ShelfItem item, Made? shown, Size size, double scale) =>
         PixelImage.Draw(Math.Max(1, (int)Math.Ceiling(size.Width * scale)), Math.Max(1, (int)Math.Ceiling(size.Height * scale)), canvas =>
         {
             canvas.Scale((float)scale);
             canvas.Clear(new SKColor(140, 140, 140, 70));
-            if (ThumbnailCache.Shared.Cached(item.Url, item.Covered) is not Made made) return;
+            if ((shown ?? ThumbnailCache.Shared.Cached(item.Url, item.Covered)) is not Made made) return;
             var frame = made.IsIcon ? Cells.IconFrame(size) : Cells.Frame(new CellShape(made.Aspect, item.TrueSize(scale)), size);
             using var picture = made.Pixels.ToSkImage();
             canvas.DrawImage(picture, new SKRect((float)frame.X, (float)frame.Y, (float)frame.MaxX, (float)frame.MaxY),

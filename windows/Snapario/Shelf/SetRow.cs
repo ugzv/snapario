@@ -549,6 +549,9 @@ sealed class SetRow : Grid
         var entered = !HoveringRow && next.Kind != HoverKind.Outside;
         var before = HoveredItem;
         hover = next;
+    /// <summary>The preview an item's cell or line shows now.</summary>
+    public Made? Shown(Guid id) => (lines.TryGetValue(id, out var line) ? line.Cell : cells.GetValueOrDefault(id))?.Shown;
+
         // A new background shows on a picture only while it is pointed at.
         if (HoveredItem != before) store.EndRestyling();
         // A pointer on the row may be about to drag it: get its pictures ready to hand out.
