@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -24,6 +25,7 @@ sealed class ShelfPanel
     ShelfView? view;
     Animator.Job? motion, pendingFit;
     SetRow? hoveredRow;
+    readonly DispatcherQueueTimer hoverWatch;
 
     /// <summary>How far from the pointer the window's corner lands.</summary>
     const double PointerGap = 6;
@@ -40,6 +42,9 @@ sealed class ShelfPanel
         this.store = store;
         this.actions = actions;
         Previewer = new ShelfPreview(this);
+        hoverWatch = App.Current!.Queue.CreateTimer();
+        hoverWatch.Interval = TimeSpan.FromMilliseconds(200);
+        hoverWatch.Tick += (_, _) => CheckHover();
         // The strip under a framed picture names the app a capture came from, with its icon.
         CaptureStrip.SourceIcon.Apps ??= ProgramIcons.Shared;
         store.Changed += () => view?.Invalidate();
@@ -85,6 +90,32 @@ sealed class ShelfPanel
             var old = hoveredRow;
             hoveredRow = value;
             if (!ReferenceEquals(old, value)) old?.ClearHover();
+            if (value is null) hoverWatch.Stop();
+            else if (!hoverWatch.IsRunning) hoverWatch.Start();
+        }
+    }
+
+    /// <summary>
+    /// The picker, or a window that opens over the shelf, takes the pointer without the shelf being
+    /// told. So while a row is hovered, look whether the pointer is still on the shelf.
+    /// </summary>
+    void CheckHover()
+    {
+        if (FrontIsOurs) Previewer.StopPointing();
+        if (MenuIsOpen || store.Dragging.Count != 0 || window is null) return;
+        GetCursorPos(out var at);
+        // A tip or a menu is a window of its own, which the shelf owns.
+        if (!ContainsCursor() || GetAncestor(WindowFromPoint(at), 3 /* GA_ROOTOWNER */) != window.Handle()) HoveredRow = null;
+    }
+
+    /// <summary>True while a window of Snapario's other than the shelf is in front.</summary>
+    internal bool FrontIsOurs
+    {
+        get
+        {
+            var front = GetForegroundWindow();
+            GetWindowThreadProcessId(front, out var owner);
+            return owner == Environment.ProcessId && front != window?.Handle();
         }
     }
 
@@ -265,9 +296,10 @@ sealed class ShelfPanel
     /// <summary>Measure the shelf at the new display scale before placing it.</summary>
     void Adopt(Screen screen)
     {
+        view!.GiveListItsHeight();
         // A sharper display needs new previews, even when both screens have the same layout.
-        if (SetLayout(screen)) view!.Rebuild();
-        else view!.Refresh();
+        if (SetLayout(screen)) view.Rebuild();
+        else view.Refresh();
         view.Root.Measure(new Windows.Foundation.Size(layout.Width, double.PositiveInfinity));
         contentSize = view.Root.DesiredSize;
     }
@@ -303,8 +335,21 @@ sealed class ShelfPanel
         contentSize = size;
         if (window is null) return;
         pendingFit?.Cancel();
+        // The list gives way to what came up under it, and asks for this again. Moving the window
+        // up instead would slide another picture under the pointer.
+        if (ContainsCursor() && Overflow() is > 0 and var over && view!.TakeFromList(over)) return;
         if (!IsShown || size.Width * Ui.Scale > Frame.Width || size.Height * Ui.Scale > Frame.Height) ApplyContentSize();
         else pendingFit = Animator.After(Settle, ApplyContentSize);
+    }
+
+    /// <summary>How much of what the content just grew by does not fit under the shelf, in points.</summary>
+    double Overflow()
+    {
+        var screen = Screen ?? PointerScreen;
+        var frame = Frame;
+        var height = PixelSize(screen).Height;
+        var bottom = screen.WorkArea.MaxY - (anchoredBottom ? EdgeGap * screen.Scale : 0);
+        return Math.Min(height - frame.Height, frame.Y + height - bottom) / screen.Scale;
     }
 
     /// <summary>Resizes to the content while keeping the top edge in place, or the bottom one for a shelf that sits on it.</summary>
@@ -531,7 +576,8 @@ sealed class ShelfPanel
         {
             MenuIsOpen = false;
             SetWindowLongPtr(hwnd, GWL_EXSTYLE, GetWindowLongPtr(hwnd, GWL_EXSTYLE) | WS_EX_NOACTIVATE);
-            if (before != IntPtr.Zero && before != hwnd && IsWindow(before)) SetForegroundWindow(before);
+            // Not when the menu opened a window, or the person went elsewhere.
+            if (GetForegroundWindow() == hwnd && before != hwnd && IsWindow(before)) SetForegroundWindow(before);
             // The wait starts over, as after any other use of the shelf.
             RaisePointedAt();
         };

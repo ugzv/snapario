@@ -77,10 +77,13 @@ sealed class PictureBoardView
         window.Closed += (_, _) => work?.Cancel();
 
         var screen = Screen.UnderPointer() ?? Screen.All()[0];
-        var size = new SizeInt32((int)(940 * screen.Scale), (int)(680 * screen.Scale));
+        var size = new SizeInt32((int)Math.Min(940 * screen.Scale, screen.WorkArea.Width), (int)Math.Min(680 * screen.Scale, screen.WorkArea.Height));
         window.AppWindow.MoveAndResize(new RectInt32(
             (int)(screen.WorkArea.MidX - size.Width / 2), (int)(screen.WorkArea.MidY - size.Height / 2), size.Width, size.Height));
         window.Activate();
+        Chrome.MakeRoom(window);
+        // The app lives in the tray, so Windows may not bring a new window to the front by itself.
+        Native.SetForegroundWindow(window.Handle());
         Changed();
     }
 
@@ -277,7 +280,16 @@ sealed class PictureBoardView
         Grid.SetColumn(end, 1);
         bar.Children.Add(left);
         bar.Children.Add(end);
-        bar.IsHitTestVisible = !saving;
+        // Nothing can be changed, or saved twice, while it is being saved.
+        modes.IsEnabled = !saving;
+        if (saving)
+        {
+            foreach (var control in left.Children.Concat(end.Children).OfType<Control>())
+            {
+                control.IsEnabled = false;
+                if (control is Button button) Chrome.Refresh(button);
+            }
+        }
         if (failed)
         {
             failed = false;
@@ -299,7 +311,9 @@ sealed class PictureBoardView
 
     void Save(PixelImage image, PictureBoard.Request snapshot)
     {
+        if (saving) return;
         saving = true;
+        ShowBar();
         _ = Keep(image, snapshot);
     }
 
