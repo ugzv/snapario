@@ -64,10 +64,11 @@ public sealed partial class ShelfStore
     }
 
     /// <summary>
-    /// Call after items were dropped into another app. Marks them used, and when they carry
-    /// notes, puts the notes on the clipboard so one paste adds them next to the pictures.
+    /// Call after items were dropped into another app, <paramref name="app"/> by its program's file
+    /// name. Marks them used, and when they carry notes, puts the notes on the clipboard so one
+    /// paste adds them next to the pictures.
     /// </summary>
-    public void DidDragOut(IReadOnlyList<ShelfItem> picked)
+    public void DidDragOut(IReadOnlyList<ShelfItem> picked, string? app = null)
     {
         var current = picked.Select(i => Item(i.Id)).Where(i => i is not null).Select(i => i!.Value).ToList();
         if (current.Any(i => (i.Markers ?? []).Any(m => m.Note.Length != 0)))
@@ -75,7 +76,7 @@ public sealed partial class ShelfStore
             Show(platform.Board.SetText(Details(current))
                 ? "Press Ctrl+V to add your notes as text." : "The clipboard is busy. Notes weren’t copied.");
         }
-        MarkUsed(picked.Select(i => i.Id).ToList());
+        MarkUsed(picked.Select(i => i.Id).ToList(), app: app);
     }
 
     public void CopyDetails(IReadOnlyList<ShelfItem> picked)
@@ -334,7 +335,8 @@ public sealed partial class ShelfStore
     public bool PutOnClipboard(ShelfItem item, string file, bool forAgent = false, byte[]? png = null)
     {
         var id = item.Id;
-        if (Clipboard.Put(file, id, forAgent, () => MarkUsed([id]), png)) return true;
+        // The shelf never comes to the front, so the app in front is the one that pasted.
+        if (Clipboard.Put(file, id, forAgent, () => MarkUsed([id], app: platform.Front.Current()?.Id), png)) return true;
         Show("Couldn’t copy the picture. Try again from the shelf.");
         return false;
     }

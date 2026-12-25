@@ -52,8 +52,10 @@ public class StoreSharingTests
         Assert.Equal(revision, store.Clipboard.Revision);
 
         f.Board.PasteKeyHeld = true;
+        f.Front.App = new FrontApp("Slack", "slack.exe");
         Assert.Equal(png, f.Board.Ask());
         await Eventually(() => store.Item(item.Id)!.Value.UsedAt is not null);
+        Assert.Equal("slack.exe", store.Item(item.Id)!.Value.UsedIn);
         // Once is enough.
         store.Record(item.Id, (ref ShelfItem i) => i.UsedAt = null);
         f.Board.Ask();
@@ -316,6 +318,7 @@ public class StoreSharingTests
     {
         f.Settings.SetOn(SettingKeys.ContextStrip, false);
         var store = f.Open();
+        store.Styles.SetDefault(new CaptureFrame(), StyleLibrary.Slots.Plain);
         var id = (await store.AddCaptureAsync(StoreFixture.Shot(), null, hold: false))!.Value;
         await store.Idle();
         Assert.Equal(store.Item(id)!.Value.Url, f.Board.PictureFile);

@@ -112,6 +112,8 @@ public partial record struct ShelfItem
     public int? PixelHeight { get; set; }
     /// <summary>Set when the item was dragged out or copied.</summary>
     public DateTimeOffset? UsedAt { get; set; }
+    /// <summary>The app it went to, by its program's file name, when a drop or a paste told.</summary>
+    public string? UsedIn { get; set; }
     /// <summary>True when the file lives in Snapario's own folder and may be deleted with the item.</summary>
     [JsonRequired]
     public bool OwnsFile { get; set; }
