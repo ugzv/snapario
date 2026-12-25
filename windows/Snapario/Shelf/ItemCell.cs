@@ -115,6 +115,7 @@ sealed class ItemCell : Grid
         Children.Add(new Border { BorderBrush = Ui.Ink(0.10), BorderThickness = new Thickness(0.5), CornerRadius = CornerRadius });
         Children.Add(ring);
         SizeChanged += (_, _) => { PlaceImage(); PlaceDots(); CenterLift(); };
+        Moves.Glide(this);
         made = Cached();
         Shape = ShapeNow();
         Apply(force: true);
@@ -481,11 +482,10 @@ sealed class ItemCell : Grid
     {
         var visual = ElementCompositionPreview.GetElementVisual(this);
         CenterLift();
-        var scale = lifted ? (float)Cells.Lift : 1f;
         if (Capture.Calm.On)
         {
             visual.StopAnimation("Scale");
-            visual.Scale = new Vector3(scale, scale, 1);
+            visual.Scale = Vector3.One;
             return;
         }
         Spring(visual, lifted ? (float)Cells.Lift : 1f, 180, 0.15f);

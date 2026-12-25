@@ -237,7 +237,8 @@ sealed class ShelfView
         if (store.Selected.Count == 0) Slot(selectionSlot, "", () => new Grid());
         else Selection(store.Selection);
         Slot(toastSlot, store.Toast is null ? "" : $"toast {store.CanUndo} {store.Toast}", () => Toast(store.Toast!));
-        Slot(footerSlot, clearable ? "clear" : $"gap {shown.Count == 0}", () => clearable ? ClearBar() : new Grid { Height = shown.Count == 0 ? 0 : ShelfLayout.Inset });
+        var bare = shown.Count == 0 && store.Toast is null;
+        Slot(footerSlot, clearable ? "clear" : $"gap {bare}", () => clearable ? ClearBar() : new Grid { Height = bare ? 0 : ShelfLayout.Inset });
         foreach (var row in rows.Values) row.RefreshCells();
     }
 
@@ -258,10 +259,20 @@ sealed class ShelfView
         {
             present.Add(set.Id);
             if (rows.TryGetValue(set.Id, out var row)) row.Update(set, now);
-            else rows[set.Id] = row = new SetRow(set, store, panel, layout, now);
+            else
+            {
+                rows[set.Id] = row = new SetRow(set, store, panel, layout, now);
+                Moves.Glide(row);
+                // The first ones are there as the shelf opens. Those that come later fade in.
+                if (rowList.Children.Count != 0) Moves.FadeIn(row);
+            }
             ordered.Add(row);
         }
-        foreach (var gone in rows.Keys.Where(id => !present.Contains(id)).ToList()) rows.Remove(gone);
+        foreach (var gone in rows.Keys.Where(id => !present.Contains(id)).ToList())
+        {
+            Moves.FadeOut(rows[gone]);
+            rows.Remove(gone);
+        }
         SetRow.Sync(rowList, ordered);
     }
 
@@ -280,8 +291,8 @@ sealed class ShelfView
         icon.OpacityTransition = Ui.HoverFade;
         var face = new Grid
         {
-            Width = 26, Height = 26, CornerRadius = new CornerRadius(13), Child = icon,
-            BorderBrush = Glass.Rim(), BorderThickness = new Thickness(1),
+            Width = 26, Height = 26,
+            Children = { rest, lit, icon, new Border { CornerRadius = new CornerRadius(13), BorderBrush = Glass.Rim(), BorderThickness = new Thickness(1) } },
         };
         void Paint(bool hovering)
         {
@@ -345,8 +356,8 @@ sealed class ShelfView
     StackPanel Empty()
     {
         var hint = Shortcut(ShortcutAction.Capture) is Shortcut s
-            ? $"Press {s.Label} to take a screenshot"
-            : "Click the camera to take a screenshot";
+            ? $"Press {s.Label} for a screenshot"
+            : "Click the camera for a screenshot";
         var view = new StackPanel { Spacing = 4, Padding = new Thickness(12, 4, 12, 20) };
         view.Children.Add(Brand.AppIcon(44));
         view.Children.Add(new TextBlock
@@ -422,6 +433,7 @@ sealed class ShelfView
     Grid Toast(string text)
     {
         var bar = new Grid { Padding = new Thickness(ShelfLayout.Inset * 2, 8, store.CanUndo ? ShelfLayout.Inset : ShelfLayout.Inset * 2, 0), ColumnSpacing = 8 };
+        Moves.FadeIn(bar);
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         bar.Children.Add(new TextBlock
@@ -524,6 +536,8 @@ sealed class SelectionThumbnail : Grid
         Width = Height = 28;
         Background = Ui.Ink(0.07);
         Ui.RoundClip(this, Corner);
+        // A hairline, as on the shelf's own pictures, so a white one keeps its edge on the glass.
+        Children.Add(new Border { BorderBrush = Ui.Ink(0.10), BorderThickness = new Thickness(0.5), CornerRadius = new CornerRadius(Corner) });
         if (item.AwaitingCheck != true) _ = Load(item);
     }
 
@@ -531,6 +545,6 @@ sealed class SelectionThumbnail : Grid
     {
         var made = await ThumbnailCache.Shared.Preview(ThumbnailCache.Request(item, 96));
         if (made.IsIcon) return;
-        Children.Add(new Image { Source = made.Image, Stretch = Stretch.UniformToFill, Width = 28, Height = 28 });
+        Children.Insert(0, new Image { Source = made.Image, Stretch = Stretch.UniformToFill, Width = 28, Height = 28 });
     }
 }

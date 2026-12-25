@@ -1,4 +1,7 @@
 using System.Diagnostics;
+using System.Numerics;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Hosting;
 using Microsoft.UI.Xaml.Media;
 using Snapario.Capture;
 using Microsoft.UI.Dispatching;
@@ -49,6 +52,90 @@ static class Ease
             return 1 - decay * (Math.Cos(damped * seconds) + damping * omega / damped * Math.Sin(damped * seconds));
         }
         return (Of, settle);
+    }
+}
+
+/// <summary>Motion for what comes, goes and moves in the shelf's lists. None when Windows has animations off.</summary>
+static class Moves
+{
+    static readonly TimeSpan Time = TimeSpan.FromMilliseconds(220);
+
+    static Microsoft.UI.Composition.CompositionEasingFunction Snappy(Microsoft.UI.Composition.Compositor compositor) =>
+        compositor.CreateCubicBezierEasingFunction(new(0.2f, 0.9f), new(0.3f, 1));
+
+    /// <summary>Lets it glide whenever the layout gives it another place.</summary>
+    public static void Glide(FrameworkElement view)
+    {
+        void Placed(object sender, SizeChangedEventArgs e)
+        {
+            view.SizeChanged -= Placed;
+            // Only once it has a place, or it would come flying in from the list's corner.
+            App.Current!.Queue.TryEnqueue(DispatcherQueuePriority.Low, () =>
+            {
+                if (Calm.On) return;
+                var visual = ElementCompositionPreview.GetElementVisual(view);
+                var move = visual.Compositor.CreateVector3KeyFrameAnimation();
+                move.InsertExpressionKeyFrame(1, "this.FinalValue", Snappy(visual.Compositor));
+                move.Duration = Time;
+                move.Target = "Offset";
+                var moves = visual.Compositor.CreateImplicitAnimationCollection();
+                moves["Offset"] = move;
+                visual.ImplicitAnimations = moves;
+            });
+        }
+        view.SizeChanged += Placed;
+    }
+
+    /// <summary>Fades it in as it joins the shelf.</summary>
+    public static void FadeIn(UIElement view)
+    {
+        if (!Calm.On) ElementCompositionPreview.SetImplicitShowAnimation(view, Fade(view, 0, 1));
+    }
+
+    /// <summary>
+    /// Fades it out where it was as it leaves. Call it just before one is taken out for good: it
+    /// stays invisible after, so one that comes back must be made anew.
+    /// </summary>
+    public static void FadeOut(UIElement view)
+    {
+        if (!Calm.On) ElementCompositionPreview.SetImplicitHideAnimation(view, Fade(view, null, 0));
+    }
+
+    /// <summary>A picture that joins the others grows into its place.</summary>
+    public static void PopIn(UIElement view)
+    {
+        if (!Calm.On) ElementCompositionPreview.SetImplicitShowAnimation(view, Scale(view, 0.6f, 1));
+    }
+
+    /// <summary>A picture shrinks away as it leaves the others. As with <see cref="FadeOut"/>, only for one that goes for good.</summary>
+    public static void PopOut(UIElement view)
+    {
+        if (Calm.On) return;
+        var leave = ElementCompositionPreview.GetElementVisual(view).Compositor.CreateAnimationGroup();
+        leave.Add(Scale(view, null, 0.6f));
+        leave.Add(Fade(view, null, 0));
+        ElementCompositionPreview.SetImplicitHideAnimation(view, leave);
+    }
+
+    static Microsoft.UI.Composition.Vector3KeyFrameAnimation Scale(UIElement view, float? from, float to)
+    {
+        var compositor = ElementCompositionPreview.GetElementVisual(view).Compositor;
+        var scale = compositor.CreateVector3KeyFrameAnimation();
+        if (from is float start) scale.InsertKeyFrame(0, new Vector3(start, start, 1));
+        scale.InsertKeyFrame(1, new Vector3(to, to, 1), Snappy(compositor));
+        scale.Duration = Time;
+        scale.Target = "Scale";
+        return scale;
+    }
+
+    static Microsoft.UI.Composition.ScalarKeyFrameAnimation Fade(UIElement view, float? from, float to)
+    {
+        var fade = ElementCompositionPreview.GetElementVisual(view).Compositor.CreateScalarKeyFrameAnimation();
+        if (from is float start) fade.InsertKeyFrame(0, start);
+        fade.InsertKeyFrame(1, to);
+        fade.Duration = Time;
+        fade.Target = "Opacity";
+        return fade;
     }
 }
 

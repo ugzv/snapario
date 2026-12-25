@@ -331,7 +331,11 @@ sealed class SetRow : Grid
             }
             else
             {
-                if (!cells.TryGetValue(item.Id, out var cell)) cells[item.Id] = cell = new ItemCell(item, store);
+                if (!cells.TryGetValue(item.Id, out var cell))
+                {
+                    cells[item.Id] = cell = new ItemCell(item, store);
+                    if (pictures.IsLoaded && pictures.Children.Count != 0) Moves.PopIn(cell);
+                }
                 cell.Update(item, Ringed(item), HoveredItem == item.Id, MixedApps,
                     showName: !group.IsCapture && group.Items.Length > 1);
                 previews.Add(cell);
@@ -339,6 +343,8 @@ sealed class SetRow : Grid
         }
         pictures.Rows = ThumbnailRows(previews.Count);
         pictures.TallestRow = layout.ThumbnailHeight;
+        foreach (var (id, cell) in cells)
+            if (group.Items.All(i => i.Id != id)) Moves.PopOut(cell);
         Sync(pictures, previews);
         Sync(fileLines, documents);
         pictures.Visibility = previews.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -543,6 +549,9 @@ sealed class SetRow : Grid
         return Ui.Bounds(view, from);
     }
 
+    /// <summary>The preview an item's cell or line shows now.</summary>
+    public Made? Shown(Guid id) => (lines.TryGetValue(id, out var line) ? line.Cell : cells.GetValueOrDefault(id))?.Shown;
+
     // MARK: Hover
 
     void SetHover(RowHover next)
@@ -551,9 +560,6 @@ sealed class SetRow : Grid
         var entered = !HoveringRow && next.Kind != HoverKind.Outside;
         var before = HoveredItem;
         hover = next;
-    /// <summary>The preview an item's cell or line shows now.</summary>
-    public Made? Shown(Guid id) => (lines.TryGetValue(id, out var line) ? line.Cell : cells.GetValueOrDefault(id))?.Shown;
-
         // A new background shows on a picture only while it is pointed at.
         if (HoveredItem != before) store.EndRestyling();
         // A pointer on the row may be about to drag it: get its pictures ready to hand out.
@@ -608,13 +614,13 @@ sealed class SetRow : Grid
         {
             controls.Children.Clear();
             controlsKey = "";
+            controlled = null;
             return;
         }
         var item = group.Items.First(i => i.Id == id);
         var isLine = lines.ContainsKey(id);
         // The same controls stay as they are, so a press on one is not lost to a redraw.
         var key = $"{id}|{Math.Round(found.Width)}x{Math.Round(found.Height)}|{item.Kind}|{item.PrivacyStep()}|{item.IsReadyPicture}|{item.CapturedArea is not null}";
-            controlled = null;
         if (key != controlsKey || controls.Children.Count == 0)
         {
             controls.Children.Clear();
