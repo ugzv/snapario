@@ -99,6 +99,14 @@ static class SettingsPages
         page.Add(ScreenshotFolder());
 
         var selecting = new Section("Selecting");
+        RowView? markFirst = null;
+        string held() => Setting.Get<bool>(Setting.MarkFirst) ? "Hold Alt to skip it for one." : "Or hold Alt to do it for one.";
+        markFirst = Form.Switch("Mark every screenshot before it’s copied", held(), Setting.Get<bool>(Setting.MarkFirst), on =>
+        {
+            Setting.Set(Setting.MarkFirst, on);
+            markFirst!.SetHelp(held());
+        });
+        selecting.Add(markFirst);
         selecting.Add(Form.SettingSwitch(Setting.SnapEdges, "Snap to edges", "Hold Ctrl to drag freely."));
         selecting.Add(Form.SettingSwitch(Setting.Magnifier, "Magnify the corner while dragging", null));
         selecting.Add(Form.SettingSwitch(Setting.KeepScrolling, "Keep scrolling for a longer screenshot",

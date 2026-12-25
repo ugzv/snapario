@@ -1,5 +1,6 @@
 using SkiaSharp;
 using Snapario.Core;
+using Snapario.Notes;
 
 namespace Snapario.Capture;
 
@@ -17,20 +18,31 @@ sealed class SelectionBar
     /// <summary>One part of the bar.</summary>
     public abstract record Part;
     /// <param name="Title">What it is called, and what the click-through check finds it by.</param>
+    public abstract record Button(string Title, Action Click, bool Enabled = true) : Part;
     /// <param name="Main">The button that finishes the job, in solid orange.</param>
-    public sealed record Choice(string Title, string Glyph, string Key, bool On, Action Click, SKColor? Tint = null, bool Enabled = true, bool Main = false) : Part;
+    /// <param name="Ringed">A white ring round the glyph, to set a colour apart from the bar.</param>
+    public sealed record Choice(string Title, string Glyph, string Key, bool On, Action Click, SKColor? Tint = null, bool Enabled = true,
+        bool Main = false, bool Ringed = false) : Button(Title, Click, Enabled);
+    /// <summary>One colour to mark with.</summary>
+    public sealed record Swatch(string Title, SKColor Color, string Letter, bool On, Action Click) : Button(Title, Click);
     public sealed record Separator : Part;
     /// <summary>Words in the bar: one line, or a heading with a quieter line under it.</summary>
-    public sealed record Words(string Heading, string? Hint = null, double? Width = null) : Part;
+    public sealed record Words(string Heading, string? Hint = null, double? Width = null, bool Small = false) : Part;
 
     const double CellWidth = 76, CellHeight = 60, Gap = 4, Padding = 6, Clear = 12, Corner = 18;
+    /// <summary>The line under the buttons, with the room above it.</summary>
+    const double LineHeight = 24, LineGap = 5, SwatchSize = 24, SwatchGap = 8;
     /// <summary>How tall the bar is, with the room round it.</summary>
-    public const double Height = CellHeight + 2 * Padding + 2 * Clear;
+    const double PickingHeight = CellHeight + 2 * Padding + 2 * Clear;
+    public const double MarkingHeight = PickingHeight + LineGap + LineHeight;
     static readonly SKColor Red = new(255, 95, 89);
     static SKFont KeyFont => Drawing.Font(10.5, SKFontStyleWeight.Medium);
+    static SKFont HintFont => Drawing.Font(11.5);
 
     readonly List<(Part Part, Rect Rect)> placed = [];
-    double scale = 1;
+    double scale = 1, height = PickingHeight;
+    /// <summary>Where its top is, which glides when it has to make way.</summary>
+    Eased? top;
     /// <summary>The bar with the room round it for its shadow, in the screen's points.</summary>
     public Rect Frame { get; private set; }
     /// <summary>The titles of the choice the pointer is on and the one pressed: a bar is made anew each time, so only a name lasts.</summary>
@@ -83,75 +95,117 @@ sealed class SelectionBar
     }
 
     /// <summary>What the bar offers once the pick is made and is being marked.</summary>
-    public static List<Part> Marking(SelectionState state, Action undo, Action done, Action cancel)
+    public static List<Part> Marking(SelectionState.MarkSession session, SelectionMarking marking, Action done, Action cancel)
     {
+        var shape = session.Shape;
         var parts = new List<Part>();
         foreach (var style in Enum.GetValues<Marker.Styles>())
-        {
-            parts.Add(new Choice(style.ToString(), Glyphs.Of(style), "", state.Marking?.Style == style, () =>
-            {
-                if (state.Marking is not { } marking) return;
-                marking.Style = style;
-                if (marking.Editing is int index) marking.Marks[index].Style = style;
-            }, Drawing.Orange));
-        }
-        var none = state.Marking?.Marks.Count == 0;
-        var numbers = state.Marking?.Numbers == true;
+            parts.Add(new Choice(style.Title(), Glyphs.Of(style), style == shape.Next() ? "Tab" : "", style == shape, () => marking.Choose(style), Drawing.Orange));
+        parts.Add(new Choice("Color", "dot", session.Ink is int ink ? NameOf(ink) : "auto", session.ChoosingColor,
+            () => session.ChoosingColor = !session.ChoosingColor, session.Ink is int own ? NoteLayout.ColorOf(own) : session.Clearest, Ringed: true));
         parts.Add(new Separator());
-        parts.Add(new Choice("Numbers", "number", numbers ? "on" : "off", numbers, () =>
-        {
-            if (state.Marking is not { } marking) return;
-            marking.Numbers = !marking.Numbers;
-            Setting.Set(Setting.MarkNumbers, marking.Numbers);
-        }, Drawing.Orange));
-        parts.Add(new Choice("Undo", "undo", "Backspace", false, undo, Enabled: !none));
+        parts.Add(new Choice("Numbers", "number", session.Numbers ? "on" : "off", session.Numbers, marking.ToggleNumbers, Drawing.Orange));
+        parts.Add(new Choice("Undo", "undo", "Backspace", false, marking.Undo, Enabled: session.Marks.Count > 0));
         parts.Add(new Choice("Copy", "check", "Ctrl+Enter", false, done, Main: true));
         // The picture goes with it, so it says so.
         parts.Add(new Choice("Discard", "trash", "Esc", false, cancel));
         return parts;
     }
 
+    /// <summary>
+    /// The line under those buttons: what to do now, or the colours to choose from in its place, so
+    /// the bar keeps its size.
+    /// </summary>
+    public static List<Part> Below(SelectionState.MarkSession session, SelectionMarking marking)
+    {
+        if (!session.ChoosingColor) return [new Words(Hint(session), Small: true)];
+        var ink = session.Ink;
+        return
+        [
+            new Swatch("Color Auto", session.Clearest, "A", ink is null, () => marking.Choose((int?)null)),
+            .. Marker.Palette.Select(color =>
+                new Swatch($"Color {char.ToUpperInvariant(NameOf(color)[0])}{NameOf(color)[1..]}", NoteLayout.ColorOf(color), "", ink == color, () => marking.Choose(color))),
+        ];
+    }
+
+    static string NameOf(int color)
+    {
+        string[] names = ["red", "blue", "purple", "green", "pink"];
+        var index = Array.IndexOf(Marker.Palette, color);
+        return index < 0 ? "own" : names[index];
+    }
+
+    static string Hint(SelectionState.MarkSession session)
+    {
+        if (session.Editing is not null) return "Type a note, or carry on. Tab changes the shape.";
+        // How to change a mark, once there is one.
+        var first = session.Marks.Count == 0;
+        return session.Shape switch
+        {
+            Marker.Styles.Arrow => first ? "Click where it should point, or drag there." : "Drag an end to move it.",
+            Marker.Styles.Pencil => first ? "Draw, or click a thing to circle it." : "Hold still at the end to tidy a line or circle.",
+            _ => first ? "Click a thing, or drag around it." : "Drag an edge or a corner to change it.",
+        };
+    }
+
     static double WidthOf(Part part) => part switch
     {
         Choice choice => Math.Max(CellWidth, Math.Ceiling(Drawing.Width(choice.Key, KeyFont)) + 12),
         Separator => 1 + 2 * Gap,
+        Swatch => SwatchSize,
         Words { Width: double width } => width,
+        Words { Small: true } small => Drawing.Width(small.Heading, HintFont),
         Words words => Drawing.Width(words.Heading, Drawing.Font(12.5, SKFontStyleWeight.Medium)) + 24,
         _ => 0,
     };
 
     /// <summary>
     /// Lays the parts out in the middle of a screen, along the bottom with <paramref name="bottom"/> points
-    /// clear below it, or along the top.
+    /// clear below it, or along the top. <paramref name="below"/> goes in a line under them. A bar that is
+    /// <paramref name="gliding"/> goes there over a moment.
     /// </summary>
-    public void Place(IReadOnlyList<Part> parts, Size screen, double bottom, bool atTop)
+    public void Place(IReadOnlyList<Part> parts, IReadOnlyList<Part>? below, Size screen, double bottom, bool atTop, bool gliding = false)
     {
-        var inner = parts.Sum(WidthOf) + Gap * (parts.Count - 1) + 2 * Padding;
-        var width = inner + 2 * Clear;
+        var width = parts.Sum(WidthOf) + Gap * (parts.Count - 1) + 2 * Padding + 2 * Clear;
+        height = below is null ? PickingHeight : MarkingHeight;
         // A portrait display at high DPI can have fewer points than the bar. Keep both
         // end buttons on screen, with the same scale for drawing and hit testing.
         scale = Math.Min(1, screen.Width / width);
-        var x = (screen.Width - width * scale) / 2;
-        var y = atTop ? 40 : screen.Height - bottom - Height * scale;
-        Frame = new Rect(x, y, width * scale, Height * scale);
+        var now = Clock.Now;
+        var y = TopAt(screen, bottom, atTop);
+        (top ??= new Eased(y)).To(y, now, gliding && !Calm.On ? 0.2 : 0);
+        Frame = new Rect((screen.Width - width * scale) / 2, top.At(now), width * scale, height * scale);
         placed.Clear();
-        var left = Clear + Padding;
-        foreach (var part in parts)
+        Row(parts, Clear + Padding, Clear + Padding, CellHeight, Gap);
+        if (below is not null)
+            Row(below, (width - below.Sum(WidthOf) - SwatchGap * (below.Count - 1)) / 2, Clear + Padding + CellHeight + LineGap, LineHeight, SwatchGap);
+
+        void Row(IReadOnlyList<Part> row, double left, double y, double tall, double gap)
         {
-            var w = WidthOf(part);
-            var h = part is Separator ? 36 : CellHeight;
-            placed.Add((part, new Rect(left, Clear + Padding + (CellHeight - h) / 2, w, h)));
-            left += w + Gap;
+            foreach (var part in row)
+            {
+                var w = WidthOf(part);
+                var h = part is Separator ? 36 : tall;
+                placed.Add((part, new Rect(left, y + (tall - h) / 2, w, h)));
+                left += w + gap;
+            }
         }
     }
+
+    double TopAt(Size screen, double bottom, bool atTop) => atTop ? 40 : screen.Height - bottom - height * scale;
+
+    /// <summary>Where it would be at the other end of the screen, or here.</summary>
+    public Rect FrameAt(Size screen, double bottom, bool atTop) => new(Frame.X, TopAt(screen, bottom, atTop), Frame.Width, Frame.Height);
+
+    public bool IsAnimating(double now) => top?.Active(now) == true;
 
     Point Local(Point point) => new((point.X - Frame.X) / scale, (point.Y - Frame.Y) / scale);
 
     /// <summary>The choice under a point, if there is one.</summary>
-    public Choice? At(Point point)
+    public Button? At(Point point)
     {
         var local = Local(point);
-        return placed.FirstOrDefault(p => p.Part is Choice && p.Rect.Contains(local)).Part as Choice;
+        return placed.FirstOrDefault(p => p.Part is Button && p.Rect.Contains(local)).Part as Button;
     }
 
     public void Hover(Point? point) => hovered = point is Point p ? At(p)?.Title : null;
@@ -175,7 +229,7 @@ sealed class SelectionBar
     /// <summary>The click-through check clicks a choice by its name.</summary>
     public bool Click(string title)
     {
-        if (placed.Select(p => p.Part).OfType<Choice>().FirstOrDefault(c => c.Title == title && c.Enabled) is not { } choice) return false;
+        if (placed.Select(p => p.Part).OfType<Button>().FirstOrDefault(c => c.Title == title && c.Enabled) is not { } choice) return false;
         choice.Click();
         return true;
     }
@@ -187,7 +241,7 @@ sealed class SelectionBar
         canvas.Save();
         canvas.Translate((float)Frame.X, (float)Frame.Y);
         canvas.Scale((float)scale);
-        var glass = new Rect(0, 0, Frame.Width / scale, Height).Inset(Clear);
+        var glass = new Rect(0, 0, Frame.Width / scale, height).Inset(Clear);
         Drawing.Shadowed(canvas, glass, Corner, Drawing.Black(0.32), 14, 4);
         using (var fill = Drawing.Fill(new SKColor(26, 27, 31, 237)))
             canvas.DrawRoundRect(Drawing.R(glass), (float)Corner, (float)Corner, fill);
@@ -208,13 +262,31 @@ sealed class SelectionBar
                 case Choice choice:
                     DrawChoice(canvas, choice, rect);
                     break;
+                case Swatch swatch:
+                    DrawSwatch(canvas, swatch, rect);
+                    break;
             }
         }
         canvas.Restore();
     }
 
+    void DrawSwatch(SKCanvas canvas, Swatch swatch, Rect rect)
+    {
+        using (var fill = Drawing.Fill(swatch.Color)) canvas.DrawCircle((float)rect.MidX, (float)rect.MidY, 9, fill);
+        var letter = Drawing.Font(10, SKFontStyleWeight.Bold);
+        Drawing.Text(canvas, swatch.Letter, rect.MidX, Drawing.Middle(letter, rect.MinY, rect.Height), letter, Drawing.White, centered: true);
+        if (!swatch.On && swatch.Title != hovered) return;
+        using var ring = Drawing.Stroke(Drawing.White.Fade(swatch.On ? 1 : 0.5), 1.5);
+        canvas.DrawCircle((float)rect.MidX, (float)rect.MidY, 11.25f, ring);
+    }
+
     static void DrawWords(SKCanvas canvas, Words words, Rect rect)
     {
+        if (words.Small)
+        {
+            Drawing.Text(canvas, words.Heading, rect.MidX, Drawing.Middle(HintFont, rect.MinY, rect.Height), HintFont, Drawing.White.Fade(0.7), centered: true);
+            return;
+        }
         if (words.Hint is null)
         {
             var font = Drawing.Font(12.5, SKFontStyleWeight.Medium);
@@ -239,9 +311,15 @@ sealed class SelectionBar
             canvas.DrawRoundRect(Drawing.R(rect), 12, 12, fill);
         }
         var opacity = choice.Enabled ? 1 : 0.35;
-        var ink = choice.On ? choice.Tint ?? Drawing.White : Drawing.White.Fade(choice.Main ? 1 : 0.85);
-        var top = rect.MinY + (choice.Key.Length == 0 ? 7 : 0);
+        var ink = choice.On || choice.Ringed ? choice.Tint ?? Drawing.White : Drawing.White.Fade(choice.Main ? 1 : 0.85);
+        // A line is kept for a key it may get, so the names stay level.
+        var top = rect.MinY;
         Glyphs.Draw(canvas, choice.Glyph, rect.MidX, top + 15, 17, ink.Fade(ink.Alpha / 255.0 * opacity));
+        if (choice.Ringed)
+        {
+            using var ring = Drawing.Stroke(Drawing.White, 1.5);
+            canvas.DrawCircle((float)rect.MidX, (float)top + 15, 7.75f, ring);
+        }
         var title = Drawing.Font(12, choice.On || choice.Main ? SKFontStyleWeight.SemiBold : SKFontStyleWeight.Medium);
         Drawing.Text(canvas, choice.Title, rect.MidX, top + 38, title, Drawing.White.Fade(opacity), centered: true);
         Drawing.Text(canvas, choice.Key, rect.MidX, top + 52, KeyFont, Drawing.White.Fade((choice.Main ? 0.85 : 0.72) * opacity), centered: true);

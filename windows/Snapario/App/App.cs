@@ -122,6 +122,7 @@ public partial class App : Application, IXamlMetadataProvider
             [ShortcutAction.Capture] = () => Capture.Begin(),
             [ShortcutAction.CaptureScreen] = Capture.CaptureScreen,
             [ShortcutAction.CaptureAgain] = Capture.RepeatLast,
+            [ShortcutAction.CaptureToMark] = () => Capture.Begin(forMarking: true),
             [ShortcutAction.CaptureLong] = Capture.BeginLong,
             [ShortcutAction.AddNotes] = AnnotateLatest,
             [ShortcutAction.CopyLatest] = CopyLatestSet,
@@ -320,6 +321,7 @@ public partial class App : Application, IXamlMetadataProvider
             .Add("Area or Window", () => Capture.Begin(), keys.ShortcutFor(ShortcutAction.Capture))
             .Add("Whole Screen", Capture.CaptureScreen, keys.ShortcutFor(ShortcutAction.CaptureScreen))
             .Add("Long Page", Capture.BeginLong, keys.ShortcutFor(ShortcutAction.CaptureLong))
+            .Add("Take and Mark", () => Capture.Begin(forMarking: true), keys.ShortcutFor(ShortcutAction.CaptureToMark))
             .Add("Same Area Again", Capture.RepeatLast, keys.ShortcutFor(ShortcutAction.CaptureAgain), Capture.CanRepeat)
             .Section("Video");
         switch (Capture.Phase)

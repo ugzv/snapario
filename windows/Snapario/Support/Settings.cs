@@ -23,6 +23,10 @@ static class Setting
     public const string Flight = "captureFlight";
     public const string SnapEdges = "snapEdges";
     public const string Magnifier = "magnifier";
+    /// <summary>The shape and colour used last while marking a capture. No colour means the one that stands out from the picture.</summary>
+    public const string MarkStyle = "markStyle", MarkColor = "markColor";
+    /// <summary>Whether every selection is held to be marked before it is copied. Off unless chosen.</summary>
+    public const string MarkFirst = "markFirst";
     /// <summary>Whether marks get numbers: what was chosen last, on a capture or in the editor. Off until then.</summary>
     public const string MarkNumbers = "markNumbers";
     /// <summary>Scrolling right after a screenshot makes it longer.</summary>

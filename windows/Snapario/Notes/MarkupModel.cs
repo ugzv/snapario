@@ -24,6 +24,10 @@ sealed class MarkupModel
     public const string Prompt = "Add a note";
     /// <summary>How far off a mark's line a click still counts as on it, in points on screen.</summary>
     public const double HitReach = 7;
+    /// <summary>The shortest drag that draws something. Less is a click.</summary>
+    public const double ShortestDrag = 8;
+    /// <summary>A second click this close to an arrow's own spot is about that arrow.</summary>
+    public const double SameSpot = 16;
     /// <summary>About how much room a note takes beside an arrow's tail, on screen.</summary>
     const double NoteRoom = 120;
 

@@ -160,8 +160,17 @@ static class Glyphs
                 canvas.DrawRoundRect(Box(-0.5, -0.27, 0.68, 0.54), 0.1f, 0.1f, stroke);
                 Lines((0.18, -0.08), (0.5, -0.26), (0.5, 0.26), (0.18, 0.08));
                 break;
-            case "area":
             case "outline":
+                canvas.DrawRoundRect(Box(-0.46, -0.36, 0.92, 0.72), 0.08f, 0.08f, stroke);
+                break;
+            case "pencil":
+                Lines((-0.42, 0.42), (-0.34, 0.12), (0.2, -0.42), (0.42, -0.2), (-0.12, 0.34), (-0.42, 0.42));
+                Lines((0.06, -0.28), (0.28, -0.06));
+                break;
+            case "dot":
+                canvas.DrawCircle(0, 0, 0.44f, fill);
+                break;
+            case "area":
             {
                 using var dashed = Drawing.Stroke(color, line, round: false);
                 dashed.PathEffect = Dashes;
@@ -307,6 +316,7 @@ static class Glyphs
     {
         Marker.Styles.Arrow => "arrow",
         Marker.Styles.Highlight => "highlight",
+        Marker.Styles.Pencil => "pencil",
         _ => "outline",
     };
 }
