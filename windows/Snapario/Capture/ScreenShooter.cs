@@ -14,10 +14,13 @@ sealed record Shot(PixelImage Image, double Scale, double? CornerRadius = null)
     /// </summary>
     public Shot? Portion(Rect area, Rect window)
     {
-        if (!window.Contains(area) || Math.Abs(window.Width - Image.Width) > 1 || Math.Abs(window.Height - Image.Height) > 1) return null;
+        if (!window.Contains(area) || !Fits(window)) return null;
         var part = Image.Cropping(new Rect(area.MinX - window.MinX, area.MinY - window.MinY, area.Width, area.Height));
         return part is null ? null : new Shot(part, Scale);
     }
+
+    /// <summary>Whether it is as large as a window with these bounds, in desktop pixels.</summary>
+    public bool Fits(Rect window) => Math.Abs(window.Width - Image.Width) <= 1 && Math.Abs(window.Height - Image.Height) <= 1;
 
     public Shot Isolated(CaptureFrame? frame)
     {

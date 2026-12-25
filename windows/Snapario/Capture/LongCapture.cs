@@ -99,7 +99,7 @@ sealed class LongCapture
             && area.Width >= 160 * taken.Scale && area.Height >= 160 * taken.Scale
             && !Screen.All().Any(s => s.Bounds.Width == area.Width && s.Bounds.Height == area.Height)
             // A menu or a floating panel goes away once the page is touched.
-            && (taken.Source is null || WindowProbe.AppWindows().Any(w => w.Handle == taken.Source.Handle));
+            && (taken.Source is null || taken.Source.IsOrdinary && WindowProbe.AppWindows().Any(w => w.Handle == taken.Source.Handle));
     }
 
     /// <summary>

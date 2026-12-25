@@ -429,6 +429,51 @@ public class CutoutTests
         Assert.Null(PhotoEdges.Find(writing));
     }
 
+    /// <summary>
+    /// A glass menu pictured alone is grey. It must get the screen's colours inside its own outline
+    /// only, the right way up, and never show the window lying over it.
+    /// </summary>
+    [Fact]
+    public void AMenuTakesItsColoursFromTheScreenButKeepsItsOutline()
+    {
+        var bytes = new byte[40 * 20 * 4];
+        for (var i = 0; i < 40 * 20; i++)
+        {
+            int x = i % 40, y = i / 40;
+            var alpha = y >= 4 ? 255 : x < 4 ? 0 : x >= 36 ? 128 : 255;
+            for (var c = 0; c < 3; c++) bytes[i * 4 + c] = (byte)(alpha / 2);
+            bytes[i * 4 + 3] = (byte)alpha;
+        }
+        var menu = new PixelImage(40, 20, bytes);
+        // The menu lies across the screen's right edge: red above, blue below.
+        var screen = Canvas(pen =>
+        {
+            pen.FillColor = Pen.Srgb(1, 0, 0);
+            pen.Fill(0, 0, 600, 110);
+            pen.FillColor = Pen.Srgb(0, 0, 1);
+            pen.Fill(0, 110, 600, 190);
+        });
+        Func<int, int, byte[]> At(double left, params Rect[] covers)
+        {
+            var image = menu.Coloured(screen, new Point(left, 100), covers);
+            return (x, y) => image.Pixels[((y * 40 + x) * 4)..((y * 40 + x) * 4 + 4)];
+        }
+        byte[] red = [255, 0, 0, 255], blue = [0, 0, 255, 255], grey = [127, 127, 127, 255];
+        var whole = At(300);
+        Assert.Equal(red, whole(20, 2));
+        Assert.Equal(blue, whole(20, 17));
+        Assert.Equal(new byte[4], whole(1, 1));
+        Assert.Equal(new byte[] { 128, 0, 0, 128 }, whole(38, 1));
+        var covered = At(300, new Rect(290, 90, 20, 15), new Rect(305, 95, 10, 10));
+        Assert.Equal(grey, covered(7, 4));
+        Assert.Equal(grey, covered(12, 4));
+        Assert.Equal(red, covered(20, 4));
+        Assert.Equal(red, covered(7, 6));
+        var across = At(580);
+        Assert.Equal(red, across(10, 2));
+        Assert.Equal(grey, across(30, 2));
+    }
+
     /// <summary>A page of more than one colour, as a chat's wallpaper, with <paramref name="draw"/> on it, cut to <paramref name="area"/>.</summary>
     static PixelImage OnWallpaper(Rect area, Action<Pen> draw) =>
         Canvas(pen =>
