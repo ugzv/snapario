@@ -31,8 +31,8 @@ struct SetRow: View {
     private var hoveredItem: UUID? {
         if case .item(let id) = hover { id } else { nil }
     }
-    /// Downloads and documents are listed by name, one line each, since a page of text shows
-    /// little at thumbnail size. Pictures always show as pictures.
+    /// Documents are listed by name, one line each, since a page of text shows little at
+    /// thumbnail size. Pictures always show as pictures, above any documents they came with.
     private var listsByName: Bool { group.items.allSatisfy { $0.kind == .file } }
     /// One file says everything on its own line, so its row needs no header.
     private var hasHeader: Bool { !listsByName || group.items.count > 1 }
@@ -45,7 +45,7 @@ struct SetRow: View {
     /// Fewer pictures get bigger previews: up to three share one row, so each is large
     /// enough to read, and a long burst spreads over more, smaller rows.
     private var thumbnailRows: Int {
-        let count = visible.count
+        let count = visible.count { $0.kind != .file }
         switch count {
         case ...3: return 1
         case 4...6: return 2
@@ -60,9 +60,21 @@ struct SetRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Cells.headingGap) {
             if hasHeader { header }
-            if listsByName {
+            // Newest first, like the sets themselves: the picture just taken is top left.
+            // Pictures put together by hand stand in the order they are sent.
+            let shown = group.items[0].setID == nil ? visible.reversed() : visible
+            let files = shown.filter { $0.kind == .file }
+            if files.count < shown.count {
+                JustifiedLayout(rows: thumbnailRows, maxHeight: thumbnailHeight, spacing: 5) {
+                    ForEach(shown.filter { $0.kind != .file }) { item in
+                        ItemCell(item: item, store: store, ringed: ringed(item), lifted: hoveredItem == item.id, showsSource: mixedApps)
+                            .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    }
+                }
+            }
+            if !files.isEmpty {
                 VStack(spacing: 2) {
-                    ForEach(group.items.reversed()) { item in
+                    ForEach(files) { item in
                         FileLine(
                             item: item, store: store, detail: group.items.count == 1 ? [origin, age].compactMap { $0 }.joined(separator: " · ") : nil,
                             ringed: ringed(item))
@@ -71,15 +83,6 @@ struct SetRow: View {
                 }
                 // A line's ring reaches past it, so its picture lines up with those of other rows.
                 .padding(-FileLine.ringGap)
-            } else {
-                JustifiedLayout(rows: thumbnailRows, maxHeight: thumbnailHeight, spacing: 5) {
-                    // Newest first, like the sets themselves: the picture just taken is top left.
-                    // Pictures put together by hand stand in the order they are sent.
-                    ForEach(group.items[0].setID == nil ? visible.reversed() : visible) { item in
-                        ItemCell(item: item, store: store, ringed: ringed(item), lifted: hoveredItem == item.id, showsSource: mixedApps)
-                            .transition(.scale(scale: 0.6).combined(with: .opacity))
-                    }
-                }
             }
         }
         .padding(8)
@@ -107,7 +110,7 @@ struct SetRow: View {
                             .allowsHitTesting(false)
                             .position(x: frame.midX, y: frame.midY)
                     }
-                    ItemControls(item: item, store: store, size: frame.size, isLine: listsByName, offersActions: item.kind != .file,
+                    ItemControls(item: item, store: store, size: frame.size, isLine: item.kind == .file, offersActions: item.kind != .file,
                                  room: (frame.minX, proxy.size.width - frame.maxX))
                         .position(x: frame.midX, y: frame.midY)
                         .transition(.opacity)
@@ -217,7 +220,7 @@ struct SetRow: View {
     private var title: String {
         let items = group.items
         // A file's line shows its own name, so the header above the lines stays put.
-        let pointed = listsByName ? nil : items.first { $0.id == hoveredItem }
+        let pointed = items.first { $0.id == hoveredItem && $0.kind != .file }
         if let one = pointed ?? (items.count == 1 ? items[0] : nil) {
             if let title = one.title { return title }
             if !group.isCapture { return one.url.lastPathComponent }
