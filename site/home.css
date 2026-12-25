@@ -54,14 +54,14 @@
 .hero-words { position: relative; padding: clamp(80px, 11cqh, 110px) var(--pad) 0; }
 .hero h1 { width: max-content; max-width: 100%; }
 /* Small enough to end before her, or its last letters are in the picture taken of her. */
-.hero .sub { margin-top: clamp(18px, 2vw, 28px); font-size: clamp(20px, 1.65vw, 24px); font-weight: 620; line-height: 1.3; text-wrap: balance; }
+.hero .sub { margin-top: clamp(18px, 2vw, 28px); font-size: clamp(20px, 1.65vw, 24px); font-weight: 620; line-height: 1.4; text-wrap: balance; }
 .home .actions { justify-content: flex-start; gap: 10px; margin: 0; }
-.hero .actions { align-items: center; gap: 12px 20px; margin-top: clamp(16px, 1.7vw, 24px); }
+.hero .actions { align-items: center; gap: 18px 28px; margin-top: clamp(24px, 2.6vw, 38px); }
 .home .get { height: 58px; padding: 0 22px 0 18px; font-size: 18px; color: #fff; background: rgb(28 10 3 / 0.2); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.75); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .home .get:hover { background: rgb(28 10 3 / 0.34); }
 .home .get:first-child, .hero .get, .home .phone-send { background: #fff; color: #1c0a03; box-shadow: none; }
 .home .get:first-child:hover, .hero .get:hover { background: #fff; }
-.hero .note { max-width: 18em; margin: 0; font-size: 16px; font-weight: 580; }
+.hero .note { max-width: 18em; margin: 0; font-size: 16px; font-weight: 580; line-height: 1.6; }
 
 /* ---------- The edge of the screen ---------- */
 /* On a very wide screen they stay within reach of the column. */
@@ -551,7 +551,7 @@
   .at-top .btn-small { display: none; } /* The same button is right under it. */
   .at-top .icon-link { margin: 0 8px 0 auto; }
   /* In the opening the chat stays under the button, on short screens too. */
-  .home:has(.at-top) { --chat: clamp(150px, 100svh - 540px, 230px); }
+  .home:has(.at-top) { --chat: clamp(150px, 100svh - 562px, 230px); }
 
   /* The photo stands under the words, never behind them: her head is a photo's width below its top. */
   .hero { container-type: normal; display: flex; flex-direction: column; height: auto; min-height: 100svh; }
