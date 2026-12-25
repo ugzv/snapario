@@ -149,6 +149,32 @@ public class ScreenBoxesTests
     }
 
     /// <summary>
+    /// Prevents: a photo with a smooth half, such as a bed with white sheets, picked as the half
+    /// that has detail. Writing over the plain page beside a picture must not be taken into it.
+    /// </summary>
+    [Fact]
+    public void APhotoWithASmoothHalfIsWhole()
+    {
+        Rect photo = new(60, 60, 240, 160), drawing = new(380, 60, 80, 160);
+        var image = Canvas(pen =>
+        {
+            pen.FillColor = Pen.Srgb(0.86, 0.84, 0.8);
+            pen.Fill(photo);
+            pen.Grain(new Rect(60, 60, 136, 160));
+            // A soft fold across the smooth part, as a sheet has.
+            pen.FillColor = Pen.Srgb(0.8, 0.78, 0.75);
+            pen.Fill(196, 130, 104, 40);
+            // A drawing with grain and no edge, and words right beside it.
+            pen.Grain(drawing);
+            for (var line = 0; line < 6; line++) Write(pen, 464, 70 + line * 24, words: 2);
+        });
+        var pictures = Seen(image).Where(b => b.Kind == Kinds.Picture).Select(b => b.Rect).ToList();
+        var all = string.Join(", ", pictures);
+        Assert.True(pictures.Any(p => p.IsClose(photo, 2)), all);
+        Assert.True(pictures.Any(p => p.IsClose(drawing, 2)), all);
+    }
+
+    /// <summary>
     /// A thumbnail with smooth sky and ground used to give two different crops depending
     /// on which half the pointer was over. Only the small button has edges of its own.
     /// </summary>

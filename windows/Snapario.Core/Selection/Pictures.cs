@@ -121,8 +121,9 @@ internal static class Pictures
                 continue;
             }
             var exact = Sharpened(rough, side * 3 / 2, width, height, (a, b) => difference(a, b) > 4);
+            var whole = Fitted(exact, 2 * scale, width, height, (a, b) => difference(a, b) > 4);
             // A gap of two points or more with nothing in it parts two pictures.
-            pictures.AddRange(Parted(exact, 2 * scale, width, height, (a, b) => difference(a, b) <= 2));
+            pictures.AddRange(Parted(whole, 2 * scale, width, height, (a, b) => difference(a, b) <= 2));
         }
         var found = pictures
             .Where(r => r.Width >= 32 * scale && r.Height >= 32 * scale)
@@ -250,6 +251,70 @@ internal static class Pictures
         var x1 = best(right, width, new(top, Math.Min(bottom, height)), across);
         var y0 = best(top, height, new(left, Math.Min(right, width)), down);
         var y1 = best(bottom, height, new(left, Math.Min(right, width)), down);
+        return new Rect(x0, y0, x1 - x0, y1 - y0);
+    }
+
+    /// <summary>
+    /// Grain is only where a photo has detail, so a side found by it can lie in the middle of a
+    /// photo with a smooth half. Such a side has more of the photo right outside it, and is
+    /// moved out to the photo's own edge: a straight one with nothing beyond it. In pixels.
+    /// </summary>
+    static Rect Fitted(Rect box, int near, int width, int height, Func<int, int, bool> changes)
+    {
+        int x0 = Math.Max((int)box.MinX, 0), y0 = Math.Max((int)box.MinY, 0);
+        int x1 = Math.Min((int)box.MaxX, width), y1 = Math.Min((int)box.MaxY, height);
+        if (!(x1 - x0 > 2 * near && y1 - y0 > 2 * near)) return box;
+        // Two flat colours side by side, as where a card ends, are still nothing.
+        bool blankColumn(int x)
+        {
+            var count = 0;
+            for (var y = Math.Max(y0, 1); y < y1; y++) if (changes(y * width + x, (y - 1) * width + x) && ++count > 1) return false;
+            return true;
+        }
+        bool blankRow(int y)
+        {
+            var count = 0;
+            for (var x = Math.Max(x0, 1); x < x1; x++) if (changes(y * width + x, y * width + x - 1) && ++count > 1) return false;
+            return true;
+        }
+        // How much of a side is an edge: the line differs from the one before it.
+        int edgeColumn(int x)
+        {
+            var count = 0;
+            for (var y = y0; y < y1; y++) if (changes(y * width + x, y * width + x - 1)) count += 1;
+            return count;
+        }
+        int edgeRow(int y)
+        {
+            var count = 0;
+            for (var x = x0; x < x1; x++) if (changes(y * width + x, (y - 1) * width + x)) count += 1;
+            return count;
+        }
+        // `step` is -1 for the left and the top. `side` is the first line of the picture there,
+        // or the first one past it for the right and the bottom.
+        int moved(int side, int step, int limit, int span, int most, Func<int, bool> isBlank, Func<int, int> edge)
+        {
+            int outside(int at) => step < 0 ? at - 1 : at;
+            bool inPicture(int at) => at > 0 && at < limit;
+            for (var i = 0; i < near; i++)
+            {
+                var beside = outside(side + step * i);
+                if (!inPicture(beside) || isBlank(beside)) return side;
+            }
+            var line = side + step;
+            while (Math.Abs(line - side) <= most && inPicture(outside(line)))
+            {
+                // What ends without an edge of its own is something else beside the photo.
+                if (isBlank(outside(line))) return edge(line) * 5 >= span * 3 ? line : side;
+                line += step;
+            }
+            return side;
+        }
+        int wide = x1 - x0, tall = y1 - y0;
+        x0 = moved(x0, -1, width, tall, wide, blankColumn, edgeColumn);
+        x1 = moved(x1, 1, width, tall, wide, blankColumn, edgeColumn);
+        y0 = moved(y0, -1, height, x1 - x0, tall, blankRow, edgeRow);
+        y1 = moved(y1, 1, height, x1 - x0, tall, blankRow, edgeRow);
         return new Rect(x0, y0, x1 - x0, y1 - y0);
     }
 }

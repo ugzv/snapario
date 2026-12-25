@@ -46,13 +46,16 @@ public static class Reading
             Ends = !Cut && characters.Count > 0 && !IsLetter(characters[^1]) && !IsNumber(characters[^1]);
             Symbol = characters.Count == 1 && !IsLetter(characters[0]) && !IsNumber(characters[0])
                 && !"\"'“”‘’«»([{$€£#@&-–—/|".Contains(characters[0], StringComparison.Ordinal);
-            Digit = characters.Count > 0 && IsNumber(characters[0]);
+            // A price starts with a figure too, behind the sign of its currency.
+            Digit = characters.Count > 0 && (IsNumber(characters[0])
+                || characters.Count > 1 && IsCurrency(characters[0]) && IsNumber(characters[1]));
             Number = Digit && (characters[^1] == "." || characters[^1] == ")");
         }
 
         static Rune First(string character) => Rune.GetRuneAt(character, 0);
         static bool IsLetter(string character) => Rune.IsLetter(First(character));
         static bool IsNumber(string character) => Rune.IsNumber(First(character));
+        static bool IsCurrency(string character) => Rune.GetUnicodeCategory(First(character)) == UnicodeCategory.CurrencySymbol;
         static bool IsUpper(string character) => Rune.IsUpper(First(character));
         static bool IsLower(string character) => Rune.IsLower(First(character));
     }
@@ -117,7 +120,8 @@ public static class Reading
             !pictures.Any(p => p.Inset(-2, -2).Contains(line.Rect)) || page.IsSetOnTop(line.Rect)).ToList();
         var icons = page.Icons(size, lines.Select(l => l.Rect).ToList(), walls, pictures)
             .Concat(pictures.SelectMany(page.Badges)).ToList();
-        var found = Merge(Paragraphs(lines, walls), lines, icons, boxes);
+        var found = WithoutPatches(Whole(Merge(Paragraphs(lines, walls), lines, icons, boxes)),
+            pictures, words.Select(w => w.Rect).ToList());
         var buttons = pictures.SelectMany(page.Buttons)
             .Where(button => !found.Any(f => f.Kind == ScreenBox.Kinds.Surface && f.Rect.IsClose(button, 5))).ToList();
         return found.Concat(buttons.Select(b => new ScreenBox(b, ScreenBox.Kinds.Surface))).Concat(page.Cards(found)).ToList();
@@ -1020,6 +1024,8 @@ public static class Reading
             return box.Rect.Inset(-2, -3).Contains(line.Rect) && more > line.Rect.Height * 0.7
                 && more <= line.Rect.Height * 4 && box.Rect.Height <= line.Rect.Height * 2.2;
         }).ToList();
+        // What holds no words is drawn: an icon, a logo, the picture of a product.
+        kept = kept.Select(box => box.IsDetail && !words.Any(w => w.Intersects(box.Rect)) ? box with { IsWriting = false } : box).ToList();
         // Several whole things it held, such as a title and the line below it, are a step out.
         foreach (var box in boxes.Where(b => b.IsDetail && b.Kind != ScreenBox.Kinds.Picture).ToList())
         {
@@ -1043,18 +1049,74 @@ public static class Reading
             kept.RemoveAll(b => b.IsDetail && b.Rect.IsClose(icon, 5));
             var unit = new ScreenBox(icon, ScreenBox.Kinds.Content);
             unit.Room = Room(icon, all);
+            unit.IsWriting = false;
             kept.Add(unit);
         }
+        static ScreenBox Written(Rect rect) => new(rect, ScreenBox.Kinds.Content) { IsWriting = true };
         for (var i = 0; i < blocks.Count; i++)
         {
             var (block, part) = (blocks[i], paragraphs[i]);
-            if (part.Count > 1) kept.AddRange(part.Select(l => new ScreenBox(l.Rect, ScreenBox.Kinds.Content)));
-            if (part.Count > 1 || part[0].Words.Count > 1) kept.AddRange(part.SelectMany(l => l.Words).Select(w => new ScreenBox(w, ScreenBox.Kinds.Content)));
-            var unit = new ScreenBox(block, ScreenBox.Kinds.Content);
+            if (part.Count > 1) kept.AddRange(part.Select(l => Written(l.Rect)));
+            if (part.Count > 1 || part[0].Words.Count > 1) kept.AddRange(part.SelectMany(l => l.Words).Select(Written));
+            var unit = Written(block);
             unit.Room = Room(block, all);
+            // One sign alone is how an icon is read, and a letter or two can be one misread:
+            // those go by their shape.
+            if (part.Count == 1 && part[0].Words.Count == 1)
+                unit.IsWriting = part[0].Shapes is [{ Symbol: true }, ..] ? false : part[0].Letters > 2 ? true : null;
             kept.Add(unit);
         }
         return kept;
+    }
+
+    /// <summary>
+    /// A flat patch of a photo, such as a wall or a window, has straight edges and is still no
+    /// button. A button has round corners or a word on it.
+    /// </summary>
+    internal static List<ScreenBox> WithoutPatches(List<ScreenBox> boxes, List<Rect> pictures, List<Rect> words) =>
+        boxes.Where(box =>
+        {
+            if (box.Kind != ScreenBox.Kinds.Surface || (box.CornerRadius ?? 0) > 2) return true;
+            var inPhoto = pictures.FindIndex(p => p.Inset(-3, -3).Contains(box.Rect));
+            if (inPhoto < 0 || box.Rect.Width * box.Rect.Height * 4 >= pictures[inPhoto].Width * pictures[inPhoto].Height) return true;
+            return words.Any(w => box.Rect.Contains(new Point(w.MidX, w.MidY)));
+        }).ToList();
+
+    /// <summary>
+    /// A picture with what is drawn right against it: the screen of a computer has the grain of
+    /// a photo and its stand has none, and they are one thing. Only what adds to one side counts,
+    /// and nothing that holds words.
+    /// </summary>
+    internal static List<ScreenBox> Whole(List<ScreenBox> boxes)
+    {
+        for (var index = 0; index < boxes.Count; index++)
+        {
+            if (boxes[index].Kind != ScreenBox.Kinds.Picture) continue;
+            var picture = boxes[index].Rect;
+            var parts = new HashSet<int>();
+            // The neck of a stand first, and then its foot.
+            for (var turn = 0; turn < 2; turn++)
+            {
+                for (var other = 0; other < boxes.Count; other++)
+                {
+                    var box = boxes[other];
+                    if (!box.IsDetail || box.IsWriting != false || parts.Contains(other)) continue;
+                    var part = box.Rect;
+                    var joined = picture.Union(part);
+                    if (!part.Inset(-3, -3).Intersects(picture) || picture.Inset(-2, -2).Contains(part)
+                        || part.Width * part.Height > picture.Width * picture.Height * 0.6
+                        || joined.Width > picture.Width + 8 && joined.Height > picture.Height + 8
+                        || boxes.Any(b => b.IsWriting == true && b.Rect.Intersects(joined) && !b.Rect.Intersects(picture))) continue;
+                    picture = joined;
+                    parts.Add(other);
+                }
+            }
+            if (parts.Count == 0) continue;
+            var rest = boxes.ToList();
+            rest[index] = rest[index] with { Rect = picture, CornerRadius = null };
+            return Whole(rest.Where((_, i) => !parts.Contains(i)).ToList());
+        }
+        return boxes;
     }
 
     /// <summary>Blank there is on every side of some writing, up to what it would get with nothing near.</summary>

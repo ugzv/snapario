@@ -398,6 +398,14 @@ public class SmartSelectTests
         Assert.Equal(Thing.Card, ThingOf(Kinds.Surface, 300, 200));
         Assert.Equal(Thing.Icon, ThingOf(Kinds.Picture, 32, 32));
         Assert.Equal(Thing.Image, ThingOf(Kinds.Picture, 400, 300));
+        // Once the picture is read, three dots are an icon and a short word is text, whatever their shape.
+        static Thing Read(double width, double height, bool writing) =>
+            Things.Of(new ScreenBox(new Rect(0, 0, width, height), Kinds.Content) { IsWriting = writing });
+        Assert.Equal(Thing.Icon, Read(16, 4, writing: false));
+        Assert.Equal(Thing.Icon, Read(8, 12, writing: false));
+        Assert.Equal(Thing.Image, Read(100, 110, writing: false));
+        Assert.Equal(Thing.Text, Read(240, 14, writing: false));
+        Assert.Equal(Thing.Text, Read(18, 16, writing: true));
     }
 
     /// <summary>
