@@ -349,6 +349,29 @@ public class StoreTests
         Assert.Equal(3, store.Sets.Count);
     });
 
+    /// <summary>A renamed download left the shelf, and one downloaded again kept its old place and stayed used.</summary>
+    [Fact]
+    public Task ADownloadFollowsItsNameAndComesBackAsNew() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var (first, second) = (Path.Combine(f.Root, "a.pdf"), Path.Combine(f.Root, "b.pdf"));
+        File.WriteAllText(first, "a");
+        store.AddFile(first, ShelfItem.Sources.Downloads);
+        await store.Idle();
+        Assert.Single(store.Items);
+        var item = store.Items[0];
+        File.Move(first, second);
+        store.FileRenamed(first, second);
+        Assert.Equal(second, store.Item(item.Id)!.Value.Url);
+        store.MarkUsed([item.Id]);
+        store.AddFile(second, ShelfItem.Sources.Downloads);
+        await store.Idle();
+        Assert.Single(store.Items);
+        Assert.NotEqual(item.Id, store.Items[0].Id);
+        Assert.Null(store.Items[0].UsedAt);
+        Assert.True(File.Exists(second));
+    });
+
     [Fact]
     public Task UsingItemsMarksThemAndTellsTheShelfOnlyWhenItWasByHand() => StoreFixture.Run(f =>
     {

@@ -839,6 +839,15 @@ sealed partial class Check(string exe, string look)
         Directory.CreateDirectory(downloads);
         File.WriteAllText(Path.Combine(downloads, $"Snapario check {Guid.NewGuid():N}.txt"), "A download, as a browser leaves one.");
         Expect(Wait(() => Items().Any(i => !before.Contains(i.Id) && i.Source == "downloads"), 5), "a download lands");
+
+        // Firefox holds the name with an empty file, writes beside it, and puts the whole file in its place.
+        before = Ids();
+        var whole = Path.Combine(downloads, $"Snapario check {Guid.NewGuid():N}.txt");
+        File.WriteAllText(whole, "");
+        File.WriteAllText(whole + ".part", "Half");
+        Expect(!Wait(() => Items().Any(i => !before.Contains(i.Id)), 2), "a download under way stays off the shelf");
+        File.Move(whole + ".part", whole, overwrite: true);
+        Expect(Wait(() => Items().Any(i => !before.Contains(i.Id) && i.Source == "downloads"), 5), "a download lands once it is whole");
     }
 
     void ShortcutCanBeChanged()

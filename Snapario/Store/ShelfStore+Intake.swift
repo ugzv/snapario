@@ -109,6 +109,8 @@ extension ShelfStore {
             type?.conforms(to: .image) == true ? .image
             : type?.conforms(to: .movie) == true ? .video : .file
         if source == .screenshotFolder && kind == .file { return }
+        // A file deleted and downloaded again takes the place of the one that may still be listed.
+        if source != .dropped, let old = items.first(where: { $0.url == url && !$0.ownsFile && $0.pinned != true }) { remove([old.id]) }
         var item = ShelfItem(url: url, kind: kind, source: source, createdAt: Date())
         if source.isCapture {
             item.stampFrontApp()
@@ -120,6 +122,13 @@ extension ShelfStore {
             item.pixelHeight = size.height
         }
         add(item)
+    }
+
+    /// Keeps an item with its file when that got another name in its folder.
+    func fileRenamed(from old: URL, to new: URL) {
+        for item in items where !item.ownsFile && item.url.standardizedFileURL == old.standardizedFileURL {
+            update(item.id) { $0.url = new }
+        }
     }
 
     /// Reads the address macOS records on a downloaded file.

@@ -197,15 +197,17 @@ public partial class App : Application, IXamlMetadataProvider
             screenshotFolders.ForEach(w => w.Dispose());
             screenshotFolders.Clear();
         }
-        else if (screenshotFolders.Count == 0 && FolderWatcher.Watch(FolderWatcher.ScreenshotsFolder,
-                     path => Store.AddFile(path, ShelfItem.Sources.ScreenshotFolder)) is FolderWatcher screenshots)
+        else if (screenshotFolders.Count == 0 && Watch(FolderWatcher.ScreenshotsFolder, ShelfItem.Sources.ScreenshotFolder) is FolderWatcher screenshots)
         {
             screenshotFolders.Add(screenshots);
         }
 
         if (!Setting.On(Setting.Downloads)) { downloads?.Dispose(); downloads = null; }
-        else downloads ??= FolderWatcher.Watch(FolderWatcher.DownloadsFolder, path => Store.AddFile(path, ShelfItem.Sources.Downloads));
+        else downloads ??= Watch(FolderWatcher.DownloadsFolder, ShelfItem.Sources.Downloads);
     }
+
+    FolderWatcher? Watch(string? folder, ShelfItem.Sources source) =>
+        FolderWatcher.Watch(folder, path => Store.AddFile(path, source), Store.FileRenamed);
 
     /// <summary>A copied image, saved as a file so it can be dragged, from the app in front.</summary>
     void AddCopiedImage(byte[] png, int width, int height)

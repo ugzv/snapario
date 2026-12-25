@@ -122,6 +122,20 @@ extension SelfCheck {
         store.addFile(saved, source: .downloads)
         expect(!store.items.contains { $0.url == saved }, "a watched folder skips Snapario’s own copy")
 
+        let (first, second) = (folder.appendingPathComponent("a.pdf"), folder.appendingPathComponent("b.pdf"))
+        try? Data([1]).write(to: first)
+        store.addFile(first, source: .downloads)
+        let download = store.items.first { $0.url == first }
+        try? FileManager.default.moveItem(at: first, to: second)
+        store.fileRenamed(from: first, to: second)
+        expect(download != nil && store.items.first { $0.url == second }?.id == download?.id, "a renamed download keeps its place")
+        store.addFile(second, source: .downloads)
+        let again = store.items.filter { $0.url == second }
+        expect(again.count == 1 && again.first?.id != download?.id && FileManager.default.fileExists(atPath: second.path),
+               "a file downloaded again comes back as new")
+        store.remove(again.map(\.id))
+        try? FileManager.default.removeItem(at: second)
+
         let moved = Marker(box.offsetBy(dx: 120, dy: 0), on: area, cornerRadius: 9)
         store.setMarkup(markers: [moved], hidden: [], for: id)
         _ = await wait { !self.store.exports.isRemaking(id) }

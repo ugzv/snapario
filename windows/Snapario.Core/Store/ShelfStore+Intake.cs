@@ -176,7 +176,18 @@ public sealed partial class ShelfStore
         await ui.Switch();
         item.SourceHost = host;
         if (size is var (width, height)) (item.PixelWidth, item.PixelHeight) = (width, height);
+        // A file deleted and downloaded again takes the place of the one that may still be listed.
+        if (item.Source != ShelfItem.Sources.Dropped
+            && items.Where(i => PathText.Same(i.Url, item.Url) && !i.OwnsFile && i.Pinned != true).Select(i => i.Id).ToList() is { Count: > 0 } old)
+            Remove(old);
         Add(item);
+    }
+
+    /// <summary>Keeps an item with its file when that got another name in its folder.</summary>
+    public void FileRenamed(string from, string to)
+    {
+        foreach (var item in items.Where(i => !i.OwnsFile && PathText.Same(i.Url, from)).ToList())
+            Update(item.Id, (ref ShelfItem i) => i.Url = to);
     }
 
     /// <summary>Reads the address Windows records on a downloaded file, in the stream browsers add to it.</summary>

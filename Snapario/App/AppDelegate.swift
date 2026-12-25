@@ -155,10 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         else if screenshotFolders.isEmpty { screenshotFolders = FolderWatcher.screenshots(into: store) }
 
         if !defaults.on(Setting.downloads) { downloads = nil }
-        else if downloads == nil {
-            let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
-            downloads = FolderWatcher(folder: folder) { [store] in store.addFile($0, source: .downloads) }
-        }
+        else if downloads == nil { downloads = FolderWatcher(folder: FolderWatcher.downloads, into: store, as: .downloads) }
     }
 
     /// True while the click-through check runs the app, which then keeps to itself: nothing
