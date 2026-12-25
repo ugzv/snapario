@@ -27,6 +27,8 @@ watch_run() {
         [[ "$state" == completed* ]]; do sleep 20; done
     [[ "$state" == "completed success" ]] || { echo "$1 failed: https://github.com/$REPO/actions/runs/$2" >&2; exit 1 }
 }
+# Reads the whole page first: grep -q leaves at the first match, and curl then fails for want of a reader.
+shows() { local page; page=$(curl -fsSL "$1") && grep -q "$2" <<< "$page" }
 check_assets() {
     local v=${1#v} want=(appcast.xml Snapario.dmg) a
     for a in x64 arm64; do
@@ -74,7 +76,7 @@ gh release upload "$tag" -R $REPO $feeds/* --clobber
 
 python3 Tools/deploy-site.py >/dev/null
 for i in {1..24}; do
-    curl -fsSL https://snapario.com/release-notes | grep -q "<article id=\"$tag\"" && break
+    shows https://snapario.com/release-notes "<article id=\"$tag\"" && break
     (( i < 24 )) || { echo "The website does not show the notes for $tag." >&2; exit 1 }
     sleep 5
 done
@@ -82,9 +84,9 @@ gh release edit "$tag" -R $REPO --draft=false --latest >/dev/null
 echo "Published https://github.com/$REPO/releases/tag/$tag"
 
 latest=https://github.com/$REPO/releases/latest/download
-curl -fsSL $latest/appcast.xml | grep -q "shortVersionString>${tag#v}<" || { echo "The Mac feed does not offer $tag." >&2; exit 1 }
+shows $latest/appcast.xml "shortVersionString>${tag#v}<" || { echo "The Mac feed does not offer $tag." >&2; exit 1 }
 for a in x64 arm64; do
-    curl -fsSL $latest/releases.win-$a.json | grep -q "\"Version\": *\"${tag#v}\"" || { echo "The win-$a feed does not offer $tag." >&2; exit 1 }
+    shows $latest/releases.win-$a.json "\"Version\": *\"${tag#v}\"" || { echo "The win-$a feed does not offer $tag." >&2; exit 1 }
 done
 live=$(dispatch windows-live.yml -f from="$previous")
 watch_run "Updating Windows from $previous" $live
