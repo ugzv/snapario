@@ -55,12 +55,14 @@ static class Updater
         isBusy = busy;
         if (!IsOn) return;
         Platform.MessageWindow.Shared.Unseen += InstallIfReady;
-        daily = new System.Threading.Timer(_ => { if (IsAutomatic) _ = Check(); }, null, TimeSpan.FromMinutes(1), TimeSpan.FromHours(24));
+        // On the UI thread, where the settings it writes are read.
+        daily = new System.Threading.Timer(_ => App.Current?.Queue.TryEnqueue(() => { if (IsAutomatic) _ = Check(); }),
+            null, TimeSpan.FromMinutes(1), TimeSpan.FromHours(24));
     }
 
     /// <summary>
     /// Looks for an update now and downloads it. A check that is already running is joined, since
-    /// Velopack refuses a second one.
+    /// Velopack refuses a second one. Call it on the UI thread.
     /// </summary>
     public static Task<Found> Check()
     {
@@ -78,10 +80,10 @@ static class Updater
         if (!IsOn) return Found.Nothing;
         try
         {
-            var update = await manager.CheckForUpdatesAsync();
+            var update = await Task.Run(manager.CheckForUpdatesAsync);
             Setting.Set(Setting.LastUpdateCheck, DateTimeOffset.Now);
             if (update is null) return ready is null ? Found.Nothing : Found.Ready;
-            await manager.DownloadUpdatesAsync(update);
+            await Task.Run(() => manager.DownloadUpdatesAsync(update));
             ready = update;
             Announce();
             // A release that changed nothing on Windows comes without notes, and is not announced.
@@ -111,6 +113,7 @@ static class Updater
     static void InstallIfReady()
     {
         if (ready is null || isBusy()) return;
+        App.Current?.LeaveClipboard();
         manager.ApplyUpdatesAndRestart(ready.TargetFullRelease);
     }
 

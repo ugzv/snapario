@@ -40,7 +40,9 @@ sealed class ShelfBackdrop : SystemBackdrop
         if (configuration is null || root is null) return;
         var dark = root.ActualTheme == ElementTheme.Dark;
         configuration.Theme = dark ? SystemBackdropTheme.Dark : SystemBackdropTheme.Light;
-        var fallback = dark ? Color.FromArgb(255, 32, 32, 32) : Color.FromArgb(255, 220, 228, 240);
+        configuration.IsHighContrast = Contrast.On;
+        if (Contrast.On) configuration.HighContrastBackgroundColor = Contrast.Window.Color;
+        var fallback = Contrast.On ? Contrast.Window.Color : dark ? Color.FromArgb(255, 32, 32, 32) : Color.FromArgb(255, 220, 228, 240);
         if (controller is not null)
         {
             controller.FallbackColor = fallback;
@@ -75,7 +77,7 @@ static class Glass
         return fill;
     }
 
-    public static Brush Surface() => Ui.Dark
+    public static Brush Surface() => Ui.Contrasted ? Contrast.Window : Ui.Dark
         ? Chrome.DarkGlass(0.065, 0.005)
         : Wash(0.65, 1,
             (0, Ui.White(0.55)),
@@ -83,15 +85,15 @@ static class Glass
             (0.68, Ui.Rgb(183, 166, 242, 0.18)),
             (1, Ui.Rgb(135, 206, 245, 0.21)));
 
-    public static Brush Rim() => Ui.Dark
+    public static Brush Rim() => Ui.Contrasted ? Contrast.Text : Ui.Dark
         ? Chrome.DarkGlass(0.21, 0.075)
         : Wash(0.55, 1, (0, Ui.White(0.98)), (0.36, Ui.White(0.56)), (0.74, Ui.White(0.24)), (1, Ui.White(0.88)));
 
-    public static Brush Pane() => Ui.Dark
+    public static Brush Pane() => Ui.Contrasted ? Contrast.Face : Ui.Dark
         ? Chrome.DarkGlass(0.075, 0.04)
         : Wash(0.28, 1, (0, Ui.White(0.53)), (1, Ui.White(0.27)));
 
-    public static Brush Button(bool hover) => Ui.Dark
+    public static Brush Button(bool hover) => Ui.Contrasted ? Contrast.Face : Ui.Dark
         ? Chrome.DarkGlass(hover ? 0.22 : 0.13, hover ? 0.13 : 0.055)
         : Wash(0, 1, (0, Ui.White(hover ? 0.95 : 0.77)), (1, Ui.White(hover ? 0.52 : 0.31)));
 
@@ -114,7 +116,7 @@ static class Glass
         };
         root.PointerMoved += (_, e) =>
         {
-            if (Capture.Calm.On) { edge.Opacity = 0; return; }
+            if (Capture.Calm.On || Ui.Contrasted) { edge.Opacity = 0; return; }
             highlight.Center = highlight.GradientOrigin = e.GetCurrentPoint(root).Position;
             edge.Opacity = Ui.Dark ? 0.35 : 1;
         };

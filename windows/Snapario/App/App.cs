@@ -52,6 +52,7 @@ public partial class App : Application, IXamlMetadataProvider
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         Resources.MergedDictionaries.Add(new XamlControlsResources());
+        CaptureStrip.Lockup = Brand.Lockup;
         Reading.Reader = new WindowsTextReader();
         PrivateDetails.Faces = WindowsFaceFinder.IfAvailable();
         // The shelf may search a picture as it opens, so it waits for the name, but not for a slow network.
@@ -118,6 +119,7 @@ public partial class App : Application, IXamlMetadataProvider
             Store.ReportLostRecording();
             Timeout.HideAfter(ShelfTimeout.Unused);
         };
+        Platform.MessageWindow.Shared.Ending = FinishForSignOut;
         HotKeys.Shared.Start(new()
         {
             [ShortcutAction.Record] = () => Capture.ToggleRecording(),
@@ -368,10 +370,7 @@ public partial class App : Application, IXamlMetadataProvider
     {
         if (quitting) return;
         quitting = true;
-        Store.StopWatchingPaste();
-        // A picture Snapario holds back on the clipboard is drawn now, so it stays after Snapario has gone.
-        try { Windows.ApplicationModel.DataTransfer.Clipboard.Flush(); }
-        catch (Exception) { }
+        LeaveClipboard();
         // The file is only whole once the recording has been stopped and saved.
         await Capture.FinishRecording();
         // What can still be brought back goes for good now, or it would be back at the next start.
@@ -388,6 +387,22 @@ public partial class App : Application, IXamlMetadataProvider
     }
 
     bool quitting;
+
+    /// <summary>A picture Snapario holds back on the clipboard is drawn now, so it stays after Snapario has gone.</summary>
+    internal void LeaveClipboard()
+    {
+        Store.StopWatchingPaste();
+        try { Windows.ApplicationModel.DataTransfer.Clipboard.Flush(); }
+        catch (Exception) { }
+    }
+
+    /// <summary>What must be done before Windows signs out, with no question asked. Done at once when nothing is being recorded.</summary>
+    async Task FinishForSignOut()
+    {
+        Store.StopWatchingPaste();
+        await Capture.FinishRecording();
+        Store.SaveUnsaved();
+    }
 
     /// <summary>Asks before what could not be saved is lost. A system box, since no window of Snapario's may be open.</summary>
     static bool QuitsUnsaved()

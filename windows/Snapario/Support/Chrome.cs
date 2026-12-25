@@ -1,13 +1,19 @@
+using System.Runtime.InteropServices;
 using Microsoft.UI;
 using Microsoft.UI.Composition.SystemBackdrops;
+using Microsoft.UI.Input;
 using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
+using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
+using Windows.System;
 using Windows.UI;
+using Windows.UI.Core;
 
 namespace Snapario;
 
@@ -27,6 +33,52 @@ static class Brand
         AutomationProperties.SetAccessibilityView(image, AccessibilityView.Raw);
         return image;
     }
+
+    static readonly Lazy<Core.PixelImage?> lockup = new(() => Read("Lockup.png")), lockupDarkInk = new(() => Read("LockupDarkInk.png"));
+
+    /// <summary>The logo for a caption, in dark ink or in white. Asked for off the UI thread.</summary>
+    public static Core.PixelImage? Lockup(bool darkInk) => (darkInk ? lockupDarkInk : lockup).Value;
+
+    static Core.PixelImage? Read(string name)
+    {
+        try { return Core.PixelImage.Decode(File.ReadAllBytes(Path.Combine(AppContext.BaseDirectory, "Assets", name))); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+}
+
+/// <summary>The solid colours of a contrast theme, which take the place of glass and tints while one is on.</summary>
+static class Contrast
+{
+    public static bool On
+    {
+        get
+        {
+            var state = new HighContrast { Size = (uint)Marshal.SizeOf<HighContrast>() };
+            return SystemParametersInfoW(0x0042 /* SPI_GETHIGHCONTRAST */, state.Size, ref state, 0) && (state.Flags & 1) != 0;
+        }
+    }
+
+    public static SolidColorBrush Window => System(5);
+    public static SolidColorBrush Text => System(8);
+    public static SolidColorBrush Accent => System(13);
+    public static SolidColorBrush OnAccent => System(14);
+    public static SolidColorBrush Face => System(15);
+
+    /// <summary>Words are never faint, and a faint fill is the plain face of a button.</summary>
+    public static SolidColorBrush Ink(double opacity) => opacity >= 0.5 ? Text : opacity > 0 ? Face : new(Colors.Transparent);
+
+    static SolidColorBrush System(int index)
+    {
+        // 0x00BBGGRR.
+        var c = GetSysColor(index);
+        return new(Color.FromArgb(255, (byte)c, (byte)(c >> 8), (byte)(c >> 16)));
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct HighContrast { public uint Size, Flags; public IntPtr Scheme; }
+
+    [DllImport("user32.dll")] static extern uint GetSysColor(int index);
+    [DllImport("user32.dll")] static extern bool SystemParametersInfoW(uint action, uint size, ref HighContrast state, uint update);
 }
 
 /// <summary>
@@ -36,10 +88,19 @@ static class Brand
 /// </summary>
 static class Chrome
 {
+    // What every ordinary window has: the app's icon, Ctrl+W to close it, and the theme's colours.
     // Use Mica behind long-lived dark windows. The floating shelf has its own acrylic.
     public static void ApplyTheme(Window window, bool backdrop = false)
     {
+        var icon = Path.Combine(AppContext.BaseDirectory, "Assets", "Snapario.ico");
+        if (File.Exists(icon)) window.AppWindow.SetIcon(icon);
         if (window.Content is not FrameworkElement root) return;
+        root.KeyDown += (_, e) =>
+        {
+            if (e.Key != VirtualKey.W || !CtrlHeld) return;
+            e.Handled = true;
+            window.Close();
+        };
         var handle = window.Handle();
         void Paint()
         {
@@ -47,7 +108,8 @@ static class Chrome
             var dark = root.ActualTheme == ElementTheme.Dark ? 1 : 0;
             if (backdrop)
             {
-                if (dark == 1 && MicaController.IsSupported())
+                if (Contrast.On) window.SystemBackdrop = null;
+                else if (dark == 1 && MicaController.IsSupported())
                     window.SystemBackdrop = new MicaBackdrop();
                 else if (DesktopAcrylicController.IsSupported())
                     window.SystemBackdrop = new DesktopAcrylicBackdrop();
@@ -60,10 +122,25 @@ static class Chrome
         root.ActualThemeChanged += (_, _) => Paint();
     }
 
+    static bool Held(VirtualKey key) => InputKeyboardSource.GetKeyStateForCurrentThread(key).HasFlag(CoreVirtualKeyStates.Down);
+
+    /// <summary>Ctrl without Alt. The two together are AltGr, which types letters on many keyboards.</summary>
+    public static bool CtrlHeld => Held(VirtualKey.Control) && !Held(VirtualKey.Menu);
+
+    /// <summary>True when Tab has gone to a button. Space and Enter are then for that button.</summary>
+    public static bool IsOnButton(XamlRoot? root) =>
+        root is not null && FocusManager.GetFocusedElement(root) is ButtonBase { FocusState: FocusState.Keyboard };
+
     public static void Wash(FrameworkElement root)
     {
         void Paint()
         {
+            if (Contrast.On)
+            {
+                if (root is Panel plain) plain.Background = Contrast.Window;
+                else if (root is Control flat) flat.Background = Contrast.Window;
+                return;
+            }
             var dark = root.ActualTheme == ElementTheme.Dark;
             var wash = dark
                 ? Gradient(Color.FromArgb(74, 44, 44, 44), Color.FromArgb(80, 31, 31, 31), Color.FromArgb(88, 27, 27, 27))
@@ -99,17 +176,20 @@ static class Chrome
         },
     };
 
-    public static Brush Rim(FrameworkElement on) => on.ActualTheme == ElementTheme.Dark
+    public static Brush Rim(FrameworkElement on) => Contrast.On ? Contrast.Text : on.ActualTheme == ElementTheme.Dark
         ? DarkGlass(0.17, 0.06)
         : Gradient(Colors.White, Color.FromArgb(162, 255, 255, 255), Color.FromArgb(50, 93, 120, 166));
 
-    public static Brush Frost(FrameworkElement on) => on.ActualTheme == ElementTheme.Dark
+    public static Brush Frost(FrameworkElement on) => Contrast.On ? Contrast.Face : on.ActualTheme == ElementTheme.Dark
         ? DarkGlass(0.085, 0.05)
         : Gradient(Color.FromArgb(217, 255, 255, 255), Color.FromArgb(131, 255, 255, 255), Color.FromArgb(157, 241, 247, 255));
 
     /// <summary>The one solid orange: the main action of a window, and whatever is selected.</summary>
     public static SolidColorBrush Accent(bool pressed = false, bool hovering = false) =>
-        Brand.OrangeBrush(pressed ? 0.8 : hovering ? 0.92 : 1);
+        Contrast.On ? Contrast.Accent : Brand.OrangeBrush(pressed ? 0.8 : hovering ? 0.92 : 1);
+
+    /// <summary>Words on <see cref="Accent"/>.</summary>
+    public static SolidColorBrush OnAccent => Contrast.On ? Contrast.OnAccent : new(Colors.White);
 
     // The shelf floats above all windows. Keep the controls along the edges reachable.
     public static void MakeRoom(Window window)
@@ -130,6 +210,7 @@ static class Chrome
     /// <summary>The text colour of the current theme, at an opacity: the Mac's .primary.opacity().</summary>
     public static SolidColorBrush Ink(FrameworkElement on, double opacity)
     {
+        if (Contrast.On) return Contrast.Ink(opacity);
         var dark = on.ActualTheme == ElementTheme.Dark;
         var level = dark ? (byte)255 : (byte)0;
         return new SolidColorBrush(Color.FromArgb((byte)(opacity * 255), level, level, level));
@@ -142,12 +223,12 @@ static class Chrome
         b.BorderBrush = Rim(b);
         b.BorderThickness = new Thickness(1);
         b.FontWeight = FontWeights.Medium;
-    }, padding: new Thickness(10, 0, 10, 0), minHeight: 28, minWidth: 30, radius: 12);
+    }, padding: new Thickness(10, 0, 10, 0), minHeight: 28, minWidth: 30, radius: 12, takesFocus: false);
 
     /// <summary>The single main action of a window: Done, Apply, Save.</summary>
     public static Button Primary(object content, Action click) => Make(content, click, (b, hovering, pressed) =>
     {
-        b.Foreground = new SolidColorBrush(Colors.White);
+        b.Foreground = OnAccent;
         b.Background = Accent(pressed, hovering);
         b.FontWeight = FontWeights.SemiBold;
     }, padding: new Thickness(14, 0, 14, 0), minHeight: 28, radius: 12);
@@ -162,13 +243,14 @@ static class Chrome
     {
         var on = lit?.Invoke() == true;
         var tint = tinted?.Invoke() == true;
+        if (tint && Contrast.On) on = true;
         b.FontSize = 12;
         b.FontWeight = on || tint ? FontWeights.SemiBold : FontWeights.Medium;
-        b.Foreground = on ? new SolidColorBrush(Colors.White) : tint ? Brand.OrangeBrush() : Ink(b, hovering ? 0.9 : 0.55);
+        b.Foreground = on ? OnAccent : tint ? Brand.OrangeBrush() : Ink(b, hovering ? 0.9 : 0.55);
         b.Background = on ? Accent(pressed, hovering)
             : tint ? Brand.OrangeBrush(pressed ? 0.26 : hovering ? 0.2 : 0.14)
             : Ink(b, pressed ? 0.2 : hovering ? 0.16 : 0.07);
-    }, padding: new Thickness(9, 0, 9, 0), minHeight: PillHeight, height: PillHeight, radius: PillHeight / 2);
+    }, padding: new Thickness(9, 0, 9, 0), minHeight: PillHeight, height: PillHeight, radius: PillHeight / 2, takesFocus: false);
 
     /// <summary>A text-only action that sits beside a heading: grey until the pointer is over it.</summary>
     public static Button Subtle(object content, Action click) => Make(content, click, (b, hovering, pressed) =>
@@ -204,8 +286,13 @@ static class Chrome
         </ControlTemplate>
         """);
 
+    /// <param name="takesFocus">
+    /// False leaves the keyboard where it is on a click, such as in the note being typed. Tab still
+    /// reaches the button. A number being typed is only taken once its box loses the keyboard, so
+    /// the buttons that save one take it.
+    /// </param>
     static Button Make(object content, Action click, Action<Button, bool, bool> look, Thickness padding,
-        double minHeight, double minWidth = 0, double radius = 8, double height = double.NaN, bool gives = true)
+        double minHeight, double minWidth = 0, double radius = 8, double height = double.NaN, bool gives = true, bool takesFocus = true)
     {
         var button = new Button
         {
@@ -216,6 +303,7 @@ static class Chrome
             Height = height,
             CornerRadius = new CornerRadius(radius),
             BorderThickness = new Thickness(0),
+            AllowFocusOnInteraction = takesFocus,
         };
         bool hovering = false, pressed = false;
         void Apply()

@@ -529,6 +529,7 @@ sealed class MarkupModel
     /// <summary>The words of a note, as typed. The field also sets its text as it opens, which changes nothing.</summary>
     public void SetText(Guid id, string text)
     {
+        text = Marker.Lines(text);
         var index = Markers.FindIndex(m => m.Id == id);
         if (index < 0 || Markers[index].Note == text) return;
         var marker = Markers[index];
@@ -796,7 +797,11 @@ sealed class MarkupModel
                 Store.Show("No text found.");
                 return;
             }
-            board.SetText(text);
+            if (!board.SetText(text))
+            {
+                Store.Show("The clipboard is busy. Try copying again.");
+                return;
+            }
             Edited = false;
             Store.Show("Text copied.");
         }

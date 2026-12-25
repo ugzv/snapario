@@ -385,6 +385,16 @@ public class MarkupTests
         })));
     }
 
+    /// The text box in Windows ends a line with "\r", so a note's lines ran together in the picture.
+    [Fact]
+    public void ANoteKeepsItsLineBreaks()
+    {
+        var typed = new Marker(0, 0) { Note = "One\rtwo\r\nthree\nfour" };
+        Assert.Equal("One\ntwo\nthree\nfour", typed.Note);
+        // A note saved with them is put right as it is read.
+        Assert.Equal(typed, Json.Read<Marker>(Json.Write(typed).Replace("\\n", "\\r")));
+    }
+
     /// A version from before the pencil could not read the whole shelf once one was on it.
     [Fact]
     public void APencilsLineIsReadByOldVersionsAndSurvives()

@@ -48,7 +48,7 @@ sealed class EditorActions : UserControl
         ToolTipService.SetToolTip(level, "Fit the whole picture (Ctrl+0)");
 
         save = Chrome.Quiet(NoteViews.Icon(""), SaveAs);
-        ToolTipService.SetToolTip(save, "Save as a file");
+        ToolTipService.SetToolTip(save, "Save as a file (Ctrl+S)");
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(save, "Save As…");
 
         done = Chrome.Primary("Copy & Close", () => Finish(close));
@@ -73,8 +73,19 @@ sealed class EditorActions : UserControl
 
     bool Pending => model.Store.Item(model.Item.Id)?.AwaitingCheck == true;
 
-    /// <summary>Asks where to save the finished picture, and saves it there.</summary>
-    async void SaveAs()
+    bool saving;
+
+    /// <summary>Asks where to save the finished picture, and saves it there: the button, and Ctrl+S.</summary>
+    public async void SaveAs()
+    {
+        if (!IsEnabled || Pending || saving) return;
+        saving = true;
+        try { await PickAndSave(); }
+        catch (System.Runtime.InteropServices.COMException) { App.Beep(); }
+        finally { saving = false; }
+    }
+
+    async Task PickAndSave()
     {
         var picker = new Windows.Storage.Pickers.FileSavePicker
         {
@@ -199,7 +210,7 @@ sealed class EditorBar : UserControl
     void Look()
     {
         var dark = ActualTheme == ElementTheme.Dark;
-        glass.Background = new AcrylicBrush
+        glass.Background = Contrast.On ? Chrome.Frost(this) : new AcrylicBrush
         {
             TintColor = dark ? Color.FromArgb(255, 36, 36, 36) : Colors.White,
             TintOpacity = 0.32,
@@ -225,7 +236,9 @@ sealed class EditorBar : UserControl
             content.Children.Add(icon);
         }
         content.Children.Add(title);
-        return (Chrome.Pill(content, click, lit, tinted), title);
+        var button = Chrome.Pill(content, click, lit, tinted);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, text);
+        return (button, title);
     }
 
     /// <summary>A tool is a mode, so the one in use is lit solid, like a switch that is on.</summary>
@@ -275,11 +288,14 @@ sealed class EditorBar : UserControl
         remove.Visibility = marking && open is not null ? Visibility.Visible : Visibility.Collapsed;
         ToolTipService.SetToolTip(highlight, model.Highlights ? "Draw a box around things" : "Color things in, like a marker pen");
         ToolTipService.SetToolTip(numbers, model.ShowsNumbers ? "Leave out the numbers" : "Number the marks");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(highlight, model.Highlights ? "On" : "Off");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(numbers, model.ShowsNumbers ? "On" : "Off");
         foreach (var (level, (button, title)) in hides)
         {
             var count = Hiding(level);
             button.Visibility = model.Tool == Tools.Hide ? Visibility.Visible : Visibility.Collapsed;
             title.Text = (level == PrivacyLevel.People ? "Names" : "Private Details") + (count > 0 ? $" · {count}" : "");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, title.Text);
             ToolTipService.SetToolTip(button, $"{(count > 0 ? "Show" : "Hide")} {(level == PrivacyLevel.People ? "Other People’s Names" : "Private Details")}");
             Chrome.Refresh(button);
         }
@@ -342,6 +358,8 @@ sealed class ToolButton : Button
         Padding = new Thickness(0);
         Background = new SolidColorBrush(Colors.Transparent);
         BorderThickness = new Thickness(0);
+        // The keyboard stays in the note being typed.
+        AllowFocusOnInteraction = false;
         Click += (_, _) =>
         {
             hovering = false;
@@ -385,12 +403,12 @@ sealed class ToolButton : Button
                 arrow.RenderTransform = new RotateTransform { Angle = -45 };
                 return arrow;
             case Tools.Hide:
-                // An eye with a line through it.
+                // An eye with a line through it, which leans as in the shelf's menu.
                 var eye = new Grid { Width = 20, Height = 19 };
                 eye.Children.Add(NoteViews.Icon("", 18));
                 eye.Children.Add(new Microsoft.UI.Xaml.Shapes.Line
                 {
-                    X1 = 2, Y1 = 17, X2 = 18, Y2 = 2,
+                    X1 = 2, Y1 = 2, X2 = 18, Y2 = 17,
                     StrokeThickness = 1.6,
                     StrokeStartLineCap = PenLineCap.Round,
                     StrokeEndLineCap = PenLineCap.Round,
@@ -406,7 +424,7 @@ sealed class ToolButton : Button
     {
         var selected = model.Tool == tool;
         var covered = tool == Tools.Hide ? model.Hidden.Covered().Length : 0;
-        var foreground = selected ? new SolidColorBrush(Colors.White) : Chrome.Ink(this, 0.9);
+        var foreground = selected ? Chrome.OnAccent : Chrome.Ink(this, 0.9);
         title.Foreground = foreground;
         title.FontWeight = selected ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Medium;
         face.Background = selected ? Chrome.Accent() : Chrome.Ink(this, hovering ? 0.08 : 0);

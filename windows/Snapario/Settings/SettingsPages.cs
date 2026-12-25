@@ -3,7 +3,6 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Snapario.Core;
 using Snapario.Notes;
-using Windows.ApplicationModel.DataTransfer;
 using Windows.Storage.Pickers;
 
 namespace Snapario.Settings;
@@ -42,7 +41,7 @@ static class SettingsPages
     {
         RowView? row = null;
         FrameworkElement? blocked = null;
-        row = Form.Switch("Open Snapario at login", null, LoginItem.IsOn, on =>
+        row = Form.Switch("Open Snapario when I sign in", null, LoginItem.IsOn, on =>
         {
             try
             {
@@ -57,7 +56,7 @@ static class SettingsPages
             Show();
         });
         section.Add(row);
-        blocked = section.Add(new RowView("Allow Snapario in Startup Apps to open it at login.", null,
+        blocked = section.Add(new RowView("Allow Snapario in Startup Apps to open it when you sign in.", null,
             Form.Push("Startup Apps…", () => Snapario.Shelf.ItemMenu.Launch("ms-settings:startupapps"))));
         void Show()
         {
@@ -329,7 +328,7 @@ static class SettingsPages
         var looks = new Section("Background for new screenshots");
         foreach (var slot in Enum.GetValues<StyleLibrary.Slots>())
         {
-            var menu = new MenuFlyout();
+            var menu = new MenuFlyout { Placement = Microsoft.UI.Xaml.Controls.Primitives.FlyoutPlacementMode.BottomEdgeAlignedLeft };
             var swatch = new LookSwatch(34, 22, 5);
             var label = new TextBlock { Width = 156, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
             var button = new DropDownButton
@@ -347,38 +346,48 @@ static class SettingsPages
                 AutomationProperties.SetItemStatus(button, label.Text);
             }
             Show();
-            void Item(string text, CaptureFrame? frame, string? id = null)
+            // A null frame is the one a new PC starts with.
+            void Item(string text, CaptureFrame? frame, bool chosen, string? id = null)
             {
-                var item = new MenuFlyoutItem { Text = text };
-                if (id is not null) AutomationProperties.SetAutomationId(item, id);
+                var item = Entry(text, chosen, id);
+                item.Icon = LookSwatch.Sample(frame ?? StyleLibrary.Automatic);
                 item.Click += (_, _) =>
                 {
                     library.SetDefault(frame, slot);
                     Show();
                     _ = NoteViews.ReportLibrary(button, library);
                 };
+            }
+            ToggleMenuFlyoutItem Entry(string text, bool chosen, string? id)
+            {
+                // As wide as the button, but for the room the menu keeps round its lines.
+                var item = new ToggleMenuFlyoutItem { Text = text, IsChecked = chosen, MinWidth = Math.Max(button.ActualWidth - 10, 0) };
+                if (id is not null) AutomationProperties.SetAutomationId(item, id);
                 menu.Items.Add(item);
+                return item;
             }
             // The picture editor can add a preset while Settings is open.
             menu.Opening += (_, _) =>
             {
                 menu.Items.Clear();
+                var saved = library.DefaultFrame(slot);
+                var preset = library.Presets.FirstOrDefault(p => p.Frame == saved);
+                var found = preset is not null;
                 // The one a new PC starts with is kept as no choice at all.
                 foreach (var look in CaptureFrame.Looks)
                 {
-                    if (look == StyleLibrary.Automatic.Background) Item(look.Title(), null, "automatic" + slot);
-                    else Item(look.Title(), new CaptureFrame(look));
+                    CaptureFrame? frame = look == StyleLibrary.Automatic.Background ? null : new CaptureFrame(look);
+                    var chosen = preset is null && (saved ?? StyleLibrary.Automatic) == (frame ?? StyleLibrary.Automatic);
+                    found |= chosen;
+                    Item(look.Title(), frame, chosen, frame is null ? "automatic" + slot : null);
                 }
                 if (library.Presets.Count > 0)
                 {
                     menu.Items.Add(new MenuFlyoutSeparator());
-                    foreach (var preset in library.Presets) Item(preset.Name, preset.Frame);
+                    foreach (var own in library.Presets) Item(own.Name, own.Frame, own == preset);
                 }
                 menu.Items.Add(new MenuFlyoutSeparator());
-                var item = new MenuFlyoutItem { Text = "Customize…" };
-                AutomationProperties.SetAutomationId(item, "customize" + slot);
-                item.Click += (_, _) => SettingsWindow.CustomizeDefault(slot);
-                menu.Items.Add(item);
+                Entry("Customize…", !found, "customize" + slot).Click += (_, _) => SettingsWindow.CustomizeDefault(slot);
             };
             looks.Add(new RowView(StyleLibrary.Title(slot), null, button, Glyph(slot)));
         }
@@ -402,8 +411,8 @@ static class SettingsPages
 
     static string Glyph(StyleLibrary.Slots slot) => slot switch
     {
-        StyleLibrary.Slots.Window => "",
-        StyleLibrary.Slots.Selection => "",
+        StyleLibrary.Slots.Window => "\uE737",
+        StyleLibrary.Slots.Selection => "\uEF20",
         _ => "",
     };
 
@@ -529,10 +538,7 @@ static class SettingsPages
         var connect = new RowView("Connect Claude Code", "Run this once in a terminal. Claude can then look at your shelf.", copy);
         copy.Click += async (_, _) =>
         {
-            var package = new DataPackage();
-            package.SetText(ConnectCommand);
-            Clipboard.SetContent(package);
-            copy.Content = "Copied";
+            copy.Content = new Services.Board().SetText(ConnectCommand) ? "Copied" : "Try Again";
             await Task.Delay(TimeSpan.FromSeconds(2));
             copy.Content = "Copy Command";
         };
@@ -618,6 +624,11 @@ static class SettingsPages
         var picker = new FolderPicker { SuggestedStartLocation = start };
         picker.FileTypeFilter.Add("*");
         WinRT.Interop.InitializeWithWindow.Initialize(picker, SettingsWindow.Handle);
-        return (await picker.PickSingleFolderAsync())?.Path;
+        try { return (await picker.PickSingleFolderAsync())?.Path; }
+        catch (System.Runtime.InteropServices.COMException)
+        {
+            App.Beep();
+            return null;
+        }
     }
 }

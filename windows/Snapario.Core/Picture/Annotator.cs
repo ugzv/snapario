@@ -140,9 +140,10 @@ public static class Annotator
     /// <summary>
     /// Also used by Compare and Combine. Apply privacy and notes once, before
     /// any pixels are compared, resized or placed beside another picture.
+    /// <paramref name="longSide"/> draws a picture on a background with fewer pixels, for a screen that shows no more.
     /// </summary>
-    public static (PixelImage Image, double Scale)? Render(ShelfItem item, Options options, PixelImage? example = null) =>
-        Finish(item, options, example) is { } done ? (done.Image, done.Density) : null;
+    public static (PixelImage Image, double Scale)? Render(ShelfItem item, Options options, PixelImage? example = null, int longSide = int.MaxValue) =>
+        Finish(item, options, example, longSide) is { } done ? (done.Image, done.Density) : null;
 
     /// <summary>
     /// The picture as it will be shared but for its marks, which the editor draws on top, and

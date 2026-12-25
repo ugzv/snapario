@@ -52,7 +52,9 @@ static class ShelfGlyphs
 static class Ui
 {
     /// <summary>True while the shelf draws on a dark theme. Set by the shelf's view.</summary>
-    public static bool Dark;
+    public static bool Dark { get; set { field = value; Contrasted = Contrast.On; } }
+    /// <summary>True while the shelf draws in a contrast theme's own colours. Read when <see cref="Dark"/> is set.</summary>
+    public static bool Contrasted { get; private set; }
     /// <summary>How many pixels one point takes on the screen the shelf is on.</summary>
     public static double Scale = 1;
 
@@ -61,6 +63,7 @@ static class Ui
     /// <summary>The text colour of the current theme at an opacity: the Mac's .primary.opacity().</summary>
     public static SolidColorBrush Ink(double opacity)
     {
+        if (Contrasted) return Contrast.Ink(opacity);
         var level = Dark ? (byte)255 : (byte)0;
         return new SolidColorBrush(Color.FromArgb((byte)(Math.Clamp(opacity, 0, 1) * 255), level, level, level));
     }
