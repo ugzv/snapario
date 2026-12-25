@@ -87,7 +87,8 @@ public class BackdropTests
                 {
                     foreach (var (tint, light, y) in Shown(new Backdrop(palette, deep, room), flow))
                     {
-                        Assert.True(tint.Chroma > 0.02 && tint.Lightness > (deep ? 0.35 : 0.4));
+                        // Studio may go as deep as Ember and Tide do, and no deeper.
+                        Assert.True(tint.Chroma > 0.02 && tint.Lightness > (deep ? 0.28 : 0.4));
                         var fromYellow = tint.Hue - 0.3;
                         if (Math.Abs(fromYellow - fromYellow.Rounded()) < 0.03) Assert.True(tint.Lightness > 0.65);
                         // Under the picture the footer's dark type needs this much light, or the app
@@ -193,6 +194,7 @@ public class BackdropTests
         }
         AdaptivePalette card = Frame(12), banner = Frame(84);
         Assert.True(card.Hue is >= 0.63 and <= 0.72 && banner.Hue is >= 0.63 and <= 0.72);
+        Assert.True(card.Accent is >= 0.1 and <= 0.16);
         Assert.True(card.Intensity < banner.Intensity);
     }
 
@@ -244,14 +246,31 @@ public class BackdropTests
     }
 
     [Fact]
-    public void AdaptiveLimitsIconTintEvenOnWhitePages()
+    public void ASiteColourLeadsOnlyWhereThePageHasNone()
     {
         var white = Enumerable.Repeat((byte)255, 16).ToArray();
         byte[] red = [255, 0, 0, 255];
         var plain = new AdaptivePalette(white, 2);
         var page = new AdaptivePalette(white, 2, red);
-        Assert.Equal(plain.Hue, page.Hue);
-        Assert.True(Math.Abs(page.Secondary - plain.Secondary) <= 6 / 360.0);
+        Assert.True(page.Hue is < 0.05 or > 0.95);
+        // A black or white logo has no colour to give.
         Assert.Equal(plain.Hue, new AdaptivePalette(white, 2, white).Hue);
+        Assert.Equal(plain.Hue, new AdaptivePalette(white, 2, [0, 0, 0, 255]).Hue);
+        // On a page with colour of its own, the site's stays an accent.
+        byte[] blue = [0, 100, 255, 255];
+        var card = new AdaptivePalette([.. blue, .. blue, .. blue, .. blue], 2, red);
+        Assert.InRange(card.Hue, 0.5, 0.7);
+        Assert.True(card.Accent is < 0.05 or > 0.95);
+    }
+
+    [Fact]
+    public void ASmallPureColourBecomesTheAccent()
+    {
+        byte[] blue = [40, 120, 220, 255];
+        // Ten suns on a blue card count; ten grey-yellow specks would not.
+        AdaptivePalette Card(byte[] speck) =>
+            new(Enumerable.Repeat(speck, 10).Concat(Enumerable.Repeat(blue, 1590)).SelectMany(p => p).ToArray(), 40);
+        Assert.True(Card([255, 210, 63, 255]).Accent is >= 0.1 and <= 0.16);
+        Assert.Null(Card([150, 150, 150, 255]).Accent);
     }
 }

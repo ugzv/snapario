@@ -89,7 +89,8 @@ public readonly record struct Backdrop
     internal readonly record struct Spot(double X, double Y, Tint Tint, Tint Lit);
 
     /// <summary>Everything within a wavy ring, lying on the larger ones.</summary>
-    internal readonly record struct Sheet(double Radius, double Phase);
+    /// <param name="Lean">How far it leans toward the accent, from 0 for the back.</param>
+    internal readonly record struct Sheet(double Radius, double Phase, double Lean);
 
     /// <summary>
     /// Four bytes a pixel, rows from the top, to show only within the outline. Without one it
@@ -104,6 +105,10 @@ public readonly record struct Backdrop
     readonly double sheetWidth;
     /// <summary>How much darker a sheet is right beside the next one.</summary>
     readonly double shading;
+    /// <summary>How much the edges of the sheets wave.</summary>
+    readonly double swing;
+    /// <summary>The colour the sheets lean toward as they come forward.</summary>
+    readonly Vec3? front;
     /// <summary>The point the sheets are rings round.</summary>
     readonly (double X, double Y) origin;
     /// <summary>How far each colour reaches before the next takes over.</summary>
@@ -137,45 +142,50 @@ public readonly record struct Backdrop
         static double Turn(double hue) => hue - hue.Rounded();
         var main = palette.TintHue;
         var toSecond = Turn(palette.SecondTintHue - main);
-        // Two hues close together look like one flat colour, so they are drawn further apart. How
-        // far still depends on the picture, or every one of the same hue would look the same.
-        var travel = (toSecond < 0 ? -1 : 1) * (0.17 + 0.66 * Math.Abs(toSecond)) * (1 - 0.55 * busy);
+        // The picture's own hue holds the middle of the blend. Its neighbours go most of the way
+        // to the second hue, and further than that when the two are close: one hue alone looks
+        // flat. How far still depends on the picture, or every one of a hue would look the same.
+        var span = (0.13 + 0.5 * Math.Abs(toSecond)) * (1 - 0.5 * busy);
+        var toward = toSecond < 0 ? -1.0 : 1.0;
+        double start = main - toward * span * 0.35, end = main + toward * span * 0.65;
         // Light leans to yellow and shade leans away from it, as in daylight. The other way
         // round, the shade of an orange is brown and that of a yellow is mud.
         const double yellow = 0.3;
-        var start = main - travel * 0.15;
-        var end = main + travel * 0.85;
         var lightFirst = Math.Abs(Turn(start - yellow)) < Math.Abs(Turn(end - yellow));
-        var light = lightFirst ? start : end;
-        var across = lightFirst ? travel : -travel;
-        // Neutral pages get softer colour than pictures that are full of it.
-        var strength = (0.8 + 0.2 * palette.Intensity) * (1 - 0.28 * busy);
+        double light = lightFirst ? start : end, across = lightFirst ? end - start : start - end;
+        // Leather and cream get softer colour than a blue button, and a photo softer than a page.
+        var vivid = Math.Min(1, palette.Vividness / 0.6);
+        var strength = (0.66 + 0.14 * palette.Intensity + 0.2 * vivid) * (1 - 0.28 * busy);
         // The strongest colour goes to the upper corner nearest the colour in the picture.
         // The lower edge stays light enough for the footer's dark type.
         var left = palette.Center.X < 0.5;
-        Spot MakeSpot(double x, double y, double shade, double lightness0, double chroma)
+        // The accent takes the lower corner across from the strongest colour.
+        var accent = palette.AccentTintHue;
+        Spot MakeSpot(double x, double y, double shade, double lightness0, double chroma, double? hue0 = null)
         {
             Tint MakeTint(double shade, double lightness, double chroma)
             {
-                var hue = light + across * shade;
+                var hue = hue0 ?? light + across * shade;
                 // Yellow is only clean when it is light. Any darker, it is khaki.
                 var yellowness = Math.Max(0, 1 - Math.Abs(Turn(hue - yellow)) / 0.14);
                 var lift = 0.8 * yellowness * Math.Max(0, 0.9 - lightness);
                 var drop = depth * (0.08 + 0.17 * shade) * Math.Max(0, 1 - 1.15 * y) * (1 - yellowness);
-                return new Tint(lightness + lift - drop, chroma * strength, hue).Shown;
+                // Deep, and still a colour once a fold shades it.
+                return new Tint(Math.Max(deep ? 0.36 : 0.5, lightness + lift - drop), chroma * strength, hue).Shown;
             }
             var lightness = lightness0 + (0.86 - lightness0) * 0.65 * busy;
+            // A fold catches the light in colour: a little lighter and no paler.
             return new Spot(left ? x : 1 - x, y, MakeTint(shade, lightness, chroma),
-                MakeTint(shade - 0.25, Math.Min(0.95, lightness + 0.16 - 0.06 * y - 0.06 * busy), chroma * 0.75));
+                MakeTint(shade - 0.2, Math.Min(0.94, lightness + 0.07 - 0.05 * y), chroma * 1.05));
         }
         spots =
         [
-            MakeSpot(0, 0, 1, 0.64, 0.21),
-            MakeSpot(0.55, 0, 0.75, 0.69, 0.19),
-            MakeSpot(1, 0.05, 0.3, 0.76, 0.17),
-            MakeSpot(1, 0.7, 0.1, 0.80, 0.16),
-            MakeSpot(0.55, 1, 0.45, 0.83, 0.13),
-            MakeSpot(0, 0.85, 0.85, 0.81, 0.14),
+            MakeSpot(0, 0, 1, 0.55, 0.23),
+            MakeSpot(0.55, 0, 0.72, 0.62, 0.21),
+            MakeSpot(1, 0.05, 0.4, 0.72, 0.18),
+            accent is double low ? MakeSpot(1, 0.72, 0.12, 0.78, 0.19, low) : MakeSpot(1, 0.7, 0.12, 0.83, 0.13),
+            accent is double edge ? MakeSpot(0.62, 1, 0.3, 0.87, 0.12, edge) : MakeSpot(0.55, 1, 0.3, 0.88, 0.09),
+            MakeSpot(0, 0.85, 0.6, 0.84, 0.12),
         ];
         reach = 0.4;
         var bend = palette.Center.X + palette.Center.Y;
@@ -184,15 +194,21 @@ public readonly record struct Backdrop
         var aside = 1.02 + 0.13 * Math.Sin(phase * 2);
         origin = (left ? aside : 1 - aside, 1.2);
         var count = (int)(room * (1 - 0.5 * busy)).Rounded();
-        // Fewer sheets are further apart, so they still cross the whole canvas.
-        var width = 1.2 / Math.Max(count, 1);
-        var largest = double.Hypot(aside, 1.2) - width * 2 / 3;
+        // The largest leaves the far corner bare and the smallest is still a hill, not a bump at
+        // the lower edge. Fewer are further apart, so they still cross the whole canvas.
+        var gap = count > 1 ? 0.58 / (count - 1) : 0.5;
+        var largest = double.Hypot(aside, 1.2) - (count > 1 ? 0.45 : 0.6);
+        // Each sheet further forward takes more of the accent, so the second colour shows in
+        // the folds and not only in its corner.
         var madeSheets = new Sheet[Math.Max(count, 0)];
         for (var i = 0; i < madeSheets.Length; i++)
-            madeSheets[i] = new Sheet(largest - width * i, phase + 0.7 * i);
+            madeSheets[i] = new Sheet(largest - gap * i, phase + 0.7 * i, 0.5 * (i + 1) / count);
         sheets = madeSheets;
-        sheetWidth = width;
-        shading = 0.14 * (1 - 0.5 * busy);
+        front = accent is null ? null : spots[3].Lit.Lab;
+        sheetWidth = Math.Min(gap, 0.4);
+        shading = 0.2 * (1 - 0.5 * busy);
+        // A calm page of straight lines gets bold, sweeping folds; a busy photo gentle ones.
+        swing = 0.26 - 0.14 * busy;
     }
 
     public const int MostSheets = 3;
@@ -205,8 +221,8 @@ public readonly record struct Backdrop
         Math.Min(MostSheets, Math.Max(0, (int)(shortSide / 160) - 1));
 
     /// <summary>How far from the origin the edge of a sheet is in this direction.</summary>
-    static double Edge(Sheet sheet, double angle, double flow) =>
-        sheet.Radius + flow * (0.2 * Math.Sin(2 * angle + sheet.Phase) + 0.06 * Math.Sin(4 * angle - 2 * sheet.Phase));
+    double Edge(Sheet sheet, double angle, double flow) =>
+        sheet.Radius + flow * (swing * Math.Sin(2 * angle + sheet.Phase) + 0.3 * swing * Math.Sin(4 * angle - 2 * sheet.Phase));
 
     /// <summary>
     /// From the back to the front. <paramref name="flow"/> bends the colours and the edges, from 0 for straight
@@ -256,18 +272,37 @@ public readonly record struct Backdrop
                 var glow = sheet is Sheet s
                     ? Math.Exp(-2.4 * Math.Max(0, Edge(s, angle, flow) - away) / sheetWidth)
                     : sheets.Length == 0 ? 0.5 : 0;
-                var shade = above is Sheet a ? Math.Exp(-Math.Max(0, away - Edge(a, angle, flow)) / 0.035) : 0;
+                var shade = 0.0;
+                if (above is Sheet a)
+                {
+                    // Close under the fold and soft further out, as a sheet lying on another.
+                    var gone = Math.Max(0, away - Edge(a, angle, flow));
+                    shade = 0.6 * Math.Exp(-gone / 0.03) + 0.4 * Math.Exp(-gone / 0.13);
+                }
                 var mixed = Vec3.Zero;
-                var total = 0.0;
+                double total = 0, strength = 0;
                 for (var i = 0; i < spots.Length; i++)
                 {
                     double dx = x - spots[i].X, dy = y - spots[i].Y;
                     var weight = Math.Exp(-(dx * dx + dy * dy) / (reach * reach));
-                    mixed += (body[i] + (lit[i] - body[i]) * glow) * weight;
+                    var spot = body[i] + (lit[i] - body[i]) * glow;
+                    mixed += spot * weight;
+                    strength += double.Hypot(spot.Y, spot.Z) * weight;
                     total += weight;
                 }
                 mixed /= total;
-                mixed = mixed with { X = mixed.X * (1 - shading * (1 - 0.65 * v) * shade) };
+                strength /= total;
+                if (front is Vec3 accent && sheet is Sheet leaning)
+                {
+                    var lean = leaning.Lean * (0.35 + 0.65 * glow);
+                    strength = strength * (1 - lean) + double.Hypot(accent.Y, accent.Z) * lean;
+                    mixed += (accent - mixed) * lean;
+                }
+                // Where far-apart hues meet they cancel out to grey. Turn what they lose into
+                // light instead, so blue and yellow meet in a bright seam rather than mud.
+                var lost = strength - double.Hypot(mixed.Y, mixed.Z);
+                var lightness = Math.Min(0.97, mixed.X + 0.9 * lost);
+                mixed = mixed with { X = lightness * (1 - shading * (1 - 0.65 * v) * shade) };
                 var color = Tint.Linear(mixed);
                 var at = (row * side + column) * 4;
                 for (var channel = 0; channel < 3; channel++)

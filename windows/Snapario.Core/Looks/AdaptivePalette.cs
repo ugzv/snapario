@@ -14,10 +14,21 @@ public readonly record struct AdaptivePalette
     public double Busyness { get; }
     /// <summary>From 0 for black to 1 for white, as at the picture's edges.</summary>
     public double Brightness { get; }
+    /// <summary>
+    /// How strong the main colour is where it shows, from 0 for a tint of cream to 1 for a pure
+    /// one. Leather and brick are in between, and call for softer colours than a blue button.
+    /// </summary>
+    public double Vividness { get; }
+    /// <summary>
+    /// A third colour, clearly apart from the main one: a yellow sun on a blue card, a red pin on
+    /// a map, or the site's own colour. Null when nothing stands out.
+    /// </summary>
+    public double? Accent { get; }
 
-    /// <summary>The two hues as the eye spaces them, for mixing in a <see cref="Backdrop"/>.</summary>
+    /// <summary>The hues as the eye spaces them, for mixing in a <see cref="Backdrop"/>.</summary>
     internal double TintHue => TintHueOf(Hue);
     internal double SecondTintHue => TintHueOf(Secondary);
+    internal double? AccentTintHue => Accent is double hue ? TintHueOf(hue) : null;
 
     static double TintHueOf(double hue)
     {
@@ -29,12 +40,20 @@ public readonly record struct AdaptivePalette
     public AdaptivePalette(byte[] rgba, int side, byte[]? icon = null)
     {
         var picture = new Sample(rgba, side);
-        // Neutral pages range from warm paper to cool graphite as the ink coverage grows.
-        var hue = picture.Hue ?? (picture.Brightness > 0.88 ? 0.095 : 0.45);
+        // The site's colour, when its icon has one. A black or white logo has none.
+        var site = icon is null || icon.Length == 0 ? null : new Sample(icon, side);
+        var brand = site is { Energy: > 0.02 } ? site.Hue : null;
+        // A page with hardly any colour of its own, such as a document, a form or a terminal,
+        // takes the site's colour. Without one, neutral pages range from warm paper to cool
+        // graphite as the ink coverage grows.
+        var plain = picture.Hue is null || picture.Energy < 0.006;
+        var hue = (plain ? brand : null) ?? picture.Hue ?? (picture.Brightness > 0.88 ? 0.095 : 0.45);
         Hue = hue;
-        Intensity = Math.Min(1, Math.Sqrt(picture.Energy) * 2);
+        var led = plain && brand is not null;
+        Intensity = led ? 0.5 : Math.Min(1, Math.Sqrt(picture.Energy) * 2);
         Center = picture.Center;
         Brightness = picture.Brightness;
+        Vividness = led ? Math.Max(picture.Vividness, site?.Vividness ?? 0) : picture.Vividness;
         Busyness = Math.Min(1, Math.Max(0, picture.Detail * 30 + picture.Energy * (picture.Hues - 1) * 3 - 0.6));
 
         // On mostly neutral screens a smaller accent can be far from the main
@@ -49,14 +68,18 @@ public readonly record struct AdaptivePalette
         }
         var neighborAt = SwiftSupport.FirstMax(neighbors, (a, b) => picture.Votes[a] < picture.Votes[b]);
         var drift = hue < 0.32 || hue > 0.8 ? -0.07 : 0.07;
-        if (picture.Hue != null && neighborAt is int found && picture.Votes[neighbors[found]] > picture.Total * (sparse ? 0.03 : 0.08))
+        if (!led && picture.Hue != null && neighborAt is int found && picture.Votes[neighbors[found]] > picture.Total * (sparse ? 0.03 : 0.08))
         {
             drift = Delta((double)neighbors[found] / BinCount - hue);
         }
-        // A site may nudge only the secondary color by at most six degrees.
-        double? tint = icon is null || icon.Length == 0 ? null : new Sample(icon, side).Hue;
-        var shift = tint is double t ? Delta(t - hue - drift) * 0.033 : 0;
+        // A site's colour that is close to the picture's leans the second hue its way.
+        var shift = brand is double b ? Delta(b - hue - drift) * 0.25 : 0;
         Secondary = (hue + drift + shift + 1) % 1;
+
+        // The accent is the picture's own when it has one, else the site's, as long as it is
+        // clearly apart from the main hue. On a site-led page, the page's own colour is it.
+        double? Apart(double? other) => other is double o && Math.Abs(Delta(o - hue)) >= 0.1 ? o : null;
+        Accent = led ? Apart(picture.Hue) ?? Apart(picture.Accent) : Apart(picture.Accent) ?? Apart(brand);
     }
 
     const int BinCount = 36;
@@ -75,6 +98,10 @@ public readonly record struct AdaptivePalette
         public double Detail;
         /// <summary>How many hues share the colour in the picture.</summary>
         public double Hues = 1;
+        /// <summary>How strong the main hue is in the pixels that have it.</summary>
+        public double Vividness;
+        /// <summary>The strongest other colour, when it takes up enough to count.</summary>
+        public double? Accent;
 
         public Sample(byte[] rgba, int side)
         {
@@ -84,6 +111,7 @@ public readonly record struct AdaptivePalette
             double? before = null;
             double steps = 0, pairs = 0;
             double momentX = 0, momentY = 0;
+            var strengths = new double[BinCount];
             var band = Math.Max(1, side / 8);
             for (var i = 0; i < rgba.Length / 4; i++)
             {
@@ -100,7 +128,7 @@ public readonly record struct AdaptivePalette
                 // One hard edge, as round a card, counts no more than a soft one.
                 foreach (var neighbor in new[] { before, above[x] })
                 {
-                    if (neighbor is double n) { steps += Math.Min(0.25, Math.Abs(tone - n)); pairs += 1; }
+                    if (neighbor is double old) { steps += Math.Min(0.25, Math.Abs(tone - old)); pairs += 1; }
                 }
                 before = tone;
                 above[x] = tone;
@@ -120,6 +148,7 @@ public readonly record struct AdaptivePalette
                 var bin = (int)((sector + 6) * Votes.Length / 6).Rounded() % Votes.Length;
                 var vote = chroma * chroma / alpha;
                 Votes[bin] += vote;
+                strengths[bin] += vote * chroma / alpha;
                 momentX += vote * (x + 0.5);
                 momentY += vote * (y + 0.5);
             }
@@ -131,8 +160,29 @@ public readonly record struct AdaptivePalette
             Hues = Math.Exp(Votes.Aggregate(0.0, (sum, v) => v > 0 ? sum - v / Total * Math.Log(v / Total) : sum));
             Center = new Point(momentX / Total / side, momentY / Total / side);
             var strongest = SwiftSupport.FirstMax(Votes, (a, b) => a < b) ?? 0;
+            var n = Votes.Length;
+            int[] Near(int bin) => [(bin + n - 1) % n, bin, (bin + 1) % n];
+            var near = Near(strongest);
+            Vividness = near.Sum(i => strengths[i]) / near.Sum(i => Votes[i]);
             // Even a light cream panel can carry a consistent tint.
-            if (Energy > 0.001) Hue = (double)strongest / Votes.Length;
+            if (Energy > 0.001) Hue = (double)strongest / n;
+            // Neighbouring bins are one colour, so peaks are found on their sums. An accent
+            // must be some way round the wheel and more than a speck.
+            var summed = Enumerable.Range(0, n).Select(i => Near(i).Sum(j => Votes[j])).ToArray();
+            var peaks = Enumerable.Range(0, n).Where(i =>
+            {
+                var away = Math.Abs(i - strongest);
+                return Math.Min(away, n - away) >= 4 && summed[i] >= summed[(i + 1) % n] && summed[i] >= summed[(i + n - 1) % n];
+            }).ToList();
+            if (SwiftSupport.FirstMax(peaks, (a, b) => summed[a] < summed[b]) is not int peakAt) return;
+            var other = peaks[peakAt];
+            if (!(summed[other] > 0)) return;
+            // A pure colour counts in smaller amounts, as a yellow sun does on a blue card.
+            near = Near(other);
+            var purity = near.Sum(i => strengths[i]) / summed[other];
+            // Bins are ten degrees wide. Weigh the three, or a golden sun reads as lime.
+            var lean = (Votes[near[2]] - Votes[near[0]]) / summed[other];
+            if (summed[other] > Total * (purity > 0.4 ? 0.004 : 0.012)) Accent = ((other + lean) / n + 1) % 1;
         }
     }
 }

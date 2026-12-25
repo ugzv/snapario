@@ -56,7 +56,11 @@ public sealed partial class FramedPicture
     public PixelImage? Compose(PixelImage? wallpaper, PixelImage? logo, CaptureStrip? strip,
         CaptureStrip.SourceIcon? source = null, PixelImage? colors = null, int longSide = int.MaxValue)
     {
-        if (!(frame.Decorated || strip != null)) return Image;
+        if (!(frame.Decorated || strip != null))
+        {
+            var length = Math.Max(Image.Width, Image.Height);
+            return length > longSide ? Image.Scaled((double)longSide / length) : Image;
+        }
         var footer = strip?.Height ?? 0;
         if (Layout(footer) is not { } plan) return null;
         // Canvas coordinates below count from the bottom left, as the plan does. Skia counts from the top.
