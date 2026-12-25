@@ -39,8 +39,9 @@ extension ShelfStore {
             if matches.isEmpty, Namer.isReady {
                 matches = await Self.relatedIndices(in: candidates)
             }
-            guard !Task.isCancelled, candidates == Grouper.taskCandidates(sets, now: Date()),
-                  let picks = Grouper.taskProposal(candidates, earlierIndices: matches) else { return }
+            guard !Task.isCancelled,
+                  let picks = Grouper.taskProposal(candidates, now: Grouper.taskCandidates(sets, now: Date()), earlierIndices: matches)
+            else { return }
             relatedPicks = picks.map(\.id)
         }
     }

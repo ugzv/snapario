@@ -18,6 +18,7 @@ extension SelfCheck {
         await checkFrames()
         await checkStyles()
         await checkTwins()
+        await checkAwayDrive()
         await checkCovers()
         await checkUnsaved()
         checkEditorTools()
@@ -608,6 +609,25 @@ extension SelfCheck {
         _ = await wait { !FileManager.default.fileExists(atPath: late.url.path) }
         expect(kept(saved) && !kept(late), "a copy that comes after its saved file is left out")
         store.remove([copied.id, other.id, saved.id, late.id], forGood: true)
+    }
+
+    /// Items on a USB drive left the shelf for good, notes and all, as soon as it was unplugged.
+    func checkAwayDrive() async {
+        func arrive(_ url: URL) -> UUID {
+            let item = ShelfItem(url: url, kind: .file, source: .downloads, createdAt: Date(), ownsFile: false)
+            store.add(item)
+            return item.id
+        }
+        let away = arrive(URL(fileURLWithPath: "/Volumes/Snapario check \(UUID().uuidString)/plan.pdf"))
+        let deleted = arrive(Self.folder.appendingPathComponent("deleted \(UUID().uuidString).pdf"))
+        store.purge()
+        _ = await wait { self.store.item(deleted) == nil }
+        expect(store.item(deleted) == nil, "an item whose file was deleted leaves the shelf")
+        expect(store.item(away) != nil, "an item whose drive is unplugged stays on the shelf")
+        store.clear([away])
+        store.takeBack()
+        expect(store.item(away) != nil, "Undo brings back an item whose drive is unplugged")
+        store.remove([away, deleted])
     }
 
     func checkCovers() async {

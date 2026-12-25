@@ -140,6 +140,13 @@ public enum Grouper {
         return items
     }
 
+    /// The same, for an answer that took time. The sets asked about must still be the ones there are
+    /// `now`, and all may still be compared. What else was noted on them meanwhile does not matter.
+    public static func taskProposal(_ asked: [ShelfSet], now: [ShelfSet], earlierIndices: [Int]) -> [ShelfItem]? {
+        guard asked.map({ $0.items.map(\.id) }) == now.map({ $0.items.map(\.id) }) else { return nil }
+        return taskProposal(now, earlierIndices: earlierIndices)
+    }
+
     /// Two takes of the same view. An app name or matching dimensions alone isn't enough.
     public static func sameFrame(_ a: ShelfItem, _ b: ShelfItem) -> Bool {
         guard a.kind == .image, b.kind == .image, a.source.isCapture, b.source.isCapture,

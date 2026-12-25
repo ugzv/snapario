@@ -201,6 +201,23 @@ func smartAndUnknownSettingsKeepSeparateLifetimes(_ days: Int) {
     #expect(Grouper.taskProposal(sets, earlierIndices: [2, -1]) == nil)
 }
 
+/// The search for private details often ends while the model thinks, and notes that on the
+/// picture. The offer was dropped for it.
+@Test func aTaskSuggestionOutlivesWhatIsNotedWhileTheModelThinks() {
+    var a = shot(0)
+    let c = shot(200, "Xcode")
+    let asked = Grouper.taskCandidates(Grouper.sets(from: [a, c]), now: c.createdAt)
+    func answer(_ items: [ShelfItem]) -> [UUID]? {
+        let now = Grouper.taskCandidates(Grouper.sets(from: items), now: c.createdAt)
+        return Grouper.taskProposal(asked, now: now, earlierIndices: [0])?.map(\.id)
+    }
+    a.searched.insert(.details)
+    #expect(answer([a, c]) == [a.id, c.id])
+    #expect(answer([a, c, shot(400, "Safari")]) == nil)
+    a.guarded = true
+    #expect(answer([a, c]) == nil)
+}
+
 @Test func taskSuggestionsKeepProtectedUsedAndManuallyGroupedPicturesOutOfModelInput() {
     let now = start + gap * 2
     var item = shot(0)

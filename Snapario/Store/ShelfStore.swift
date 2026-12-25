@@ -87,6 +87,8 @@ final class ShelfStore {
     /// One copy per capture, once its privacy check and first export finish.
     @ObservationIgnored var awaitingFolder: [UUID: URL] = [:]
     @ObservationIgnored var recentCopies: Set<String> = []
+    /// Files in your own folders are being looked for now.
+    @ObservationIgnored private var isLooking = false
     /// Fresh captures whose page is still being read, so their project cannot be told yet.
     @ObservationIgnored var unread: Set<UUID> = []
     /// Places items in projects, while there are any to place.
@@ -324,11 +326,11 @@ final class ShelfStore {
         }
     }
 
-    /// Each goes back to its old place. One whose file is no longer in the Trash stays away.
+    /// Each goes back to its old place. A capture whose file is no longer in the Trash stays away.
     private func putBack(_ gone: [(place: Int, item: ShelfItem)], from trashed: [UUID: URL]) {
         for (place, item) in gone where self.item(item.id) == nil {
             if let file = trashed[item.id] { try? FileManager.default.moveItem(at: file, to: item.url) }
-            guard FileManager.default.fileExists(atPath: item.url.path) else { continue }
+            guard !item.ownsFile || FileManager.default.fileExists(atPath: item.url.path) else { continue }
             items.insert(item, at: min(place, items.count))
             if item.awaitingCheck == true { release(item.id, copy: false) }
         }
@@ -349,14 +351,31 @@ final class ShelfStore {
     func purge() {
         let now = Date()
         let keepDays = UserDefaults.standard.integer(forKey: Setting.keepDays)
-        let stale = items.filter {
-            Grouper.isExpired($0, now: now, keepDays: keepDays) || !FileManager.default.fileExists(atPath: $0.url.path)
+        drop(items.filter {
+            Grouper.isExpired($0, now: now, keepDays: keepDays) || $0.ownsFile && !FileManager.default.fileExists(atPath: $0.url.path)
+        })
+        dropMissing()
+        nameUnnamed()
+    }
+
+    /// Looks for the files in your own folders off the main thread, since a network share can take
+    /// long to answer.
+    private func dropMissing() {
+        let files = items.filter { !$0.ownsFile }
+        guard !isLooking, !files.isEmpty else { return }
+        isLooking = true
+        Task {
+            let gone = await Task.detached(priority: .utility) { files.filter { MissingFile.isGone($0.url) } }.value
+            isLooking = false
+            drop(gone.compactMap { was in item(was.id).flatMap { $0.url == was.url ? $0 : nil } })
         }
+    }
+
+    private func drop(_ stale: [ShelfItem]) {
         let unused = stale.filter { $0.usedAt == nil }.map(\.id)
         if !unused.isEmpty { remove(unused) }
         let used = stale.filter { $0.usedAt != nil }.map(\.id)
         if !used.isEmpty { remove(used, forGood: true) }
-        nameUnnamed()
     }
 
     private func deleteOwnedFile(_ item: ShelfItem) {
