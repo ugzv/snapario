@@ -28,14 +28,13 @@ public sealed class NoteLayout
     /// Colours a note may take, all dark enough for white text. The first that does not
     /// clash with the picture wins, so most pictures get red.
     /// </summary>
-    public static readonly SKColor[] Palette =
-    [
-        Ink.Srgb(0.90, 0.20, 0.17),
-        Ink.Srgb(0.05, 0.42, 0.95),
-        Ink.Srgb(0.48, 0.25, 0.92),
-        Ink.Srgb(0.10, 0.55, 0.27),
-        Ink.Srgb(0.84, 0.14, 0.60),
-    ];
+    public static readonly SKColor[] Palette = Array.ConvertAll(Marker.Palette, ColorOf);
+
+    /// <summary>The colour of a mark's 0xRRGGBB.</summary>
+    public static SKColor ColorOf(int hex) => Ink.Hex((uint)hex);
+
+    /// <summary>The colour a mark is drawn in: its own, or the one chosen for the picture.</summary>
+    public SKColor ColorFor(Marker marker) => marker.Color is int own ? ColorOf(own) : Color;
 
     /// <summary>
     /// Whether each mark carries its number. Without one an arrow or a box stands for itself
@@ -60,6 +59,9 @@ public sealed class NoteLayout
     public static double FontSizeFor(double width, double scale) =>
         Math.Min(Math.Max(width * scale / 52, FinishedLow), FinishedHigh) / scale;
 
+    /// <summary>A small picture gives its notes a larger share of its width, or they wrap to slivers.</summary>
+    public static double WidestFor(double width, double fontSize) => Math.Max(width * 0.42, Math.Min(width * 0.8, fontSize * 12));
+
     /// <summary>
     /// <paramref name="image"/> may be a small copy of the picture: it is only looked at, not drawn on.
     /// <paramref name="width"/> and <paramref name="height"/> are the full picture's pixels; <paramref name="scale"/> is how much the finished
@@ -73,7 +75,7 @@ public sealed class NoteLayout
         FontSize = FontSizeFor(width, scale);
         Radius = (FontSize * 0.95).Rounded();
         Inset = new Size((FontSize * 0.6).Rounded(), (FontSize * 0.35).Rounded());
-        Color = view?.ClearestColor(markers.Select(m => new Point(m.X, m.Y)).ToList()) ?? Palette[0];
+        Color = view?.ClearestColor(markers) ?? Palette[0];
         var radius = Radius;
         var pictureSize = new Size(width, height);
         var spots = markers.Select(m => new NoteSpot(m, pictureSize, radius, numbered)).ToList();
@@ -82,8 +84,7 @@ public sealed class NoteLayout
         var margin = (FontSize * 0.4).Rounded();
         // A note right up against other words looks as bad as one on top of them.
         var air = radius * 0.4;
-        // A small picture gives its notes a larger share of its width, or they wrap to slivers.
-        Widest = Math.Max(width * 0.42, Math.Min(width * 0.8, FontSize * 12));
+        Widest = WidestFor(width, FontSize);
         var taken = spots.Select(spot =>
         {
             var around = Math.Max(spot.Badge, 1);
@@ -132,96 +133,105 @@ public sealed class NoteLayout
             Notes.Add(new Note(index + 1, words, spot.Center, spot.Box, corner, marker.Style, best.Value.Rect, best.Value.Side));
         }
     }
+}
 
-    /// <summary>A small copy of a picture, kept as numbers, for asking what is where in it.</summary>
-    sealed class PictureView
+/// <summary>A small copy of a picture, kept as numbers, for asking what is where in it.</summary>
+public sealed class PictureView
+{
+    readonly int columns, rows;
+    readonly byte[] pixels;
+    /// <summary>
+    /// Running totals of how much the picture changes from pixel to pixel, so the detail
+    /// inside any box is four lookups.
+    /// </summary>
+    readonly double[] detail;
+
+    PictureView(PixelImage image, int columns, int rows)
     {
-        readonly int columns, rows;
-        readonly byte[] pixels;
-        /// <summary>
-        /// Running totals of how much the picture changes from pixel to pixel, so the detail
-        /// inside any box is four lookups.
-        /// </summary>
-        readonly double[] detail;
-
-        PictureView(PixelImage image, int columns, int rows)
+        this.columns = columns;
+        this.rows = rows;
+        pixels = Scaling.Bytes(image, columns, rows, Quality.Default);
+        detail = new double[(columns + 1) * (rows + 1)];
+        for (var row = 0; row < rows; row++)
         {
-            this.columns = columns;
-            this.rows = rows;
-            pixels = Scaling.Bytes(image, columns, rows, Quality.Default);
-            detail = new double[(columns + 1) * (rows + 1)];
-            for (var row = 0; row < rows; row++)
+            for (var column = 0; column < columns; column++)
             {
-                for (var column = 0; column < columns; column++)
+                var here = Light(column, row);
+                var change = Math.Abs(Light(Math.Min(column + 1, columns - 1), row) - here) + Math.Abs(Light(column, Math.Min(row + 1, rows - 1)) - here);
+                detail[(row + 1) * (columns + 1) + column + 1] = change
+                    + detail[row * (columns + 1) + column + 1] + detail[(row + 1) * (columns + 1) + column]
+                    - detail[row * (columns + 1) + column];
+            }
+        }
+    }
+
+    double Light(int column, int row)
+    {
+        var b = (row * columns + column) * 4;
+        return (pixels[b] * 0.3 + pixels[b + 1] * 0.59 + pixels[b + 2] * 0.11) / 255;
+    }
+
+    public static PictureView? Make(PixelImage image)
+    {
+        const int columns = 240;
+        var rows = Math.Max((int)((double)columns * image.Height / Math.Max(image.Width, 1)).Rounded(), 1);
+        return new PictureView(image, columns, rows);
+    }
+
+    /// <summary>
+    /// How much is going on inside a box, from 0 for a flat colour upward. Text, icons and
+    /// edges count; empty background does not.
+    /// </summary>
+    public double Busyness(Rect box, Rect bounds)
+    {
+        var left = Math.Min(Math.Max((int)(box.MinX / bounds.Width * columns), 0), columns - 1);
+        var right = Math.Min(Math.Max((int)Math.Ceiling(box.MaxX / bounds.Width * columns), left + 1), columns);
+        var top = Math.Min(Math.Max((int)(box.MinY / bounds.Height * rows), 0), rows - 1);
+        var bottom = Math.Min(Math.Max((int)Math.Ceiling(box.MaxY / bounds.Height * rows), top + 1), rows);
+        var total = detail[bottom * (columns + 1) + right] - detail[top * (columns + 1) + right]
+            - detail[bottom * (columns + 1) + left] + detail[top * (columns + 1) + left];
+        return total / ((right - left) * (bottom - top));
+    }
+
+    /// <summary>
+    /// The first palette colour the picture has little of, for the marks with none of their own.
+    /// The part near the first of them counts most. Later ones do not, or the marks already
+    /// there would change colour as another is added.
+    /// </summary>
+    public SKColor ClearestColor(IReadOnlyList<Marker> markers)
+    {
+        Point? spot = null;
+        foreach (var marker in markers)
+        {
+            if (marker.Color is not null) continue;
+            spot = marker.Tip;
+            break;
+        }
+        var palette = NoteLayout.Palette;
+        var clash = new double[palette.Length];
+        var weightSum = 0.0;
+        var targets = palette.Select(c => new double[] { c.Red, c.Green, c.Blue }).ToArray();
+        for (var row = 0; row < rows; row++)
+        {
+            for (var column = 0; column < columns; column++)
+            {
+                double x = (column + 0.5) / columns, y = (row + 0.5) / rows;
+                var near = spot is Point s && Math.Abs(s.X - x) < 0.18 && Math.Abs(s.Y - y) < 0.18;
+                var weight = near ? 4.0 : 1.0;
+                weightSum += weight;
+                var b = (row * columns + column) * 4;
+                for (var index = 0; index < targets.Length; index++)
                 {
-                    var here = Light(column, row);
-                    var change = Math.Abs(Light(Math.Min(column + 1, columns - 1), row) - here) + Math.Abs(Light(column, Math.Min(row + 1, rows - 1)) - here);
-                    detail[(row + 1) * (columns + 1) + column + 1] = change
-                        + detail[row * (columns + 1) + column + 1] + detail[(row + 1) * (columns + 1) + column]
-                        - detail[row * (columns + 1) + column];
+                    var distance = 0.0;
+                    for (var channel = 0; channel < 3; channel++)
+                        distance = Math.Max(distance, Math.Abs(pixels[b + channel] - targets[index][channel]));
+                    if (distance < 70) clash[index] += weight;
                 }
             }
         }
-
-        double Light(int column, int row)
-        {
-            var b = (row * columns + column) * 4;
-            return (pixels[b] * 0.3 + pixels[b + 1] * 0.59 + pixels[b + 2] * 0.11) / 255;
-        }
-
-        public static PictureView? Make(PixelImage image)
-        {
-            const int columns = 240;
-            var rows = Math.Max((int)((double)columns * image.Height / Math.Max(image.Width, 1)).Rounded(), 1);
-            return new PictureView(image, columns, rows);
-        }
-
-        /// <summary>
-        /// How much is going on inside a box, from 0 for a flat colour upward. Text, icons and
-        /// edges count; empty background does not.
-        /// </summary>
-        public double Busyness(Rect box, Rect bounds)
-        {
-            var left = Math.Min(Math.Max((int)(box.MinX / bounds.Width * columns), 0), columns - 1);
-            var right = Math.Min(Math.Max((int)Math.Ceiling(box.MaxX / bounds.Width * columns), left + 1), columns);
-            var top = Math.Min(Math.Max((int)(box.MinY / bounds.Height * rows), 0), rows - 1);
-            var bottom = Math.Min(Math.Max((int)Math.Ceiling(box.MaxY / bounds.Height * rows), top + 1), rows);
-            var total = detail[bottom * (columns + 1) + right] - detail[top * (columns + 1) + right]
-                - detail[bottom * (columns + 1) + left] + detail[top * (columns + 1) + left];
-            return total / ((right - left) * (bottom - top));
-        }
-
-        /// <summary>
-        /// The first palette colour the picture has little of. The parts near the marked spots
-        /// count most, since that is where the notes sit.
-        /// </summary>
-        public SKColor ClearestColor(IReadOnlyList<Point> spots)
-        {
-            var clash = new double[Palette.Length];
-            var weightSum = 0.0;
-            var targets = Palette.Select(c => new double[] { c.Red, c.Green, c.Blue }).ToArray();
-            for (var row = 0; row < rows; row++)
-            {
-                for (var column = 0; column < columns; column++)
-                {
-                    double x = (column + 0.5) / columns, y = (row + 0.5) / rows;
-                    var near = spots.Any(s => Math.Abs(s.X - x) < 0.18 && Math.Abs(s.Y - y) < 0.18);
-                    var weight = near ? 4.0 : 1.0;
-                    weightSum += weight;
-                    var b = (row * columns + column) * 4;
-                    for (var index = 0; index < targets.Length; index++)
-                    {
-                        var distance = 0.0;
-                        for (var channel = 0; channel < 3; channel++)
-                            distance = Math.Max(distance, Math.Abs(pixels[b + channel] - targets[index][channel]));
-                        if (distance < 70) clash[index] += weight;
-                    }
-                }
-            }
-            // Under 2% of the picture is too little to hide a note.
-            var pick = Array.FindIndex(clash, c => c / weightSum < 0.02);
-            if (pick < 0) pick = SwiftSupport.FirstMin(clash, (a, b) => a < b) ?? 0;
-            return Palette[pick];
-        }
+        // Under 2% of the picture is too little to hide a note.
+        var pick = Array.FindIndex(clash, c => c / weightSum < 0.02);
+        if (pick < 0) pick = SwiftSupport.FirstMin(clash, (a, b) => a < b) ?? 0;
+        return palette[pick];
     }
 }

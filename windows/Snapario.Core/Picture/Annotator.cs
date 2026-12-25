@@ -96,6 +96,9 @@ public static class Annotator
         return Fitting(item.PixelWidth ?? 0, item.PixelHeight ?? 0);
     }
 
+    /// <summary>The same for a capture of so many pixels that is not on the shelf yet.</summary>
+    public static double FinishedScale(Size capture, bool shrink) => shrink ? Fitting((int)capture.Width, (int)capture.Height) : 1;
+
     /// <summary>
     /// The colour and side of each note, worked out from a <paramref name="small"/> copy of the picture, for
     /// the editor to show notes the way they will be sent.
@@ -227,61 +230,77 @@ public static class Annotator
         double fontSize = layout.FontSize, radius = layout.Radius;
         // A white edge and a shadow set every note apart from whatever is behind it.
         var edge = Math.Max((fontSize * 0.09).Rounded(), 2);
-        void Shape(SKPath path)
+        void Shape(SKPath path, SKColor color)
         {
             // CoreGraphics' blur is twice the Gaussian's spread.
             using (var filter = SKImageFilter.CreateDropShadow(0, (float)(fontSize * 0.1), (float)(fontSize * 0.25), (float)(fontSize * 0.25), Ink.Gray(0, 0.45)))
-            using (var shadowed = new SKPaint { Color = layout.Color, IsAntialias = true, Style = SKPaintStyle.Fill, ImageFilter = filter })
+            using (var shadowed = new SKPaint { Color = color, IsAntialias = true, Style = SKPaintStyle.Fill, ImageFilter = filter })
                 canvas.DrawPath(path, shadowed);
             using var stroke = new SKPaint { Color = SKColors.White, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = (float)edge };
             canvas.DrawPath(path, stroke);
         }
+        // A bold line on a white edge.
+        void Line(SKPath path, SKColor color, double width)
+        {
+            foreach (var (ink, across) in new[] { (SKColors.White, width + edge * 2), (color, width) })
+            {
+                using var stroke = new SKPaint
+                {
+                    Color = ink, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = (float)across,
+                    StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round,
+                };
+                canvas.DrawPath(path, stroke);
+            }
+        }
         foreach (var marker in markers)
         {
             using var arrow = marker.ArrowPath(pictureSize, radius);
-            if (arrow is not null) Shape(arrow);
+            if (arrow is not null) Shape(arrow, layout.ColorFor(marker));
         }
         // Boxes first, so numbers and labels sit on top of their lines.
         var line = Math.Max((fontSize * 0.16).Rounded(), 3);
-        foreach (var note in layout.Notes)
+        foreach (var (note, marker) in layout.Notes.Zip(markers))
         {
             if (note.Box is not Rect box) continue;
+            var color = layout.ColorFor(marker);
+            using var drawn = marker.StrokePath(pictureSize);
+            if (drawn is not null)
+            {
+                Line(drawn, color, radius * Pencil.Width);
+                continue;
+            }
             var corner = (float)(note.CornerRadius ?? Math.Min(radius * 0.4, Math.Min(box.Width / 2, box.Height / 2)));
             using var path = new SKPath();
             path.AddRoundRect(Ink.Box(box), corner, corner);
             if (note.Style == Marker.Styles.Arrow)
             {
                 using var arrow = Marker.ArrowTo(box, new Rect(Point.Zero, pictureSize), radius);
-                if (arrow is not null) Shape(arrow);
+                if (arrow is not null) Shape(arrow, color);
             }
             if (note.Style == Marker.Styles.Highlight)
             {
                 // A highlighter: it tints what is under it, so words stay sharp, and only a
                 // fine edge keeps its shape.
-                using (var tint = new SKPaint { Color = layout.Color.Faded(0.34), IsAntialias = true, Style = SKPaintStyle.Fill, BlendMode = SKBlendMode.Multiply })
+                using (var tint = new SKPaint { Color = color.Faded(0.34), IsAntialias = true, Style = SKPaintStyle.Fill, BlendMode = SKBlendMode.Multiply })
                     canvas.DrawPath(path, tint);
                 using var rim = new SKPaint
                 {
-                    Color = layout.Color.Faded(0.85), IsAntialias = true, Style = SKPaintStyle.Stroke,
+                    Color = color.Faded(0.85), IsAntialias = true, Style = SKPaintStyle.Stroke,
                     StrokeWidth = (float)Math.Max((fontSize * 0.07).Rounded(), 1.5),
                 };
                 canvas.DrawPath(path, rim);
                 continue;
             }
-            foreach (var (color, width) in new[] { (SKColors.White, line + edge * 2), (layout.Color, line) })
-            {
-                using var stroke = new SKPaint { Color = color, IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = (float)width };
-                canvas.DrawPath(path, stroke);
-            }
+            Line(path, color, line);
         }
         using var font = layout.Font;
-        foreach (var note in layout.Notes)
+        foreach (var (note, marker) in layout.Notes.Zip(markers))
         {
             if (note.Label is not Rect label) continue;
             using (var path = new SKPath())
             {
                 path.AddRoundRect(Ink.Box(label), (float)(radius * 0.6), (float)(radius * 0.6));
-                Shape(path);
+                Shape(path, layout.ColorFor(marker));
             }
             var lines = TextBox.Wrap(note.Text, font, label.Width - layout.Inset.Width * 2);
             var wordsHeight = Math.Ceiling(lines.Count * TextBox.LineHeight(font));
@@ -289,15 +308,15 @@ public static class Annotator
         }
         // Numbers go on last, so no label ever covers one.
         using var numberFont = Fonts.Bold(radius * 1.15);
-        foreach (var note in layout.Notes)
+        foreach (var (note, marker) in layout.Notes.Zip(markers))
         {
-            var center = note.Center;
+            var (center, color) = (note.Center, layout.ColorFor(marker));
             if (layout.Numbered)
             {
                 using (var path = new SKPath())
                 {
                     path.AddOval(new SKRect((float)(center.X - radius), (float)(center.Y - radius), (float)(center.X + radius), (float)(center.Y + radius)));
-                    Shape(path);
+                    Shape(path, color);
                 }
                 var number = note.Number.ToString();
                 var wordsWidth = TextBox.Width(number, numberFont);
@@ -309,7 +328,7 @@ public static class Annotator
                 var pin = radius * NoteSpot.PinRadius;
                 using var path = new SKPath();
                 path.AddOval(new SKRect((float)(center.X - pin), (float)(center.Y - pin), (float)(center.X + pin), (float)(center.Y + pin)));
-                Shape(path);
+                Shape(path, color);
             }
         }
     }
