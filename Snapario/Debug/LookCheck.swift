@@ -319,6 +319,10 @@ extension SelfCheck {
                 SettingsView(store: store, updateSources: {}, page: page)
             }
         }
+        // Once macOS lets it scroll, that row is a switch.
+        AutoScroll.pushForTesting = { _ in }
+        await shoot("settings-capture-allowed", CGSize(width: 764, height: 664)) { SettingsView(store: store, updateSources: {}, page: .capture) }
+        AutoScroll.pushForTesting = nil
         await shoot("settings-default", CGSize(width: 732, height: 548), wait: 2.5) { DefaultStyleEditor(slot: .selection, initial: CaptureFrame(.adaptive)) }
         await shoot("settings-default-dark", CGSize(width: 732, height: 548), dark: true, wait: 2.5) { DefaultStyleEditor(slot: .window, initial: CaptureFrame(.ember)) }
         // A shortcut waiting for new keys, once the last window's fields are gone.

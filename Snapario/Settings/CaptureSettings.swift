@@ -118,25 +118,38 @@ struct CaptureSettings: View {
     }
 }
 
-/// Switches on scrolling pages by itself, which macOS has to allow. Off until someone wants it.
+/// Has Snapario scroll pages by itself. It is a switch only once macOS allows that, so it never
+/// says on while nothing would scroll.
 struct AutoScrollRow: View {
     @AppStorage(Setting.autoScroll) private var on = AutoScroll.isAllowed
     @State private var allowed = AutoScroll.isAllowed
 
     var body: some View {
-        Toggle(isOn: $on) {
-            Text("Scroll long pages for me")
-            Text("\(Shortcut.chosen(.captureLong).map { "Press \($0.label)" } ?? "Choose Long Page") and click a page to get all of it.")
-        }
-        .onChange(of: on) { if on, !allowed { AutoScroll.askForAccess() } }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in allowed = AutoScroll.isAllowed }
-        if on, !allowed {
-            LabeledContent {
-                Button("Allow…", action: AutoScroll.askForAccess)
-            } label: {
-                Text("Let Snapario scroll")
-                Text("Turn on Snapario under Accessibility in System Settings.")
+        Group {
+            if allowed {
+                Toggle(isOn: $on) { label }
+            } else {
+                LabeledContent {
+                    Button("Allow…") {
+                        on = true
+                        AutoScroll.askForAccess()
+                    }
+                } label: { label }
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in allowed = AutoScroll.isAllowed }
+        // Allowing it takes effect at once, with System Settings still in front.
+        .task(id: on) {
+            while on, !allowed, (try? await Task.sleep(for: .seconds(1))) != nil { allowed = AutoScroll.isAllowed }
+        }
+    }
+
+    @ViewBuilder private var label: some View {
+        Text("Scroll long pages for me")
+        if on, !allowed {
+            Text("Turn on Snapario under Accessibility in System Settings.")
+        } else {
+            Text("\(Shortcut.chosen(.captureLong).map { "Press \($0.label)" } ?? "Choose Long Page") and click a page to get all of it.")
         }
     }
 }

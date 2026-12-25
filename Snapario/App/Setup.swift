@@ -43,7 +43,7 @@ extension AppDelegate {
 struct SetupView: View {
     /// Tall enough for all of it under the title bar, so nothing has to scroll.
     static func size(misplaced: Bool = AppPlace.isMisplaced) -> CGSize {
-        CGSize(width: 540, height: misplaced ? 770 : 706)
+        CGSize(width: 540, height: misplaced ? 746 : 682)
     }
     /// False when it opens later, because a capture found no screen access.
     let welcome: Bool

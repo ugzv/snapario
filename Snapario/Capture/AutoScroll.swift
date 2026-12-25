@@ -36,14 +36,14 @@ final class AutoScroll: NSObject {
     static var isReady: Bool { isOn && isAllowed }
 
     /// Whether to offer it to someone who is scrolling a long page by hand: three times in all, and
-    /// never once it was switched off. One who switched it on and has yet to allow it is reminded.
+    /// never once it was switched off.
     static var mayOffer: Bool {
-        guard !isReady else { return false }
-        return isOn || UserDefaults.standard.object(forKey: Setting.autoScroll) == nil && UserDefaults.standard.integer(forKey: Setting.autoScrollOffers) < 3
+        guard !isReady, UserDefaults.standard.object(forKey: Setting.autoScroll) as? Bool != false else { return false }
+        return UserDefaults.standard.integer(forKey: Setting.autoScrollOffers) < 3
     }
 
     static func offered() {
-        guard !Setting.isChecking, !isOn else { return }
+        guard !Setting.isChecking else { return }
         UserDefaults.standard.set(UserDefaults.standard.integer(forKey: Setting.autoScrollOffers) + 1, forKey: Setting.autoScrollOffers)
     }
 
