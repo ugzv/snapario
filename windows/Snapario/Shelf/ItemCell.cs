@@ -433,7 +433,7 @@ sealed class ItemCell : Grid
                 var visual = ElementCompositionPreview.GetElementVisual(fits);
                 fits.SizeChanged += (_, e) => visual.CenterPoint = new Vector3((float)e.NewSize.Width, 0, 0);
                 visual.Scale = new Vector3(0.4f, 0.4f, 1);
-                Spring(visual, 1, 350, 0.45f);
+                Spring(visual, 1, 280, 0.25f);
             }
         }
         else if (copied && !lifted)
@@ -488,10 +488,10 @@ sealed class ItemCell : Grid
             visual.Scale = new Vector3(scale, scale, 1);
             return;
         }
-        Spring(visual, scale, 220, 0.3f);
+        Spring(visual, lifted ? (float)Cells.Lift : 1f, 180, 0.15f);
     }
 
-    static void Spring(Microsoft.UI.Composition.Visual visual, float scale, int milliseconds, float bounce)
+    internal static void Spring(Microsoft.UI.Composition.Visual visual, float scale, int milliseconds, float bounce)
     {
         var spring = visual.Compositor.CreateSpringVector3Animation();
         spring.FinalValue = new Vector3(scale, scale, 1);

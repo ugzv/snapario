@@ -223,7 +223,7 @@ sealed class ShelfView
         if (UsageCount.Asks) Slot(newsSlot, $"count {layout.Small}", CountBar);
         else Slot(newsSlot, Updater.News is null ? "" : $"news {layout.Small}", () => NewsBar(Updater.News!));
         Slot(projectSlot, projects.Count == 0 ? "" : "projects", () => projectBar);
-        if (projects.Count != 0) projectBar.Update(projects, project, layout.Small);
+        if (projects.Count != 0) projectBar.Update(projects, project, layout.Small, store.Joined);
 
         SyncRows(shown, now);
         if (shown.Count == 0) Slot(bodySlot, "empty " + Shortcut(ShortcutAction.Capture)?.Label, Empty);
