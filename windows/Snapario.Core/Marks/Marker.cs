@@ -89,7 +89,11 @@ public record struct Marker
     public readonly bool IsBox => Width is not null && Stroke is null;
 
     [JsonRequired]
-    public string Note { get; set; }
+    public string Note { readonly get; set => field = Lines(value); }
+
+    /// <summary>A note with every line break as "\n". The text box in Windows gives "\r", which nothing that draws a note breaks at.</summary>
+    [return: System.Diagnostics.CodeAnalysis.NotNullIfNotNull(nameof(text))]
+    public static string? Lines(string? text) => text?.Replace("\r\n", "\n").Replace('\r', '\n');
 
     public enum Sides { Right, Left, Below, Above }
 
