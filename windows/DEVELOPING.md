@@ -15,13 +15,14 @@ The app itself (`Snapario/`) builds only on Windows, in CI or with Visual Studio
 
 `Snapario.ClickCheck/` uses the built app the way a person would, with real keys and a real
 mouse. It captures and records a window of its own, checks saved pixels, drags photos from a restored
-shelf, marks a picture in the editor and changes a shortcut in Settings. It grows a screenshot of a
+shelf, uses every marking tool of the picker, marks a picture in the editor and changes a shortcut
+in Settings. It grows a screenshot of a
 second window by scrolling it, and has Snapario scroll it to the end. It also checks that a busy
 window or clipboard doesn't block capture. CI runs it after every build and
 keeps its pictures. It takes the screen for about a minute, so on your own PC run it only when you
 can leave the PC alone. It starts the app with `SNAPARIO_DATA` on a new folder and with
 `SNAPARIO_CHECK` set, which leaves Snapario's own windows in screen pictures and has the app note
-what it does in `check.log` in that folder:
+what it does, and where the buttons of the picker's bar are, in `check.log` in that folder:
 
 ```bash
 dotnet run --project windows/Snapario.ClickCheck -- <path to Snapario.exe> [folder for pictures]

@@ -1,8 +1,10 @@
-The Windows port matches the Mac app as of commit 90bcf7b.
+The Windows port matches the Mac app as of commit 92f6ce2.
 
-From after it, these are ported too: scrolling capture and very tall pictures (67eb2cf, 601d2ec,
-098bcbc, fa41625, 235448e), numbers on marks off unless asked for (36dc843), whole tops of news
-pages (4684285), and scrolling by itself only when turned on (38d60c7, without slowing a hard
-flick). Leave those parts out of the next catch-up.
+These parts of the Mac app have no Windows counterpart, on purpose:
 
-To catch up later, port `git diff 90bcf7b HEAD -- Snapario SnaparioCore` the same way and update this commit id.
+- Trackpad taps, and the flight's cut-out of the subject of a photo (Apple's Vision).
+- Names for pictures from what is in them: Windows' language model answers only packaged apps.
+- The picture growing out of its thumbnail as a drag starts: Windows fixes the drag picture first.
+- The soft fade at the ends of the shelf's list: WinUI has no mask that works over Acrylic.
+
+To catch up later, port `git diff 92f6ce2 HEAD -- Snapario SnaparioCore` the same way and update this commit id.
