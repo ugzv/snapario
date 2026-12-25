@@ -140,8 +140,9 @@ sealed class SelectionPanel : IDisposable
     {
         get
         {
-            ctrlSpent &= Ctrl;
-            return Ctrl && !ctrlSpent;
+            var held = WasDown(VK_CONTROL);
+            ctrlSpent &= held;
+            return held && !ctrlSpent;
         }
     }
 

@@ -112,17 +112,17 @@ sealed class NoteField(string text, double size, SKColor color)
     /// <summary>The keys that move through the words or take some away. True when the words changed.</summary>
     public bool Key(int key)
     {
-        var selecting = IsDown(VK_SHIFT);
+        var (selecting, words) = (WasDown(VK_SHIFT), WasDown(VK_CONTROL));
         var (from, to) = Selected;
         switch (key)
         {
-            case VK_LEFT: MoveTo(from != to && !selecting ? from : Ctrl ? WordBefore(caret) : Before(caret), selecting); break;
-            case VK_RIGHT: MoveTo(from != to && !selecting ? to : Ctrl ? WordAfter(caret) : Next(caret), selecting); break;
+            case VK_LEFT: MoveTo(from != to && !selecting ? from : words ? WordBefore(caret) : Before(caret), selecting); break;
+            case VK_RIGHT: MoveTo(from != to && !selecting ? to : words ? WordAfter(caret) : Next(caret), selecting); break;
             case VK_HOME: MoveTo(0, selecting); break;
             case VK_END: MoveTo(Text.Length, selecting); break;
             case 'A' when Command: (anchor, caret) = (0, Text.Length); break;
             case VK_BACK or VK_DELETE:
-                if (from == to) anchor = key == VK_BACK ? Ctrl ? WordBefore(caret) : Before(caret) : Ctrl ? WordAfter(caret) : Next(caret);
+                if (from == to) anchor = key == VK_BACK ? words ? WordBefore(caret) : Before(caret) : words ? WordAfter(caret) : Next(caret);
                 if (anchor == caret) break;
                 Insert("");
                 return true;

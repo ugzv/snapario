@@ -723,7 +723,7 @@ sealed class SelectionView
     void FlagsChanged()
     {
         // The next Ctrl shortcut is for the app below, which gets the keys back as this goes.
-        if (finished && Ctrl) Panel.Dispose();
+        if (finished && WasDown(VK_CONTROL)) Panel.Dispose();
         if (Settling) return;
         State.OptionHeld = Alt;
         if (State.Area is null || drag is not { } d) return;
@@ -740,9 +740,10 @@ sealed class SelectionView
             FlagsChanged();
             return;
         }
-        var undoes = key == VK_BACK || (Ctrl && key == 'Z');
+        var ctrl = WasDown(VK_CONTROL);
+        var undoes = key == VK_BACK || (ctrl && key == 'Z');
         // Ctrl+Enter copies at once, also while a note is being typed.
-        if (State.Marking is not null && !finished && key == VK_RETURN && Ctrl)
+        if (State.Marking is not null && !finished && key == VK_RETURN && ctrl)
         {
             CopyMarked();
             return;
@@ -782,9 +783,9 @@ sealed class SelectionView
         {
             if (key == VK_RETURN) CopyMarked();
             else if (undoes) marking?.Undo();
-            else if (key == VK_TAB) marking?.NextShape(back: IsDown(VK_SHIFT));
+            else if (key == VK_TAB) marking?.NextShape(back: WasDown(VK_SHIFT));
         }
-        else if (key == 'S' && !Ctrl && !State.Recording && !State.Batch.Collecting && drag is null)
+        else if (key == 'S' && !ctrl && !State.Recording && !State.Batch.Collecting && drag is null)
         {
             events.ToggleScrolling();
         }

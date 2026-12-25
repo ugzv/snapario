@@ -128,7 +128,7 @@ sealed class SelectionMarking
     {
         if (Field is { } note && note.Holds(point))
         {
-            selecting = !note.Press(point, IsDown(VK_SHIFT));
+            selecting = !note.Press(point, WasDown(VK_SHIFT));
             return;
         }
         Moved(point, snapping: snapping);
@@ -612,7 +612,7 @@ sealed class SelectionMarking
         switch (key)
         {
             case VK_TAB:
-                NextShape(back: IsDown(VK_SHIFT));
+                NextShape(back: WasDown(VK_SHIFT));
                 break;
             case VK_RETURN:
                 // With nothing typed there is nothing to finish, so Enter copies.

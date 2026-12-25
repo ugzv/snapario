@@ -57,7 +57,14 @@ static partial class CaptureNative
     public static bool Ctrl => IsDown(VK_CONTROL);
     public static bool Alt => IsDown(VK_MENU);
     /// <summary>Ctrl for a command on a letter. AltGr counts as Ctrl and Alt together, and types letters such as @.</summary>
-    public static bool Command => Ctrl && !Alt;
+    public static bool Command => WasDown(VK_CONTROL) && !WasDown(VK_MENU);
+
+    /// <summary>
+    /// True when the key was down as the key or click now being handled was made. On a busy PC that is
+    /// a while ago, and a quick Ctrl+Z has long been let go.
+    /// </summary>
+    public static bool WasDown(int key) => GetKeyState(key) < 0;
+    [DllImport("user32.dll")] static extern short GetKeyState(int key);
 
     [StructLayout(LayoutKind.Sequential)]
     struct COMPOSITIONFORM { public uint Style; public Platform.Native.POINT At; public Platform.Native.RECT Area; }
