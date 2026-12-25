@@ -274,7 +274,8 @@ sealed class ShelfView
         var shown = project is not null
             ? sets.Keeping(i => i.Project == project)
             : [.. sets.Where(s => s.IsPinned), .. sets.Where(s => !s.IsPinned)];
-        var clearable = project is null && sets.Any(s => s.IsUsed && !Grouper.IsCurrent(s, now));
+        // Not next to what is about to be copied, where a slip would clear the shelf.
+        var clearable = project is null && store.Selected.Count == 0 && sets.Any(s => s.IsUsed && !Grouper.IsCurrent(s, now));
         UpdateHeader();
 
         var related = project is null && store.Selected.Count == 0 ? store.TaskSuggestion(now) : null;

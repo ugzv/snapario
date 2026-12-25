@@ -44,7 +44,8 @@ struct ShelfView: View {
             let chosen = projects.contains { $0.name == project } ? project : nil
             let shown = chosen.map { name in sets.keeping { $0.project == name } }
                 ?? sets.filter(\.isPinned) + sets.filter { !$0.isPinned }
-            let clearable = chosen == nil && sets.contains { $0.isUsed && !Grouper.isCurrent($0, now: timeline.date) }
+            // Not next to what is about to be copied, where a slip would clear the shelf.
+            let clearable = chosen == nil && store.selected.isEmpty && sets.contains { $0.isUsed && !Grouper.isCurrent($0, now: timeline.date) }
 
             VStack(spacing: 0) {
                 header

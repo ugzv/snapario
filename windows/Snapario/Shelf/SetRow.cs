@@ -390,8 +390,10 @@ sealed class SetRow : Grid
     void UpdateExtras()
     {
         var pair = group.Items.Length == 2 && Grouper.SameFrame(group.Items[0], group.Items[1]) && PictureBoard.Available(group.Items);
-        var stacked = folded.Count != 0;
-        var key = $"{pair}|{stacked}|{expanded}|{folded.Count}";
+        // One that is picked shows anyway, so it is not offered.
+        var hidden = group.Items.Length - Visible.Count;
+        var stacked = hidden > 0 || expanded && folded.Count != 0;
+        var key = $"{pair}|{stacked}|{expanded}|{hidden}";
         if (extras.Tag as string == key) return;
         extras.Tag = key;
         extras.Children.Clear();
@@ -400,7 +402,7 @@ sealed class SetRow : Grid
             extras.Children.Add(Chrome.Pill(Ui.Labelled(Glyph.Compare, "Compare"), () => PictureBoardView.Open(group.Items, store, compare: true)));
         if (stacked)
         {
-            extras.Children.Add(Chrome.Pill(Ui.Labelled(Glyph.Stack, expanded ? "Hide Similar" : $"Show {folded.Count} Similar"), () =>
+            extras.Children.Add(Chrome.Pill(Ui.Labelled(Glyph.Stack, expanded ? "Hide Similar" : $"Show {hidden} Similar"), () =>
             {
                 expanded = !expanded;
                 Render();

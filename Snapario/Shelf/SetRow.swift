@@ -146,7 +146,9 @@ struct SetRow: View {
     /// What can be done with pictures that are nearly the same.
     @ViewBuilder private var extras: some View {
         let pair = group.items.count == 2 && Grouper.sameFrame(group.items[0], group.items[1]) && PictureBoard.available(group.items)
-        let stacked = !folded.isEmpty
+        // One that is picked shows anyway, so it is not offered.
+        let hidden = group.items.count - visible.count
+        let stacked = hidden > 0 || expanded && !folded.isEmpty
         if pair || stacked {
             HStack(spacing: 6) {
                 if pair {
@@ -155,7 +157,7 @@ struct SetRow: View {
                     }
                 }
                 if stacked {
-                    Button(expanded ? "Hide Similar" : "Show \(folded.count) Similar",
+                    Button(expanded ? "Hide Similar" : "Show \(hidden) Similar",
                            systemImage: "square.stack.3d.up") { expanded.toggle() }
                 }
             }
