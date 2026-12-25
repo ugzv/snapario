@@ -134,7 +134,7 @@ struct AutoScrollRow: View {
             LabeledContent {
                 Button("Allow…", action: AutoScroll.askForAccess)
             } label: {
-                Text("One more step")
+                Text("Let Snapario scroll")
                 Text("Turn on Snapario under Accessibility in System Settings.")
             }
         }

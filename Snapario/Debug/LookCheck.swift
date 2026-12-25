@@ -139,8 +139,8 @@ extension SelfCheck {
     /// Each kind of window once more, with its title bar.
     private func drawTitleBars() async {
         await shoot("window-settings", CGSize(width: 764, height: 664), titled: "Settings") { SettingsView(store: store, updateSources: {}, page: .shelf) }
-        await shoot("window-setup", SetupView.size, titled: "Set Up Snapario", showsTitle: false) { SetupView(welcome: true) { _ in } }
-        await shoot("window-setup-dark", SetupView.size, dark: true, titled: "Set Up Snapario", showsTitle: false) { SetupView(welcome: true) { _ in } }
+        await shoot("window-setup", SetupView.size(), titled: "Set Up Snapario", showsTitle: false) { SetupView(welcome: true) { _ in } }
+        await shoot("window-setup-dark", SetupView.size(), dark: true, titled: "Set Up Snapario", showsTitle: false) { SetupView(welcome: true) { _ in } }
         let pictures = Array(store.items.filter { $0.kind == .image }.suffix(2))
         await shoot("window-board", CGSize(width: 940, height: 680), titled: "Compare & Combine", wait: 2) {
             PictureBoardView(store: store, window: nil, ids: pictures.map(\.id), mode: .wipe)
@@ -326,9 +326,9 @@ extension SelfCheck {
         HotKeys.shared.listen(for: .record)
         await shoot("settings-shortcuts-typing", CGSize(width: 764, height: 664)) { SettingsView(store: store, updateSources: {}, page: .shortcuts) }
         HotKeys.shared.stopListening()
-        await shoot("setup", SetupView.size) { SetupView(welcome: true) { _ in } }
-        await shoot("setup-dark", SetupView.size, dark: true) { SetupView(welcome: true) { _ in } }
-        await shoot("setup-misplaced", SetupView.size) { SetupView(welcome: true, misplaced: true) { _ in } }
+        await shoot("setup", SetupView.size()) { SetupView(welcome: true) { _ in } }
+        await shoot("setup-dark", SetupView.size(), dark: true) { SetupView(welcome: true) { _ in } }
+        await shoot("setup-misplaced", SetupView.size(misplaced: true)) { SetupView(welcome: true, misplaced: true) { _ in } }
     }
 
     // MARK: Pictures

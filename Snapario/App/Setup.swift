@@ -18,7 +18,7 @@ extension AppDelegate {
         let defaults = UserDefaults.standard
         let welcome = defaults.string(forKey: Setting.setup) != "done"
         if welcome { defaults.set("open", forKey: Setting.setup) }
-        Windows.shared.show(title: "Set Up Snapario", showsTitle: false, size: SetupView.size, id: Windows.setupID, onClose: { [weak self] in
+        Windows.shared.show(title: "Set Up Snapario", showsTitle: false, size: SetupView.size(), id: Windows.setupID, onClose: { [weak self] in
             UserDefaults.standard.set("done", forKey: Setting.setup)
             // The window said so.
             if welcome { UsageCount.shared.answered() }
@@ -42,7 +42,9 @@ extension AppDelegate {
 /// opens at login. Each choice applies at once.
 struct SetupView: View {
     /// Tall enough for all of it under the title bar, so nothing has to scroll.
-    static let size = CGSize(width: 540, height: 706)
+    static func size(misplaced: Bool = AppPlace.isMisplaced) -> CGSize {
+        CGSize(width: 540, height: misplaced ? 770 : 706)
+    }
     /// False when it opens later, because a capture found no screen access.
     let welcome: Bool
     /// True when Snapario runs from the disk image or Downloads.
