@@ -11,7 +11,7 @@ public class CutoutTests
     static byte Red(PixelImage image, int x, int y) => image.Pixels[(y * image.Width + x) * 4];
 
     [Fact]
-    public void AdaptiveExportRemovesOnlyThePageOutsideMatchingRoundedCorners()
+    public void EveryBackgroundRemovesOnlyThePageOutsideMatchingRoundedCorners()
     {
         static PixelImage Card(Rect bounds, double radius, bool extra = false) =>
             Canvas(pen =>
@@ -29,10 +29,15 @@ public class CutoutTests
         }
         var inset = new Rect(12, 12, 576, 276);
         Assert.Null(Snapario.Core.Card.Find(Card(inset, 12, extra: true)));
-        var frame = new CaptureFrame(Backgrounds.Adaptive);
-        Assert.NotNull(frame.ExportCutout(Card(inset, 12)));
-        frame.Rounding = 0;
-        Assert.Null(frame.ExportCutout(Card(inset, 12)));
+        // The page in the corners is never part of the picture, whatever it is put on.
+        foreach (var background in Enum.GetValues<Backgrounds>())
+        {
+            var frame = new CaptureFrame(background);
+            Assert.True(frame.ExportCutout(Card(inset, 12)) != null, $"{background}");
+            Assert.True(frame.SelectionCutout(Card(inset, 12)) != null, $"{background}");
+            frame.Rounding = 0;
+            Assert.Null(frame.ExportCutout(Card(inset, 12)));
+        }
     }
 
     [Fact]
@@ -84,36 +89,75 @@ public class CutoutTests
         }
     }
 
+    /// <summary>
+    /// A page sets a photo off with a thin grey line. On a backdrop of its own that line, and the
+    /// white page round its corners, looked like a bad cut (a photo on 24ur.com, December 2026).
+    /// </summary>
     [Fact]
-    public void DarkPhotoDoesNotTurnItsSolidLightBorderTransparent()
+    public void PhotoLosesThePagesHairlineButCardsAndFramesKeepTheirLines()
     {
-        var image = Canvas(pen =>
+        var bounds = new Rect(0, 0, 600, 300);
+        var light = Pen.Gray(0.9);
+        PixelImage Picture(double page = 1, SkiaSharp.SKColor? line = null, double width = 2, double inside = 0, double sky = 0) =>
+            Canvas(pen =>
+            {
+                pen.FillColor = Pen.Gray(page);
+                pen.Fill(bounds);
+                pen.FillColor = line ?? light;
+                pen.FillRounded(bounds, 12);
+                pen.FillColor = Pen.Gray(inside);
+                pen.FillRounded(bounds.Inset(width), 12 - width);
+                if (sky == 0) return;
+                // A pale sky the colour of the line, touching it along the top.
+                pen.Canvas.ClipRoundRect(new SkiaSharp.SKRoundRect(new SkiaSharp.SKRect(2, 2, 598, 298), 10, 10), SkiaSharp.SKClipOperation.Intersect, antialias: true);
+                pen.FillColor = line ?? light;
+                pen.Fill(0, 0, 600, sky);
+            });
+        var frame = new CaptureFrame(Backgrounds.Studio);
+
+        // Light line on white and dark line on black: it goes, with the page in the corners.
+        foreach (var image in new[] { Picture(), Picture(page: 0.1, line: Pen.Gray(0.2), inside: 0.8) })
         {
-            var bounds = new Rect(0, 0, 600, 300);
-            pen.FillColor = Pen.Gray(0.9);
-            pen.FillRounded(bounds, 12);
-            pen.FillColor = Pen.Gray(0);
-            pen.FillRounded(bounds.Inset(2, 2), 10);
-        });
-        var cut = new CaptureFrame(Backgrounds.Adaptive).ExportCutout(image)!.Value.Image;
-        var pixels = cut.Pixels;
-        var border = (cut.Width + 10) * 4;
-        Assert.Equal(255, pixels[border + 3]);
-        Assert.Equal(pixels[100 * 4], pixels[border]);
-        // A drag ended one pixel early on the right and two early at the bottom.
-        var tight = image.Cropping(new Rect(0, 0, 599, 298))!;
-        var restored = new CaptureFrame(Backgrounds.Adaptive).ExportCutout(tight)!.Value.Image;
-        Assert.True(restored.Width == image.Width && restored.Height == image.Height);
-        var result = restored.Pixels;
-        for (var y = 0; y < image.Height; y++)
-        {
-            var start = y * restored.Width * 4;
-            Assert.True(Enumerable.Range(0, image.Width).All(x => result[start + x * 4 + 3] == pixels[y * cut.Width * 4 + x * 4 + 3]));
+            var cut = frame.ExportCutout(image)!.Value;
+            Assert.Equal(bounds.Inset(2), cut.Rect);
+            int photo = Red(image, 300, 150), w = cut.Image.Width;
+            Assert.True(Alpha(cut.Image, 0, 0) == 0 && Alpha(cut.Image, w - 1, 0) == 0);
+            Assert.True(Red(cut.Image, 300, 0) == photo && Alpha(cut.Image, 300, 0) == 255);
+            // No pixel of the line is left, also where the corners blend.
+            for (var y = 0; y < cut.Image.Height; y++)
+            {
+                for (var x = 0; x < w; x++)
+                {
+                    int alpha = Alpha(cut.Image, x, y);
+                    if (alpha > 0) Assert.True(Math.Abs(Red(cut.Image, x, y) - photo * alpha / 255) <= 3, $"{x}, {y}");
+                }
+            }
         }
-        foreach (var (x, y) in new[] { (0, 100), (100, 0), (599, 100), (100, 299), (598, 100), (100, 298), (100, 297) })
+
+        // A selection keeps the coordinates and makes the line see-through.
+        var (picked, radius) = frame.SelectionCutout(Picture())!.Value;
+        Assert.True(picked.Width == 600 && Math.Abs(radius - 10) < 1);
+        Assert.True(Alpha(picked, 300, 0) == 0 && Alpha(picked, 300, 1) == 0);
+        Assert.True(Alpha(picked, 300, 2) == 255 && Red(picked, 300, 2) == 0);
+
+        // A drag that ended one pixel early on the right and cut the bottom line off gives the same
+        // photo, with corners as round, though only the top left one is whole.
+        var whole = frame.ExportCutout(Picture())!.Value;
+        var early = frame.ExportCutout(Picture().Cropping(new Rect(0, 0, 599, 298))!)!.Value;
+        Assert.Equal(whole.Rect, early.Rect);
+        for (var i = 0; i < whole.Image.Pixels.Length; i++)
+            Assert.True(Math.Abs(whole.Image.Pixels[i] - early.Image.Pixels[i]) <= 1, $"byte {i}");
+
+        // A pale sky touching the line stays; only the line comes off.
+        Assert.Equal(bounds.Inset(2), frame.ExportCutout(Picture(sky: 40))!.Value.Rect);
+
+        // A pale card, a focus ring and a wide frame keep their lines.
+        foreach (var kept in new[] { Picture(inside: 0.98), Picture(line: Pen.Srgb(0, 0.48, 1)), Picture(width: 8) })
         {
-            var i = (y * restored.Width + x) * 4;
-            Assert.True(Enumerable.Range(0, 4).All(c => result[i + c] == pixels[i + c]), $"pixel {x},{y}");
+            var cut = frame.ExportCutout(kept)!.Value;
+            Assert.Equal(bounds, cut.Rect);
+            Assert.Equal(255, Alpha(cut.Image, 300, 0));
+            Assert.NotEqual(cut.Image.ColorAt(300, 150), cut.Image.ColorAt(300, 0));
         }
     }
 
@@ -220,7 +264,6 @@ public class CutoutTests
         }
         Assert.Null(frame.SelectionCutout(Pick(0)));
         Assert.Null(frame.SelectionCutout(Pick(24, badge: true)));
-        Assert.Null(new CaptureFrame().SelectionCutout(Pick(24)));
     }
 
     [Fact]
@@ -299,7 +342,6 @@ public class CutoutTests
             Assert.True(At(135, 90, 3) == 255 && At(135, 90, 0) == (dark ? 255 : 0));
             Assert.True(Enumerable.Range(25, 29).Count(y => Enumerable.Range(22, 32).Any(x => At(x, y, 3) >= 1 && At(x, y, 3) <= 254)) > 15);
             Assert.Null(frame.ExportCutout(Badge(dark, extra: true)));
-            Assert.Null(new CaptureFrame().ExportCutout(source));
         }
     }
 
@@ -385,5 +427,123 @@ public class CutoutTests
             for (var x = 5; x < 590; x += 14) pen.Fill(x, 5, 5, 290);
         });
         Assert.Null(PhotoEdges.Find(writing));
+    }
+
+    /// <summary>A page of more than one colour, as a chat's wallpaper, with <paramref name="draw"/> on it, cut to <paramref name="area"/>.</summary>
+    static PixelImage OnWallpaper(Rect area, Action<Pen> draw) =>
+        Canvas(pen =>
+        {
+            using var blend = SkiaSharp.SKShader.CreateLinearGradient(new(0, 0), new(600, 200),
+                [Pen.Srgb(0.86, 0.87, 0.6), Pen.Srgb(0.42, 0.65, 0.53)], SkiaSharp.SKShaderTileMode.Clamp);
+            using var paint = new SkiaSharp.SKPaint { Shader = blend };
+            pen.Canvas.DrawRect(0, 0, 600, 300, paint);
+            draw(pen);
+        }).Cropping(area)!;
+
+    static void Fill(Pen pen, Rect rect, double radius, SkiaSharp.SKColor color)
+    {
+        pen.FillColor = color;
+        pen.FillRounded(rect, radius);
+    }
+
+    [Fact]
+    public void AThingOnAWallpaperLosesThePageButNotItsTailItsWordsOrItsBorder()
+    {
+        var box = new Rect(60, 60, 400, 90);
+        var pale = Pen.Srgb(0.94, 0.99, 0.87);
+        var frame = new CaptureFrame(Backgrounds.Adaptive);
+        // A bubble whose tail goes past its side, at the bottom right.
+        var bubble = OnWallpaper(new Rect(60, 60, 412, 90), pen =>
+        {
+            Fill(pen, box, 20, pale);
+            using var tail = new SkiaSharp.SKPath();
+            tail.MoveTo(440, 150);
+            tail.LineTo(472, 150);
+            tail.QuadTo(460, 146, 460, 120);
+            tail.LineTo(440, 120);
+            using var paint = new SkiaSharp.SKPaint { Color = pale, IsAntialias = true };
+            pen.Canvas.DrawPath(tail, paint);
+            pen.FillColor = Pen.Gray(0.1);
+            pen.Fill(90, 90, 200, 12);
+        });
+        foreach (var image in new[] { frame.ExportCutout(bubble)!.Value.Image, frame.SelectionCutout(bubble)!.Value.Image })
+        {
+            Assert.True(Alpha(image, 1, 1) == 0 && Alpha(image, 1, 88) == 0 && Alpha(image, 408, 20) == 0);
+            Assert.True(Alpha(image, 404, 88) == 255 && Alpha(image, 100, 35) == 255 && Alpha(image, 200, 1) == 255);
+        }
+        // A box with a thin border, with the margin a drag leaves.
+        var bordered = OnWallpaper(box.Inset(-10), pen =>
+        {
+            Fill(pen, box, 14, Pen.Srgb(0.8, 0.1, 0.1));
+            Fill(pen, box.Inset(2), 12, pale);
+        });
+        var cut = frame.ExportCutout(bordered)!.Value;
+        Assert.Equal(new Rect(10, 10, 400, 90), cut.Rect);
+        Assert.True(Red(cut.Image, 0, 45) > 180 && cut.Image.Pixels[45 * 400 * 4 + 1] < 60);
+        // The margin is the person's own until it is shared.
+        Assert.Null(frame.SelectionCutout(bordered));
+    }
+
+    [Fact]
+    public void WhatIsBesideAThingOnAWallpaperIsNeverCutOff()
+    {
+        var box = new Rect(60, 80, 400, 90);
+        var pale = Pen.Gray(1);
+        static void Words(Pen pen, double x, double y)
+        {
+            pen.FillColor = Pen.Gray(0.15);
+            for (var i = 0; i < 8; i++) pen.Fill(x + i * 9, y, 5, 10);
+        }
+        var name = OnWallpaper(new Rect(60, 58, 400, 112), pen => { Fill(pen, box, 16, pale); Words(pen, 62, 62); });
+        var reaction = OnWallpaper(new Rect(60, 80, 400, 104), pen =>
+        {
+            Fill(pen, box, 16, pale);
+            Fill(pen, new Rect(80, 160, 90, 24), 12, Pen.Gray(0.8));
+            Words(pen, 88, 171);
+        });
+        var bar = OnWallpaper(new Rect(54, 80, 406, 90), pen =>
+        {
+            Fill(pen, box, 0, pale);
+            Fill(pen, new Rect(54, 80, 6, 90), 0, Pen.Srgb(0.9, 0.2, 0.2));
+        });
+        foreach (var (what, image) in new[] { ("name", name), ("reaction", reaction), ("bar", bar) })
+        {
+            // Rounding the outer corners of all of it is fine. Taking a side off is not.
+            var rect = new CaptureFrame(Backgrounds.Adaptive).ExportCutout(image)?.Rect;
+            Assert.True(rect == null || rect == image.Bounds, what);
+            Assert.True(new CaptureFrame(Backgrounds.Adaptive).SelectionCutout(image) == null, what);
+        }
+    }
+
+    /// <summary>A white card on a white page: past its thin line, white belongs to the card.</summary>
+    [Fact]
+    public void ThinBorderOnAPageOfTheCardsColourKeepsTheInsideWhole()
+    {
+        var bounds = new Rect(64, 10, 472, 280);
+        foreach (var line in new[] { 1.0, 2, 3 })
+        {
+            foreach (var radius in new[] { 12.0, 20, 28 })
+            {
+                var page = Canvas(pen =>
+                {
+                    Fill(pen, bounds, radius, Pen.Gray(0.88));
+                    Fill(pen, bounds.Inset(line), radius - line, Pen.Gray(1));
+                    pen.FillColor = Pen.Srgb(0, 0.7, 0.8);
+                    pen.Fill(bounds.Inset(60, 100));
+                });
+                var cut = new CaptureFrame(Backgrounds.Studio).ExportCutout(page.Cropping(bounds)!)!.Value.Image;
+                var holes = 0;
+                for (var y = 0; y < cut.Height; y++)
+                {
+                    for (var x = 0; x < cut.Width; x++)
+                    {
+                        double dx = Math.Max(0, radius - Math.Min(x, cut.Width - 1 - x) - 0.5), dy = Math.Max(0, radius - Math.Min(y, cut.Height - 1 - y) - 0.5);
+                        if (Math.Sqrt(dx * dx + dy * dy) < radius - 1.5 && Alpha(cut, x, y) < 255) holes += 1;
+                    }
+                }
+                Assert.True(holes == 0, $"line {line}, radius {radius}: {holes}");
+                Assert.Equal(0, Alpha(cut, 0, 0));
+            }
+        }
     }
 }
