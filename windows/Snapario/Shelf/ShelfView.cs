@@ -110,7 +110,7 @@ sealed class ShelfView
             finally { deferral.Complete(); }
         };
         root.ActualThemeChanged += (_, _) => Rebuild();
-        colors.ColorValuesChanged += (_, _) => queue.TryEnqueue(() => { if (IsDark() != Ui.Dark) Rebuild(); });
+        colors.ColorValuesChanged += (_, _) => queue.TryEnqueue(() => { if (IsDark() != Ui.Dark || Contrast.On != Ui.Contrasted) Rebuild(); });
 
         // Re-reads the clock now and then, so each set's age stays right.
         clock = queue.CreateTimer();
