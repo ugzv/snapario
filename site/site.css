@@ -103,10 +103,7 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 .nav.piloted a { background: none; }
 .nav a { text-decoration: none; color: var(--muted); padding: 6px 13px; border-radius: 999px; transition: color 0.15s, background 0.15s; }
 .nav a:hover, .nav a[aria-current] { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
-.icon-link { display: flex; align-items: center; justify-content: center; gap: 7px; min-width: 40px; height: 40px; border-radius: 99px; font-size: 17px; text-decoration: none; white-space: nowrap; }
-.icon-link span { font-size: 15px; font-weight: 520; }
-@media (min-width: 721px) { .icon-link { padding: 0 12px; } }
-@media (max-width: 720px) { .icon-link span { display: none; } }
+.icon-link { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; font-size: 17px; }
 .icon-link:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 
 /* ---------- Buttons ---------- */
@@ -180,11 +177,9 @@ kbd { display: inline-block; min-width: 1.8em; padding: 1px 6px; border-radius: 
 /* Keep the installers available on touch PCs and in the download section on phones. */
 [data-device="mobile"] .hero .get:not(.phone-send) { display: none; }
 [data-device="mobile"] .phone-send { display: inline-flex; }
-[data-device="mobile"] .needs { display: none; }
 @media (max-width: 720px) and (hover: none) and (pointer: coarse) {
   body:not([data-device]) .hero .get:not(.phone-send) { display: none; }
   body:not([data-device]) .phone-send { display: inline-flex; }
-  body:not([data-device]) .needs { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

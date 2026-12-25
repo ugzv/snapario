@@ -62,7 +62,6 @@
 .home .get:first-child, .hero .get, .home .phone-send { background: #fff; color: #1c0a03; box-shadow: none; }
 .home .get:first-child:hover, .hero .get:hover { background: #fff; }
 .hero .note { max-width: 18em; margin: 0; font-size: 16px; font-weight: 580; }
-.needs { display: block; }
 
 /* ---------- The edge of the screen ---------- */
 /* On a very wide screen they stay within reach of the column. */
