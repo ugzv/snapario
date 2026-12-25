@@ -399,4 +399,28 @@ public class SmartSelectTests
         Assert.Equal(Thing.Icon, ThingOf(Kinds.Picture, 32, 32));
         Assert.Equal(Thing.Image, ThingOf(Kinds.Picture, 400, 300));
     }
+
+    /// <summary>
+    /// A box being drawn jumped to every word it passed, or never settled on what it was drawn
+    /// round. In the Mac tests this is with the marks.
+    /// </summary>
+    [Fact]
+    public void ADrawnBoxSettlesOnlyWhereTheHandDoes()
+    {
+        Rect window = new(0, 0, 800, 500), card = new(200, 100, 200, 120);
+        var targets = new SmartSelect.Targets([new ScreenBox(card, Kinds.Surface)]);
+        var fast = new SmartSelect.BoxDrag(new Point(197, 97), 0);
+        fast.Move(new Point(300, 160), 0.02, targets, window, snapping: true);
+        fast.Move(new Point(404, 223), 0.04, targets, window, snapping: true);
+        Assert.Null(fast.Held);
+        Assert.Equal(new Rect(197, 97, 207, 126), fast.Rect);
+        fast.Rest(new Point(404, 223), targets, window, snapping: true);
+        Assert.Equal(card, fast.Held);
+        Assert.Equal(card, fast.Rect);
+        var free = new SmartSelect.BoxDrag(new Point(197, 97), 0);
+        free.Move(new Point(404, 223), 2, targets, window, snapping: false);
+        free.Rest(new Point(404, 223), targets, window, snapping: false);
+        Assert.Null(free.Held);
+        Assert.Equal(207, free.Rect.Width);
+    }
 }
