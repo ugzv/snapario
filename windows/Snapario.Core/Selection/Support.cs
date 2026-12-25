@@ -21,6 +21,12 @@ internal readonly record struct Pixel(byte R, byte G, byte B, byte A)
     public static Pixel Rounded(float r, float g, float b, float a) => new(
         Channel(r), Channel(g), Channel(b), Channel(a));
 
+    /// <summary>This share of the pixel, see-through for the rest.</summary>
+    public Pixel Times(float share) => Rounded(R * share, G * share, B * share, A * share);
+
+    /// <summary>Its colour without alpha, to reckon with (Swift's <c>SIMD3&lt;Float&gt;</c>).</summary>
+    public System.Numerics.Vector3 Color => new(R, G, B);
+
     static byte Channel(float value) => (byte)MathF.Round(value, MidpointRounding.AwayFromZero);
 }
 

@@ -39,6 +39,8 @@ public class ReadingTests
     public void FigureSetApartFromTheLineAboveIsAFactOfItsOwn()
     {
         Assert.Equal([1, 1], Parts(Lines(["Ciao Florentina", "2 hrs 17 mins"], step: 26)));
+        // A price under the name of what it is for, which a click on it used to take along.
+        Assert.Equal([1, 1], Parts(Lines(["Archive crew", "€60 EUR"], step: 26)));
     }
 
     [Fact]
@@ -104,6 +106,40 @@ public class ReadingTests
         // Too short to tell by itself, so it goes by the lines round it.
         Assert.Null(Reading.EvenStep(Row([6, 4], [0, 7])));
         Assert.Equal([2], Parts(Row([6, 4], [0, 7]), cell: 8));
+    }
+
+    /// <summary>
+    /// Prevents: the screen of a computer picked without the stand it is drawn on, since only the
+    /// screen has the grain of a photo. A caption right under a photo must stay its own.
+    /// </summary>
+    [Fact]
+    public void APictureTakesWhatIsDrawnAgainstIt()
+    {
+        static ScreenBox Box(Rect rect, Kinds kind, bool? writing = null) => new(rect, kind) { IsWriting = writing };
+        Rect screen = new(100, 100, 80, 50), neck = new(132, 152, 16, 10), foot = new(120, 163, 40, 5);
+        var drawn = Reading.Whole([Box(screen, Kinds.Picture), Box(neck, Kinds.Content, false), Box(foot, Kinds.Content, false)]);
+        Assert.Equal([screen.Union(neck).Union(foot)], drawn.Select(b => b.Rect));
+        Assert.Equal(Kinds.Picture, drawn[0].Kind);
+
+        var caption = Box(new Rect(100, 152, 70, 12), Kinds.Content, true);
+        var beside = Box(new Rect(182, 100, 60, 50), Kinds.Content, false);
+        var apart = Reading.Whole([Box(screen, Kinds.Picture), caption, beside]);
+        Assert.Contains(apart, b => b.Kind == Kinds.Picture && b.Rect == screen);
+        Assert.Equal(3, apart.Count);
+    }
+
+    /// <summary>
+    /// Prevents: a wall or a window in a photo picked as a button, because it is flat and has
+    /// straight edges. A tag with a word on it and a round button stay.
+    /// </summary>
+    [Fact]
+    public void AFlatPatchOfAPhotoIsNoButton()
+    {
+        static ScreenBox Flat(Rect rect, double radius) => new(rect, Kinds.Surface) { CornerRadius = radius };
+        ScreenBox wall = Flat(new(100, 90, 74, 43), 0), tag = Flat(new(48, 228, 90, 22), 0);
+        ScreenBox pill = Flat(new(60, 54, 120, 32), 16), outside = Flat(new(360, 90, 74, 43), 0);
+        var kept = Reading.WithoutPatches([wall, tag, pill, outside], [new(40, 40, 300, 220)], [new(54, 232, 40, 12)]);
+        Assert.Equal([tag.Rect, pill.Rect, outside.Rect], kept.Select(b => b.Rect));
     }
 
     /// <summary>A text reader that says where the words are, as the system's reader would.</summary>

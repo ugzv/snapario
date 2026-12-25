@@ -65,4 +65,24 @@ public class PixelsTests
         Assert.True(drawn[0] > 200 && drawn[1] < 80 && drawn[2] < 80);
         Assert.Equal(4, picture.Scaled(0.5).Width);
     }
+
+    /// Prevents a screenshot being deleted as a copy of another one, and one that was both copied and
+    /// saved showing twice because its colours were rounded on the way.
+    [Theory(DisplayName = "Two pictures are the same only when every pixel is")]
+    [InlineData(128, true)]
+    [InlineData(129, true)]
+    [InlineData(153, false)]
+    public void LooksSame(byte gray, bool same)
+    {
+        static PixelImage Picture(int size, byte changed = 128)
+        {
+            var pixels = new byte[size * size * 4];
+            Array.Fill(pixels, (byte)128);
+            for (var i = 3; i < pixels.Length; i += 4) pixels[i] = 255;
+            for (var c = 0; c < 3; c++) pixels[(4 * size + 3) * 4 + c] = changed;
+            return new PixelImage(size, size, pixels);
+        }
+        Assert.Equal(same, Picture(8).LooksSame(Picture(8, gray)));
+        Assert.False(Picture(8).LooksSame(Picture(9)));
+    }
 }
