@@ -285,7 +285,7 @@ static class SettingsPages
         page.Add(opening.Root);
 
         var names = new Section("Names and groups");
-        // Windows names pictures with the model built into Copilot+ PCs; without one the option is not offered.
+        // Needs a language model, which Windows gives only to packaged apps. Without one it is not offered.
         if (Namer.IsReady)
         {
             names.Add(Form.SettingSwitch(Setting.NameImages, "Name screenshots by what they show",
