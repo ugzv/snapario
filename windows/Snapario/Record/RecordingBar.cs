@@ -86,6 +86,8 @@ sealed class RecordingBar : Window
         root.Children.Add(content);
         // Return starts; Escape leaves, and only before recording: it never throws away.
         root.KeyDown += OnKeyDown;
+        // A Return still held from picking the place must not start it: the button would take each repeat.
+        root.PreviewKeyDown += (_, e) => e.Handled = e.Key == VirtualKey.Enter && e.KeyStatus.WasKeyDown;
         Content = root;
         content.SizeChanged += (_, _) => FitContent();
         clockTimer = DispatcherQueue.GetForCurrentThread().CreateTimer();
@@ -240,7 +242,7 @@ sealed class RecordingBar : Window
     }
 
     /// <summary>As a running clock shows it, such as "1:05".</summary>
-    static string AsClock(TimeSpan time)
+    public static string AsClock(TimeSpan time)
     {
         var seconds = (int)Math.Max(time.TotalSeconds, 0);
         return $"{seconds / 60}:{seconds % 60:00}";
