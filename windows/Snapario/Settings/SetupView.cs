@@ -42,7 +42,7 @@ static class SetupView
 
         var startup = new Section();
         startup.Add(SettingsPages.AutoScrollRow());
-        startup.Add(SettingsPages.LoginRow());
+        SettingsPages.AddLogin(startup);
         startup.AddNote("New screenshots, downloads and images you copy join the shelf. Choose what does in Settings → Shelf.");
         startup.AddNote("Snapario counts the PCs it runs on, without an ID. You can turn that off in Settings → Privacy.");
         body.Children.Add(startup.Root);
@@ -56,11 +56,11 @@ static class SetupView
             Margin = new Thickness(28, 10, 28, 22),
         };
         var done = Chrome.Quiet("Done", () => finish(false));
-        var label = Ui.Labelled(ShelfGlyphs.Camera, "Take a screenshot", 15);
+        var label = Ui.Labelled(ShelfGlyphs.Camera, "Take a Screenshot", 15);
         var shot = Chrome.Primary(label, () => finish(true));
         done.MinWidth = 80;
         done.MinHeight = shot.MinHeight = 38;
-        AutomationProperties.SetName(shot, "Take a screenshot");
+        AutomationProperties.SetName(shot, "Take a Screenshot");
         AutomationProperties.SetAutomationId(done, "setupDone");
         AutomationProperties.SetAutomationId(shot, "setupCapture");
         buttons.Children.Add(done);
