@@ -92,6 +92,31 @@ public class CaptureFrameTests
         Assert.Null(frame.LayoutFor(Cell));
     }
 
+    /// <summary>Failure: a fixed shape stretches the picture by a hair or lays it between pixels, which blurs its words.</summary>
+    [Fact]
+    public void AFixedShapeKeepsEveryPixelOfThePicture()
+    {
+        var frame = new CaptureFrame(CaptureFrame.Backgrounds.Adaptive);
+        foreach (var canvas in Enum.GetValues<CaptureFrame.Canvases>().Where(c => c != CaptureFrame.Canvases.Custom))
+        {
+            frame.Canvas = canvas;
+            foreach (var source in new[] { new Size(1601, 1003), new Size(2400, 1500), new Size(333, 1400) })
+            {
+                foreach (var footer in new[] { 0.0, 57, 140 })
+                {
+                    var plan = frame.LayoutFor(source, footer)!.Value;
+                    Assert.Equal(source, new Size(plan.Picture.Width, plan.Picture.Height));
+                    Assert.True(double.IsInteger(plan.Picture.MinX) && double.IsInteger(plan.Picture.MinY));
+                    Assert.True(plan.Picture.MinY >= footer && new Rect(Point.Zero, plan.Size).Contains(plan.Picture));
+                }
+            }
+        }
+        // Too large for the canvas at its largest, so here it has to give.
+        frame.Canvas = CaptureFrame.Canvases.Wide;
+        var large = frame.LayoutFor(new Size(7000, 4000), 140)!.Value;
+        Assert.True(large.Size.Width <= CaptureFrame.MaximumSide && large.Picture.Width < 7000);
+    }
+
     [Fact]
     public void ApplyingOneDesignAcrossASetKeepsEachPicturesCornerMeasurements()
     {

@@ -197,7 +197,14 @@ public static class Annotator
             {
                 var blend = options.BlendStrip && frame.Background != CaptureFrame.Backgrounds.Clean && frame.Background != CaptureFrame.Backgrounds.Transparent;
                 var size = NoteLayoutType.FontSizeFor(subject.Image.Width, FinishedScale(item, options));
-                var candidate = new CaptureStrip(words, source, frame, plan.Size.Width, size, options.Branding, blend ? plan.Gap : null);
+                CaptureStrip Fitted() => new(words, source, frame, plan.Size.Width, size, options.Branding, blend ? plan.Gap : null);
+                var candidate = Fitted();
+                // A fixed shape gets wider to make room for the strip, which then has to span it.
+                while (subject.Layout(candidate.Height) is { } grown && grown.Size.Width > plan.Size.Width)
+                {
+                    plan = grown;
+                    candidate = Fitted();
+                }
                 if (frame.IncludesStrip(plan.Size, candidate.Height, options.Context)
                     && ((frame.Canvas ?? CaptureFrame.Canvases.Original) == CaptureFrame.Canvases.Original || candidate.Height < plan.Size.Height * 0.65))
                     strip = candidate;

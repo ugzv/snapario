@@ -163,8 +163,9 @@ public partial record struct CaptureFrame
     public const int MaximumSide = 6144;
 
     /// <summary>
-    /// A fixed canvas always includes the footer. Fit the source inside it at
-    /// one scale, even when a portrait is going into a landscape canvas.
+    /// A fixed canvas always includes the footer. A shape grows round the source, which keeps its
+    /// own pixels: even a hair of scaling blurs small type. Only a canvas at its largest, or one
+    /// of a custom size, has the source scaled to fit.
     /// </summary>
     public readonly Layout? LayoutFor(Size source, double footer = 0)
     {
@@ -191,14 +192,18 @@ public partial record struct CaptureFrame
                     Canvases.Story => (9.0, 16.0),
                     _ => (1.0, 1.0),
                 };
-                var units = Math.Min(Math.Floor(MaximumSide / Math.Max(w, h)), Math.Ceiling(Math.Max(padded.Width / w, padded.Height / h)));
+                var units = Math.Min(Math.Floor(MaximumSide / Math.Max(w, h)), Math.Ceiling(Math.Max(padded.Width / w, (padded.Height + footer) / h)));
                 size = new(w * units, h * units);
                 break;
         }
         if (size.Height <= footer) return null;
-        var scale = Math.Min(size.Width / padded.Width, (size.Height - footer) / padded.Height);
+        var fit = Math.Min(size.Width / padded.Width, (size.Height - footer) / padded.Height);
+        var scale = Canvas == Canvases.Custom ? fit : Math.Min(1, fit);
         double width = source.Width * scale, height = source.Height * scale;
-        var rect = new Rect((size.Width - width) / 2, (size.Height + footer - height) / 2, width, height);
+        double x = (size.Width - width) / 2, y = (size.Height + footer - height) / 2;
+        // Half a pixel off blurs as much as scaling does.
+        if (scale == 1) (x, y) = (Math.Floor(x), Math.Floor(y));
+        var rect = new Rect(x, y, width, height);
         return new Layout(size, rect, gap * scale);
     }
 

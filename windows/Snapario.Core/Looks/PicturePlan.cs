@@ -41,10 +41,11 @@ public readonly record struct PicturePlan
         var y = gap;
         for (var index = 0; index < rows.Count; index++)
         {
-            var x = gap + (width - widths[index]) / 2;
+            var x = gap + Math.Floor((width - widths[index]) / 2);
             foreach (var item in rows[index])
             {
-                var top = y + (heights[index] - item.Height) / 2;
+                // Centred on a whole pixel: half a pixel off blurs the words.
+                var top = y + Math.Floor((heights[index] - item.Height) / 2);
                 positions.Add(new Rect(x * scale, top * scale, item.Width * scale, item.Height * scale));
                 x += gap + item.Width;
             }

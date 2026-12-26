@@ -136,7 +136,7 @@ nonisolated enum Annotator {
         if options.presentation {
             let frame = item.frame ?? CaptureFrame()
             let subject = FramedPicture(result, frame: frame)
-            guard let plan = subject.layout() else { return nil }
+            guard var plan = subject.layout() else { return nil }
             let showStrip = (frame.footer ?? options.context) && plan.size.width >= 160
             var source: CaptureStrip.SourceIcon?
             if frame.background == .adaptive || (showStrip && plan.size.width >= 240) {
@@ -149,9 +149,16 @@ nonisolated enum Annotator {
             if showStrip, let words = item.strip {
                 let blend = options.blendStrip && frame.background != .clean && frame.background != .transparent
                 let size = NoteLayout.fontSize(width: CGFloat(subject.image.width), scale: finishedScale(item, options))
-                let candidate = CaptureStrip(words, source: source, frame: frame, width: plan.size.width,
-                                             noteSize: size, branding: options.branding,
-                                             inset: blend ? plan.gap : nil)
+                func fitted() -> CaptureStrip {
+                    CaptureStrip(words, source: source, frame: frame, width: plan.size.width,
+                                 noteSize: size, branding: options.branding, inset: blend ? plan.gap : nil)
+                }
+                var candidate = fitted()
+                // A fixed shape gets wider to make room for the strip, which then has to span it.
+                while let grown = subject.layout(footer: candidate.height), grown.size.width > plan.size.width {
+                    plan = grown
+                    candidate = fitted()
+                }
                 if frame.includesStrip(size: plan.size, height: candidate.height, enabled: options.context),
                    (frame.canvas ?? .original) == .original || candidate.height < plan.size.height * 0.65 {
                     strip = candidate

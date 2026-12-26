@@ -77,6 +77,26 @@ private let cell = CGSize(width: 200, height: 100)
     #expect(frame.layout(for: cell) == nil)
 }
 
+/// Failure: a fixed shape stretches the picture by a hair or lays it between pixels, which blurs its words.
+@Test func aFixedShapeKeepsEveryPixelOfThePicture() throws {
+    var frame = CaptureFrame(.adaptive)
+    for canvas in [CaptureFrame.Canvas.original, .square, .portrait, .wide, .story] {
+        frame.canvas = canvas
+        for source in [CGSize(width: 1601, height: 1003), CGSize(width: 2400, height: 1500), CGSize(width: 333, height: 1400)] {
+            for footer in [0.0, 57, 140] {
+                let plan = try #require(frame.layout(for: source, footer: footer))
+                #expect(plan.picture.size == source, "\(canvas) with a strip of \(footer)")
+                #expect(plan.picture.minX == plan.picture.minX.rounded() && plan.picture.minY == plan.picture.minY.rounded())
+                #expect(plan.picture.minY >= footer && CGRect(origin: .zero, size: plan.size).contains(plan.picture))
+            }
+        }
+    }
+    // Too large for the canvas at its largest, so here it has to give.
+    frame.canvas = .wide
+    let large = try #require(frame.layout(for: CGSize(width: 7000, height: 4000), footer: 140))
+    #expect(large.size.width <= CGFloat(CaptureFrame.maximumSide) && large.picture.width < 7000)
+}
+
 @Test func applyingOneDesignAcrossASetKeepsEachPicturesCornerMeasurements() {
     var card = ScreenBox(CGRect(x: 0, y: 0, width: 520, height: 160), .surface)
     card.cornerRadius = 16

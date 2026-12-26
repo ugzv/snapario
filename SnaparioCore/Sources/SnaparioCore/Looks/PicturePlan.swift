@@ -29,9 +29,10 @@ public struct PicturePlan: Sendable {
         var positions: [CGRect] = []
         var y = gap
         for (index, row) in rows.enumerated() {
-            var x = gap + (width - widths[index]) / 2
+            var x = gap + floor((width - widths[index]) / 2)
             for item in row {
-                let top = y + (heights[index] - item.height) / 2
+                // Centred on a whole pixel: half a pixel off blurs the words.
+                let top = y + floor((heights[index] - item.height) / 2)
                 positions.append(CGRect(x: x * scale, y: top * scale,
                                         width: item.width * scale, height: item.height * scale))
                 x += gap + item.width

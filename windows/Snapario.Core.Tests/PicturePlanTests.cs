@@ -24,6 +24,22 @@ public class PicturePlanTests
         Assert.Null(PicturePlan.Create([Cell, Size.Zero], PicturePlan.Styles.Row, 0));
     }
 
+    /// <summary>Failure: a picture centred beside one of an odd height lies between pixels, which blurs its words.</summary>
+    [Fact]
+    public void CombinedPicturesKeepEveryPixel()
+    {
+        var sizes = new[] { new Size(721, 480), new Size(220, 581), new Size(160, 115) };
+        foreach (var style in Enum.GetValues<PicturePlan.Styles>())
+        {
+            var plan = PicturePlan.Create(sizes, style, 12)!.Value;
+            foreach (var (frame, size) in plan.Frames.Zip(sizes))
+            {
+                Assert.Equal(size, new Size(frame.Width, frame.Height));
+                Assert.True(double.IsInteger(frame.MinX) && double.IsInteger(frame.MinY));
+            }
+        }
+    }
+
     [Fact]
     public void ChangesIgnoreCompressionNoiseButShowRemovedText()
     {

@@ -145,8 +145,9 @@ public extension CaptureFrame {
     static let minimumSide = 128
     static let maximumSide = 6144
 
-    /// A fixed canvas always includes the footer. Fit the source inside it at
-    /// one scale, even when a portrait is going into a landscape canvas.
+    /// A fixed canvas always includes the footer. A shape grows round the source, which keeps its
+    /// own pixels: even a hair of scaling blurs small type. Only a canvas at its largest, or one
+    /// of a custom size, has the source scaled to fit.
     func layout(for source: CGSize, footer: CGFloat = 0) -> Layout? {
         guard min(source.width, source.height) > 0, source.width.isFinite, source.height.isFinite,
               footer.isFinite, footer >= 0 else { return nil }
@@ -168,14 +169,17 @@ public extension CaptureFrame {
             case .story: (9, 16)
             default: (1, 1)
             }
-            let units = min(floor(CGFloat(Self.maximumSide) / max(w, h)), ceil(max(padded.width / w, padded.height / h)))
+            let units = min(floor(CGFloat(Self.maximumSide) / max(w, h)), ceil(max(padded.width / w, (padded.height + footer) / h)))
             size = CGSize(width: w * units, height: h * units)
         }
         guard size.height > footer else { return nil }
-        let scale = min(size.width / padded.width, (size.height - footer) / padded.height)
+        let fit = min(size.width / padded.width, (size.height - footer) / padded.height)
+        let scale = canvas == .custom ? fit : min(1, fit)
         let width = source.width * scale, height = source.height * scale
-        let rect = CGRect(x: (size.width - width) / 2, y: (size.height + footer - height) / 2,
-                          width: width, height: height)
+        var corner = CGPoint(x: (size.width - width) / 2, y: (size.height + footer - height) / 2)
+        // Half a pixel off blurs as much as scaling does.
+        if scale == 1 { corner = CGPoint(x: floor(corner.x), y: floor(corner.y)) }
+        let rect = CGRect(origin: corner, size: CGSize(width: width, height: height))
         return Layout(size: size, picture: rect, gap: gap * scale)
     }
 }

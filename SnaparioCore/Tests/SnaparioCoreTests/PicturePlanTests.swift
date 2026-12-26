@@ -20,6 +20,17 @@ private let cell = CGSize(width: 200, height: 100)
     #expect(PicturePlan([cell, .zero], style: .row, gap: 0) == nil)
 }
 
+/// Failure: a picture centred beside one of an odd height lies between pixels, which blurs its words.
+@Test func combinedPicturesKeepEveryPixel() throws {
+    let sizes = [CGSize(width: 721, height: 480), CGSize(width: 220, height: 581), CGSize(width: 160, height: 115)]
+    for style in PicturePlan.Style.allCases {
+        let plan = try #require(PicturePlan(sizes, style: style, gap: 12))
+        for (frame, size) in zip(plan.frames, sizes) {
+            #expect(frame.size == size && frame.origin == CGPoint(x: frame.minX.rounded(), y: frame.minY.rounded()))
+        }
+    }
+}
+
 @Test func changesIgnoreCompressionNoiseButShowRemovedText() throws {
     let before: [UInt8] = [70, 80, 90, 255, 0, 0, 0, 255]
     let after: [UInt8] = [72, 81, 89, 255, 255, 255, 255, 255]
