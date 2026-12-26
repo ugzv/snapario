@@ -23,6 +23,11 @@ public enum PackedPNG {
     /// the new one, so these must be laid out as before: alpha that no pixel uses is kept for that.
     @discardableResult public static func pack(fileAt url: URL, scratch: URL) -> Bool {
         guard let png = try? Data(contentsOf: url), let packed = pack(png) else { return false }
+        return replace(url, holding: png, with: packed, scratch: scratch)
+    }
+
+    /// Only while the file still holds what was packed: another picture may have taken its name since.
+    static func replace(_ url: URL, holding png: Data, with packed: Data, scratch: URL) -> Bool {
         let new = scratch.appendingPathComponent("\(UUID().uuidString).png")
         defer { try? FileManager.default.removeItem(at: new) }
         guard (try? packed.write(to: new)) != nil,
@@ -30,8 +35,14 @@ public enum PackedPNG {
         if let made = try? url.resourceValues(forKeys: [.creationDateKey]).creationDate {
             try? FileManager.default.setAttributes([.creationDate: made], ofItemAtPath: new.path)
         }
-        // Trades places only with a file that is still there. What was there is then deleted.
-        return renamex_np(new.path, url.path, UInt32(RENAME_SWAP)) == 0
+        // They trade places in one step, and only when both are there. What was there is then deleted,
+        // unless it is another picture, which goes back.
+        guard renamex_np(new.path, url.path, UInt32(RENAME_SWAP)) == 0 else { return false }
+        guard (try? Data(contentsOf: new)) == png else {
+            _ = renamex_np(new.path, url.path, UInt32(RENAME_SWAP))
+            return false
+        }
+        return true
     }
 
     /// The parts a PNG is made of.

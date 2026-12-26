@@ -35,28 +35,29 @@ public static class PackedPng
     /// </summary>
     public static bool Pack(string path, string scratch)
     {
+        try { return File.ReadAllBytes(path) is var png && Pack(png) is { } packed && Replace(path, png, packed, scratch); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>Only while the file still holds what was packed: another picture may have taken its name since.</summary>
+    internal static bool Replace(string path, byte[] png, byte[] packed, string scratch)
+    {
         var made = Path.Combine(scratch, $"{Guid.NewGuid():N}.png");
-        var old = made + ".old";
         try
         {
-            if (Pack(File.ReadAllBytes(path)) is not { } packed) return false;
             Directory.CreateDirectory(scratch);
             File.WriteAllBytes(made, packed);
             File.SetCreationTimeUtc(made, File.GetCreationTimeUtc(path));
             File.SetLastWriteTimeUtc(made, File.GetLastWriteTimeUtc(path));
-            // Unlike a move, this fails when the file is gone. Halfway, it can leave the picture under the second name only.
-            File.Replace(made, path, old);
+            if (!File.ReadAllBytes(path).AsSpan().SequenceEqual(png)) return false;
+            // In one step. File.Replace takes two, and in between a new capture can take the free name.
+            File.Move(made, path, overwrite: true);
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         finally
         {
-            try
-            {
-                if (File.Exists(old) && !File.Exists(path)) File.Move(old, path);
-                File.Delete(old);
-                File.Delete(made);
-            }
+            try { File.Delete(made); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }

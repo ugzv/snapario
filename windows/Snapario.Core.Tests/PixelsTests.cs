@@ -136,6 +136,9 @@ public class PixelsTests
             Assert.Equal(PixelImage.Decode(png)!.Pixels, PixelImage.Decode(packed)!.Pixels);
             Assert.Equal(5669, Density.Of(file));
             Assert.Equal(made, File.GetLastWriteTimeUtc(file));
+            // Another capture that took the name while this one was packed keeps it.
+            Assert.False(PackedPng.Replace(file, png, png, scratch));
+            Assert.Equal(packed, File.ReadAllBytes(file));
             Assert.Null(PackedPng.Pack(packed));
             Assert.Null(PackedPng.Pack(png[..(png.Length / 2)]));
 

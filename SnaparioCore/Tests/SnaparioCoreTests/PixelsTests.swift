@@ -110,6 +110,9 @@ func aPictureKeepsHowDenseItIs(type: UTType) throws {
         #expect(try abs(#require(Upright.dpi(at: file)) - 144) < 0.1)
         let dates = try file.resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey])
         #expect(dates.creationDate == made && dates.contentModificationDate == made)
+        // Another capture that took the name while this one was packed keeps it.
+        #expect(!PackedPNG.replace(file, holding: before, with: before, scratch: scratch))
+        #expect(try Data(contentsOf: file) == after)
         // Cut short, it is left as it is.
         #expect(PackedPNG.pack(before.prefix(before.count / 2)) == nil)
     }
