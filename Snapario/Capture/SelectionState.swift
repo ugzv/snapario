@@ -121,8 +121,14 @@ final class SelectionState {
         var hidden: [HiddenArea] = []
         /// The picture with those parts hidden, and which they were.
         var covered: (picture: CGImage, areas: [HiddenArea])?
-        /// What a click or the drag under way would hide, in the overlay's points.
-        var hides: CGRect?
+        /// The picture as it was taken, to show what is hidden going from it.
+        var source: CGImage?
+        /// Where the hand was when something was hidden last, in shares of the picture.
+        var hand: CGPoint?
+        /// What was found there. Nil for a box drawn by hand.
+        var went: HideAim.Thing?
+        /// What a click or the drag under way would hide.
+        var hides: HideAim.Thing?
         /// What the drag under way would leave.
         var draft: Mark?
         /// What a click would leave, once the hand has stopped.

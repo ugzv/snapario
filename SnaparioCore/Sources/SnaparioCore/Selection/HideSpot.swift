@@ -4,9 +4,22 @@ import Foundation
 /// What Hide covers. Half a word or half a face is worse than nothing hidden, so it is always
 /// something whole.
 public enum HideSpot {
-    /// What a click at `point` hides, in shares of the picture: a word or a line of writing, or
-    /// else the whole button, icon or photo. The point and the boxes are measured in `size`.
-    public static func area(at point: CGPoint, in boxes: [ScreenBox], size: CGSize, image: CGImage) -> CGRect? {
+    /// What a click hides, in shares of the picture.
+    public struct Spot: Equatable, Sendable {
+        public var rect: CGRect
+        /// How round its corners are, as a share of the picture's width. Nil when that is not known.
+        public var corner: CGFloat?
+        /// The photo it is or is in. There can be a thing in there that was meant instead.
+        public var photo: CGRect?
+
+        public init(_ rect: CGRect, corner: CGFloat? = nil, photo: CGRect? = nil) {
+            (self.rect, self.corner, self.photo) = (rect, corner, photo)
+        }
+    }
+
+    /// What a click at `point` hides: a word or a line of writing, or else the whole button, icon
+    /// or photo. The point and the boxes are measured in `size`.
+    public static func spot(at point: CGPoint, in boxes: [ScreenBox], size: CGSize, image: CGImage) -> Spot? {
         var levels = SmartSelect.levels(at: point, in: boxes, window: nil)
         let picture = CGRect(origin: .zero, size: size)
         // The inside of a lens or a ring is part of that icon, not a button in it.
@@ -19,13 +32,30 @@ public enum HideSpot {
             target.rect = SmartSelect.cut(index, of: levels).intersection(picture)
             return Marker.isPart(target, of: picture) ? target.rect.shares(of: size).scaled(to: pixels) : nil
         }
-        func shape(_ index: Int) -> CGRect? {
-            part(index).flatMap { ThingShape.find(near: $0, in: image) }?.rect.shares(of: pixels)
-        }
+        func spot(_ shape: ThingShape) -> Spot { Spot(shape.rect.shares(of: pixels), corner: shape.radius / pixels.width) }
+        func spot(_ rect: CGRect) -> Spot { Spot(rect.shares(of: pixels)) }
+        func shape(_ index: Int) -> Spot? { part(index).flatMap { ThingShape.find(near: $0, in: image) }.map(spot) }
         // What is not writing in a photo is the photo. A name or a tag on it is hidden alone.
-        if first.isWriting != true, let photo = levels.lastIndex(where: { $0.kind == .picture }), let whole = part(photo) { return shape(photo) ?? whole.shares(of: pixels) }
+        let photo = first.isWriting == true ? nil : levels.lastIndex { $0.kind == .picture }
+        if let photo, let whole = part(photo) {
+            var spot = shape(photo) ?? spot(whole)
+            spot.photo = spot.rect
+            return spot
+        }
+        /// What has no certain edge and no plain page round it is in a photo.
+        func loose(_ rect: CGRect) -> Spot {
+            var spot = spot(rect)
+            if let photo { spot.photo = levels[photo].rect.intersection(picture).shares(of: size) }
+            else if first.isWriting != true, !isPlain(round: rect, in: image) { spot.photo = CGRect(x: 0, y: 0, width: 1, height: 1) }
+            return spot
+        }
         let meant = SmartSelect.likely(levels)
-        guard first.isDetail else { return shape(meant) ?? part(meant)?.shares(of: pixels) }
+        guard first.isDetail else {
+            if let sure = shape(meant) { return sure }
+            let spot = part(meant).map(loose)
+            // Some of a photo that only looks like a group of things.
+            return levels[meant].kind == .group && spot?.photo != nil ? nil : spot
+        }
         // The words on a button are hidden together, and it stays a button. In a paragraph a word
         // is alone.
         for (index, above) in levels.enumerated().dropFirst() where above.kind == .surface {
@@ -42,24 +72,63 @@ public enum HideSpot {
         guard part(index) != nil else { return nil }
         // Without the air round it, which can reach past the edge of a small button.
         let tight = levels[index].rect.insetBy(dx: -1, dy: -1).intersection(picture).shares(of: size).scaled(to: pixels)
-        if let tag = tag(round: tight, in: image) { return tag.shares(of: pixels) }
+        // From one of several words the edge of the tag is far off, so it is looked for from all of them.
+        let line = levels[index].isWriting != true ? nil : levels.dropFirst(index + 1).prefix { $0.isWriting == true && $0.rect.height < levels[index].rect.height * 1.5 }.last
+        if let line, let tag = tag(round: line.rect.insetBy(dx: -1, dy: -1).intersection(picture).shares(of: size).scaled(to: pixels), in: image),
+           tag.rect.width * pixels.width <= tag.rect.height * pixels.height * 8 { return tag }
+        if let tag = tag(round: tight, onlySure: line != nil || levels[index].isWriting != true, in: image) { return tag }
         // An icon can be read as a letter, such as a lens as a "Q", and large letters as a drawing.
-        if levels[index].isWriting == true { return strokes(of: whole(tight, in: image), apart: false, in: image).shares(of: pixels) }
+        if levels[index].isWriting == true { return spot(strokes(of: whole(tight, in: image), apart: false, in: image)) }
         let icon = strokes(of: tight, apart: true, in: image)
         let isInLine = levels.dropFirst(index + 1).contains { $0.isDetail && $0.rect.width > $0.rect.height * 4 && $0.rect.height < levels[index].rect.height * 2 }
-        return (isInLine ? whole(icon, in: image) : icon).shares(of: pixels)
+        var found = loose(isInLine ? whole(icon, in: image) : icon)
+        if found.photo != nil, let soft = tag(round: tight, in: image) { (found.rect, found.corner) = (soft.rect, soft.corner) }
+        return found
     }
 
-    /// The small tag or chip some writing is on, found by going out from it over its own colour.
-    private static func tag(round writing: CGRect, in image: CGImage) -> CGRect? {
+    /// Whether there is one colour round `rect`, as on a page.
+    private static func isPlain(round rect: CGRect, in image: CGImage) -> Bool {
+        let area = rect.insetBy(dx: -6, dy: -6).integral.intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        guard let crop = image.cropping(to: area), let rgba = crop.rgbaBytes(width: crop.width, height: crop.height) else { return true }
+        let inside = rect.insetBy(dx: -2, dy: -2).offsetBy(dx: -area.minX, dy: -area.minY)
+        var counts: [Int: Int] = [:], total = 0
+        for y in 0..<crop.height {
+            for x in 0..<crop.width where !inside.contains(CGPoint(x: x, y: y)) {
+                let at = (y * crop.width + x) * 4
+                counts[Int(rgba[at] >> 3) << 10 | Int(rgba[at + 1] >> 3) << 5 | Int(rgba[at + 2] >> 3), default: 0] += 1
+                total += 1
+            }
+        }
+        return (counts.values.max() ?? 0) * 2 >= total
+    }
+
+    /// The small tag or chip some writing is on, found by going out from it over its own colour. On a
+    /// photo its edge is less certain, and the photo can show through it.
+    private static func tag(round writing: CGRect, onlySure: Bool = false, in image: CGImage) -> Spot? {
+        if let found = chip(round: writing, unlike: 6, in: image), let shape = ThingShape.find(near: found, within: 5, in: image) {
+            let size = CGSize(width: image.width, height: image.height)
+            return Spot(shape.rect.shares(of: size), corner: shape.radius / size.width)
+        }
+        guard !onlySure else { return nil }
+        for unlike in [6, 30] {
+            guard let found = chip(round: writing, unlike: unlike, in: image)?.insetBy(dx: -1, dy: -1), found.contains(writing.insetBy(dx: 2, dy: 2)), !isPlain(round: found, in: image) else { continue }
+            let size = CGSize(width: image.width, height: image.height)
+            return Spot(found.shares(of: size), corner: found.height / 2 / size.width)
+        }
+        return nil
+    }
+
+    private static func chip(round writing: CGRect, unlike: Int, in image: CGImage) -> CGRect? {
         let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height), high = max(writing.height, 24)
         let area = writing.insetBy(dx: -high * 2, dy: -high * 1.6).integral.intersection(bounds)
         guard area.width <= 900, let crop = image.cropping(to: area), let rgba = crop.rgbaBytes(width: crop.width, height: crop.height) else { return nil }
         let width = crop.width, height = crop.height, inner = writing.offsetBy(dx: -area.minX, dy: -area.minY).integral
             .intersection(CGRect(x: 0, y: 0, width: width, height: height))
         var counts: [Int: Int] = [:], start: [Int: Int] = [:]
-        for y in Int(inner.minY)..<Int(inner.maxY) {
-            for x in Int(inner.minX)..<Int(inner.maxX) {
+        // A photo that shows through makes many colours of one, and then the letters have the most.
+        let around = unlike > 6 ? inner.insetBy(dx: -3, dy: -3).intersection(CGRect(x: 0, y: 0, width: width, height: height)) : inner
+        for y in Int(around.minY)..<Int(around.maxY) {
+            for x in Int(around.minX)..<Int(around.maxX) where unlike <= 6 || !inner.contains(CGPoint(x: x, y: y)) {
                 let at = (y * width + x) * 4, key = Int(rgba[at] >> 3) << 10 | Int(rgba[at + 1] >> 3) << 5 | Int(rgba[at + 2] >> 3)
                 counts[key, default: 0] += 1
                 if start[key] == nil { start[key] = y * width + x }
@@ -75,14 +144,14 @@ public enum HideSpot {
             guard x > 0, y > 0, x < width - 1, y < height - 1 else { return nil }
             (left, right, top, bottom) = (min(left, x), max(right, x), min(top, y), max(bottom, y))
             for next in [here - 1, here + 1, here - width, here + width] where !seen[next] {
-                guard (0..<3).allSatisfy({ abs(Int(rgba[next * 4 + $0]) - Int(rgba[first * 4 + $0])) <= 6 }) else { continue }
+                guard (0..<3).allSatisfy({ abs(Int(rgba[next * 4 + $0]) - Int(rgba[first * 4 + $0])) <= unlike }) else { continue }
                 seen[next] = true
                 todo.append(next)
             }
         }
         let found = CGRect(x: left, y: top, width: right - left + 1, height: bottom - top + 1).offsetBy(dx: area.minX, dy: area.minY)
         guard found.width >= found.height, found.contains(CGPoint(x: writing.midX, y: writing.midY)) else { return nil }
-        return ThingShape.find(near: found, within: 5, in: image)?.rect
+        return found
     }
 
     /// What a box drawn by hand hides, in shares of the picture. It reaches at least as far as it

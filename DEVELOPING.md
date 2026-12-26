@@ -65,7 +65,8 @@ The agent server is a separate process that reads the saved shelf.
 | What a click selects | `SmartSelect`, from the boxes `ScreenBoxes` finds and `Reading` corrects by the words |
 | When the trackpad taps | `Trackpad`, which asks `Feel` while something is picked. Checks write their taps down in `Trackpad.felt` and leave the trackpad still |
 | The exact edges of what is picked | `ThingShape`, which `sharpen`s all found boxes once, so the preview, a click and a drag agree |
-| What Hide covers | `HideSpot`: always something whole, never half a word. `Redactor` draws the covers |
+| What Hide covers | `HideSpot`: always something whole, never half a word. In a photo `HideAim` asks macOS for the object under the pointer, from closer and closer by, and shows its outline. `Redactor` draws the covers |
+| How a hidden thing goes | `Vanishing.swift`: its own colours run round it while the picture is painted, then light from the hand turns it to dust |
 | What Erase puts in its place | `Fill`, made only from the picture round it: flat colours and lines run on. In a photo `PhotoFill` blanks the part and has the network in `Erase.mlpackage` paint it (`ErasePainter` runs it, `Tools/make-erase-model.py` makes it). Without the network it is filled from patches |
 | The marking tools | `MarkupModel.Tool.shared` and `MarkPills`, shared by the editor and the bar while capturing |
 | How a thing is cut from its page | `Cutout` asks in turn: `FittedBox` (a box measured to a fraction of a pixel, also when the pick was loose, short or cut it off), `SubjectMask` (a soft shadow) and `Card` on a page of one colour, `RoundedOutline` (round corners) and `FillOutline` (a tail, an odd shape) on a wallpaper or a photo |

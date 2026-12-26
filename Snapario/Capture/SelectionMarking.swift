@@ -8,7 +8,12 @@ import SwiftUI
 /// mark opens its note again, and a drag moves it or takes it by an end or a corner.
 final class SelectionMarking: NSObject, NSTextFieldDelegate {
     /// What was seen on the picture, in the overlay's points.
-    var targets: SmartSelect.Targets { didSet { content = ArrowPlan.content(of: targets.boxes) } }
+    var targets: SmartSelect.Targets {
+        didSet {
+            content = ArrowPlan.content(of: targets.boxes)
+            aim.forget()
+        }
+    }
     /// What arrows and notes keep off, in the same points.
     private var content: [CGRect] = []
     private let state: SelectionState
@@ -25,9 +30,13 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     /// The picture being marked, to choose a colour that stands out from it.
     var look: PictureView? { didSet { chooseColor() } }
     /// The same, to measure and hide things in.
-    var image: CGImage? { didSet { spots = [:] } }
-    /// What a click hides, by the things under the pointer.
-    private var spots: [[CGRect]: CGRect?] = [:]
+    var image: CGImage? {
+        didSet {
+            aim.image = image
+            state.marking?.source = image
+        }
+    }
+    private let aim = HideAim()
     private let pencil = PencilLine()
     private var press: CGPoint?
     private var pointer: CGPoint?
@@ -59,6 +68,11 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         content = ArrowPlan.content(of: boxes)
         self.onCopy = onCopy
         self.onOpen = onOpen
+        super.init()
+        aim.onFound = { [weak self] in
+            guard let self, let pointer, press == nil, state.marking?.hiding == true else { return }
+            aimToHide(at: pointer, snapping: !NSEvent.modifierFlags.contains(.command))
+        }
     }
 
     // MARK: Pointer
@@ -103,7 +117,8 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     func dragged(to point: CGPoint, time: TimeInterval, snapping: Bool) {
         guard let press, let marking = state.marking else { return }
         if marking.hiding {
-            state.marking?.hides = CGRect(from: press, to: point).intersection(marking.rect)
+            let box = local(CGRect(from: press, to: point).intersection(marking.rect))
+            state.marking?.hides = HideAim.Thing(spot: HideSpot.Spot(box.shares(of: marking.rect.size)), drawn: true)
             return
         }
         if held != nil { return move(to: point, from: press, snapping: snapping) }
@@ -178,12 +193,9 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     }
 
     /// The whole thing a click would hide.
-    private func hides(at point: CGPoint) -> CGRect? {
-        guard let rect = state.marking?.rect, let image, rect.contains(point) else { return nil }
-        let under = SmartSelect.levels(at: point, in: targets.boxes, window: nil).map(\.rect)
-        let found = spots[under] ?? HideSpot.area(at: local(point), in: targets.boxes.map { $0.offsetBy(dx: -rect.minX, dy: -rect.minY) }, size: rect.size, image: image)
-        spots[under] = found
-        return found?.scaled(to: rect.size).offsetBy(dx: rect.minX, dy: rect.minY)
+    private func hides(at point: CGPoint, now: Bool = false) -> HideAim.Thing? {
+        guard let rect = state.marking?.rect, rect.contains(point) else { return nil }
+        return aim.thing(at: local(point), in: targets.boxes.map { $0.offsetBy(dx: -rect.minX, dy: -rect.minY) }, size: rect.size, now: now)
     }
 
     /// Hides what was clicked or drawn over, and shows it again on a second click. ⌘ leaves a
@@ -192,12 +204,14 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         guard let marking = state.marking else { return }
         state.marking?.hides = nil
         let before = marking.hidden, box = CGRect(from: press, to: point).intersection(marking.rect)
+        let hand = local(point).shares(of: marking.rect.size)
+        state.marking?.hand = hand
         if hypot(point.x - press.x, point.y - press.y) < MarkupModel.shortestDrag {
             if let known = covered(at: press) {
                 state.marking?.hidden.removeAll { $0.id == known.id }
-            } else if snapping, let thing = hides(at: press) {
-                let area = local(thing).shares(of: marking.rect.size)
-                state.marking?.hidden.cover(area, erasing: marking.erases)
+            } else if snapping, let thing = hides(at: press, now: true) {
+                state.marking?.went = thing
+                state.marking?.hidden.cover(thing.spot.rect, erasing: marking.erases)
             } else { return }
         } else {
             guard box.width > 4, box.height > 4 else { return }
@@ -477,6 +491,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         case .pencil: keep(.pencil)
         case .hide:
             state.marking?.hiding = true
+            ErasePainter.warmUp()
             state.marking?.hover = nil
             state.marking?.choosingColor = false
         default: keep(boxStyle)

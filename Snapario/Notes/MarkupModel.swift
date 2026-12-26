@@ -43,6 +43,7 @@ final class MarkupModel {
     var tool = Tool.mark {
         didSet {
             guard oldValue != tool else { return }
+            if tool == .hide { ErasePainter.warmUp() }
             editing = nil
             choosingColor = false
             if oldValue == .crop { crop = nil } else if tool == .crop { beforeCrop = oldValue }
@@ -66,13 +67,18 @@ final class MarkupModel {
     var choosingColor = false
     /// Whether what is hidden next is erased.
     private(set) var erases = Setting.erases
+    /// Where the hand was last, in shares of the picture. What is hidden goes from there.
+    @ObservationIgnored var hand: CGPoint?
+    /// What was found there last, to know its shape.
+    @ObservationIgnored private(set) var went: HideAim.Thing?
     /// The part hidden last, which Erase is about too.
     @ObservationIgnored private var covered: UUID?
 
     /// The picture itself, to measure what is hidden in it.
     @ObservationIgnored private var picture: CGImage?
-    /// What a click hides, by the things under the pointer.
-    @ObservationIgnored private var spots: [[CGRect]: CGRect?] = [:]
+    @ObservationIgnored private let aim = HideAim()
+    /// Counts up when a photo was looked at, so what is under the pointer is asked again.
+    private(set) var looked = 0
     /// What is in the picture: the things a click can mean. Found once, at `scanned` size.
     @ObservationIgnored private var things: [ScreenBox] = []
     @ObservationIgnored private var scanned = CGSize.zero
@@ -82,7 +88,9 @@ final class MarkupModel {
 
     func learn(_ boxes: [ScreenBox], at size: CGSize, in picture: CGImage? = nil) {
         (things, scanned, self.picture) = (boxes, size, picture)
-        (scaled, spots) = (nil, [:])
+        scaled = nil
+        aim.image = picture
+        aim.onFound = { [weak self] in self?.looked += 1 }
     }
 
     nonisolated static func things(in url: URL) async -> (boxes: [ScreenBox], size: CGSize, picture: CGImage)? {
@@ -238,12 +246,13 @@ final class MarkupModel {
         /// Opens the note of a mark that is already there.
         case write(UUID)
         case box(ScreenBox), arrow(Marker), pin(Marker), line(Marker)
-        case hide(CGRect), hideAgain(UUID)
+        case hide(HideAim.Thing), hideAgain(UUID)
         case keep(ScreenBox)
         case nothing
     }
 
-    func meaning(of point: CGPoint, in size: CGSize) -> Click {
+    /// `now` is for the click itself, which does not wait for a photo to be looked at.
+    func meaning(of point: CGPoint, in size: CGSize, now: Bool = false) -> Click {
         let free = NSEvent.modifierFlags.contains(.command)
         func target() -> ScreenBox? {
             free ? nil : Marker.target(at: point, in: targets(in: size).boxes, picture: CGRect(origin: .zero, size: size))
@@ -273,7 +282,7 @@ final class MarkupModel {
         case .hide:
             let spot = point.shares(of: size)
             if let known = hidden.first(where: { $0.off == true && $0.rect.contains(spot) }) { return .hideAgain(known.id) }
-            return free ? .nothing : hides(at: point, in: size).map(Click.hide) ?? .nothing
+            return free ? .nothing : aim.thing(at: point, in: targets(in: size).boxes, size: size, now: now).map(Click.hide) ?? .nothing
         case .crop:
             return target().map(Click.keep) ?? .nothing
         case .background:
@@ -281,26 +290,18 @@ final class MarkupModel {
         }
     }
 
-    /// The whole thing a click would hide.
-    private func hides(at point: CGPoint, in size: CGSize) -> CGRect? {
-        guard let picture else { return nil }
-        let boxes = targets(in: size).boxes, under = SmartSelect.levels(at: point, in: boxes, window: nil).map(\.rect)
-        if let known = spots[under] { return known?.scaled(to: size) }
-        if spots.count > 400 { spots = [:] }
-        let found = HideSpot.area(at: point, in: boxes, size: size, image: picture)
-        spots[under] = found
-        return found?.scaled(to: size)
-    }
-
     func click(at point: CGPoint, in size: CGSize) {
-        switch meaning(of: point, in: size) {
+        hand = point.shares(of: size)
+        switch meaning(of: point, in: size, now: true) {
         case .write(let id): editing = id
         case .box(let box): addBox(box.rect, corner: box.cornerRadius, in: size)
         case .arrow(let marker):
             clicked = (marker.id, point.shares(of: size))
             place(marker)
         case .pin(let marker), .line(let marker): place(marker)
-        case .hide(let rect): cover(rect, in: size)
+        case .hide(let thing):
+            went = thing
+            cover(thing.spot.rect.scaled(to: size), in: size)
         case .hideAgain(let id): if let index = hidden.firstIndex(where: { $0.id == id }) { hidden[index].off = nil }
         case .keep(let box): keep(box.rect, in: size)
         case .nothing: break

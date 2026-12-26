@@ -33,6 +33,8 @@ struct EditorPicture: View {
     @State private var held: (marker: Marker, grip: Marker.Grip)?
     /// What a click would do where the pointer is.
     @State private var click = MarkupModel.Click.nothing
+    /// Where the pointer is, while it is over the picture.
+    @State private var pointer: CGPoint?
     /// Where a mark was when it was picked up, so it does not jump to the pointer.
     @State private var grabbed: CGPoint?
     @Environment(\.accessibilityReduceMotion) private var calm
@@ -92,19 +94,24 @@ struct EditorPicture: View {
                         forget()
                     })
                 .onContinuousHover { phase in
+                    pointer = if case .active(let point) = phase { point } else { nil }
                     guard draft == nil, drawn == nil else { return }
-                    if case .active(let point) = phase {
+                    if let point = pointer {
                         let next = model.meaning(of: point, in: size)
                         if next != click { click = next }
                     } else { forget() }
                 }
                 .onChange(of: model.tool) { forget() }
+                .onChange(of: model.looked) {
+                    if let pointer, !isDrawing { click = model.meaning(of: pointer, in: size) }
+                }
             ForEach(model.hidden) { area in
                 let box = area.rect.scaled(to: size)
                 hiddenPart(area)
                     .frame(width: box.width, height: box.height)
                     .offset(x: box.minX, y: box.minY)
             }
+            VanishLayer(hidden: model.hidden, covered: stage?.covered ?? [], picture: stage?.image, place: stage?.place ?? .zero, hand: model.hand, thing: model.went)
             preview(in: size)
             ForEach(model.markers) { marker in
                 if let drawn = marker.strokePath(in: size) {
@@ -140,10 +147,10 @@ struct EditorPicture: View {
             })
         .allowsHitTesting(model.tool != .background)
         .coordinateSpace(.named("picture"))
-        .pointerStyle(pointer)
+        .pointerStyle(pointerStyle)
     }
 
-    private var pointer: PointerStyle {
+    private var pointerStyle: PointerStyle {
         switch click {
         case .write: .link
         default: model.tool == .background ? .default : .rectSelection
@@ -185,7 +192,9 @@ struct EditorPicture: View {
             guard let draft, draft.width > 4, draft.height > 4 else { return model.click(at: drag.startLocation, in: size) }
             model.addBox(draft, corner: model.targets(in: size).boxes.first { $0.rect.isClose(to: draft, within: 2) }?.cornerRadius, in: size)
         case .crop: if let draft { model.keep(draft, in: size) }
-        case .hide: if let draft { model.hide(drawn: draft, in: size) }
+        case .hide:
+            model.hand = drag.location.shares(of: size)
+            if let draft { model.hide(drawn: draft, in: size) }
         case .background: break
         }
     }
@@ -231,7 +240,6 @@ struct EditorPicture: View {
         let frame = CGRect(origin: .zero, size: size)
         let hover: ScreenBox? = switch click {
         case .box(let box), .keep(let box): box
-        case .hide(let rect): ScreenBox(rect, .surface)
         default: nil
         }
         let color = model.color.map { Color(nsColor: NoteLayout.color($0)) } ?? Brand.orange
@@ -253,13 +261,10 @@ struct EditorPicture: View {
                 PencilShape(path: path, color: color, unit: Self.radius).opacity(drawn == nil ? 0.55 : 1)
             }
         case .hide:
-            if let rect {
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(Brand.orange.opacity(draft == nil ? 0.16 : 0.24))
-                    .strokeBorder(Brand.orange, lineWidth: 1.5)
-                    .frame(width: rect.width, height: rect.height)
-                    .offset(x: rect.minX, y: rect.minY)
-                    .allowsHitTesting(false)
+            if let draft {
+                HideOutline(thing: HideAim.Thing(spot: HideSpot.Spot(draft.shares(of: size)), drawn: true), size: size)
+            } else if case .hide(let thing) = click {
+                HideOutline(thing: thing, size: size)
             }
         case .crop:
             let kept = draft ?? model.crop?.scaled(to: size)
@@ -306,16 +311,11 @@ struct EditorPicture: View {
                     .allowsHitTesting(false)
             }
         } else {
-            // Grey until the picture with this part hidden is ready, so a new box never
-            // looks as if it did nothing.
-            (stage?.covered.contains(area) == true ? Color.clear : Color.gray.opacity(0.55))
-                .clipShape(.rect(cornerRadius: 3))
-                // Nothing is left to see of what was erased, so while hiding it says where it was.
-                .overlay {
-                    if area.erased == true, model.tool == .hide {
-                        RoundedRectangle(cornerRadius: 3).strokeBorder(.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
-                    }
-                }
+            // Nothing is left to see of what was erased, so while hiding it says where it was.
+            let shows = area.erased == true && model.tool == .hide && stage?.covered.contains(area) == true
+            RoundedRectangle(cornerRadius: 3)
+                .strokeBorder(.secondary.opacity(shows ? 0.5 : 0), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                .animation(shows && !calm ? .easeOut(duration: 0.3).delay(0.7) : nil, value: shows)
                 .contentShape(.rect)
                 .onTapGesture { model.show(area) }
                 .pointerStyle(.link)

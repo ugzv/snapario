@@ -64,8 +64,52 @@ private let size = CGSize(width: 600, height: 300)
     let image = picture { button(box, in: $0); word(at: 240, 114, letters: 6, in: $0) }
     var words = ScreenBox(writing, .content)
     words.isWriting = true
-    let hidden = HideSpot.area(at: CGPoint(x: 260, y: 124), in: [ScreenBox(box, .surface), words], size: size, image: image)?.scaled(to: size)
+    let hidden = HideSpot.spot(at: CGPoint(x: 260, y: 124), in: [ScreenBox(box, .surface), words], size: size, image: image)?.rect.scaled(to: size)
     #expect(hidden?.isClose(to: box, within: 1.5) == true, "\(String(describing: hidden))")
+}
+
+/// As uneven as a photo: no colour is twice beside itself.
+private func photo(in context: CGContext) {
+    for y in stride(from: 0, to: 300, by: 6) {
+        for x in stride(from: 0, to: 600, by: 6) {
+            context.setFillColor(CGColor(srgbRed: CGFloat((x * 7 + y * 3) % 160) / 255, green: CGFloat((x * 3 + y * 11) % 150) / 255, blue: CGFloat((x + y * 5) % 140) / 255, alpha: 1))
+            context.fill(CGRect(x: x, y: y, width: 6, height: 6))
+        }
+    }
+}
+
+@Test func aClickOnOneWordOfASeeThroughTagOnAPhotoHidesTheWholeTag() {
+    let tag = CGRect(x: 200, y: 100, width: 150, height: 40), first = CGRect(x: 220, y: 110, width: 38, height: 20), second = CGRect(x: 276, y: 110, width: 45, height: 20)
+    let image = picture {
+        photo(in: $0)
+        $0.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.93))
+        $0.addPath(CGPath(roundedRect: tag, cornerWidth: 20, cornerHeight: 20, transform: nil))
+        $0.fillPath()
+        word(at: first.minX, first.minY, letters: 6, in: $0)
+        word(at: second.minX, second.minY, letters: 7, in: $0)
+    }
+    let words = [first, second, first.union(second)].map { rect in
+        var box = ScreenBox(rect, .content)
+        box.isWriting = true
+        return box
+    }
+    let hidden = HideSpot.spot(at: CGPoint(x: second.midX, y: second.midY), in: words, size: size, image: image)?.rect.scaled(to: size)
+    #expect(hidden?.isClose(to: tag, within: 2.5) == true, "\(String(describing: hidden))")
+}
+
+/// Prevents a page from being searched for things in a photo, and half of a photo from being
+/// taken for one of them.
+@Test func onlyWhatIsInAPhotoCanBeSomethingElseThere() {
+    let box = CGRect(x: 200, y: 100, width: 60, height: 60), icon = ScreenBox(box, .content), group = ScreenBox(box.insetBy(dx: -40, dy: -40), .group), point = CGPoint(x: box.midX, y: box.midY)
+    func dot(_ context: CGContext) {
+        context.setFillColor(ink)
+        context.fillEllipse(in: box.insetBy(dx: 1, dy: 1))
+    }
+    let onPage = HideSpot.spot(at: point, in: [icon], size: size, image: picture(dot))
+    #expect(onPage != nil && onPage?.photo == nil)
+    let inPhoto = picture { photo(in: $0); dot($0) }
+    #expect(HideSpot.spot(at: point, in: [icon], size: size, image: inPhoto)?.photo != nil)
+    #expect(HideSpot.spot(at: point, in: [group], size: size, image: inPhoto) == nil)
 }
 
 @Test func whatIsErasedLeavesThePageAndTheLinesThatRunThroughIt() throws {

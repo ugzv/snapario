@@ -3,7 +3,8 @@ import SnaparioCore
 
 /// Taps the trackpad. A tap says Snapario did something for the hand on it, never only that the
 /// hand moved. While something is picked `Feel` decides; after that, a capture is felt as it
-/// lands on the shelf, and a drag as it turns into the finished picture and as an app takes it.
+/// lands on the shelf, a hidden thing as it goes, and a drag as it turns into the finished
+/// picture and as an app takes it.
 enum Trackpad {
     private static var last = -TimeInterval.infinity
     /// A landing this soon after another tap would blur into it.
@@ -42,6 +43,9 @@ enum Trackpad {
 
     /// The thumbnail being dragged has become the picture as it will be sent.
     static func dressed() { tap(.levelChange) }
+
+    /// What was hidden has gone from the picture.
+    static func vanished() { tap(.levelChange) }
 
     /// Another app has taken what was dropped on it.
     static func delivered() { tap(.generic) }

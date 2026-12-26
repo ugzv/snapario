@@ -27,21 +27,19 @@ struct MarkingOverlay: View {
                 .offset(x: rect.minX, y: rect.minY)
 
             ForEach(marking.hidden) { area in
-                // Grey until the picture with it hidden is ready. What was erased leaves nothing to
-                // see, so while hiding it says where it was.
-                let box = area.rect.scaled(to: rect.size), ready = marking.covered?.areas.contains(area) == true
+                // What was erased leaves nothing to see, so while hiding it says where it was.
+                let box = area.rect.scaled(to: rect.size), ready = marking.covered?.areas.contains(area) == true, shows = ready && marking.hiding && area.erased == true
                 RoundedRectangle(cornerRadius: 3)
-                    .fill(.gray.opacity(ready ? 0 : 0.55))
-                    .strokeBorder(.gray.opacity(ready && marking.hiding && area.erased == true ? 0.6 : 0), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                    .strokeBorder(.gray.opacity(shows ? 0.6 : 0), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                    .animation(shows && !calm ? .easeOut(duration: 0.3).delay(0.7) : nil, value: shows)
                     .frame(width: box.width, height: box.height)
                     .offset(x: rect.minX + box.minX, y: rect.minY + box.minY)
             }
-            if let box = marking.hides {
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(Brand.orange.opacity(0.18))
-                    .strokeBorder(Brand.orange, lineWidth: 1.5)
-                    .frame(width: box.width, height: box.height)
-                    .offset(x: box.minX, y: box.minY)
+            VanishLayer(hidden: marking.hidden, covered: marking.covered?.areas ?? [], picture: marking.covered?.picture ?? marking.source, hand: marking.hand, thing: marking.went)
+                .frame(width: rect.width, height: rect.height)
+                .offset(x: rect.minX, y: rect.minY)
+            if let thing = marking.hides {
+                HideOutline(thing: thing, size: rect.size).offset(x: rect.minX, y: rect.minY)
             }
 
             // What a click would leave, faintly, and then what the drag under way would.
