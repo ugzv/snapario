@@ -16,6 +16,8 @@ struct Capture {
     /// What was marked while capturing, and whether with numbers.
     var marks: [Marker] = []
     var numbering: Numbering?
+    /// What was hidden while capturing.
+    var hidden: [HiddenArea] = []
     var frame: CaptureFrame?
     var batch: UUID?
     var correction: PickHistory.Choice?

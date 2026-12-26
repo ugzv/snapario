@@ -356,6 +356,7 @@ final class AreaCapture {
         guard !panels.isEmpty else { return }
         let chosen = panels.first { $0.selectionView.state.display == screen.displayID }
         let correction = chosen?.selectionView.acceptedCorrection
+        let hidden = chosen?.selectionView.state.marking?.hidden ?? []
         let numbering: Numbering? = marks.isEmpty ? nil : chosen?.selectionView.state.marking?.numbers == true ? .always : .never
         let forRecording = selectingForRecording
         // What was picked stays in sight until its picture is there to lift off it.
@@ -380,6 +381,7 @@ final class AreaCapture {
                 return NSSound.beep()
             }
             taken.marks = marks
+            taken.hidden = hidden
             taken.numbering = numbering
             taken.correction = correction
             taken.release = release

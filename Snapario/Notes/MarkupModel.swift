@@ -34,16 +34,17 @@ final class MarkupModel {
     @ObservationIgnored private var clicked: (arrow: UUID, spot: CGPoint)?
 
     enum Tool: CaseIterable {
-        case mark, arrow, hide, crop, background
+        case mark, arrow, pencil, hide, crop, background
 
         /// Whether the marks answer to the pointer while this tool is in use.
-        var marks: Bool { self == .mark || self == .arrow }
+        var marks: Bool { self == .mark || self == .arrow || self == .pencil }
     }
 
     var tool = Tool.mark {
         didSet {
             guard oldValue != tool else { return }
             editing = nil
+            choosingColor = false
             if oldValue == .crop { crop = nil } else if tool == .crop { beforeCrop = oldValue }
             keepLook()
         }
@@ -57,6 +58,21 @@ final class MarkupModel {
     /// How the next box is drawn. A mark switched to a highlight makes the next one a highlight too.
     private(set) var boxStyle = Marker.Style.outline
 
+    /// The colour the next mark gets. Nil for the one that stands out from the picture.
+    private(set) var color = Setting.markingColor
+    /// The one that does, as the picture sent will have it.
+    var clearest = Annotator.markerColor
+    /// Whether the colours to choose from are out.
+    var choosingColor = false
+    /// Whether what is hidden next is erased.
+    private(set) var erases = Setting.erases
+    /// The part hidden last, which Erase is about too.
+    @ObservationIgnored private var covered: UUID?
+
+    /// The picture itself, to measure what is hidden in it.
+    @ObservationIgnored private var picture: CGImage?
+    /// What a click hides, by the things under the pointer.
+    @ObservationIgnored private var spots: [[CGRect]: CGRect?] = [:]
     /// What is in the picture: the things a click can mean. Found once, at `scanned` size.
     @ObservationIgnored private var things: [ScreenBox] = []
     @ObservationIgnored private var scanned = CGSize.zero
@@ -64,16 +80,17 @@ final class MarkupModel {
     /// The arrow last shown under the pointer.
     @ObservationIgnored private var shown: Marker?
 
-    func learn(_ boxes: [ScreenBox], at size: CGSize) {
-        (things, scanned) = (boxes, size)
-        scaled = nil
+    func learn(_ boxes: [ScreenBox], at size: CGSize, in picture: CGImage? = nil) {
+        (things, scanned, self.picture) = (boxes, size, picture)
+        (scaled, spots) = (nil, [:])
     }
 
-    nonisolated static func things(in url: URL) async -> (boxes: [ScreenBox], size: CGSize) {
-        guard let image = Upright.image(at: url) else { return ([], .zero) }
+    nonisolated static func things(in url: URL) async -> (boxes: [ScreenBox], size: CGSize, picture: CGImage)? {
+        guard let image = Upright.image(at: url) else { return nil }
         let factor = min(1, 1800 / CGFloat(max(image.width, image.height)))
         let size = CGSize(width: CGFloat(image.width) * factor, height: CGFloat(image.height) * factor)
-        return (await ScreenBoxes.read(ScreenBoxes.find(in: image, size: size), in: image, size: size), size)
+        let boxes = await ScreenBoxes.read(ScreenBoxes.find(in: image, size: size), in: image, size: size)
+        return (ThingShape.sharpen(boxes, in: image, size: size), size, image)
     }
 
     /// Pointer moves share the same geometry until a zoom, resize or new reading.
@@ -220,8 +237,8 @@ final class MarkupModel {
     enum Click: Equatable {
         /// Opens the note of a mark that is already there.
         case write(UUID)
-        case box(ScreenBox), arrow(Marker), pin(Marker)
-        case hide(ScreenBox), hideAgain(UUID)
+        case box(ScreenBox), arrow(Marker), pin(Marker), line(Marker)
+        case hide(CGRect), hideAgain(UUID)
         case keep(ScreenBox)
         case nothing
     }
@@ -229,7 +246,7 @@ final class MarkupModel {
     func meaning(of point: CGPoint, in size: CGSize) -> Click {
         let free = NSEvent.modifierFlags.contains(.command)
         func target() -> ScreenBox? {
-            free ? nil : Marker.target(at: point, in: targets(in: size).boxes, picture: CGRect(origin: .zero, size: size), finest: tool == .hide)
+            free ? nil : Marker.target(at: point, in: targets(in: size).boxes, picture: CGRect(origin: .zero, size: size))
         }
         // A click on an arrow or a box is about that mark, not a second one beside it.
         if tool.marks, let there = Marker.hit(at: point, in: size, among: markers, reach: Self.hitReach) { return .write(there.id) }
@@ -247,15 +264,32 @@ final class MarkupModel {
                                    note: CGSize(width: Self.noteRoom, height: Self.radius * 2), shown: shown)
             shown = arrow
             return .arrow(arrow)
+        case .pencil:
+            let frame = CGRect(origin: .zero, size: size)
+            guard let thing = target()?.rect else { return .line(Marker(stroke: Pencil.dot(at: point, unit: Self.radius), on: frame)) }
+            let circle = Marker(stroke: Pencil.circle(round: thing, unit: Self.radius, in: frame), on: frame)
+            if let box = circle.box, let there = Marker.around(box.scaled(to: size), in: size, among: markers) { return .write(there.id) }
+            return .line(circle)
         case .hide:
             let spot = point.shares(of: size)
             if let known = hidden.first(where: { $0.off == true && $0.rect.contains(spot) }) { return .hideAgain(known.id) }
-            return target().map(Click.hide) ?? .nothing
+            return free ? .nothing : hides(at: point, in: size).map(Click.hide) ?? .nothing
         case .crop:
             return target().map(Click.keep) ?? .nothing
         case .background:
             return .nothing
         }
+    }
+
+    /// The whole thing a click would hide.
+    private func hides(at point: CGPoint, in size: CGSize) -> CGRect? {
+        guard let picture else { return nil }
+        let boxes = targets(in: size).boxes, under = SmartSelect.levels(at: point, in: boxes, window: nil).map(\.rect)
+        if let known = spots[under] { return known?.scaled(to: size) }
+        if spots.count > 400 { spots = [:] }
+        let found = HideSpot.area(at: point, in: boxes, size: size, image: picture)
+        spots[under] = found
+        return found?.scaled(to: size)
     }
 
     func click(at point: CGPoint, in size: CGSize) {
@@ -265,8 +299,8 @@ final class MarkupModel {
         case .arrow(let marker):
             clicked = (marker.id, point.shares(of: size))
             place(marker)
-        case .pin(let marker): place(marker)
-        case .hide(let box): cover(box.rect, in: size)
+        case .pin(let marker), .line(let marker): place(marker)
+        case .hide(let rect): cover(rect, in: size)
         case .hideAgain(let id): if let index = hidden.firstIndex(where: { $0.id == id }) { hidden[index].off = nil }
         case .keep(let box): keep(box.rect, in: size)
         case .nothing: break
@@ -275,6 +309,8 @@ final class MarkupModel {
 
     /// Adds a mark and opens its note.
     private func place(_ marker: Marker) {
+        var marker = marker
+        marker.color = color
         markers.append(marker)
         save()
         editing = marker.id
@@ -319,6 +355,10 @@ final class MarkupModel {
         place(arrow(from: start, to: tip, in: size))
     }
 
+    func addLine(_ points: [CGPoint], in size: CGSize) {
+        place(Marker(stroke: points, on: CGRect(origin: .zero, size: size)))
+    }
+
     func addBox(_ rect: CGRect, corner: CGFloat?, in size: CGSize) {
         let bounds = CGRect(origin: .zero, size: size)
         let cut = rect.intersection(bounds)
@@ -336,6 +376,17 @@ final class MarkupModel {
         boxStyle = highlights ? .outline : .highlight
         guard let index = markers.firstIndex(where: { $0.id == editing && $0.isBox }) else { return }
         markers[index].style = boxStyle
+        save()
+    }
+
+    /// The colour in force: the open mark's, or else the next one's.
+    var ink: Int? { markers.first { $0.id == editing }.map(\.color) ?? color }
+
+    /// Colours the open mark, and the ones that follow with it.
+    func choose(color: Int?) {
+        (self.color, Setting.markingColor) = (color, color)
+        guard let index = markers.firstIndex(where: { $0.id == editing }) else { return }
+        markers[index].color = color
         save()
     }
 
@@ -400,7 +451,8 @@ final class MarkupModel {
 
     /// The mark a drag from `point` moves, and by what: an arrow, or a box by its edge or corner.
     func grip(at point: CGPoint, in size: CGSize) -> (marker: Marker, grip: Marker.Grip)? {
-        guard tool.marks, let marker = Marker.hit(at: point, in: size, among: markers, reach: Self.hitReach) else { return nil }
+        // The pencil draws across anything.
+        guard tool == .mark || tool == .arrow, let marker = Marker.hit(at: point, in: size, among: markers, reach: Self.hitReach) else { return nil }
         return marker.grip(at: point, in: size, reach: Self.hitReach).map { (marker, $0) }
     }
 
@@ -448,13 +500,31 @@ final class MarkupModel {
         if area.wasFound { hidden[index].off = true } else { hidden.remove(at: index) }
     }
 
+    /// Hides what a box was drawn over: whole letters, and the whole button or card it is round.
+    /// ⌘ leaves it as drawn.
+    func hide(drawn box: CGRect, in size: CGSize) {
+        guard box.width > 4, box.height > 4, let picture, !NSEvent.modifierFlags.contains(.command) else { return cover(box, in: size) }
+        let box = box.intersection(CGRect(origin: .zero, size: size))
+        cover(HideSpot.area(drawn: box.shares(of: size), in: picture).scaled(to: size), in: size)
+    }
+
+    /// Erases what was hidden last and what is hidden next, or only covers it.
+    func toggleErase() {
+        erases.toggle()
+        Setting.erases = erases
+        guard let index = hidden.firstIndex(where: { $0.id == covered && !$0.wasFound }) else { return }
+        hidden[index].erased = erases ? true : nil
+    }
+
     /// Hides what a drawn box is over. A box drawn just around known private details
     /// switches those back on, so they get their natural stand-in text. Any other box
     /// becomes a new hidden area of its own, and everything inside it goes.
     func cover(_ box: CGRect, in size: CGSize) {
         let box = box.intersection(CGRect(origin: .zero, size: size))
         guard box.width > 4, box.height > 4 else { return }
-        hidden.cover(box.shares(of: size))
+        let before = Set(hidden.map(\.id))
+        hidden.cover(box.shares(of: size), erasing: erases)
+        covered = hidden.last { !before.contains($0.id) }?.id
     }
 }
 

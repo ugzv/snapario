@@ -24,6 +24,7 @@ struct EditorPicture: View {
     /// The box or arrow being drawn, in the picture's own points.
     @State private var draft: CGRect?
     @State private var drawn: Marker?
+    @State private var pencil = PencilLine()
     /// The box being drawn, and its wait for the hand to stop.
     @State private var box: SmartSelect.BoxDrag?
     @State private var resting: Task<Void, Never>?
@@ -66,7 +67,9 @@ struct EditorPicture: View {
             let made = await Task.detached(priority: .userInitiated) {
                 Annotator.noteLayout(for: current, numbered: numbered, on: item, small: small, options)
             }.value
-            if !Task.isCancelled { layout = made }
+            guard !Task.isCancelled else { return }
+            layout = made
+            if let color = made?.color { model.clearest = color }
         }
     }
 
@@ -155,6 +158,15 @@ struct EditorPicture: View {
         if let held { return model.drag(held.marker, by: held.grip, from: drag.startLocation, to: drag.location, in: size) }
         switch model.tool {
         case .arrow: drawn = model.arrow(from: drag.startLocation, to: drag.location, in: size)
+        case .pencil:
+            let frame = CGRect(origin: .zero, size: size)
+            let show = { drawn = pencil.isLine ? Marker(stroke: pencil.line, on: frame) : nil }
+            if drawn == nil { pencil.begin(at: drag.startLocation) }
+            pencil.move(to: drag.location, in: frame, tidying: !NSEvent.modifierFlags.contains(.command)) {
+                show()
+                Trackpad.tap(on: Pencil.bounds(of: pencil.line), for: .found, by: &feel)
+            }
+            show()
         case .mark, .crop: fit(drag, in: size)
         // Never fitted to what is there: a cover must reach as far as it was drawn.
         case .hide: draft = CGRect(from: drag.startLocation, to: drag.location)
@@ -167,18 +179,20 @@ struct EditorPicture: View {
         if model.tool == .mark || model.tool == .crop { settle(at: drag.location, in: size) }
         switch model.tool {
         case .arrow: model.addArrow(to: drag.location, from: drag.startLocation, in: size)
+        case .pencil: if pencil.isLine { model.addLine(pencil.line, in: size) } else { model.click(at: drag.startLocation, in: size) }
         case .mark:
             // Too thin to be a box: the click it started as.
             guard let draft, draft.width > 4, draft.height > 4 else { return model.click(at: drag.startLocation, in: size) }
             model.addBox(draft, corner: model.targets(in: size).boxes.first { $0.rect.isClose(to: draft, within: 2) }?.cornerRadius, in: size)
         case .crop: if let draft { model.keep(draft, in: size) }
-        case .hide: if let draft { model.cover(draft, in: size) }
+        case .hide: if let draft { model.hide(drawn: draft, in: size) }
         case .background: break
         }
     }
 
     private func forget() {
         resting?.cancel()
+        pencil.stop()
         (draft, drawn, click, box, held) = (nil, nil, .nothing, nil, nil)
         feel.startAgain()
     }
@@ -216,21 +230,27 @@ struct EditorPicture: View {
     @ViewBuilder private func preview(in size: CGSize) -> some View {
         let frame = CGRect(origin: .zero, size: size)
         let hover: ScreenBox? = switch click {
-        case .box(let box), .hide(let box), .keep(let box): box
+        case .box(let box), .keep(let box): box
+        case .hide(let rect): ScreenBox(rect, .surface)
         default: nil
         }
+        let color = model.color.map { Color(nsColor: NoteLayout.color($0)) } ?? Brand.orange
         let rect = draft ?? hover?.rect
         let corner = draft == nil ? hover?.cornerRadius ?? 4 : 4
         switch model.tool {
         case .mark:
             if let rect {
-                MarkShape(rect: rect, bounds: frame, style: model.boxStyle, color: Brand.orange, unit: Self.radius, corner: corner)
+                MarkShape(rect: rect, bounds: frame, style: model.boxStyle, color: color, unit: Self.radius, corner: corner)
                 ghostNumber(of: Marker(rect, on: frame), in: size)
             }
         case .arrow:
             if let arrow = drawn ?? pointed {
-                shaft(arrow, in: size, color: Brand.orange)
+                shaft(arrow, in: size, color: color)
                 ghostNumber(of: arrow, in: size)
+            }
+        case .pencil:
+            if let line = drawn ?? pointed, let path = line.strokePath(in: size) {
+                PencilShape(path: path, color: color, unit: Self.radius).opacity(drawn == nil ? 0.55 : 1)
             }
         case .hide:
             if let rect {
@@ -260,14 +280,17 @@ struct EditorPicture: View {
     }
 
     private var pointed: Marker? {
-        if case .arrow(let marker) = click { marker } else { nil }
+        switch click {
+        case .arrow(let marker), .line(let marker): marker
+        default: nil
+        }
     }
 
     /// The number the next mark would get.
     @ViewBuilder private func ghostNumber(of marker: Marker, in size: CGSize) -> some View {
         let count = model.markers.count + 1
         if Numbering.shows(model.numbering, markers: count) {
-            NumberBadge(number: count, color: Brand.orange, radius: Self.radius)
+            NumberBadge(number: count, color: model.color.map { Color(nsColor: NoteLayout.color($0)) } ?? Brand.orange, radius: Self.radius)
                 .position(NoteSpot(marker, in: size, radius: Self.radius, numbered: true).center)
                 .allowsHitTesting(false)
         }
@@ -287,6 +310,12 @@ struct EditorPicture: View {
             // looks as if it did nothing.
             (stage?.covered.contains(area) == true ? Color.clear : Color.gray.opacity(0.55))
                 .clipShape(.rect(cornerRadius: 3))
+                // Nothing is left to see of what was erased, so while hiding it says where it was.
+                .overlay {
+                    if area.erased == true, model.tool == .hide {
+                        RoundedRectangle(cornerRadius: 3).strokeBorder(.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                    }
+                }
                 .contentShape(.rect)
                 .onTapGesture { model.show(area) }
                 .pointerStyle(.link)

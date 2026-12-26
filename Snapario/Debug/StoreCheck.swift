@@ -364,6 +364,35 @@ extension SelfCheck {
         sent = nil
         drawing.keyDown(with: key("\r", 36))
         expect(sent?.map(\.style) == [.pencil, .pencil, .pencil] && sent?.allSatisfy { $0.color == Marker.palette[1] } == true, "Return hands over the lines in the chosen color")
+
+        // What Hide shows while capturing is what is sent.
+        let context = CGContext.rgba(Int(bounds.width), Int(bounds.height))
+        context?.setFillColor(CGColor(gray: 1, alpha: 1))
+        context?.fill(bounds)
+        context?.setFillColor(CGColor(srgbRed: 0.1, green: 0.3, blue: 0.9, alpha: 1))
+        context?.fill(CGRect(x: button.minX, y: bounds.height - button.maxY, width: button.width, height: button.height))
+        let (hiding, _) = open()
+        hiding.frozenImage = context?.makeImage()
+        takeWindow(hiding)
+        hiding.marking?.choose(.hide)
+        var hidden: [HiddenArea] { hiding.state.marking?.hidden ?? [] }
+        func covers(_ area: HiddenArea?) -> Bool { area.map { $0.rect.scaled(to: bounds.size).insetBy(dx: -1, dy: -1).contains(button) && $0.rect.width < 0.2 } == true }
+        press(hiding, middle)
+        expect(hidden.count == 1 && covers(hidden.first) && hiding.state.marking?.marks.isEmpty == true, "with Hide on, a click hides the whole button and marks nothing")
+        press(hiding, middle)
+        expect(hidden.isEmpty, "a second click shows it again")
+        hiding.keyDown(with: key("z", 6, .command))
+        expect(hidden.count == 1, "undo hides it again")
+        press(hiding, CGPoint(x: 100, y: 60))
+        expect(hidden.count == 1, "a click on nothing hides nothing")
+        hiding.marking?.toggleErase()
+        expect(hidden.first?.erased == true, "Erase also erases what was hidden last")
+        for _ in 0..<100 where hiding.state.marking?.covered == nil { try? await Task.sleep(for: .milliseconds(20)) }
+        try? await Task.sleep(for: .milliseconds(200))
+        let shown = hiding.state.marking?.covered.flatMap { $0.picture.rgbaBytes(width: $0.picture.width, height: $0.picture.height) }
+        expect(shown?.allSatisfy { $0 == 255 } == true, "the picture is drawn as if the button was never there")
+        hiding.keyDown(with: key("\t", Key.tab))
+        expect(hiding.state.marking?.hiding == false && hidden.count == 1, "Tab leaves Hide and keeps what is hidden")
     }
 
     /// Freezes and captures a small card that lies behind every window. Only that card is let into
@@ -557,7 +586,7 @@ extension SelfCheck {
         let doubled = CGSize(width: size.width * 2, height: size.height * 2)
         expect(model.targets(in: doubled).boxes.first?.rect.width == other.rect.width * 2,
                "Zooming keeps the editor targets on the picture")
-        model.learn([box, other], at: size)
+        model.learn([box, other], at: size, in: Upright.image(at: item.url))
         expect(model.targets(in: doubled).boxes.count == 2, "A new reading replaces targets even at the same zoom")
         model.tool = .mark
         model.click(at: point, in: size)
@@ -700,6 +729,18 @@ extension SelfCheck {
         _ = await wait { !self.store.exports.isRemaking(bare) }
         expect((NSPasteboard.shelf.types ?? []).isEmpty, "a covered copy that fails takes the bare picture off the clipboard")
         try? FileManager.default.moveItem(at: away, to: taken.url)
+
+        // What was hidden while capturing never goes out uncovered, not even for the moment it takes to draw.
+        var capture = Capture(image: image, scale: 1, area: .zero, windowID: nil, marks: [])
+        capture.hidden = [drawn]
+        if let covered = store.addCapture(capture, window: nil, hold: false) {
+            expect((NSPasteboard.shelf.types ?? []).isEmpty && store.item(covered)?.hidden == [drawn], "a capture with a hidden part waits with the clipboard empty")
+            _ = await wait { self.store.clipboard.holds && !self.store.exports.isRemaking(covered) }
+            let pasted = NSPasteboard.shelf.data(forType: .png).flatMap { NSBitmapImageRep(data: $0)?.cgImage }
+            expect(pasted != nil && pasted?.rgbaBytes(width: image.width, height: image.height) != image.rgbaBytes(width: image.width, height: image.height), "then the covered picture is on it")
+            store.remove([covered], forGood: true)
+            store.copyFinishedPicture(of: bare)
+        } else { expect(false, "a capture with a hidden part is added") }
 
         // What was removed by hand comes back whole, to its old place.
         let before = store.items.map(\.id)

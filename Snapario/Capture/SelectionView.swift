@@ -67,7 +67,7 @@ final class SelectionView: NSView {
     private var scrolled: CGFloat = 0
     /// The pick being marked, once made, and what is marked on it.
     private var picked: AreaCapture.Pick?
-    private var marking: SelectionMarking?
+    private(set) var marking: SelectionMarking?
 
     /// A drag smaller than this is a slip of the hand: a click, and a mark on one spot.
     static let minSide: CGFloat = 4
@@ -328,11 +328,13 @@ final class SelectionView: NSView {
                 guard let picture = await events?.picture(id)?.image, let rect = state.marking?.rect else { return }
                 state.marking?.picture = picture
                 marking?.look = PictureView(picture)
+                marking?.image = picture
                 // Its own things, without whatever was in front of it.
                 let size = rect.size
                 let found = await Task.detached(priority: .userInitiated) { ScreenBoxes.find(in: picture, size: size) }.value
                 let read = await ScreenBoxes.read(found, in: picture, size: size)
-                marking?.targets = SmartSelect.Targets(read.map { $0.offsetBy(dx: rect.minX, dy: rect.minY) })
+                let sharp = await Task.detached(priority: .userInitiated) { ThingShape.sharpen(read, in: picture, size: size) }.value
+                marking?.targets = SmartSelect.Targets(sharp.map { $0.offsetBy(dx: rect.minX, dy: rect.minY) })
             }
         }
         if let thing { marking?.add(thing) }
@@ -352,17 +354,34 @@ final class SelectionView: NSView {
         marking?.onFound = { [weak self] in self?.tap(on: $0, for: .found) }
         if let frozenImage {
             let across = CGFloat(frozenImage.width) / bounds.width
-            marking?.look = frozenImage.cropping(to: rect.applying(.init(scaleX: across, y: across))).flatMap { PictureView($0) }
+            if let part = frozenImage.cropping(to: rect.applying(.init(scaleX: across, y: across))) {
+                marking?.look = PictureView(part)
+                marking?.image = part
+                sharpen(in: part)
+            }
         }
         events?.marking(self)
         let bar = SelectionBarHost(rootView: MarkingBar(
-            state: state, onStyle: { [weak self] in self?.marking?.choose($0) },
-            onColor: { [weak self] in self?.marking?.choose(color: $0) }, onNumbers: { [weak self] in self?.marking?.toggleNumbers() }, onUndo: { [weak self] in self?.marking?.undo() }, onDone: { [weak self] in self?.copyMarked() },
+            state: state, onTool: { [weak self] in self?.marking?.choose($0) }, onHighlight: { [weak self] in self?.marking?.toggleHighlight() },
+            onColor: { [weak self] in self?.marking?.choose(color: $0) }, onNumbers: { [weak self] in self?.marking?.toggleNumbers() },
+            onErase: { [weak self] in self?.marking?.toggleErase() }, onUndo: { [weak self] in self?.marking?.undo() }, onDone: { [weak self] in self?.copyMarked() },
             onCancel: { [weak self] in self?.events?.done(nil, []) }))
         // Along the far side from what is pointed at, or else along the bottom unless the
         // pick reaches down there.
         add(bar: bar, atTop: thing.map { $0.midY > bounds.height / 2 } ?? (rect.maxY > bounds.height - barBottom - bar.fittingSize.height))
         window?.makeFirstResponder(self)
+    }
+
+    /// Gives the things that can be marked their true edges, a moment later.
+    private func sharpen(in part: CGImage) {
+        guard let marking, let rect = state.marking?.rect else { return }
+        let boxes = marking.targets.boxes.map { $0.offsetBy(dx: -rect.minX, dy: -rect.minY) }
+        Task {
+            let sharp = await Task.detached(priority: .userInitiated) { ThingShape.sharpen(boxes, in: part, size: rect.size) }.value
+            // The picture of a picked window has things of its own.
+            guard marking.image === part else { return }
+            marking.targets = SmartSelect.Targets(sharp.map { $0.offsetBy(dx: rect.minX, dy: rect.minY) })
+        }
     }
 
     private func copyMarked() {

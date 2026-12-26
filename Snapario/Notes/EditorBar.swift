@@ -69,6 +69,11 @@ struct EditorBar: View {
                 } else if model.tool == .background {
                     LookRow(frame: Bindable(model).look, thumbnail: model.small)
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
+                } else if model.choosingColor {
+                    ColorRow(ink: model.ink, clearest: model.clearest) {
+                        model.choose(color: $0)
+                        model.choosingColor = false
+                    }
                 } else {
                     HStack(spacing: 10) {
                         Text(hint).contentTransition(.opacity)
@@ -81,7 +86,7 @@ struct EditorBar: View {
             .font(.callout)
             .foregroundStyle(.secondary)
             HStack(spacing: 2) {
-                ForEach([MarkupModel.Tool.mark, .arrow, .hide, .crop], id: \.self) { tool($0) }
+                ForEach(MarkupModel.Tool.shared + [.crop], id: \.self) { tool($0) }
                 Divider().frame(height: 26).padding(.horizontal, 5)
                 tool(.background)
             }
@@ -142,18 +147,11 @@ struct EditorBar: View {
 
     @ViewBuilder private var choices: some View {
         switch model.tool {
-        case .mark, .arrow:
+        case .mark, .arrow, .pencil:
             let open = model.markers.first { $0.id == model.editing }
-            if open.map({ $0.width != nil }) ?? (model.tool == .mark) {
-                Button("Highlight", systemImage: "highlighter", action: model.toggleHighlight)
-                    .buttonStyle(.pill(tinted: model.highlights))
-                    .help(model.highlights ? "Draw a box around things" : "Color things in, like a marker pen")
-            }
-            if !model.markers.isEmpty {
-                Button("Numbers", systemImage: "number", action: model.toggleNumbers)
-                    .buttonStyle(.pill(tinted: model.showsNumbers))
-                    .help(model.showsNumbers ? "Leave out the numbers" : "Number the marks")
-            }
+            if open?.isBox ?? (model.tool == .mark) { HighlightPill(on: model.highlights, action: model.toggleHighlight) }
+            ColorPill(ink: model.ink, clearest: model.clearest) { model.choosingColor = true }
+            if !model.markers.isEmpty { NumbersPill(on: model.showsNumbers, action: model.toggleNumbers) }
             if let open {
                 Button("Remove", systemImage: "trash") { model.remove(open) }
                     .buttonStyle(.pill)
@@ -169,6 +167,7 @@ struct EditorBar: View {
                 .buttonStyle(.pill(tinted: count > 0))
                 .help(PrivacyToggle(level, hiding: count > 0).title)
             }
+            ErasePill(on: model.erases, action: model.toggleErase)
         case .crop:
             Button("Cancel", action: model.endCrop).buttonStyle(.pill)
             Button("Crop", action: model.saveCrop)
@@ -184,8 +183,9 @@ struct EditorBar: View {
     private var hint: String {
         if model.editing != nil { return "Type a note, or click the next thing." }
         return switch model.tool {
-        case .mark: "Click or drag over anything, and type what you want to say."
-        case .arrow: "Click where it should point, and type what you want to say."
+        case .mark: "Click or drag over anything, then type."
+        case .arrow: "Click where it should point, then type."
+        case .pencil: "Draw, or click a thing to circle it."
         case .hide: "Click or drag over anything to hide it."
         case .crop: model.crop == nil ? "Click or drag over the part to keep." : "The original stays on the shelf."
         case .background: ""
@@ -199,11 +199,15 @@ struct EditorBar: View {
     }
 }
 
-private extension MarkupModel.Tool {
+extension MarkupModel.Tool {
+    /// The tools that are also there while capturing.
+    static let shared: [Self] = [.mark, .arrow, .pencil, .hide]
+
     var title: String {
         switch self {
         case .mark: "Mark"
         case .arrow: "Arrow"
+        case .pencil: "Pencil"
         case .hide: "Hide"
         case .crop: "Crop"
         case .background: "Background"
@@ -212,8 +216,9 @@ private extension MarkupModel.Tool {
 
     var symbol: String {
         switch self {
-        case .mark: "pencil.and.outline"
+        case .mark: "rectangle"
         case .arrow: "arrow.up.right"
+        case .pencil: "pencil"
         case .hide: "eye.slash"
         case .crop: "crop"
         case .background: "photo.artframe"
@@ -224,6 +229,7 @@ private extension MarkupModel.Tool {
         switch self {
         case .mark: "Point something out and write a note"
         case .arrow: "Point an arrow at something"
+        case .pencil: "Draw by hand"
         case .hide: "Hide private details, or anything else"
         case .crop: "Keep a part as a new picture"
         case .background: "Change what the picture sits on"

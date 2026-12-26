@@ -24,6 +24,7 @@ extension ShelfStore {
         item.frame = StyleLibrary.shared.frame(for: capture)
         item.markers = marks.isEmpty ? nil : marks
         item.numbering = capture.numbering
+        item.hidden = capture.hidden.isEmpty ? nil : capture.hidden
         item.setID = capture.batch
 
         if capture.batch != nil {
@@ -35,10 +36,10 @@ extension ShelfStore {
             // not be pasted in its place.
             item.awaitingCheck = true
             NSPasteboard.shelf.clearContents()
-        } else if !marks.isEmpty {
-            // Only the marked picture will do, so the clipboard waits empty until it is drawn.
+        } else if !marks.isEmpty || !capture.hidden.isEmpty {
+            // Only the finished picture will do, so the clipboard waits empty until it is drawn.
             NSPasteboard.shelf.clearContents()
-            awaitingClipboard[item.id] = marks.count == 1 ? "Copied with 1 mark." : "Copied with \(marks.count) marks."
+            awaitingClipboard[item.id] = marks.isEmpty ? "Copied with \(capture.hidden.count == 1 ? "1 part" : "\(capture.hidden.count) parts") hidden." : marks.count == 1 ? "Copied with 1 mark." : "Copied with \(marks.count) marks."
         } else {
             // The plain picture goes on the clipboard at once, so a paste never waits. It is
             // swapped for the dressed-up one as soon as that is made (see `exportMade`).

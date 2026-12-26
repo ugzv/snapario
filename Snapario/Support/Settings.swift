@@ -31,6 +31,8 @@ nonisolated enum Setting {
     static let markStyle = "markStyle"
     static let markColor = "markColor"
     static let markNumbers = "markNumbers"
+    /// Whether what is hidden is erased, with the background closed over it.
+    static let eraseHidden = "eraseHidden"
     /// Whether every selection is held to be marked before it is copied. Off unless chosen.
     static let markFirst = "markFirst"
     static let showCursor = "recordCursor"
@@ -44,6 +46,17 @@ nonisolated enum Setting {
     static var numbersMarks: Bool {
         get { isChecking ? false : UserDefaults.standard.bool(forKey: markNumbers) }
         set { if !isChecking { UserDefaults.standard.set(newValue, forKey: markNumbers) } }
+    }
+
+    /// The colour marks get, chosen last on a capture or in the editor. Nil is the one that stands out.
+    static var markingColor: Int? {
+        get { isChecking ? nil : UserDefaults.standard.object(forKey: markColor) as? Int }
+        set { if !isChecking { UserDefaults.standard.set(newValue, forKey: markColor) } }
+    }
+
+    static var erases: Bool {
+        get { isChecking ? false : UserDefaults.standard.bool(forKey: eraseHidden) }
+        set { if !isChecking { UserDefaults.standard.set(newValue, forKey: eraseHidden) } }
     }
 
     /// A check shares your settings, and must neither go by them nor change them.

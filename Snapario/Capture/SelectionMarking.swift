@@ -24,10 +24,11 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     }
     /// The picture being marked, to choose a colour that stands out from it.
     var look: PictureView? { didSet { chooseColor() } }
-    /// The pencil's line under way, and what holding still at its end made of it.
-    private var stroke: [CGPoint] = []
-    private var tidied: [CGPoint]?
-    private var holding: Task<Void, Never>?
+    /// The same, to measure and hide things in.
+    var image: CGImage? { didSet { spots = [:] } }
+    /// What a click hides, by the things under the pointer.
+    private var spots: [[CGRect]: CGRect?] = [:]
+    private let pencil = PencilLine()
     private var press: CGPoint?
     private var pointer: CGPoint?
     /// What a click would leave, shown only once the hand has stopped.
@@ -40,13 +41,15 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     /// What Undo takes back, newest last.
     private var history: [Step] = []
     private enum Step {
-        case added(Int), moved(Int, was: SelectionState.Mark)
+        case added(Int), moved(Int, was: SelectionState.Mark), hid([HiddenArea])
 
-        var index: Int {
-            switch self { case .added(let index), .moved(let index, _): index }
+        var index: Int? {
+            switch self { case .added(let index), .moved(let index, _): index case .hid: nil }
         }
     }
     private var field: NoteField?
+    /// Whether a mark is drawn as a box or as a highlight.
+    private var boxStyle = Marker.Style.outline
 
 
     init(state: SelectionState, view: NSView, boxes: [ScreenBox], onCopy: @escaping () -> Void, onOpen: @escaping (CGRect) -> Void) {
@@ -68,6 +71,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     func moved(to point: CGPoint, step: Int = 0, snapping: Bool = true) {
         pointer = point
         guard let rect = state.marking?.rect else { return }
+        if state.marking?.hiding == true { return aimToHide(at: point, snapping: snapping) }
         pointed = rect.contains(point) && mark(at: point) == nil ? aimed(at: point, thing: snapping ? thing(at: point, step: step) : nil) : nil
         cursor = grip(at: point).map { cursor(for: $0.grip) } ?? .crosshair
         resting?.cancel()
@@ -90,13 +94,18 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         // A click beside the picture is only done with the note.
         guard let marking = state.marking, marking.rect.contains(point) else { return closeNote() }
         press = point
-        (stroke, tidied) = ([point], nil)
+        if marking.hiding { return }
+        pencil.begin(at: point)
         box = SmartSelect.BoxDrag(from: point, time: time)
         held = grip(at: point).map { ($0.index, $0.grip, marking.marks[$0.index], false) }
     }
 
     func dragged(to point: CGPoint, time: TimeInterval, snapping: Bool) {
         guard let press, let marking = state.marking else { return }
+        if marking.hiding {
+            state.marking?.hides = CGRect(from: press, to: point).intersection(marking.rect)
+            return
+        }
         if held != nil { return move(to: point, from: press, snapping: snapping) }
         if marking.style == .pencil { draw(to: point, snapping: snapping) }
         let caught = box?.held
@@ -131,7 +140,8 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     func released(at point: CGPoint, snapping: Bool) {
         guard let press, let marking = state.marking else { return }
         self.press = nil
-        holding?.cancel()
+        if marking.hiding { return hide(from: press, to: point, snapping: snapping) }
+        pencil.stop()
         resting?.cancel()
         state.marking?.draft = nil
         let held = held
@@ -148,6 +158,80 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         } else if let pointed {
             add(pointed)
         }
+    }
+
+    // MARK: Hiding
+
+    private func aimToHide(at point: CGPoint, snapping: Bool) {
+        pointed = nil
+        state.marking?.hover = nil
+        let on = covered(at: point) != nil
+        cursor = on ? .pointingHand : .crosshair
+        let hides = on || !snapping ? nil : hides(at: point)
+        if state.marking?.hides != hides { state.marking?.hides = hides }
+    }
+
+    /// The hidden part at `point`.
+    private func covered(at point: CGPoint) -> HiddenArea? {
+        guard let marking = state.marking else { return nil }
+        return marking.hidden.last { $0.rect.scaled(to: marking.rect.size).contains(local(point)) }
+    }
+
+    /// The whole thing a click would hide.
+    private func hides(at point: CGPoint) -> CGRect? {
+        guard let rect = state.marking?.rect, let image, rect.contains(point) else { return nil }
+        let under = SmartSelect.levels(at: point, in: targets.boxes, window: nil).map(\.rect)
+        let found = spots[under] ?? HideSpot.area(at: local(point), in: targets.boxes.map { $0.offsetBy(dx: -rect.minX, dy: -rect.minY) }, size: rect.size, image: image)
+        spots[under] = found
+        return found?.scaled(to: rect.size).offsetBy(dx: rect.minX, dy: rect.minY)
+    }
+
+    /// Hides what was clicked or drawn over, and shows it again on a second click. ⌘ leaves a
+    /// drawn box as it is.
+    private func hide(from press: CGPoint, to point: CGPoint, snapping: Bool) {
+        guard let marking = state.marking else { return }
+        state.marking?.hides = nil
+        let before = marking.hidden, box = CGRect(from: press, to: point).intersection(marking.rect)
+        if hypot(point.x - press.x, point.y - press.y) < MarkupModel.shortestDrag {
+            if let known = covered(at: press) {
+                state.marking?.hidden.removeAll { $0.id == known.id }
+            } else if snapping, let thing = hides(at: press) {
+                let area = local(thing).shares(of: marking.rect.size)
+                state.marking?.hidden.cover(area, erasing: marking.erases)
+            } else { return }
+        } else {
+            guard box.width > 4, box.height > 4 else { return }
+            let drawn = local(box).shares(of: marking.rect.size)
+            let area = snapping ? image.map { HideSpot.area(drawn: drawn, in: $0) } ?? drawn : drawn
+            state.marking?.hidden.cover(area, erasing: marking.erases)
+        }
+        history.append(.hid(before))
+        cover()
+    }
+
+    /// Draws the picture with its hidden parts covered, as it will be sent.
+    private func cover() {
+        guard let areas = state.marking?.hidden, let image else { return }
+        guard !areas.isEmpty else {
+            state.marking?.covered = nil
+            return
+        }
+        Task {
+            let made = await Task.detached(priority: .userInitiated) { Redactor.hiding(areas, in: image) }.value
+            guard let made, state.marking?.hidden == areas else { return }
+            state.marking?.covered = (made, areas)
+        }
+    }
+
+    /// Erases what was hidden last and what is hidden next, or only covers it.
+    func toggleErase() {
+        guard let marking = state.marking else { return }
+        state.marking?.erases = !marking.erases
+        Setting.erases = !marking.erases
+        guard let last = marking.hidden.indices.last else { return }
+        history.append(.hid(marking.hidden))
+        state.marking?.hidden[last].erased = marking.erases ? nil : true
+        cover()
     }
 
     // MARK: Moving a mark
@@ -216,27 +300,15 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         state.marking?.marks[index].side = side
     }
 
-    /// Adds to the pencil's line. Held still at its end, a rough line or circle becomes a clean
-    /// one; going on from there takes that back.
+    /// Adds to the pencil's line.
     private func draw(to point: CGPoint, snapping: Bool) {
-        guard let rect = state.marking?.rect, let last = stroke.last else { return }
-        let point = CGPoint(x: min(max(point.x, rect.minX), rect.maxX), y: min(max(point.y, rect.minY), rect.maxY))
-        let moved = hypot(point.x - last.x, point.y - last.y)
-        if tidied != nil {
-            guard moved > 12 else { return }
-            tidied = nil
-        }
-        guard moved >= 1.5 else { return }
-        stroke.append(point)
-        holding?.cancel()
-        guard snapping else { return }
-        holding = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(380))
-            guard !Task.isCancelled, let self, press != nil, let clean = Pencil.tidied(stroke) else { return }
-            tidied = clean
-            let drawn = drawn(from: point, to: point, snapping: true)
-            state.marking?.draft = drawn
-            onFound?(Pencil.bounds(of: clean))
+        guard let rect = state.marking?.rect else { return }
+        pencil.move(to: point, in: rect, tidying: snapping) { [weak self] in
+            guard let self, press != nil else { return }
+            // Worked out before it is stored: both use the marks, and may not at the same time.
+            let clean = drawn(from: point, to: point, snapping: true)
+            state.marking?.draft = clean
+            onFound?(Pencil.bounds(of: pencil.line))
         }
     }
 
@@ -259,10 +331,8 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
             mark.arrow = plan()?.arrow(at: thing.map { local($0.rect) } ?? CGRect(origin: local(point), size: .zero), spot: local(point), note: marking.fewWords)
             mark.side = mark.arrow?.side
         } else if marking.style == .pencil, thing == nil {
-            // A dot, as a pencil leaves.
-            let half = marking.radius * 0.2
-            mark.stroke = Pencil.circle(in: CGRect(x: point.x - half, y: point.y - half, width: half * 2, height: half * 2))
-            mark.rect = CGRect(x: point.x - half, y: point.y - half, width: half * 2, height: half * 2)
+            let dot = Pencil.dot(at: point, unit: marking.radius)
+            (mark.stroke, mark.rect) = (dot, Pencil.bounds(of: dot))
         }
         complete(&mark)
         return mark
@@ -272,9 +342,8 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         guard let marking = state.marking else { return nil }
         let rect = marking.rect
         if marking.style == .pencil {
-            let line = tidied ?? stroke, box = Pencil.bounds(of: line)
-            guard max(box.width, box.height) >= MarkupModel.shortestDrag else { return nil }
-            return SelectionState.Mark(rect: box, stroke: line, color: marking.color, style: .pencil)
+            guard pencil.isLine else { return nil }
+            return SelectionState.Mark(rect: Pencil.bounds(of: pencil.line), stroke: pencil.line, color: marking.color, style: .pencil)
         }
         guard hypot(point.x - press.x, point.y - press.y) >= MarkupModel.shortestDrag else { return nil }
         if marking.style == .arrow {
@@ -362,11 +431,13 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         state.marking?.marks.remove(at: index)
         // Later marks move up one.
         history = history.compactMap { step in
-            guard step.index != index else { return nil }
-            guard step.index > index else { return step }
+            guard let at = step.index else { return step }
+            guard at != index else { return nil }
+            guard at > index else { return step }
             return switch step {
             case .added(let index): .added(index - 1)
             case .moved(let index, let was): .moved(index - 1, was: was)
+            case .hid: step
             }
         }
         chooseColor()
@@ -380,9 +451,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
             mark.arrow = plan(without: index)?.arrow(at: local(mark.rect), note: marking.fewWords)
             mark.side = mark.arrow?.side
         } else if mark.style == .pencil, mark.stroke == nil {
-            // An oval has to be larger than what it goes round, more so sideways.
-            let room = marking.radius * 0.5
-            mark.stroke = Pencil.circle(in: mark.rect.insetBy(dx: -room - mark.rect.width * 0.08, dy: -room).intersection(marking.rect))
+            mark.stroke = Pencil.circle(round: mark.rect, unit: marking.radius, in: marking.rect)
         }
     }
 
@@ -393,18 +462,35 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         case .moved(let index, var was):
             was.note = state.marking?.marks[index].note ?? ""
             state.marking?.marks[index] = was
+        case .hid(let before):
+            state.marking?.hidden = before
+            cover()
         case nil: break
         }
     }
 
-    /// Picks the shape of the marks to come. The one that is open is done with.
-    func choose(_ style: Marker.Style) {
+    /// Picks the tool for what comes next. The mark that is open is done with.
+    func choose(_ tool: MarkupModel.Tool) {
         closeNote()
-        keep(style)
+        switch tool {
+        case .arrow: keep(.arrow)
+        case .pencil: keep(.pencil)
+        case .hide:
+            state.marking?.hiding = true
+            state.marking?.hover = nil
+            state.marking?.choosingColor = false
+        default: keep(boxStyle)
+        }
     }
 
+    /// Turns the open box into a highlight or back, and the ones that follow with it.
+    func toggleHighlight() { change(to: state.marking?.shape == .highlight ? .outline : .highlight) }
+
     private func keep(_ style: Marker.Style) {
+        if style == .outline || style == .highlight { boxStyle = style }
         state.marking?.style = style
+        state.marking?.hiding = false
+        state.marking?.hides = nil
         state.marking?.hover = nil
         UserDefaults.standard.set(style.rawValue, forKey: Setting.markStyle)
     }
@@ -412,7 +498,12 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     /// Changes the shape of the open mark and of those to come.
     func nextShape(back: Bool = false) {
         guard let marking = state.marking else { return }
-        let style = marking.shape.next(back: back)
+        // From hiding it goes back to the shape used last.
+        change(to: marking.hiding ? marking.style : marking.shape.next(back: back))
+    }
+
+    private func change(to style: Marker.Style) {
+        guard let marking = state.marking else { return }
         keep(style)
         guard let index = marking.editing else { return }
         var mark = marking.marks[index]
@@ -451,6 +542,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         closeNote()
         resting?.cancel()
         state.marking?.hover = nil
+        state.marking?.hides = nil
     }
 
     private func edit(_ index: Int) {

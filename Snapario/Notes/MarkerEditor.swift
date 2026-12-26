@@ -92,8 +92,8 @@ private struct EditorCanvas: View {
             guard !Task.isCancelled else { return }
             model.small = small
             let found = await Task.detached(priority: .userInitiated) { await MarkupModel.things(in: url) }.value
-            guard !Task.isCancelled else { return }
-            model.learn(found.boxes, at: found.size)
+            guard !Task.isCancelled, let found else { return }
+            model.learn(found.boxes, at: found.size, in: found.picture)
         }
         .onAppear {
             keys = NSEvent.addLocalMonitorForEvents(matching: [

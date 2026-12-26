@@ -237,10 +237,13 @@ extension SelfCheck {
             })
         }
         await shoot("bar-marking", wide) {
-            MarkingBar(state: state { $0.marking = .init(rect: .zero) }, onStyle: { _ in }, onColor: { _ in }, onNumbers: {}, onUndo: {}, onDone: {}, onCancel: {})
+            MarkingBar(state: state { $0.marking = .init(rect: .zero) }, onTool: { _ in }, onHighlight: {}, onColor: { _ in }, onNumbers: {}, onErase: {}, onUndo: {}, onDone: {}, onCancel: {})
         }
         await shoot("bar-marking-color", wide) {
-            MarkingBar(state: state { $0.marking = .init(rect: .zero, style: .pencil, color: Marker.palette[1], choosingColor: true) }, onStyle: { _ in }, onColor: { _ in }, onNumbers: {}, onUndo: {}, onDone: {}, onCancel: {})
+            MarkingBar(state: state { $0.marking = .init(rect: .zero, style: .pencil, color: Marker.palette[1], choosingColor: true) }, onTool: { _ in }, onHighlight: {}, onColor: { _ in }, onNumbers: {}, onErase: {}, onUndo: {}, onDone: {}, onCancel: {})
+        }
+        await shoot("bar-marking-hide", wide) {
+            MarkingBar(state: state { $0.marking = .init(rect: .zero, hiding: true) }, onTool: { _ in }, onHighlight: {}, onColor: { _ in }, onNumbers: {}, onErase: {}, onUndo: {}, onDone: {}, onCancel: {})
         }
         await shoot("bar-recording", wide) {
             RecordingBarView(session: RecordingSession(area: .zero, window: nil, source: { nil }, onChange: {}, onEnd: { _, _ in }))
@@ -251,7 +254,7 @@ extension SelfCheck {
         guard let page = store.items.first(where: { $0.title == "Orders" }) else { return }
         store.update(page.id) { ($0.markers, $0.hidden) = (Self.notes(), Self.covers) }
         let size = CGSize(width: 1010, height: 720)
-        for (name, tool) in [("mark", MarkupModel.Tool.mark), ("arrow", .arrow), ("hide", .hide), ("crop", .crop), ("background", .background)] {
+        for (name, tool) in [("mark", MarkupModel.Tool.mark), ("arrow", .arrow), ("pencil", .pencil), ("hide", .hide), ("crop", .crop), ("background", .background)] {
             await shoot("editor-\(name)", size, wait: 2.5) { MarkerEditor(item: page, store: store, window: nil, tool: tool) }
         }
         await shoot("editor-dark", size, dark: true, wait: 2.5) { MarkerEditor(item: page, store: store, window: nil, tool: .background) }

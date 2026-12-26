@@ -17,7 +17,7 @@ struct SelectionBar: View {
     let onCancel: () -> Void
 
     var body: some View {
-        BarGlass {
+        BarGlass {} content: {
             if state.batch.collecting {
                 let count = state.batch.picks.items.count
                 Text("Click or drag to add. Click again to remove.")
@@ -54,110 +54,93 @@ struct SelectionBar: View {
             }
             BarSeparator()
             Choice("Cancel", symbol: "xmark", key: "esc", on: false, action: onCancel)
-        } below: {}
+        }
     }
 }
 
-/// What the bar offers once the pick is made and is being marked.
+/// What the bar offers once the pick is made and is being marked: the tools of the editor, with
+/// the line that belongs to the one in use above them.
 struct MarkingBar: View {
     let state: SelectionState
-    let onStyle: (Marker.Style) -> Void
+    let onTool: (MarkupModel.Tool) -> Void
+    let onHighlight: () -> Void
     let onColor: (Int?) -> Void
     let onNumbers: () -> Void
+    let onErase: () -> Void
     let onUndo: () -> Void
     let onDone: () -> Void
     let onCancel: () -> Void
 
     var body: some View {
-        let shape = state.marking?.shape ?? .arrow, numbers = state.marking?.numbers == true
-        let clearest = state.marking?.clearest ?? Annotator.markerColor, ink = state.marking?.ink
-        let choosing = state.marking?.choosingColor == true
+        let marking = state.marking, tool = marking?.tool ?? .arrow, bare = marking?.isBare != false
+        // The tool Tab goes to next. It goes through the highlight too, which is no tool of its own.
+        let next = marking.map { $0.hiding ? $0.style : $0.shape.next() }
         BarGlass {
-            ForEach(Marker.Style.allCases, id: \.self) { style in
-                Choice(style.title, symbol: style.icon, key: style == shape.next() ? "tab" : "", on: style == shape, tint: Brand.orange) {
-                    onStyle(style)
+            line(tool).frame(height: 24)
+        } content: {
+            ForEach(MarkupModel.Tool.shared, id: \.self) { each in
+                let tabs = switch next {
+                case .arrow: each == .arrow
+                case .pencil: each == .pencil
+                case .outline, .highlight: each == .mark
+                case nil: false
                 }
-            }
-            Choice("Color", symbol: "circle.fill", key: ink.map(Self.name) ?? "auto", on: choosing, tint: Color(nsColor: ink.map(NoteLayout.color) ?? clearest), ringed: true) {
-                state.marking?.choosingColor.toggle()
+                Choice(each.title, symbol: each.symbol, key: tabs ? "tab" : "", on: each == tool, tint: Brand.orange, name: each == .mark ? "Box" : nil) { onTool(each) }
             }
             BarSeparator()
-            Choice("Numbers", symbol: "number", key: numbers ? "on" : "off", on: numbers, tint: Brand.orange, action: onNumbers)
             Choice("Undo", symbol: "arrow.uturn.backward", key: "⌫", on: false, action: onUndo)
-                .disabled(state.marking?.marks.isEmpty != false)
-                .opacity(state.marking?.marks.isEmpty != false ? 0.35 : 1)
+                .disabled(bare)
+                .opacity(bare ? 0.35 : 1)
             Choice("Copy", symbol: "checkmark", key: "⌘↩", on: false, main: true, action: onDone)
             // The picture goes with it, so it says so.
             Choice("Discard", symbol: "trash", key: "esc", on: false, action: onCancel)
-        } below: {
-            // The colours take the place of the hint, so the bar keeps its size.
-            ZStack {
-                if choosing {
-                    HStack(spacing: 8) {
-                        Swatch(color: clearest, name: "Auto", letter: "A", on: ink == nil) { onColor(nil) }
-                        ForEach(Marker.palette, id: \.self) { color in
-                            Swatch(color: NoteLayout.color(color), name: Self.name(of: color).capitalized, on: ink == color) { onColor(color) }
-                        }
-                    }
+        }
+    }
+
+    @ViewBuilder private func line(_ tool: MarkupModel.Tool) -> some View {
+        let clearest = state.marking?.clearest ?? Annotator.markerColor, ink = state.marking?.ink
+        // The colors take the place of the hint, so the bar keeps its size.
+        if state.marking?.choosingColor == true {
+            ColorRow(ink: ink, clearest: clearest) { color in
+                onColor(color)
+                state.marking?.choosingColor = false
+            }
+        } else {
+            HStack(spacing: 10) {
+                Text(hint(tool)).font(.callout).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
+                if tool == .hide {
+                    ErasePill(on: state.marking?.erases == true, action: onErase)
                 } else {
-                    Text(hint(shape)).font(.caption).foregroundStyle(.white.opacity(0.7))
+                    if tool == .mark { HighlightPill(on: state.marking?.shape == .highlight, action: onHighlight) }
+                    ColorPill(ink: ink, clearest: clearest) { state.marking?.choosingColor = true }
+                    if state.marking?.marks.isEmpty == false { NumbersPill(on: state.marking?.numbers == true, action: onNumbers) }
                 }
             }
-            .frame(height: 24)
         }
     }
 
-    private static func name(of color: Int) -> String {
-        let names = ["red", "blue", "purple", "green", "pink"]
-        return Marker.palette.firstIndex(of: color).map { names[$0] } ?? "own"
-    }
-
-    private func hint(_ shape: Marker.Style) -> String {
-        if state.marking?.editing != nil { return "Type a note, or carry on. Tab changes the shape." }
+    private func hint(_ tool: MarkupModel.Tool) -> String {
+        if state.marking?.editing != nil { return "Type a note, or carry on." }
         // How to change a mark, once there is one.
         let first = state.marking?.marks.isEmpty != false
-        return switch shape {
+        return switch tool {
         case .arrow: first ? "Click where it should point, or drag there." : "Drag an end to move it."
-        case .outline, .highlight: first ? "Click a thing, or drag around it." : "Drag an edge or a corner to change it."
-        case .pencil: first ? "Draw, or click a thing to circle it." : "Hold still at the end to tidy a line or circle."
+        case .pencil: first ? "Draw, or click a thing to circle it." : "Hold still at the end to tidy it."
+        case .hide: state.marking?.hidden.isEmpty != false ? "Click or drag over anything to hide it." : "Click it again to show it."
+        default: first ? "Click a thing, or drag around it." : "Drag an edge or a corner to change it."
         }
     }
 }
 
-/// One colour to mark with.
-private struct Swatch: View {
-    let color: NSColor
-    let name: String
-    var letter = ""
-    let on: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Circle().fill(Color(nsColor: color))
-                .overlay { Text(letter).font(.system(size: 10, weight: .bold)).foregroundStyle(.white) }
-                .frame(width: 18, height: 18)
-                .padding(3)
-                .overlay { Circle().strokeBorder(.white, lineWidth: on ? 1.5 : 0) }
-                .contentShape(.circle)
-        }
-        .buttonStyle(.plain)
-        .help(name)
-        .accessibilityLabel(name)
-        .accessibilityAddTraits(on ? .isSelected : [])
-        .checkpoint("Color \(name)")
-    }
-}
-
-/// The dark glass both bars sit on, with room for a line under the buttons.
-private struct BarGlass<Content: View, Below: View>: View {
+/// The dark glass both bars sit on, with room for a line above the buttons.
+private struct BarGlass<Content: View, Above: View>: View {
+    @ViewBuilder let above: Above
     @ViewBuilder let content: Content
-    @ViewBuilder let below: Below
 
     var body: some View {
         VStack(spacing: 5) {
+            above
             HStack(spacing: 4) { content }
-            below
         }
             .padding(6)
             // Backed in black, so a highlighted window behind it does not colour the glass.
@@ -204,20 +187,20 @@ private struct Choice: View {
     var tint: Color?
     /// The button that finishes the job, in solid orange.
     var main = false
-    /// A white ring round the symbol, to set a colour apart from the glass.
-    var ringed = false
+    /// What the check knows it by, when that is not its title.
+    var name: String?
     let action: () -> Void
 
     @State private var hovering = false
 
-    init(_ title: String, symbol: String, key: String, on: Bool, tint: Color? = nil, main: Bool = false, ringed: Bool = false, action: @escaping () -> Void) {
+    init(_ title: String, symbol: String, key: String, on: Bool, tint: Color? = nil, main: Bool = false, name: String? = nil, action: @escaping () -> Void) {
         self.title = title
         self.symbol = symbol
         self.key = key
         self.on = on
         self.tint = tint
         self.main = main
-        self.ringed = ringed
+        self.name = name
         self.action = action
     }
 
@@ -226,8 +209,7 @@ private struct Choice: View {
             VStack(spacing: 3) {
                 Image(systemName: symbol)
                     .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(on || ringed ? tint ?? .white : .white.opacity(main ? 1 : 0.85))
-                    .overlay { if ringed { Circle().strokeBorder(.white, lineWidth: 1.5) } }
+                    .foregroundStyle(on ? tint ?? .white : .white.opacity(main ? 1 : 0.85))
                     .frame(height: 20)
                 Text(title)
                     .font(.caption.weight(on || main ? .semibold : .regular))
@@ -245,7 +227,7 @@ private struct Choice: View {
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
         .accessibilityLabel(title)
-        .checkpoint(title)
+        .checkpoint(name ?? title)
     }
 
     private var fill: Color {

@@ -113,12 +113,35 @@ final class SelectionState {
         var clearest = Annotator.markerColor
         /// Whether the colours to choose from are out.
         var choosingColor = false
+        /// Hiding, instead of marking.
+        var hiding = false
+        /// Whether what is hidden next is erased.
+        var erases = Setting.erases
+        /// What is hidden, in shares of the picture.
+        var hidden: [HiddenArea] = []
+        /// The picture with those parts hidden, and which they were.
+        var covered: (picture: CGImage, areas: [HiddenArea])?
+        /// What a click or the drag under way would hide, in the overlay's points.
+        var hides: CGRect?
         /// What the drag under way would leave.
         var draft: Mark?
         /// What a click would leave, once the hand has stopped.
         var hover: Mark?
         /// The mark whose note is being typed.
         var editing: Int?
+
+        /// Whether nothing was done to the picture yet.
+        var isBare: Bool { marks.isEmpty && hidden.isEmpty }
+
+        /// The tool in force. A box and a highlight are both a mark.
+        var tool: MarkupModel.Tool {
+            if hiding { return .hide }
+            return switch shape {
+            case .arrow: .arrow
+            case .pencil: .pencil
+            case .outline, .highlight: .mark
+            }
+        }
 
         /// The shape in force: the open mark's, or else the next one's.
         var shape: Marker.Style { editing.map { marks[$0].style } ?? style }

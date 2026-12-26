@@ -91,7 +91,7 @@ import SwiftUI
         // Your own scrolling is no business of a check's.
         if SelfCheck.isOn { return false }
         #endif
-        return (asked || UserDefaults.standard.on(Setting.keepScrolling)) && capture.batch == nil && capture.marks.isEmpty
+        return (asked || UserDefaults.standard.on(Setting.keepScrolling)) && capture.batch == nil && capture.marks.isEmpty && capture.hidden.isEmpty
             && capture.area.width >= 160 && capture.area.height >= 160
             && !NSScreen.screens.contains { $0.frame.size == capture.area.size }
             && capture.source?.isOrdinary != false
