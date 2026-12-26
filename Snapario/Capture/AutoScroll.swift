@@ -47,18 +47,33 @@ final class AutoScroll: NSObject {
         UserDefaults.standard.set(UserDefaults.standard.integer(forKey: Setting.autoScrollOffers) + 1, forKey: Setting.autoScrollOffers)
     }
 
-    /// macOS lets an app scroll another one once it is on the Accessibility list.
+    /// macOS lets an app scroll another one once it is on the Accessibility list, which 27.3 renamed
+    /// System & App Protection Override. There an app can also be given a few apps only, which is
+    /// not enough to scroll whatever is under the pointer.
     static var isAllowed: Bool {
         #if DEBUG
         // A check goes by what someone new would have.
         if SelfCheck.isOn { return pushForTesting != nil }
         #endif
+        if #available(macOS 27.3, *) {
+            return AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionTargetBundleIdentifier: kAXTrustedCheckTargetAllApplications] as CFDictionary)
+        }
         return AXIsProcessTrusted()
     }
 
-    /// Has macOS ask, with a button that opens the list.
+    /// Opens the list in System Settings. Asking comes first, for macOS to know Snapario there. Its
+    /// own prompt can't be relied on: it shows once at most, and from 27.3 not at all.
     static func askForAccess() {
         _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
+    }
+
+    /// What to do on the list, in the words macOS has there.
+    static var howToAllow: String {
+        if #available(macOS 27.3, *) { return "Add Snapario with +, then choose Override System Protections." }
+        return "Turn on Snapario under Accessibility."
     }
 
     /// `place` says how far down the page is known to be, in points, and whether that was lost.

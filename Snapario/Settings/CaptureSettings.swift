@@ -154,7 +154,7 @@ struct AutoScrollRow: View {
     @ViewBuilder private var label: some View {
         Text("Scroll long pages for me")
         if on, !allowed {
-            Text("Turn on Snapario under Accessibility in System Settings.")
+            Text("In System Settings: \(AutoScroll.howToAllow)")
         } else {
             Text("\(Shortcut.chosen(.captureLong).map { "Press \($0.label)" } ?? "Choose Long Page") and click a page to get all of it.")
         }

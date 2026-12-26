@@ -162,7 +162,7 @@ struct LongCaptureView: View {
     }
 
     private var message: String? {
-        if capture.isAsking { return "Turn on Snapario in Accessibility. Then it scrolls." }
+        if capture.isAsking { return AutoScroll.howToAllow }
         if capture.isHeld { return "Point at the page to go on." }
         if capture.scrollsItself, capture.phase == .waiting || capture.phase == .growing { return capture.takesKeys ? "Scrolling to the end. ↩ stops here." : "Scrolling to the end." }
         if capture.cannotScroll, capture.phase != .lost, capture.phase != .saving { return "This page has to be scrolled by hand." }
