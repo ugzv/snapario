@@ -13,7 +13,7 @@ static partial class CaptureNative
     public const int VK_BACK = 0x08, VK_TAB = 0x09, VK_RETURN = 0x0D, VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_MENU = 0x12, VK_ESCAPE = 0x1B,
         VK_SPACE = 0x20, VK_END = 0x23, VK_HOME = 0x24, VK_LEFT = 0x25, VK_UP = 0x26, VK_RIGHT = 0x27, VK_DOWN = 0x28,
         VK_DELETE = 0x2E, VK_LWIN = 0x5B, VK_RWIN = 0x5C, VK_LSHIFT = 0xA0, VK_RMENU = 0xA5;
-    public static readonly IntPtr IDC_ARROW = new(32512), IDC_IBEAM = new(32513), IDC_CROSS = new(32515),
+    public static readonly IntPtr IDC_ARROW = new(32512), IDC_HAND = new(32649), IDC_IBEAM = new(32513), IDC_CROSS = new(32515),
         IDC_SIZENWSE = new(32642), IDC_SIZENESW = new(32643), IDC_SIZEALL = new(32646);
     public const uint TME_LEAVE = 2, ULW_ALPHA = 2, LWA_ALPHA = 2;
     public const int SW_HIDE = 0, SW_SHOWNOACTIVATE = 4;

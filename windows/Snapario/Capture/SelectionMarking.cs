@@ -25,21 +25,28 @@ sealed class SelectionMarking
     /// <summary>What arrows and notes keep off, in the overlay's points.</summary>
     List<Rect> content;
     PictureView? look;
-    /// <summary>The pencil's line under way, and what holding still at its end made of it.</summary>
-    List<Point> stroke = [];
-    Point[]? tidied;
+    /// <summary>The same picture, to measure and hide things in.</summary>
+    public PixelImage? Image { get; private set; }
+    /// <summary>What a click hides, by the things under the pointer.</summary>
+    readonly Dictionary<string, Rect?> spots = [];
+    readonly PencilLine pencil = new();
     Point? press, pointer;
     /// <summary>What a click would leave, shown only once the hand has stopped.</summary>
     SelectionState.Mark? pointed;
-    readonly Pause resting = new(), holding = new();
+    readonly Pause resting = new();
     SmartSelect.Cursor level;
     /// <summary>The box being drawn, and the mark being moved.</summary>
     SmartSelect.BoxDrag box;
     (int Index, MarkerGrip Grip, SelectionState.Mark Was, bool Moved)? held;
     /// <summary>Whether the button went down on the words of the open note, to select them.</summary>
     bool selecting;
-    /// <summary>What Undo takes back, newest last: a mark added, or one moved from where it was.</summary>
-    readonly List<(int Index, SelectionState.Mark? Was)> history = [];
+    /// <summary>
+    /// What Undo takes back, newest last: a mark added, one moved from where it was, or what was
+    /// hidden before. The last is about no mark.
+    /// </summary>
+    readonly List<(int Index, SelectionState.Mark? Was, HiddenArea[]? Hidden)> history = [];
+    /// <summary>Whether a mark is drawn as a box or as a highlight.</summary>
+    Marker.Styles boxStyle = Marker.Styles.Outline;
     DispatcherQueueTimer? blink;
 
     /// <summary>The note being typed, if one is.</summary>
@@ -69,7 +76,12 @@ sealed class SelectionMarking
     {
         if (picture is null) return;
         look = PictureView.Make(picture);
+        Image = picture;
+        spots.Clear();
         ChooseColor();
+        // What was covered was made from the picture there was before.
+        if (state.Marking is { } marking) marking.Covered = null;
+        Cover();
     }
 
     public void Close()
@@ -77,7 +89,9 @@ sealed class SelectionMarking
         blink?.Stop();
         blink = null;
         resting.Cancel();
-        holding.Cancel();
+        pencil.Stop();
+        // A cover still being made has nowhere to go.
+        Image = null;
         overlay.Close();
     }
 
@@ -100,13 +114,18 @@ sealed class SelectionMarking
     {
         resting.Cancel();
         pointer = null;
-        if (press is null && state.Marking is { } marking) marking.Hover = null;
+        if (press is null && state.Marking is { } marking) (marking.Hover, marking.Hides) = (null, null);
     }
 
     public void Moved(Point point, int step = 0, bool snapping = true)
     {
         pointer = point;
         if (state.Marking is not { } marking) return;
+        if (marking.Hiding)
+        {
+            AimToHide(marking, point, snapping);
+            return;
+        }
         pointed = marking.Rect.Contains(point) && MarkAt(point) is null ? Aimed(point, snapping ? ThingAt(point, step) : null) : null;
         Cursor = GripAt(point) is { } grip ? CursorFor(grip.Grip) : IDC_CROSS;
         resting.Cancel();
@@ -140,7 +159,8 @@ sealed class SelectionMarking
             return;
         }
         press = point;
-        (stroke, tidied) = ([point], null);
+        if (marking.Hiding) return;
+        pencil.Begin(point);
         box = new SmartSelect.BoxDrag(point, Clock.Now);
         held = GripAt(point) is { } grip ? (grip.Index, grip.Grip, marking.Marks[grip.Index], false) : null;
     }
@@ -153,12 +173,17 @@ sealed class SelectionMarking
             return;
         }
         if (press is not Point start || state.Marking is not { } marking) return;
+        if (marking.Hiding)
+        {
+            marking.Hides = Rect.FromCorners(start, point).Intersection(marking.Rect);
+            return;
+        }
         if (held is not null)
         {
             Move(start, point, snapping);
             return;
         }
-        if (marking.Style == Marker.Styles.Pencil) Pencil(point, snapping);
+        if (marking.Style == Marker.Styles.Pencil) Draw(point, snapping);
         else if (marking.Style != Marker.Styles.Arrow)
         {
             box.Move(point, Clock.Now, targets, marking.Rect, snapping);
@@ -185,7 +210,12 @@ sealed class SelectionMarking
         selecting = false;
         if (press is not Point start || state.Marking is not { } marking) return;
         press = null;
-        holding.Cancel();
+        if (marking.Hiding)
+        {
+            Hide(marking, start, point, snapping);
+            return;
+        }
+        pencil.Stop();
         resting.Cancel();
         marking.Draft = null;
         var was = held;
@@ -208,14 +238,101 @@ sealed class SelectionMarking
         if (held is { Moved: true } moved) Settle(moved.Index, moved.Was);
         selecting = false;
         LetGo();
-        if (state.Marking is { } marking) marking.Draft = null;
+        if (state.Marking is { } marking) (marking.Draft, marking.Hides) = (null, null);
     }
 
     void LetGo()
     {
         (press, held) = (null, null);
-        holding.Cancel();
+        pencil.Stop();
         resting.Cancel();
+    }
+
+    // Hiding
+
+    void AimToHide(SelectionState.MarkSession marking, Point point, bool snapping)
+    {
+        (pointed, marking.Hover) = (null, null);
+        resting.Cancel();
+        var on = CoveredAt(point) is not null;
+        Cursor = on ? IDC_HAND : IDC_CROSS;
+        marking.Hides = on || !snapping ? null : HidesAt(point);
+    }
+
+    /// <summary>The hidden part at <paramref name="point"/>.</summary>
+    HiddenArea? CoveredAt(Point point)
+    {
+        if (state.Marking is not { } marking) return null;
+        var at = Local(point);
+        for (var index = marking.Hidden.Length - 1; index >= 0; index--)
+            if (marking.Hidden[index].Rect.ScaledTo(marking.Rect.Size).Contains(at)) return marking.Hidden[index];
+        return null;
+    }
+
+    /// <summary>The whole thing a click would hide.</summary>
+    Rect? HidesAt(Point point)
+    {
+        if (state.Marking?.Rect is not Rect rect || Image is not { } image || !rect.Contains(point)) return null;
+        var under = string.Join(";", SmartSelect.Levels(point, targets.Boxes, null).Select(b => b.Rect));
+        if (!spots.TryGetValue(under, out var found))
+            spots[under] = found = HideSpot.Area(Local(point), targets.Boxes.Select(b => b.Offset(-rect.MinX, -rect.MinY)).ToList(), rect.Size, image);
+        return found?.ScaledTo(rect.Size).Offset(rect.MinX, rect.MinY);
+    }
+
+    /// <summary>
+    /// Hides what was clicked or drawn over, and shows it again on a second click. Ctrl leaves a
+    /// drawn box as it is.
+    /// </summary>
+    void Hide(SelectionState.MarkSession marking, Point start, Point point, bool snapping)
+    {
+        marking.Hides = null;
+        var before = marking.Hidden;
+        var size = marking.Rect.Size;
+        if (point.DistanceTo(start) < MarkupModel.ShortestDrag)
+        {
+            if (CoveredAt(start) is { } known) marking.Hidden = [.. before.Where(a => a.Id != known.Id)];
+            else if (snapping && HidesAt(start) is Rect thing) marking.Hidden = before.Covering(Local(thing).SharesOf(size), marking.Erases);
+            else return;
+        }
+        else
+        {
+            var box = Rect.FromCorners(start, point).Intersection(marking.Rect);
+            if (!(box.Width > 4 && box.Height > 4)) return;
+            var drawn = Local(box).SharesOf(size);
+            marking.Hidden = before.Covering(snapping && Image is { } image ? HideSpot.Area(drawn, image) : drawn, marking.Erases);
+        }
+        history.Add((-1, null, before));
+        Cover();
+    }
+
+    /// <summary>Draws the picture with its hidden parts covered, as it will be sent.</summary>
+    async void Cover()
+    {
+        if (state.Marking is not { } marking || Image is not { } image) return;
+        var areas = marking.Hidden;
+        if (areas.Length == 0)
+        {
+            marking.Covered = null;
+            return;
+        }
+        var made = await Task.Run(() => Redactor.Hiding(areas, image));
+        if (made is null || !ReferenceEquals(Image, image) || !marking.Hidden.SequenceEqual(areas)) return;
+        marking.Covered = (made, areas);
+        view.Panel.Invalidate();
+    }
+
+    /// <summary>Erases what was hidden last and what is hidden next, or only covers it.</summary>
+    public void ToggleErase()
+    {
+        if (state.Marking is not { } marking) return;
+        marking.Erases = !marking.Erases;
+        Setting.Set(Setting.EraseHidden, marking.Erases);
+        if (marking.Hidden.Length == 0) return;
+        history.Add((-1, null, marking.Hidden));
+        HiddenArea[] next = [.. marking.Hidden];
+        next[^1].Erased = marking.Erases ? true : null;
+        marking.Hidden = next;
+        Cover();
     }
 
     // Moving a mark
@@ -274,36 +391,20 @@ sealed class SelectionMarking
     /// <summary>A moved mark is let go: its note finds its place, and Undo can put it back.</summary>
     void Settle(int index, SelectionState.Mark was)
     {
-        history.Add((index, was));
+        history.Add((index, was, null));
         if (state.Marking is not { } marking || marking.Editing == index) return;
         var mark = marking.Marks[index];
         if (mark.Note.Length > 0) marking.Marks[index] = mark with { Side = Plan(marking, index).SideFor(mark.ToMarker(marking.Rect), marking.Bubble(mark.Note)) };
     }
 
-    /// <summary>
-    /// Adds to the pencil's line. Held still at its end, a rough line or circle becomes a clean
-    /// one; going on from there takes that back.
-    /// </summary>
-    void Pencil(Point to, bool snapping)
+    /// <summary>Adds to the pencil's line.</summary>
+    void Draw(Point to, bool snapping)
     {
         if (state.Marking is not { } marking) return;
-        var rect = marking.Rect;
-        var point = new Point(Math.Clamp(to.X, rect.MinX, rect.MaxX), Math.Clamp(to.Y, rect.MinY, rect.MaxY));
-        var moved = point.DistanceTo(stroke[^1]);
-        if (tidied is not null)
+        pencil.Move(to, marking.Rect, snapping, () =>
         {
-            if (moved <= 12) return;
-            tidied = null;
-        }
-        if (moved < 1.5) return;
-        stroke.Add(point);
-        holding.Cancel();
-        if (!snapping) return;
-        holding.Then(380, () =>
-        {
-            if (press is null || Core.Pencil.Tidied(stroke) is not { } clean) return;
-            tidied = clean;
-            Show(Drawn(point, point, true));
+            if (press is null) return;
+            Show(Drawn(to, to, true));
             view.Panel.Invalidate();
         });
     }
@@ -331,9 +432,8 @@ sealed class SelectionMarking
         }
         else if (marking.Style == Marker.Styles.Pencil && thing is null)
         {
-            // A dot, as a pencil leaves.
-            var dot = new Rect(point, Size.Zero).Inset(-marking.Radius * 0.2);
-            mark = mark with { Rect = dot, Stroke = Core.Pencil.Circle(dot) };
+            var dot = Core.Pencil.Dot(point, marking.Radius);
+            mark = mark with { Rect = Core.Pencil.Bounds(dot), Stroke = dot };
         }
         return Complete(marking, mark);
     }
@@ -344,10 +444,8 @@ sealed class SelectionMarking
         var rect = marking.Rect;
         if (marking.Style == Marker.Styles.Pencil)
         {
-            IReadOnlyList<Point> line = tidied is { } clean ? clean : stroke.ToArray();
-            var around = Core.Pencil.Bounds(line);
-            return Math.Max(around.Width, around.Height) < MarkupModel.ShortestDrag ? null
-                : new SelectionState.Mark(around) { Stroke = line, Color = marking.Color, Style = marking.Style };
+            var line = pencil.Line;
+            return pencil.IsLine ? new SelectionState.Mark(Core.Pencil.Bounds(line)) { Stroke = line, Color = marking.Color, Style = marking.Style } : null;
         }
         if (point.DistanceTo(start) < MarkupModel.ShortestDrag) return null;
         if (marking.Style == Marker.Styles.Arrow)
@@ -427,7 +525,7 @@ sealed class SelectionMarking
         marking.Marks.Add(Complete(marking, mark with { Style = marking.Style, Color = marking.Color }));
         marking.Hover = null;
         ChooseColor();
-        history.Add((marking.Marks.Count - 1, null));
+        history.Add((marking.Marks.Count - 1, null, null));
         Edit(marking.Marks.Count - 1);
     }
 
@@ -457,9 +555,7 @@ sealed class SelectionMarking
         }
         if (mark is { Style: Marker.Styles.Pencil, Stroke: null })
         {
-            // An oval has to be larger than what it goes round, more so sideways.
-            var room = marking.Radius * 0.5;
-            return mark with { Stroke = Core.Pencil.Circle(mark.Rect.Inset(-room - mark.Rect.Width * 0.08, -room).Intersection(marking.Rect)) };
+            return mark with { Stroke = Core.Pencil.Circle(mark.Rect, marking.Radius, marking.Rect) };
         }
         return mark;
     }
@@ -468,24 +564,41 @@ sealed class SelectionMarking
     {
         CloseNote();
         if (state.Marking is not { } marking || history.Count == 0) return;
-        var (index, was) = history[^1];
+        var (index, was, hidden) = history[^1];
         history.RemoveAt(history.Count - 1);
-        if (was is null) Remove(marking, index);
+        if (hidden is not null)
+        {
+            marking.Hidden = hidden;
+            Cover();
+        }
+        else if (was is null) Remove(marking, index);
         else marking.Marks[index] = was with { Note = marking.Marks[index].Note };
     }
 
-    /// <summary>Picks the shape of the marks to come. The one that is open is done with.</summary>
-    public void Choose(Marker.Styles style)
+    /// <summary>Picks the tool for what comes next. The mark that is open is done with.</summary>
+    public void Choose(MarkupModel.Tools tool)
     {
         CloseNote();
-        Keep(style);
+        if (state.Marking is not { } marking) return;
+        switch (tool)
+        {
+            case MarkupModel.Tools.Arrow: Keep(Marker.Styles.Arrow); break;
+            case MarkupModel.Tools.Pencil: Keep(Marker.Styles.Pencil); break;
+            case MarkupModel.Tools.Hide: (marking.Hiding, marking.Hover, marking.ChoosingColor) = (true, null, false); break;
+            default: Keep(boxStyle); break;
+        }
     }
+
+    /// <summary>Turns the open box into a highlight or back, and the ones that follow with it.</summary>
+    public void ToggleHighlight() =>
+        Change(state.Marking?.Shape == Marker.Styles.Highlight ? Marker.Styles.Outline : Marker.Styles.Highlight);
 
     void Keep(Marker.Styles style)
     {
         if (state.Marking is not { } marking) return;
+        if (style is Marker.Styles.Outline or Marker.Styles.Highlight) boxStyle = style;
         marking.Style = style;
-        marking.Hover = null;
+        (marking.Hiding, marking.Hides, marking.Hover) = (false, null, null);
         Setting.Set(Setting.MarkStyle, style.ToString().ToLowerInvariant());
     }
 
@@ -493,7 +606,13 @@ sealed class SelectionMarking
     public void NextShape(bool back = false)
     {
         if (state.Marking is not { } marking) return;
-        var style = marking.Shape.Next(back);
+        // From hiding it goes back to the shape used last.
+        Change(marking.Hiding ? marking.Style : marking.Shape.Next(back));
+    }
+
+    void Change(Marker.Styles style)
+    {
+        if (state.Marking is not { } marking) return;
         Keep(style);
         if (marking.Editing is not int index) return;
         marking.Marks[index] = Complete(marking, marking.Marks[index] with { Style = style }, index);
@@ -531,7 +650,7 @@ sealed class SelectionMarking
     {
         CloseNote();
         resting.Cancel();
-        if (state.Marking is { } marking) marking.Hover = null;
+        if (state.Marking is { } marking) (marking.Hover, marking.Hides) = (null, null);
     }
 
     void Edit(int index)

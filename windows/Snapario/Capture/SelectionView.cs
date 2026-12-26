@@ -204,7 +204,7 @@ sealed class SelectionView
     void LayoutBar(bool gliding = false)
     {
         if (State.Marking is { } session && marking is not null)
-            bar.Place(SelectionBar.Marking(session, marking, CopyMarked, () => events.Done(null, [])), SelectionBar.Below(session, marking),
+            bar.Place(SelectionBar.Marking(session, marking, CopyMarked, () => events.Done(null, [])), SelectionBar.Line(session, marking),
                 Screen.Points, barBottom, barAtTop, gliding);
         else
             bar.Place(SelectionBar.Picking(State, events, () => Take(new AreaPick(Screen.Whole()))), null, Screen.Points, barBottom, atTop: false);
@@ -641,8 +641,9 @@ sealed class SelectionView
             var rect = marked.Rect;
             var found = await Task.Run(() => ScreenBoxes.Find(picture, rect.Size));
             var read = await ScreenBoxes.Read(found, picture, rect.Size);
+            var sharp = await Task.Run(() => ThingShape.Sharpen(read, picture, rect.Size));
             if (closed || marking is null) return;
-            marking.See(read.Select(b => b.Offset(rect.MinX, rect.MinY)).ToList());
+            marking.See(sharp.Select(b => b.Offset(rect.MinX, rect.MinY)).ToList());
         }
         catch (Exception e) when (e is InvalidOperationException or ArgumentException or OperationCanceledException) { }
     }
@@ -653,13 +654,25 @@ sealed class SelectionView
         State.Target = null;
         State.Drag(null);
         State.Marking = new SelectionState.MarkSession(rect, Screen.Scale);
-        marking = new SelectionMarking(State, this, boxes.Where(b => rect.Inset(-3, -3).Contains(b.Rect)).ToList(), CopyMarked, KeepBarOff);
-        marking.Look(FrozenImage?.Cropping(Pick.Pixels(new Rect(rect.X * Screen.Scale, rect.Y * Screen.Scale, rect.Width * Screen.Scale, rect.Height * Screen.Scale))));
+        var seen = boxes.Where(b => rect.Inset(-3, -3).Contains(b.Rect)).ToList();
+        marking = new SelectionMarking(State, this, seen, CopyMarked, KeepBarOff);
+        var part = FrozenImage?.Cropping(Pick.Pixels(new Rect(rect.X * Screen.Scale, rect.Y * Screen.Scale, rect.Width * Screen.Scale, rect.Height * Screen.Scale)));
+        marking.Look(part);
+        if (part is not null) _ = Sharpen(marking, part, rect, seen);
         events.Marking(this);
         // Along the far side from what is pointed at, or else along the bottom unless the pick reaches down there.
         barAtTop = clearOf is Rect thing ? thing.MidY > Bounds.Height / 2 : rect.MaxY > Bounds.Height - barBottom - SelectionBar.MarkingHeight;
         barHidden = false;
         LayoutBar();
+    }
+
+    /// <summary>Gives the things that can be marked their true edges, a moment later.</summary>
+    async Task Sharpen(SelectionMarking marked, PixelImage part, Rect rect, List<ScreenBox> seen)
+    {
+        var sharp = await Task.Run(() => ThingShape.Sharpen(seen.Select(b => b.Offset(-rect.MinX, -rect.MinY)).ToList(), part, rect.Size));
+        // The picture of a picked window has things of its own.
+        if (closed || !ReferenceEquals(marked.Image, part)) return;
+        marked.See(sharp.Select(b => b.Offset(rect.MinX, rect.MinY)).ToList());
     }
 
     public void CopyMarked()

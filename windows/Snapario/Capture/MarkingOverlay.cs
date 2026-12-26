@@ -7,6 +7,7 @@ namespace Snapario.Capture;
 /// <summary>Draws a pick being marked: held still, with its marks and notes.</summary>
 sealed class MarkingOverlay
 {
+    static readonly SKColor Grey = new(142, 142, 147);
     SKImage? shown;
     PixelImage? source;
 
@@ -34,7 +35,7 @@ sealed class MarkingOverlay
 
         var whole = marking.Picture is null;
         Drawing.Dim(canvas, screen, whole ? rect : Rect.Zero, 0, Drawing.Black(whole ? 0.45 : 0.66));
-        if (marking.Picture is { } picture)
+        if ((marking.Covered?.Picture ?? marking.Picture) is { } picture)
         {
             if (!ReferenceEquals(picture, source))
             {
@@ -46,6 +47,7 @@ sealed class MarkingOverlay
         }
         using (var edge = Drawing.Stroke(Drawing.White.Fade(0.9), 1))
             canvas.DrawRect(Drawing.R(rect.Inset(0.5)), edge);
+        Hiding(canvas, marking);
 
         // What a click would leave, faintly, and then what the drag under way would.
         if (marking.Hover is { } hover) hovered = hover;
@@ -79,6 +81,35 @@ sealed class MarkingOverlay
             if (mark.Note.Length > 0 && marking.Editing != index) Note(canvas, marking, mark, color);
         }
         editing?.Draw(canvas);
+    }
+
+    static void Hiding(SKCanvas canvas, SelectionState.MarkSession marking)
+    {
+        var rect = marking.Rect;
+        foreach (var area in marking.Hidden)
+        {
+            // Grey until the picture with it hidden is ready. What was erased leaves nothing to
+            // see, so while hiding it says where it was.
+            var box = Drawing.R(area.Rect.ScaledTo(rect.Size).Offset(rect.MinX, rect.MinY));
+            if (marking.Covered?.Areas.Contains(area) != true)
+            {
+                using var wait = Drawing.Fill(Grey.WithAlpha(140));
+                canvas.DrawRoundRect(box, 3, 3, wait);
+            }
+            else if (marking.Hiding && area.Erased == true)
+            {
+                using var line = Drawing.Stroke(Grey.WithAlpha(153), 1);
+                using var dash = SKPathEffect.CreateDash([2, 3], 0);
+                line.PathEffect = dash;
+                box.Inflate(-0.5f, -0.5f);
+                canvas.DrawRoundRect(box, 3, 3, line);
+            }
+        }
+        if (marking.Hides is not Rect hides) return;
+        using var fill = Drawing.Fill(Drawing.Orange.Fade(0.18));
+        canvas.DrawRoundRect(Drawing.R(hides), 4, 4, fill);
+        using var edge = Drawing.Stroke(Drawing.Orange, 1.5);
+        canvas.DrawRoundRect(Drawing.R(hides.Inset(0.75)), 4, 4, edge);
     }
 
     /// <summary>A box glides to what it catches on and back; otherwise it is under the hand.</summary>

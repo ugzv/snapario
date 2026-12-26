@@ -47,6 +47,8 @@ public sealed partial class ShelfStore
         item.Frame = Styles.FrameFor(capture);
         item.Markers = marks.Length == 0 ? null : marks;
         item.Numbering = capture.Numbering;
+        var hidden = capture.Hidden?.Length ?? 0;
+        item.Hidden = hidden == 0 ? null : capture.Hidden;
         item.SetID = capture.Batch;
 
         if (hold)
@@ -57,10 +59,13 @@ public sealed partial class ShelfStore
         }
         else if (capture.Batch is null && revision is long ready && Clipboard.Revision == ready)
         {
-            // A marked picture must wait for its marks. Otherwise paste can use the plain
+            // Only the finished picture will do where it was marked or parts of it were hidden, so
+            // the clipboard waits empty until it is drawn. Otherwise paste can use the plain
             // picture until the dressed-up one replaces it (see ExportMade).
-            if (marks.Length == 0) PutOnClipboard(item, item.Url, png: png);
-            else awaitingClipboard = (item.Id, ready, marks.Length == 1 ? "Copied with 1 mark." : $"Copied with {marks.Length} marks.");
+            if (marks.Length == 0 && hidden == 0) PutOnClipboard(item, item.Url, png: png);
+            else awaitingClipboard = (item.Id, ready,
+                marks.Length == 0 ? $"Copied with {(hidden == 1 ? "1 part" : $"{hidden} parts")} hidden."
+                : marks.Length == 1 ? "Copied with 1 mark." : $"Copied with {marks.Length} marks.");
         }
 
         unread.Add(item.Id);

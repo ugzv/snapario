@@ -234,7 +234,7 @@ sealed class EditorContent : Grid
         model.SetSmall(small);
         var found = await MarkupModel.ThingsIn(url);
         if (detached) return;
-        model.Learn(found.Boxes, found.Size);
+        model.Learn(found.Boxes, found.Size, found.Picture);
     }
 
     void OnModel()

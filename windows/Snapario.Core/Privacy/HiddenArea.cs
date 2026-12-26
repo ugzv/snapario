@@ -50,6 +50,8 @@ public record struct HiddenArea
     /// patches of colour, and belongs to the same level as the name.
     /// </summary>
     public bool? Face { get; set; }
+    /// <summary>True when it is gone altogether, with the background closed over it.</summary>
+    public bool? Erased { get; set; }
 
     [JsonIgnore]
     public readonly PrivacyLevel Level => Person == true ? PrivacyLevel.People : PrivacyLevel.Details;
@@ -70,7 +72,7 @@ public record struct HiddenArea
         return shared.Width * shared.Height > 0.5 * Math.Min(Width * Height, other.Width * other.Height);
     }
 
-    public HiddenArea(Rect rect, string? standIn = null, bool? off = null, bool? person = null, bool? face = null)
+    public HiddenArea(Rect rect, string? standIn = null, bool? off = null, bool? person = null, bool? face = null, bool? erased = null)
     {
         Id = Guid.NewGuid();
         (X, Y, Width, Height) = (rect.MinX, rect.MinY, rect.Width, rect.Height);
@@ -78,6 +80,7 @@ public record struct HiddenArea
         Off = off;
         Person = person;
         Face = face;
+        Erased = erased;
     }
 }
 
@@ -107,10 +110,10 @@ public static class HiddenAreas
     /// The list with all of <paramref name="box"/> covered, in shares of the picture. When it lies
     /// inside details already found, those are covered, which hides at least as much.
     /// </summary>
-    public static HiddenArea[] Covering(this IReadOnlyList<HiddenArea> areas, Rect box)
+    public static HiddenArea[] Covering(this IReadOnlyList<HiddenArea> areas, Rect box, bool erasing = false)
     {
         var around = areas.Where(a => a.WasFound && a.Rect.Contains(box)).ToArray();
-        return around.Length == 0 ? [.. areas, new HiddenArea(box)] : areas.Switching(around, off: false);
+        return around.Length == 0 || erasing ? [.. areas, new HiddenArea(box, erased: erasing ? true : null)] : areas.Switching(around, off: false);
     }
 
     /// <summary>The areas that are covered right now.</summary>

@@ -41,6 +41,8 @@ sealed record Taken(PixelImage Image, double Scale, Rect Area, CapturedWindow? S
 {
     /// <summary>What was marked while capturing.</summary>
     public Marker[] Marks { get; init; } = [];
+    /// <summary>What was hidden while capturing.</summary>
+    public HiddenArea[] Hidden { get; init; } = [];
     /// <summary>Whether they carry numbers.</summary>
     public Numbering? Numbering { get; init; }
     /// <summary>Set on a picture that grew by scrolling.</summary>
@@ -55,7 +57,7 @@ sealed record Taken(PixelImage Image, double Scale, Rect Area, CapturedWindow? S
     public static Taken From(Shot shot, Rect area, CapturedWindow? source, uint? windowId = null, CaptureFrame? frame = null) =>
         new(shot.Image, shot.Scale, area, source, windowId, frame);
 
-    public ShelfCapture ToShelf() => new(Image, Scale, Area, WindowId, Marks, Frame, Batch, Longer?.Png, Numbering);
+    public ShelfCapture ToShelf() => new(Image, Scale, Area, WindowId, Marks, Frame, Batch, Longer?.Png, Numbering, Hidden);
 
     /// <summary>What a picture grown by scrolling brings with it.</summary>
     /// <param name="Png">It already packed.</param>

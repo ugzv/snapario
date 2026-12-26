@@ -127,4 +127,25 @@ public class PictureRedactorTests : IDisposable
         Assert.Equal(100, Redactor.Picture(item.Url, [], 100)!.Width);
         Assert.Null(Redactor.Picture(folder.Combine("missing.png"), [area]));
     }
+
+    /// Prevents: what was erased or hidden coming back where another part is erased.
+    [Fact]
+    public void ErasedPartsDependOnNothingThatWasInThem()
+    {
+        Rect first = new(100, 100, 80, 40), second = new(184, 100, 80, 40), dotted = new(268, 100, 80, 40);
+        PixelImage Scene(SKColor one, SKColor two) => PictureDrawing.Canvas(pen =>
+        {
+            pen.FillColor = one;
+            pen.Fill(first);
+            pen.FillColor = two;
+            pen.Fill(second);
+        });
+        HiddenArea[] areas = [new(Shares(first), erased: true), new(Shares(second), erased: true)];
+        SKColor red = new(255, 0, 0), blue = new(0, 0, 255);
+        Assert.Equal(Redactor.Hiding(areas, Scene(red, blue))!.Pixels, Redactor.Hiding(areas, Scene(blue, red))!.Pixels);
+        // Erasing beside a part that is covered copies from the cover, not from what it covers.
+        HiddenArea[] mixed = [new(Shares(dotted)), new(Shares(first), erased: true)];
+        var made = Redactor.Hiding(mixed, Scene(red, blue))!;
+        Assert.Equal(SKColors.White, Pictures.At(made, 140, 120));
+    }
 }

@@ -2,6 +2,8 @@ using Microsoft.UI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
+using SkiaSharp;
 using Snapario.Core;
 using Windows.UI;
 using static Snapario.Platform.Native;
@@ -131,7 +133,11 @@ sealed class EditorBar : UserControl
     readonly Grid line = new() { ColumnSpacing = 10, VerticalAlignment = VerticalAlignment.Center };
     readonly StackPanel hinted = new() { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     readonly LookRow looks;
-    readonly Button highlight, numbers, remove, cancel, crop;
+    readonly Button highlight, color, numbers, remove, erase, cancel, crop;
+    readonly Ellipse ink = new() { Width = 11, Height = 11, StrokeThickness = 1, Stroke = new SolidColorBrush(Colors.White) };
+    /// <summary>The colors to mark with, which take the place of the hint.</summary>
+    readonly StackPanel colors = new() { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center };
+    readonly List<(int? Color, Ellipse Ring, Ellipse Dot)> swatches = [];
     readonly Microsoft.UI.Xaml.Controls.TextBlock numbersTitle, highlightTitle;
     readonly Dictionary<PrivacyLevel, (Button Button, Microsoft.UI.Xaml.Controls.TextBlock Title)> hides = [];
     readonly List<ToolButton> tools = [];
@@ -151,6 +157,14 @@ sealed class EditorBar : UserControl
         looks = new LookRow(() => model.Look, frame => model.Look = frame, () => model.Small);
 
         (highlight, highlightTitle) = Pill(Glyph.Highlighter, "Highlight", model.ToggleHighlight, () => model.Highlights);
+        var colorTitle = new Microsoft.UI.Xaml.Controls.TextBlock { Text = "Color", VerticalAlignment = VerticalAlignment.Center };
+        color = Chrome.Pill(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 5, VerticalAlignment = VerticalAlignment.Center, Children = { ink, colorTitle } },
+            () => model.ChoosingColor = true);
+        ToolTipService.SetToolTip(color, "Choose the color of the marks");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(color, "Color");
+        colors.Children.Add(Swatch(null, "Auto"));
+        foreach (var (value, name) in Marker.Palette.Zip(MarkPills.Colors)) colors.Children.Add(Swatch(value, name));
+        (erase, _) = Pill(Glyph.Eraser, "Erase", model.ToggleErase, tinted: () => model.Erases);
         (numbers, numbersTitle) = Pill(Glyph.Number, "Numbers", model.ToggleNumbers, () => model.ShowsNumbers);
         (remove, _) = Pill(Glyph.Trash, "Remove", () =>
         {
@@ -168,8 +182,9 @@ sealed class EditorBar : UserControl
         (crop, _) = Pill(null, "Crop", model.SaveCrop, lit: () => model.Crop is not null);
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(crop, "saveCrop");
 
-        foreach (var button in new[] { highlight, numbers, remove, cancel, crop }) hinted.Children.Add(button);
+        foreach (var button in new[] { highlight, color, numbers, remove, cancel, crop }) hinted.Children.Add(button);
         foreach (var (button, _) in hides.Values) hinted.Children.Add(button);
+        hinted.Children.Add(erase);
 
         // The same with pills or without, so the picture above never shifts.
         var upper = new Grid { MinHeight = Chrome.PillHeight, HorizontalAlignment = HorizontalAlignment.Center };
@@ -181,10 +196,11 @@ sealed class EditorBar : UserControl
         upper.Children.Add(message);
         upper.Children.Add(looks);
         upper.Children.Add(line);
+        upper.Children.Add(colors);
         body.Children.Add(upper);
 
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
-        foreach (var tool in new[] { Tools.Mark, Tools.Arrow, Tools.Hide, Tools.Crop })
+        foreach (var tool in MarkPills.Shared.Append(Tools.Crop))
             row.Children.Add(Tool(tool));
         row.Children.Add(divider);
         row.Children.Add(Tool(Tools.Background));
@@ -196,6 +212,32 @@ sealed class EditorBar : UserControl
         Look();
         Update();
     }
+
+    Button Swatch(int? value, string name)
+    {
+        var ring = new Ellipse { Width = 22, Height = 22, StrokeThickness = 1.5 };
+        var dot = new Ellipse { Width = 16, Height = 16 };
+        var content = new Grid { Width = 22, Height = 22, Children = { ring, dot } };
+        if (value is int fixedColor) dot.Fill = Brush(NoteLayout.ColorOf(fixedColor));
+        else content.Children.Add(new Microsoft.UI.Xaml.Controls.TextBlock
+        {
+            Text = "A", FontSize = 10, FontWeight = Microsoft.UI.Text.FontWeights.Bold, Foreground = new SolidColorBrush(Colors.White),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        });
+        var button = Chrome.Subtle(content, () =>
+        {
+            model.Choose(value);
+            model.ChoosingColor = false;
+        });
+        // The keyboard stays in the note being typed.
+        button.AllowFocusOnInteraction = false;
+        ToolTipService.SetToolTip(button, name);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(button, "Color " + name);
+        swatches.Add((value, ring, dot));
+        return button;
+    }
+
+    static SolidColorBrush Brush(SKColor c) => new(Color.FromArgb(c.Alpha, c.Red, c.Green, c.Blue));
 
     static Microsoft.UI.Xaml.Controls.TextBlock Line() => new()
     {
@@ -246,8 +288,9 @@ sealed class EditorBar : UserControl
 
     string Hint() => model.Editing is not null ? "Type a note, or click the next thing." : model.Tool switch
     {
-        Tools.Mark => "Click or drag over anything, and type what you want to say.",
-        Tools.Arrow => "Click where it should point, and type what you want to say.",
+        Tools.Mark => "Click or drag over anything, then type.",
+        Tools.Arrow => "Click where it should point, then type.",
+        Tools.Pencil => "Draw, or click a thing to circle it.",
         Tools.Hide => "Click or drag over anything to hide it.",
         Tools.Crop => model.Crop is null ? "Click or drag over the part to keep." : "The original stays on the shelf.",
         _ => "",
@@ -263,8 +306,15 @@ sealed class EditorBar : UserControl
         message.Text = words ?? "";
         message.Visibility = words is not null ? Visibility.Visible : Visibility.Collapsed;
         looks.Visibility = background ? Visibility.Visible : Visibility.Collapsed;
-        var choices = words is null && !background;
+        var choosing = words is null && !background && model.ChoosingColor;
+        var choices = words is null && !background && !choosing;
         line.Visibility = choices ? Visibility.Visible : Visibility.Collapsed;
+        colors.Visibility = choosing ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var (value, ring, dot) in swatches)
+        {
+            ring.Stroke = model.Ink == value ? Chrome.Ink(this, 0.9) : null;
+            if (value is null) dot.Fill = Brush(model.Clearest);
+        }
         if (background) looks.Update();
         if (!choices) return;
 
@@ -272,6 +322,11 @@ sealed class EditorBar : UserControl
         var open = model.Open;
         var marking = model.Marks;
         highlight.Visibility = marking && (open is { } o ? o.IsBox : model.Tool == Tools.Mark) ? Visibility.Visible : Visibility.Collapsed;
+        color.Visibility = marking ? Visibility.Visible : Visibility.Collapsed;
+        ink.Fill = Brush(model.Ink is int own ? NoteLayout.ColorOf(own) : model.Clearest);
+        erase.Visibility = model.Tool == Tools.Hide ? Visibility.Visible : Visibility.Collapsed;
+        ToolTipService.SetToolTip(erase, model.Erases ? "Show that something was hidden" : "Leave no trace, as if it was never there");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(erase, model.Erases ? "On" : "Off");
         numbers.Visibility = marking && model.Markers.Count != 0 ? Visibility.Visible : Visibility.Collapsed;
         remove.Visibility = marking && open is not null ? Visibility.Visible : Visibility.Collapsed;
         ToolTipService.SetToolTip(highlight, model.Highlights ? "Draw a box around things" : "Color things in, like a marker pen");
@@ -289,7 +344,7 @@ sealed class EditorBar : UserControl
         }
         cancel.Visibility = crop.Visibility = model.Tool == Tools.Crop ? Visibility.Visible : Visibility.Collapsed;
         crop.IsEnabled = model.Crop is not null;
-        foreach (var button in new[] { highlight, numbers, remove, cancel, crop }) Chrome.Refresh(button);
+        foreach (var button in new[] { highlight, color, numbers, remove, erase, cancel, crop }) Chrome.Refresh(button);
     }
 
     /// <summary>The Enter key of the Crop pill, when it has a crop to keep.</summary>
@@ -328,9 +383,9 @@ sealed class ToolButton : Button
     public ToolButton(MarkupModel model, Tools tool)
     {
         (this.model, this.tool) = (model, tool);
-        title.Text = Title(tool);
+        title.Text = tool.Title();
         face.Width = tool == Tools.Background ? 82 : 62;
-        glyph = Shelf.Ui.Icon(Drawn(tool), 20);
+        glyph = Shelf.Ui.Icon(tool.Glyph(), 20);
         icon.Children.Add(glyph);
         if (tool == Tools.Background)
         {
@@ -358,37 +413,20 @@ sealed class ToolButton : Button
         PointerExited += (_, _) => { hovering = false; Update(); };
         ToolTipService.SetToolTip(this, Help(tool));
         // Only Crop is clicked by the check, and the shelf has a "hide" of its own.
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(this, tool == Tools.Crop ? "crop" : "editor " + Title(tool));
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, Title(tool));
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetAutomationId(this, tool == Tools.Crop ? "crop" : "editor " + tool.Title());
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, tool.Title());
         ActualThemeChanged += (_, _) => Update();
         Loaded += (_, _) => Update();
     }
-
-    static string Title(Tools tool) => tool switch
-    {
-        Tools.Mark => "Mark",
-        Tools.Arrow => "Arrow",
-        Tools.Hide => "Hide",
-        Tools.Crop => "Crop",
-        _ => "Background",
-    };
 
     static string Help(Tools tool) => tool switch
     {
         Tools.Mark => "Point something out and write a note",
         Tools.Arrow => "Point an arrow at something",
+        Tools.Pencil => "Draw by hand",
         Tools.Hide => "Hide private details, or anything else",
         Tools.Crop => "Keep a part as a new picture",
         _ => "Change what the picture sits on",
-    };
-
-    static Glyph Drawn(Tools tool) => tool switch
-    {
-        Tools.Arrow => Glyph.Arrow,
-        Tools.Hide => Glyph.EyeOff,
-        Tools.Crop => Glyph.Crop,
-        Tools.Background => Glyph.Picture,
-        _ => Glyph.Pencil,
     };
 
     public void Update()

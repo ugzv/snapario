@@ -75,6 +75,7 @@ sealed class EditorPicture : UserControl
     SmartSelect.BoxDrag box;
     readonly Capture.EasedRect drafted = new();
     readonly Capture.Pause resting = new();
+    readonly PencilLine pencil = new();
     /// <summary>The mark taken hold of by its line, as it was, and by what.</summary>
     (Marker Mark, MarkerGrip Grip)? held;
     /// <summary>What a click would do where the pointer is.</summary>
@@ -202,6 +203,7 @@ sealed class EditorPicture : UserControl
             var made = await Task.Run(() => Annotator.NoteLayout(markers, numbered, item, small, options));
             if (version != layoutVersion) return;
             layout = made;
+            if (made is not null) model.Clearest = made.Color;
             Refresh();
         }
     }
@@ -441,9 +443,20 @@ sealed class EditorPicture : UserControl
             return;
         }
         // Grey until the picture with this part hidden is ready, so a new box never looks as if it did nothing.
-        if (stage?.Covered.Contains(area) == true) return;
-        using var grey = new SKPaint { Color = new SKColor(128, 128, 128, 140), IsAntialias = true };
-        sk.DrawRoundRect(rect, 3, 3, grey);
+        if (stage?.Covered.Contains(area) != true)
+        {
+            using var grey = new SKPaint { Color = new SKColor(128, 128, 128, 140), IsAntialias = true };
+            sk.DrawRoundRect(rect, 3, 3, grey);
+        }
+        // Nothing is left to see of what was erased, so while hiding it says where it was.
+        if (area.Erased != true || model.Tool != MarkupModel.Tools.Hide) return;
+        rect.Inflate(-0.5f, -0.5f);
+        using var dash = SKPathEffect.CreateDash([2, 3], 0);
+        using var line = new SKPaint
+        {
+            Color = new SKColor(128, 128, 128, 160), IsAntialias = true, Style = SKPaintStyle.Stroke, StrokeWidth = 1, PathEffect = dash,
+        };
+        sk.DrawRoundRect(rect, 3, 3, line);
     }
 
     /// <summary>What a click or the drag under way would leave behind.</summary>
@@ -453,18 +466,19 @@ sealed class EditorPicture : UserControl
         ScreenBox? hover = click switch
         {
             MarkupModel.Click.Box b => b.Target,
-            MarkupModel.Click.Hide h => h.Target,
+            MarkupModel.Click.Hide h => new ScreenBox(h.Area, ScreenBox.Kinds.Surface),
             MarkupModel.Click.Keep k => k.Target,
             _ => null,
         };
         Rect? rect = draft is null ? hover?.Rect : drafted.At(Capture.Clock.Now).Rect;
         var corner = draft is null ? hover?.CornerRadius ?? 4 : 4;
+        var color = NextColor;
         switch (model.Tool)
         {
             case MarkupModel.Tools.Mark:
                 if (rect is { } box)
                 {
-                    MarkViews.Shape(sk, box, frame, model.BoxStyle, Orange, Radius, corner);
+                    MarkViews.Shape(sk, box, frame, model.BoxStyle, color, Radius, corner);
                     GhostNumber(sk, new Marker(box, frame), size);
                 }
                 break;
@@ -473,9 +487,18 @@ sealed class EditorPicture : UserControl
                 {
                     if (arrow.ArrowPath(size, Radius) is { } shaft)
                     {
-                        using (shaft) MarkViews.Arrow(sk, shaft, Orange);
+                        using (shaft) MarkViews.Arrow(sk, shaft, color);
                     }
                     GhostNumber(sk, arrow, size);
+                }
+                break;
+            case MarkupModel.Tools.Pencil:
+                if ((drawn ?? (click as MarkupModel.Click.Line)?.Mark) is { } traced && traced.StrokePath(size) is { } path)
+                {
+                    using var faint = new SKPaint { Color = SKColors.White.WithAlpha((byte)(drawn is null ? 140 : 255)) };
+                    sk.SaveLayer(faint);
+                    using (path) MarkViews.Pencil(sk, path, color, Radius);
+                    sk.Restore();
                 }
                 break;
             case MarkupModel.Tools.Hide:
@@ -508,12 +531,15 @@ sealed class EditorPicture : UserControl
         }
     }
 
+    /// <summary>What the next mark is previewed in.</summary>
+    SKColor NextColor => model.Color is int own ? NoteLayout.ColorOf(own) : Orange;
+
     /// <summary>The number the next mark would get.</summary>
     void GhostNumber(SKCanvas sk, Marker marker, Size size)
     {
         var count = model.Markers.Count + 1;
         if (!NumberingRules.Shows(model.Numbering, count)) return;
-        MarkViews.Number(sk, new NoteSpot(marker, size, Radius, true).Center, count, Orange, Radius);
+        MarkViews.Number(sk, new NoteSpot(marker, size, Radius, true).Center, count, NextColor, Radius);
     }
 
     // The note being typed
@@ -649,6 +675,7 @@ sealed class EditorPicture : UserControl
     {
         var had = draft is not null || drawn is not null || click is not MarkupModel.Click.Nothing;
         resting.Cancel();
+        pencil.Stop();
         drafted.Clear();
         (draft, drawn, held, click) = (null, null, null, new MarkupModel.Click.Nothing());
         if (had) Invalidate();
@@ -816,6 +843,7 @@ sealed class EditorPicture : UserControl
             moved = true;
             held = model.GripAt(from, size);
             box = new SmartSelect.BoxDrag(from, Capture.Clock.Now);
+            pencil.Begin(from);
         }
         if (held is { } grip)
         {
@@ -826,6 +854,16 @@ sealed class EditorPicture : UserControl
         {
             case MarkupModel.Tools.Arrow:
                 drawn = model.ArrowFrom(from, to, size);
+                break;
+            case MarkupModel.Tools.Pencil:
+                var frame = new Rect(Point.Zero, size);
+                void Show() => drawn = pencil.IsLine ? Marker.Drawn(pencil.Line, frame) : null;
+                pencil.Move(to, frame, tidying: !MarkupModel.FreeHand, () =>
+                {
+                    Show();
+                    Invalidate();
+                });
+                Show();
                 break;
             case MarkupModel.Tools.Mark or MarkupModel.Tools.Crop:
                 // The box under the hand, which goes to the thing it is drawn round once the hand
@@ -948,6 +986,9 @@ sealed class EditorPicture : UserControl
             case MarkupModel.Tools.Arrow:
                 model.AddArrow(to, from, size);
                 break;
+            case MarkupModel.Tools.Pencil:
+                if (pencil.IsLine) model.AddLine(pencil.Line, size); else model.ClickAt(from, size);
+                break;
             case MarkupModel.Tools.Mark:
                 // Too thin to be a box: the click it started as.
                 if (draft is not { Width: > 4, Height: > 4 } meant) model.ClickAt(from, size);
@@ -957,7 +998,7 @@ sealed class EditorPicture : UserControl
                 if (draft is { } part) model.KeepPart(part, size);
                 break;
             case MarkupModel.Tools.Hide:
-                if (draft is { } cover) model.Cover(cover, size);
+                if (draft is { } cover) model.Hide(cover, size);
                 break;
         }
     }

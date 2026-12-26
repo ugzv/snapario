@@ -139,12 +139,4 @@ static class Glyphs
         Thing.Card => Glyph.Card,
         _ => Glyph.Group,
     };
-
-    public static Glyph Of(Marker.Styles style) => style switch
-    {
-        Marker.Styles.Arrow => Glyph.Arrow,
-        Marker.Styles.Highlight => Glyph.Highlighter,
-        Marker.Styles.Pencil => Glyph.Pencil,
-        _ => Glyph.Box,
-    };
 }

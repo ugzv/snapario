@@ -102,7 +102,12 @@ public sealed partial class ShelfStore
             Update(id, (ref ShelfItem i) => i.AwaitingCheck = null);
             if (Item(id) is ShelfItem current)
             {
-                if (TakeCopyRequest(id, out _) && copy) PutOnClipboard(current, current.Url);
+                // What was marked or hidden while capturing never goes out bare.
+                if (TakeCopyRequest(id, out _) && copy)
+                {
+                    if (current.KeepsWordsIn || current.Markers is { Length: > 0 }) CopyFinishedPicture(id);
+                    else PutOnClipboard(current, current.Url);
+                }
                 SearchForPrivate(id);
             }
             return;

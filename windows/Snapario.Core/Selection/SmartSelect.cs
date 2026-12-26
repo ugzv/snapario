@@ -66,8 +66,11 @@ public static partial class SmartSelect
         var pills = here.Where(pill =>
             pill.Kind == ScreenBox.Kinds.Surface && pill.Rect.Height >= 18 && pill.Rect.Height <= 64 && here.Any(d =>
                 d.IsDetail && pill.Rect.Inset(2, 2).Contains(d.Rect) && d.Rect.Width * 4 >= pill.Rect.Width)).ToList();
+        // Photos in a row can look like one long strip of detail. The photo is what is seen.
+        Rect? photo = here.Where(b => b.Kind == ScreenBox.Kinds.Picture && Math.Min(b.Rect.Width, b.Rect.Height) >= 60)
+            .Select(b => (Rect?)b.Rect.Inset(-8, -8)).FirstOrDefault();
         var under = here.Where(box =>
-            !box.IsDetail || !pills.Any(pill =>
+            !box.IsDetail || (box.IsWriting == true || photo?.Contains(box.Rect) != false) && !pills.Any(pill =>
                 box.Rect.Height <= pill.Rect.Height && (box.Rect.MinX < pill.Rect.MinX - 3 || box.Rect.MaxX > pill.Rect.MaxX + 3))).ToList();
         var groups = under.Where(b => b.Kind == ScreenBox.Kinds.Group).ToList();
         // Whitespace sometimes joins a link to part of the preceding word. Keep

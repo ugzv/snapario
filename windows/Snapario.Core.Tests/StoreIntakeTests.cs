@@ -124,6 +124,23 @@ public class StoreIntakeTests
         Assert.NotNull(store.Item(id));
     });
 
+    /// Prevents: what was hidden while capturing being pasted bare, even for the moment it takes to draw.
+    [Fact]
+    public Task ACaptureWithAHiddenPartWaitsForItsCoveredPictureBeforeCopying() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        f.Board.SetText("something copied before");
+        var hidden = new HiddenArea(new Rect(0.1, 0.1, 0.5, 0.5));
+        var id = (await store.AddCaptureAsync(StoreFixture.Shot(70, 40) with { Hidden = [hidden] }, null, hold: false))!.Value;
+        Assert.Null(f.Board.PictureFile);
+        Assert.Null(f.Board.Text);
+        await store.Idle();
+        Assert.Equal([hidden], store.Item(id)!.Value.Covered);
+        Assert.NotNull(f.Board.PictureFile);
+        Assert.NotEqual(store.Item(id)!.Value.Url, f.Board.PictureFile);
+        Assert.Equal("Copied with 1 part hidden.", f.Toasts.Shown.Last());
+    });
+
     [Fact]
     public Task ARecordingIsCopiedUnlessARuleCouldCoverItAndAVideoIsNeverHidden() => StoreFixture.Run(async f =>
     {

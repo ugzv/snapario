@@ -1,5 +1,6 @@
 using SkiaSharp;
 using Snapario.Core;
+using Snapario.Notes;
 
 namespace Snapario.Capture;
 
@@ -159,6 +160,15 @@ sealed class SelectionState
         public Mark? Hover;
         /// <summary>The mark whose note is being typed.</summary>
         public int? Editing;
+        /// <summary>True while Hide is the tool.</summary>
+        public bool Hiding;
+        /// <summary>Whether what is hidden is also erased.</summary>
+        public bool Erases = Setting.Get<bool>(Setting.EraseHidden);
+        public HiddenArea[] Hidden = [];
+        /// <summary>The picture with its hidden parts covered, and which parts those were.</summary>
+        public (PixelImage Picture, HiddenArea[] Areas)? Covered;
+        /// <summary>What a click or the drag under way would hide.</summary>
+        public Rect? Hides;
 
         /// <param name="scale">How many pixels a point is.</param>
         public MarkSession(Rect rect, double scale)
@@ -171,6 +181,14 @@ sealed class SelectionState
 
         /// <summary>The shape in force: the open mark's, or else the next one's.</summary>
         public Marker.Styles Shape => Editing is int index ? Marks[index].Style : Style;
+        /// <summary>True when nothing is marked or hidden.</summary>
+        public bool IsBare => Marks.Count == 0 && Hidden.Length == 0;
+        public MarkupModel.Tools Tool => Hiding ? MarkupModel.Tools.Hide : Shape switch
+        {
+            Marker.Styles.Arrow => MarkupModel.Tools.Arrow,
+            Marker.Styles.Pencil => MarkupModel.Tools.Pencil,
+            _ => MarkupModel.Tools.Mark,
+        };
         /// <summary>The colour in force: the open mark's, or else the next one's.</summary>
         public int? Ink => Editing is int index ? Marks[index].Color : Color;
         public SKColor ColorOf(Mark mark) => mark.Color is int own ? NoteLayout.ColorOf(own) : Clearest;

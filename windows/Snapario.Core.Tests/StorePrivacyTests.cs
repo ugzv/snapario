@@ -177,6 +177,21 @@ public class StorePrivacyTests
         Assert.NotEqual(released.Url, f.Board.PictureFile);
     });
 
+    /// Prevents: a held capture pasted bare when its rule is gone by the time it is let go.
+    [Fact]
+    public Task AHeldCaptureWithAHiddenPartIsNeverCopiedBare() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var shot = StoreFixture.Shot() with { Hidden = [new HiddenArea(new Rect(0.1, 0.1, 0.5, 0.5))] };
+        var id = (await store.AddCaptureAsync(shot, null, hold: true))!.Value;
+        await store.Idle();
+        store.Release(id);
+        Assert.Null(f.Board.PictureFile);
+        await store.Idle();
+        Assert.NotNull(f.Board.PictureFile);
+        Assert.NotEqual(store.Item(id)!.Value.Url, f.Board.PictureFile);
+    });
+
     /// Prevents: a capture staying locked for good because its rule asks for names this PC cannot find.
     [Fact]
     public Task TakingBackARuleThatCannotBeMetFreesWhatItHeld() => StoreFixture.Run(async f =>

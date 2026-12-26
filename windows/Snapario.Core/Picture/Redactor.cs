@@ -30,39 +30,69 @@ public static class Redactor
         if (areas.Count == 0) return image;
         using var bitmap = image.ToBitmap();
         using var canvas = new SKCanvas(bitmap);
-        foreach (var area in areas)
+        // What is erased goes last, and is made from what is round it: never from a part that is
+        // still to be hidden, or that would come back there.
+        var waiting = areas.Where(a => a.Erased == true).ToList();
+        foreach (var area in areas.Where(a => a.Erased != true).Concat(waiting.ToArray()))
         {
             // Everything here counts from the picture's top left, as the area does.
             var source = area.Rect.ScaledTo(new Size(image.Width, image.Height));
+            if (area.Erased == true)
+            {
+                waiting.RemoveAt(0);
+                var others = waiting.Select(a => a.Rect.ScaledTo(new Size(image.Width, image.Height))).ToList();
+                canvas.Flush();
+                if (PixelImage.From(bitmap) is { } covered && Core.Fill.Patch(source, covered, others) is { } patch)
+                    Draw(canvas, patch.Image, patch.Rect, Quality.None);
+                else FillHidden(source, canvas);
+                continue;
+            }
             if (area.Face == true)
             {
                 MeltPhoto(source, image, canvas);
                 continue;
             }
             if (area.StandIn is string standIn && Rewrite(source, standIn, image, canvas)) continue;
-            if (area.StandIn is null && DotOut(source, image, canvas)) continue;
-            if (Mosaic(image, source) is not { } mosaic)
-            {
-                FillHidden(source, canvas);
-                continue;
-            }
             canvas.Save();
-            // Over a photo the same blocks run into each other, which sits better in one.
-            if (PlainPatch.Of(image, source.Integral()) is null && Softened(mosaic, source.Width / mosaic.Width) is { } soft)
+            // A button or a card that is hidden stays one: its border and corners say nothing.
+            var shape = area.StandIn is null ? ThingShape.Find(source, image, within: 1.5) : null;
+            if (shape is not null)
             {
-                Draw(canvas, soft, source, Quality.High);
+                var inset = shape.Border + 1;
+                source = shape.Rect.Inset(inset, inset);
+                using var inside = shape.Path(inset);
+                canvas.ClipPath(inside, SKClipOperation.Intersect, antialias: true);
             }
-            else
-            {
-                var corner = (float)(Math.Min(source.Height, source.Width) * 0.15);
-                using var path = new SKPath();
-                path.AddRoundRect(Ink.Box(source), corner, corner);
-                canvas.ClipPath(path, SKClipOperation.Intersect, antialias: true);
-                Draw(canvas, mosaic, source, Quality.None);
-            }
+            Cover(source, shape, area, image, canvas);
             canvas.Restore();
         }
         return PixelImage.From(bitmap);
+    }
+
+    static void Cover(Rect source, ThingShape? shape, HiddenArea area, PixelImage image, SKCanvas canvas)
+    {
+        if (area.StandIn is null && DotOut(source, shape, image, canvas)) return;
+        if (Mosaic(image, source) is not { } mosaic)
+        {
+            FillHidden(source, canvas);
+            return;
+        }
+        // Over a photo the same blocks run into each other, which sits better in one.
+        if (PlainPatch.Of(image, source.Integral()) is null && Softened(mosaic, source.Width / mosaic.Width) is { } soft)
+        {
+            Draw(canvas, soft, source, Quality.High);
+            return;
+        }
+        // Its corners are rounded only where they can be filled with the page, so nothing shows in them.
+        if (shape is null && PlainPatch.Of(image, source.Inset(-4, -4).Integral())?.BackgroundColor is { } page)
+        {
+            FillRect(canvas, source, page);
+            var corner = (float)Math.Min(12, Math.Min(source.Height, source.Width) * 0.15);
+            using var path = new SKPath();
+            path.AddRoundRect(Ink.Box(source), corner, corner);
+            canvas.ClipPath(path, SKClipOperation.Intersect, antialias: true);
+        }
+        Draw(canvas, mosaic, source, Quality.None);
     }
 
     static void Draw(SKCanvas canvas, PixelImage picture, Rect into, Quality quality)
@@ -233,11 +263,15 @@ public static class Redactor
     /// Returns false when the box holds no text on a plain background; the caller then
     /// pixelates it.
     /// </summary>
-    static bool DotOut(Rect source, PixelImage image, SKCanvas canvas)
+    static bool DotOut(Rect source, ThingShape? shape, PixelImage image, SKCanvas canvas)
     {
         var area = source.Intersection(new Rect(0, 0, image.Width, image.Height)).Integral();
         if (PlainPatch.Of(image, area) is not { } patch) return false;
         int columns = patch.Columns, rows = patch.Rows;
+        int left = (int)area.MinX, top = (int)area.MinY;
+        // How unlike the background a pixel is. In the corners of a round button that is the page.
+        int Distance(int pixel) =>
+            shape is not null && !shape.Contains(left + pixel % columns, top + pixel / columns, shape.Border + 1.5) ? 0 : patch.Distance(pixel);
 
         // Rows that hold content, joined into bands: each band is one line of text.
         var bands = new List<(int Lower, int Upper)>();
@@ -247,7 +281,7 @@ public static class Redactor
             var hasInk = false;
             if (row < rows)
                 for (var column = 0; column < columns && !hasInk; column++)
-                    hasInk = patch.Distance(row * columns + column) > PlainPatch.ContentDistance;
+                    hasInk = Distance(row * columns + column) > PlainPatch.ContentDistance;
             if (hasInk)
             {
                 start ??= row;
@@ -258,45 +292,93 @@ public static class Redactor
                 start = null;
             }
         }
-        var tallest = Math.Max(image.Height * TallestLine, 24);
-        if (bands.Count == 0 || !bands.All(b => b.Upper - b.Lower <= tallest)) return false;
+        if (bands.Count == 0) return false;
 
         FillRect(canvas, source, patch.BackgroundColor);
+        // The parts of some rows with content that lie apart, and a pixel in the colour most of it has.
+        List<(int Lower, int Upper, int Ink)> Runs((int Lower, int Upper) band, int apart)
+        {
+            var runs = new List<(int Lower, int Upper)>();
+            for (var column = 0; column < columns; column++)
+            {
+                var hasInk = false;
+                for (var row = band.Lower; row < band.Upper && !hasInk; row++)
+                    hasInk = Distance(row * columns + column) > PlainPatch.ContentDistance;
+                if (!hasInk) continue;
+                if (runs.Count > 0 && column - runs[^1].Upper < apart) runs[^1] = (runs[^1].Lower, column + 1);
+                else runs.Add((column, column + 1));
+            }
+            return runs.Select(run =>
+            {
+                var content = new List<(int Pixel, int Far)>();
+                for (var row = band.Lower; row < band.Upper; row++)
+                    for (var column = run.Lower; column < run.Upper; column++)
+                        content.Add((row * columns + column, Distance(row * columns + column)));
+                // The edges of letters are blends with the background.
+                var most = content.Max(c => c.Far);
+                var tally = new Dictionary<int, (int Count, int Pixel, int Far)>();
+                foreach (var (pixel, far) in content)
+                {
+                    if (!(far * 2 > most)) continue;
+                    var key = patch.Pixels[pixel * 4] >> 5 << 6 | patch.Pixels[pixel * 4 + 1] >> 5 << 3 | patch.Pixels[pixel * 4 + 2] >> 5;
+                    (int Count, int Pixel, int Far) known = tally.TryGetValue(key, out var before) ? before : (0, pixel, far);
+                    tally[key] = far > known.Far ? (known.Count + 1, pixel, far) : (known.Count + 1, known.Pixel, known.Far);
+                }
+                var ink = tally.Count == 0 ? content[0].Pixel : tally.MaxBy(t => (t.Value.Count, t.Key)).Value.Pixel;
+                return (run.Lower, run.Upper, ink);
+            }).ToList();
+        }
+        // A place in the box, its rows counted from the top.
+        Rect Place(int lower, int upper, (int Lower, int Upper) band) =>
+            new(source.MinX + lower, source.MinY + band.Lower, upper - lower, band.Upper - band.Lower);
+        // An icon leaves a soft spot of its colour. Dots would look like a word, or like eyes.
+        void Spot(Rect around, int ink)
+        {
+            var side = Math.Min(around.Width, around.Height);
+            double size = side * 0.8, soft = side * 0.22;
+            double wide = Math.Max(size, around.Width * 0.8), high = Math.Max(size, around.Height * 0.8);
+            using var paint = new SKPaint { Color = patch.Color(ink).WithAlpha(64), IsAntialias = true };
+            canvas.DrawRoundRect(Ink.Box(new Rect(around.MidX - wide / 2, around.MidY - high / 2, wide, high)), (float)soft, (float)soft, paint);
+        }
+        // An icon can be in several pieces, one under the other.
+        var tallest = Math.Max(image.Height * TallestLine, 24);
+        var all = (Lower: bands[0].Lower, Upper: bands[^1].Upper);
+        var whole = Runs(all, columns);
+        if (bands.Count > 1 && whole.Count > 0 && all.Upper - all.Lower <= tallest && Distance(whole[0].Ink) > 0
+            && whole[0].Upper - whole[0].Lower < (all.Upper - all.Lower) * 1.5)
+        {
+            Spot(Place(whole[0].Lower, whole[0].Upper, all), whole[0].Ink);
+            return true;
+        }
         // A line cut through by the box's edge is too thin to tell its height from: it
         // takes the height of the fullest line instead.
-        double fullHeight = bands.Max(b => b.Upper - b.Lower);
+        var lines = bands.Select(b => b.Upper - b.Lower).Where(c => c <= tallest).Order().ToList();
+        double fullHeight = lines.Count == 0 ? 0 : lines[^1], usual = lines.Count == 0 ? 0 : lines[lines.Count / 2];
         foreach (var band in bands)
         {
-            // The line's own colour is the one furthest from the background, and its length
-            // runs from its first to its last column with content.
-            var ink = band.Lower * columns;
-            var furthest = 0;
-            int left = columns, right = 0;
-            for (var row = band.Lower; row < band.Upper; row++)
+            var height = Math.Max(band.Upper - band.Lower, fullHeight * 0.6);
+            // Words of one line are near each other. What is further off is a thing of its own.
+            foreach (var run in Runs(band, (int)(height * 1.2)))
             {
-                for (var column = 0; column < columns; column++)
+                var around = Place(run.Lower, run.Upper, band);
+                // So does a photo, and a graph, which is long and taller than the lines round it.
+                if (around.Width < height * 1.35 || height > tallest || bands.Count > 2 && height > usual * 1.8 && around.Width > height * 5)
                 {
-                    var distance = patch.Distance(row * columns + column);
-                    if (!(distance > PlainPatch.ContentDistance)) continue;
-                    left = Math.Min(left, column);
-                    right = Math.Max(right, column);
-                    if (distance > furthest) (ink, furthest) = (row * columns + column, distance);
+                    Spot(around.Inset(0, Math.Min(0, (around.Height - height) / 2)), run.Ink);
+                    continue;
                 }
-            }
-            var count = band.Upper - band.Lower;
-            var height = Math.Max(count, fullHeight * 0.6);
-            var dot = (height * 0.3).Rounded();
-            var pitch = (height * 0.62).Rounded();
-            if (!(dot >= 1 && pitch >= 2)) continue;
-            // Rows count from the top of the box.
-            var middle = source.MinY + (band.Lower + count / 2.0) * source.Height / rows;
-            using var paint = new SKPaint { Color = patch.Color(ink), IsAntialias = true, Style = SKPaintStyle.Fill };
-            var x = source.MinX + left + dot / 2;
-            var end = source.MinX + Math.Max(right, left + pitch);
-            while (x <= end)
-            {
-                canvas.DrawOval(new SKRect((float)(x - dot / 2), (float)(middle - dot / 2), (float)(x + dot / 2), (float)(middle + dot / 2)), paint);
-                x += pitch;
+                var dot = (height * 0.3).Rounded();
+                var pitch = (height * 0.62).Rounded();
+                if (!(dot >= 1 && pitch >= 2)) continue;
+                using var paint = new SKPaint { Color = patch.Color(run.Ink), IsAntialias = true, Style = SKPaintStyle.Fill };
+                // As many as fit, in the middle of where the words were.
+                var count = Math.Max(2, (int)((around.Width - dot) / pitch) + 1);
+                var x = around.MidX - (count - 1) * pitch / 2;
+                for (var i = 0; i < count; i++)
+                {
+                    canvas.DrawOval(new SKRect((float)(x - dot / 2), (float)(around.MidY - dot / 2), (float)(x + dot / 2), (float)(around.MidY + dot / 2)), paint);
+                    x += pitch;
+                }
             }
         }
         return true;

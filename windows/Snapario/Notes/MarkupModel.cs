@@ -1,3 +1,4 @@
+using SkiaSharp;
 using Microsoft.UI.Input;
 using Snapario.Core;
 using Windows.System;
@@ -12,7 +13,7 @@ namespace Snapario.Notes;
 /// </summary>
 sealed class MarkupModel
 {
-    public enum Tools { Mark, Arrow, Hide, Crop, Background }
+    public enum Tools { Mark, Arrow, Pencil, Hide, Crop, Background }
 
     public readonly ShelfItem Item;
     public readonly ShelfStore Store;
@@ -79,6 +80,7 @@ sealed class MarkupModel
             var old = tool;
             tool = value;
             editing = null;
+            choosingColor = false;
             OpenSide = null;
             if (old == Tools.Crop) Crop = null; else if (value == Tools.Crop) beforeCrop = old;
             KeepLook();
@@ -88,7 +90,7 @@ sealed class MarkupModel
     }
 
     /// <summary>Whether the marks answer to the pointer while this tool is in use.</summary>
-    public bool Marks => tool is Tools.Mark or Tools.Arrow;
+    public bool Marks => tool is Tools.Mark or Tools.Arrow or Tools.Pencil;
 
     /// <summary>The part to keep, in shares of the picture.</summary>
     public Rect? Crop { get; private set; }
@@ -98,6 +100,41 @@ sealed class MarkupModel
     /// <summary>How the next box is drawn. A mark switched to a highlight makes the next one a highlight too.</summary>
     public Marker.Styles BoxStyle { get; private set; } = Marker.Styles.Outline;
 
+    /// <summary>The colour the next mark gets. Null for the one that stands out from the picture.</summary>
+    public int? Color { get; private set; } = Setting.Get<int?>(Setting.MarkColor);
+    SKColor clearest = Annotator.MarkerColor;
+    /// <summary>The one that does, as the picture sent will have it.</summary>
+    public SKColor Clearest
+    {
+        get => clearest;
+        set
+        {
+            if (clearest == value) return;
+            clearest = value;
+            Changed?.Invoke();
+        }
+    }
+    bool choosingColor;
+    /// <summary>Whether the colours to choose from are out.</summary>
+    public bool ChoosingColor
+    {
+        get => choosingColor;
+        set
+        {
+            if (choosingColor == value) return;
+            choosingColor = value;
+            Changed?.Invoke();
+        }
+    }
+    /// <summary>Whether what is hidden next is erased.</summary>
+    public bool Erases { get; private set; } = Setting.Get<bool>(Setting.EraseHidden);
+    /// <summary>The part hidden last, which Erase is about too.</summary>
+    Guid? covered;
+
+    /// <summary>The picture itself, to measure what is hidden in it.</summary>
+    PixelImage? picture;
+    /// <summary>What a click hides, by the things under the pointer.</summary>
+    readonly Dictionary<string, Rect?> spots = [];
     /// <summary>What is in the picture: the things a click can mean. Found once, at <c>scanned</c> size.</summary>
     List<ScreenBox> things = [];
     Size scanned = Size.Zero;
@@ -107,19 +144,21 @@ sealed class MarkupModel
     /// <summary>The arrow placed by the last click, and where that was, in shares of the picture.</summary>
     (Guid Arrow, Point Spot)? clicked;
 
-    public void Learn(List<ScreenBox> boxes, Size size)
+    public void Learn(List<ScreenBox> boxes, Size size, PixelImage? of = null)
     {
-        (things, scanned, scaled) = (boxes, size, null);
+        (things, scanned, scaled, picture) = (boxes, size, null, of);
+        spots.Clear();
         Changed?.Invoke();
     }
 
     /// <summary>Reads what is in a picture, at no more than 1800 points on its longer side.</summary>
-    public static Task<(List<ScreenBox> Boxes, Size Size)> ThingsIn(string path) => Task.Run(async () =>
+    public static Task<(List<ScreenBox> Boxes, Size Size, PixelImage? Picture)> ThingsIn(string path) => Task.Run(async () =>
     {
-        if (Upright.Image(path) is not { } image) return (new List<ScreenBox>(), Size.Zero);
+        if (Upright.Image(path) is not { } image) return (new List<ScreenBox>(), Size.Zero, (PixelImage?)null);
         var factor = Math.Min(1, 1800.0 / Math.Max(image.Width, image.Height));
         var size = new Size(image.Width * factor, image.Height * factor);
-        return (await ScreenBoxes.Read(ScreenBoxes.Find(image, size), image, size), size);
+        var boxes = await ScreenBoxes.Read(ScreenBoxes.Find(image, size), image, size);
+        return (ThingShape.Sharpen(boxes, image, size), size, (PixelImage?)image);
     });
 
     /// <summary>
@@ -347,7 +386,8 @@ sealed class MarkupModel
         public sealed record Box(ScreenBox Target) : Click;
         public sealed record Arrow(Marker Mark) : Click;
         public sealed record Pin(Marker Mark) : Click;
-        public sealed record Hide(ScreenBox Target) : Click;
+        public sealed record Line(Marker Mark) : Click;
+        public sealed record Hide(Rect Area) : Click;
         public sealed record HideAgain(Guid Id) : Click;
         public sealed record Keep(ScreenBox Target) : Click;
         public sealed record Nothing : Click;
@@ -361,7 +401,7 @@ sealed class MarkupModel
         // A click on an arrow or a box is about that mark, not a second one beside it. Every other
         // click leaves a mark.
         if (Marks && Marker.Hit(point, size, Markers, HitReach) is { } hit) return new Click.Write(hit.Id);
-        var target = FreeHand ? null : Marker.Target(point, TargetsAt(size).Boxes, new Rect(Point.Zero, size), finest: tool == Tools.Hide);
+        var target = FreeHand ? null : Marker.Target(point, TargetsAt(size).Boxes, new Rect(Point.Zero, size));
         switch (tool)
         {
             case Tools.Mark:
@@ -374,16 +414,35 @@ sealed class MarkupModel
                 var arrow = Plan(size).Arrow(target?.Rect ?? new Rect(point, Size.Zero), new Size(NoteRoom, MarkViews.Radius * 2), point, shown);
                 shown = arrow;
                 return new Click.Arrow(arrow);
+            case Tools.Pencil:
+                var frame = new Rect(Point.Zero, size);
+                if (target?.Rect is not Rect about) return new Click.Line(Marker.Drawn(Core.Pencil.Dot(point, MarkViews.Radius), frame));
+                var circle = Marker.Drawn(Core.Pencil.Circle(about, MarkViews.Radius, frame), frame);
+                if (circle.Box is Rect there && Marker.Around(there.ScaledTo(size), size, Markers) is { } circled) return new Click.Write(circled.Id);
+                return new Click.Line(circle);
             case Tools.Hide:
                 var spot = point.SharesOf(size);
                 var known = Hidden.FindIndex(a => a.Off == true && a.Rect.Contains(spot));
                 if (known >= 0) return new Click.HideAgain(Hidden[known].Id);
-                return target is { } part ? new Click.Hide(part) : new Click.Nothing();
+                return !FreeHand && Hides(point, size) is Rect part ? new Click.Hide(part) : new Click.Nothing();
             case Tools.Crop:
                 return target is { } kept ? new Click.Keep(kept) : new Click.Nothing();
             default:
                 return new Click.Nothing();
         }
+    }
+
+    /// <summary>The whole thing a click would hide.</summary>
+    Rect? Hides(Point point, Size size)
+    {
+        if (picture is null) return null;
+        var boxes = TargetsAt(size).Boxes;
+        var under = string.Join(";", SmartSelect.Levels(point, boxes, null).Select(b => b.Rect));
+        if (spots.TryGetValue(under, out var known)) return known?.ScaledTo(size);
+        if (spots.Count > 400) spots.Clear();
+        var found = HideSpot.Area(point, boxes, size, picture);
+        spots[under] = found;
+        return found?.ScaledTo(size);
     }
 
     public void ClickAt(Point point, Size size)
@@ -397,7 +456,8 @@ sealed class MarkupModel
                 Place(a.Mark);
                 break;
             case Click.Pin p: Place(p.Mark); break;
-            case Click.Hide h: Cover(h.Target.Rect, size); break;
+            case Click.Line l: Place(l.Mark); break;
+            case Click.Hide h: Cover(h.Area, size); break;
             case Click.HideAgain h:
                 var index = Hidden.FindIndex(a => a.Id == h.Id);
                 if (index >= 0)
@@ -415,6 +475,7 @@ sealed class MarkupModel
     /// <summary>Adds a mark and opens its note.</summary>
     void Place(Marker marker)
     {
+        marker.Color = Color;
         Markers.Add(marker);
         Save();
         Editing = marker.Id;
@@ -458,6 +519,8 @@ sealed class MarkupModel
 
     public void AddArrow(Point tip, Point from, Size size) => Place(ArrowFrom(from, tip, size));
 
+    public void AddLine(IReadOnlyList<Point> points, Size size) => Place(Marker.Drawn(points, new Rect(Point.Zero, size)));
+
     public void AddBox(Rect rect, double? corner, Size size)
     {
         var bounds = new Rect(Point.Zero, size);
@@ -497,6 +560,25 @@ sealed class MarkupModel
         {
             var marker = Markers[index];
             marker.Style = BoxStyle;
+            Markers[index] = marker;
+            Save();
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>The colour in force: the open mark's, or else the next one's.</summary>
+    public int? Ink => Open is { } open ? open.Color : Color;
+
+    /// <summary>Colours the open mark, and the ones that follow with it.</summary>
+    public void Choose(int? color)
+    {
+        Color = color;
+        Setting.Set(Setting.MarkColor, color);
+        var index = Markers.FindIndex(m => m.Id == editing);
+        if (index >= 0)
+        {
+            var marker = Markers[index];
+            marker.Color = color;
             Markers[index] = marker;
             Save();
         }
@@ -578,7 +660,8 @@ sealed class MarkupModel
 
     /// <summary>The mark a drag from <paramref name="point"/> moves, and by what: an arrow, or a box by its edge or corner.</summary>
     public (Marker Mark, MarkerGrip Grip)? GripAt(Point point, Size size) =>
-        Marks && Marker.Hit(point, size, Markers, HitReach) is { } marker && MarkerGrip.At(point, marker, size, HitReach) is { } grip ? (marker, grip) : null;
+        // The pencil draws across anything.
+        tool is Tools.Mark or Tools.Arrow && Marker.Hit(point, size, Markers, HitReach) is { } marker && MarkerGrip.At(point, marker, size, HitReach) is { } grip ? (marker, grip) : null;
 
     /// <summary>
     /// Moves what was gripped of a mark, which was <paramref name="marker"/> when the drag began. An arrow's tip
@@ -659,6 +742,37 @@ sealed class MarkupModel
     }
 
     /// <summary>
+    /// Hides what a box was drawn over: whole letters, and the whole button or card it is round.
+    /// Ctrl leaves it as drawn.
+    /// </summary>
+    public void Hide(Rect box, Size size)
+    {
+        if (!(box.Width > 4 && box.Height > 4) || picture is null || FreeHand)
+        {
+            Cover(box, size);
+            return;
+        }
+        box = box.Intersection(new Rect(Point.Zero, size));
+        Cover(HideSpot.Area(box.SharesOf(size), picture).ScaledTo(size), size);
+    }
+
+    /// <summary>Erases what was hidden last and what is hidden next, or only covers it.</summary>
+    public void ToggleErase()
+    {
+        Erases = !Erases;
+        Setting.Set(Setting.EraseHidden, Erases);
+        var index = Hidden.FindIndex(a => a.Id == covered && !a.WasFound);
+        if (index >= 0)
+        {
+            var area = Hidden[index];
+            area.Erased = Erases ? true : null;
+            Hidden[index] = area;
+            Save();
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>
     /// Hides what a drawn box is over. A box drawn just around known private details switches
     /// those back on, so they get their natural stand-in text. Any other box becomes a new hidden
     /// area of its own, and everything inside it goes.
@@ -667,7 +781,10 @@ sealed class MarkupModel
     {
         box = box.Intersection(new Rect(Point.Zero, size));
         if (!(box.Width > 4 && box.Height > 4)) return;
-        Hidden = [.. Hidden.Covering(box.SharesOf(size))];
+        var before = Hidden.Select(a => a.Id).ToHashSet();
+        Hidden = [.. Hidden.Covering(box.SharesOf(size), Erases)];
+        var added = Hidden.FindLastIndex(a => !before.Contains(a.Id));
+        covered = added < 0 ? null : Hidden[added].Id;
         Save();
     }
 

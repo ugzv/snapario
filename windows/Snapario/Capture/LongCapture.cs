@@ -95,7 +95,7 @@ sealed class LongCapture
     public static bool Fits(Taken taken, bool asked)
     {
         var area = taken.Area;
-        return (asked || Setting.On(Setting.KeepScrolling)) && taken.Batch is null && taken.Marks.Length == 0
+        return (asked || Setting.On(Setting.KeepScrolling)) && taken.Batch is null && taken.Marks.Length == 0 && taken.Hidden.Length == 0
             && area.Width >= 160 * taken.Scale && area.Height >= 160 * taken.Scale
             && !Screen.All().Any(s => s.Bounds.Width == area.Width && s.Bounds.Height == area.Height)
             // A menu or a floating panel goes away once the page is touched.

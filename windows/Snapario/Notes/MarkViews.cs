@@ -31,14 +31,6 @@ static class MarkViews
         public static NoteLook Finished(double font) => new(font, font * 0.6, font * 0.35, font * 0.57);
     }
 
-    public static string Title(this Marker.Styles style) => style switch
-    {
-        Marker.Styles.Outline => "Box",
-        Marker.Styles.Arrow => "Arrow",
-        Marker.Styles.Highlight => "Highlight",
-        _ => "Pencil",
-    };
-
     static SKRect Box(Rect rect) => new((float)rect.MinX, (float)rect.MinY, (float)rect.MaxX, (float)rect.MaxY);
 
     static SKPaint Fill(SKColor color, SKImageFilter? filter = null) =>

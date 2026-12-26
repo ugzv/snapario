@@ -36,6 +36,16 @@ public static class Pencil
         return along <= round * 1.4 && share is >= 0.62 and <= 0.9 ? Circle(bounds) : null;
     }
 
+    /// <summary>
+    /// The circle a click on a thing leaves round it. An oval has to be larger than what it goes
+    /// round, more so sideways. <paramref name="unit"/> is half a number's size.
+    /// </summary>
+    public static Point[] Circle(Rect round, double unit, Rect picture) =>
+        Circle(round.Inset(-unit * 0.5 - round.Width * 0.08, -unit * 0.5).Intersection(picture));
+
+    /// <summary>The dot a click on a bare spot leaves, as a pencil does.</summary>
+    public static Point[] Dot(Point at, double unit) => Circle(new Rect(at.X - unit * 0.2, at.Y - unit * 0.2, unit * 0.4, unit * 0.4));
+
     public static Point[] Circle(Rect box)
     {
         var points = new Point[49];
