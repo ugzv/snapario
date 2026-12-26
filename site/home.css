@@ -253,6 +253,9 @@
 .stage-look { width: 100%; }
 .paper { container-type: size; position: absolute; left: 4.802%; top: 6.911%; width: 90.395%; height: 81.3%; display: grid; grid-template-columns: 62.5% 1fr; overflow: hidden; background: #fff; cursor: crosshair; touch-action: none; }
 .paper img { width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.paper > img { grid-area: 1 / 1; }
+.paper [data-spot] { transition: opacity 0.45s ease-out, filter 0.45s ease-out; }
+.paper .gone { opacity: 0; filter: blur(7px); }
 .paper-words { display: flex; flex-direction: column; align-items: flex-start; padding: 5cqw 3.6cqw 4cqw; font-family: "TikTok Sans", var(--sys); letter-spacing: -0.01em; }
 .paper h3 { font-size: 8.4cqw; font-family: var(--display); font-weight: 600; letter-spacing: -0.02em; line-height: 1; }
 .paper p { margin-top: 2cqw; color: #55555e; font-size: 2.35cqw; line-height: 1.35; }

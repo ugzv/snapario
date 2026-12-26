@@ -1,4 +1,4 @@
-// The picture editor, live: click a detail and say what you mean, point an arrow, cover something,
+// The picture editor, live: click a detail and say what you mean, point an arrow, make something vanish,
 // change the background. It makes a few notes by itself first, then it is the visitor's.
 import { $, $$, el, place, still } from "./shelf.js";
 import { boxOf, middle, grow, area, span, inside, sleep } from "./flight.js";
@@ -9,7 +9,7 @@ const click = touch ? "Tap" : "Click";
 const hints = {
   mark: `${click} anything in the picture.`,
   arrow: `${click} where it should point.`,
-  hide: `${click} anything to hide it.`,
+  hide: `${click} anything to make it vanish.`,
 };
 // Each background round the wide picture, and round the upright one on a phone.
 const looks = {
@@ -42,9 +42,10 @@ export function startEditor({ done, hurry }) {
   const choice = el("div", "looks");
   aim.hidden = true;
   stage.append(layer, aim);
+  const spots = $$("[data-spot]", paper);
   let tool = "mark";
   let marks = []; // In shares of the stage: `{ x, y, w, h, note }`, or an arrow's `{ x, y, fx, fy, note }`.
-  let covers = [];
+  let covers = []; // What has vanished: `{ spot }`, a detail of the picture, or a box drawn anywhere else.
   let editing = null; // The mark whose note is being typed.
   let past = [];
   let touched = false;
@@ -57,12 +58,25 @@ export function startEditor({ done, hurry }) {
 
   /** What a click means at `p`: the smallest detail of the picture there. */
   function thingAt(p) {
-    return $$("[data-spot]", paper).map((node) => {
-      if (node.matches("img, .buy")) return onStage(boxOf(node));
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      return grow(onStage(boxOf(range)), 5);
-    }).filter((r) => inside(p, r)).sort((a, b) => area(a) - area(b))[0];
+    return things().filter((r) => inside(p, r)).sort((a, b) => area(a) - area(b))[0];
+  }
+
+  const things = () => spots.map((node, spot) => {
+    if (node.matches("img, .buy")) return { ...onStage(boxOf(node)), spot };
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    return { ...grow(onStage(boxOf(range)), 5), spot };
+  });
+
+  /** Makes the details in a drawn box vanish, or the one that was clicked, which comes back on a second click. */
+  function vanish(rect, p, drawn) {
+    const gone = drawn ? things().filter((r) => inside(middle(r), rect)) : rect ? [rect] : [];
+    if (!gone.length) covers.push(shares(rect ?? { x: p.x - 40, y: p.y - 16, w: 80, h: 32 }));
+    for (const { spot } of gone) {
+      const back = !drawn && covers.some((c) => c.spot === spot);
+      covers = covers.filter((c) => c.spot !== spot);
+      if (!back) covers.push({ spot });
+    }
   }
 
   function noteOf(mark, i, styles, className = "") {
@@ -91,7 +105,8 @@ export function startEditor({ done, hurry }) {
 
   function render() {
     const { w, h } = size();
-    const nodes = covers.map((c) => place(el("i", "cover"), { left: percent(c.x), top: percent(c.y), width: percent(c.w), height: percent(c.h) }));
+    spots.forEach((node, spot) => node.classList.toggle("gone", covers.some((c) => c.spot === spot)));
+    const nodes = covers.filter((c) => c.w).map((c) => place(el("i", "cover"), { left: percent(c.x), top: percent(c.y), width: percent(c.w), height: percent(c.h) }));
     marks.forEach((mark, i) => {
       const number = (x, y) => place(el("span", "mark-num", String(i + 1)), { left: percent(x), top: percent(y) });
       if ("fx" in mark) {
@@ -122,13 +137,13 @@ export function startEditor({ done, hurry }) {
     render();
   }
 
-  function add(rect, p) {
+  function add(rect, p, drawn) {
     finish();
     remember();
     // The first mark of the visitor's own starts on a clean picture. Undo brings the page's back.
     if (shown) marks = [];
     shown = false;
-    if (tool === "hide") covers.push(shares(rect ?? { x: p.x - 40, y: p.y - 16, w: 80, h: 32 }));
+    if (tool === "hide") vanish(rect, p, drawn);
     else if (tool === "arrow") {
       const { w, h } = size();
       // It comes from the side with more room, a hand's width away.
@@ -150,6 +165,12 @@ export function startEditor({ done, hurry }) {
     sayLine.hidden = background;
     choice.hidden = !background;
     if (!background) sayLine.textContent = hints[name];
+    // The photo without the goose, as the app paints it, lies under the one with it.
+    if (name === "hide" && !$(".without", paper)) {
+      const without = el("img", "without");
+      Object.assign(without, { src: "/assets/photos/goose-gone.webp", alt: "" });
+      paper.prepend(without);
+    }
   }
 
   function useLook(name) {
@@ -214,7 +235,8 @@ export function startEditor({ done, hurry }) {
       for (const [type, act] of [["pointermove", moved], ["pointerup", ended], ["pointercancel", ended]]) paper.removeEventListener(type, act);
       draft.remove();
       if (end.type === "pointercancel") return;
-      add(drawn && drawn.w > 8 && drawn.h > 8 ? drawn : thingAt(start), start);
+      const whole = drawn && drawn.w > 8 && drawn.h > 8;
+      add(whole ? drawn : thingAt(start), start, whole);
     };
     paper.addEventListener("pointermove", moved);
     paper.addEventListener("pointerup", ended);
