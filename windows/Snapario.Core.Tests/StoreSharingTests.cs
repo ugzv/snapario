@@ -288,6 +288,8 @@ public class StoreSharingTests
         store.CopyForAgent(item.Id);
         // Once the clipboard starts watching for a paste, it supplies the PNG on demand.
         await Eventually(() => f.Board.Held is not null);
+        // At once: it goes away by itself.
+        Assert.Equal("Copied for your agent.", store.Toast);
         Assert.NotNull(f.Board.PictureFile);
         Assert.True(store.Clipboard.ForAgent);
         var png = Assert.IsType<byte[]>(f.Board.Ask());
@@ -295,7 +297,6 @@ public class StoreSharingTests
         var copied = PixelImage.Decode(png)!;
         // Without the background, as an agent reads it.
         Assert.Equal((64, 40), (copied.Width, copied.Height));
-        Assert.Equal("Copied for your agent.", store.Toast);
     });
 
     [Fact]
