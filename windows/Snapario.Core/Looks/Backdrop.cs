@@ -93,10 +93,11 @@ public readonly record struct Backdrop
     internal readonly record struct Sheet(double Radius, double Phase, double Lean);
 
     /// <summary>
-    /// Four bytes a pixel, rows from the top, to show only within the outline. Without one it
-    /// covers everything. Outlines are from the top left, each 0 to 1.
+    /// Red, green, blue and alpha of each pixel, rows from the top, to show only within the outline.
+    /// Without one it covers everything. Outlines are from the top left, each 0 to 1. The colours are
+    /// finer than a screen's, as they are scaled up a long way, where whole shades would show as blocks.
     /// </summary>
-    public readonly record struct Layer(Point[]? Outline, byte[] Pixels);
+    public readonly record struct Layer(Point[]? Outline, ushort[] Pixels);
 
     readonly Spot[] spots;
     /// <summary>Largest first. A named background has none.</summary>
@@ -247,7 +248,7 @@ public readonly record struct Backdrop
     }
 
     /// <summary>One sheet, or what lies under them all.</summary>
-    byte[] Pixels(int side, double flow, int? index)
+    ushort[] Pixels(int side, double flow, int? index)
     {
         var body = spots.Select(s => s.Tint.Lab).ToArray();
         var lit = spots.Select(s => s.Lit.Lab).ToArray();
@@ -255,8 +256,8 @@ public readonly record struct Backdrop
         var next = index is int n ? n + 1 : 0;
         Sheet? above = next < sheets.Length ? sheets[next] : null;
         var phase = sheet?.Phase ?? this.phase;
-        var bytes = new byte[side * side * 4];
-        Array.Fill(bytes, (byte)255);
+        var shades = new ushort[side * side * 4];
+        Array.Fill(shades, ushort.MaxValue);
         for (var row = 0; row < side; row++)
         {
             var v = (row + 0.5) / side;
@@ -308,10 +309,10 @@ public readonly record struct Backdrop
                 for (var channel = 0; channel < 3; channel++)
                 {
                     var c = Math.Min(1, Math.Max(0, color[channel]));
-                    bytes[at + channel] = (byte)(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.Pow(c, 1 / 2.4) - 0.055) + 0.5);
+                    shades[at + channel] = (ushort)(65535 * (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.Pow(c, 1 / 2.4) - 0.055) + 0.5);
                 }
             }
         }
-        return bytes;
+        return shades;
     }
 }

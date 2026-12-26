@@ -81,11 +81,12 @@ public struct Backdrop: Sendable {
         var lean: Double = 0
     }
 
-    /// Four bytes a pixel, rows from the top, to show only within the outline. Without one it
-    /// covers everything. Outlines are from the top left, each 0 to 1.
+    /// Red, green, blue and alpha of each pixel, rows from the top, to show only within the outline.
+    /// Without one it covers everything. Outlines are from the top left, each 0 to 1. The colours are
+    /// finer than a screen's, as they are scaled up a long way, where whole shades would show as blocks.
     public struct Layer: Sendable {
         public let outline: [CGPoint]?
-        public let pixels: [UInt8]
+        public let pixels: [UInt16]
     }
 
     private let spots: [Spot]
@@ -226,13 +227,13 @@ public struct Backdrop: Sendable {
     }
 
     /// One sheet, or what lies under them all.
-    private func pixels(_ side: Int, _ flow: Double, _ index: Int?) -> [UInt8] {
+    private func pixels(_ side: Int, _ flow: Double, _ index: Int?) -> [UInt16] {
         let body = spots.map(\.tint.lab), lit = spots.map(\.lit.lab)
         let sheet = index.map { sheets[$0] }
         let next = index.map { $0 + 1 } ?? 0
         let above = next < sheets.count ? sheets[next] : nil
         let phase = sheet?.phase ?? phase
-        var bytes = [UInt8](repeating: 255, count: side * side * 4)
+        var shades = [UInt16](repeating: .max, count: side * side * 4)
         for row in 0..<side {
             let v = (Double(row) + 0.5) / Double(side)
             for column in 0..<side {
@@ -273,10 +274,10 @@ public struct Backdrop: Sendable {
                 let at = (row * side + column) * 4
                 for channel in 0..<3 {
                     let c = min(1, max(0, color[channel]))
-                    bytes[at + channel] = UInt8(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1 / 2.4) - 0.055) + 0.5)
+                    shades[at + channel] = UInt16(65535 * (c <= 0.0031308 ? 12.92 * c : 1.055 * pow(c, 1 / 2.4) - 0.055) + 0.5)
                 }
             }
         }
-        return bytes
+        return shades
     }
 }

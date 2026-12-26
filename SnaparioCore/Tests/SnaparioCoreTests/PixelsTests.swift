@@ -59,3 +59,18 @@ func aPictureKeepsHowDenseItIs(type: UTType) throws {
     try #require(picture.encoded(as: type, dpi: 144)).write(to: file)
     #expect(try abs(#require(Upright.dpi(at: file)) - 144) < 0.1)
 }
+
+/// Failure: a blend behind a picture shows steps, or whole colours come out a shade off.
+@Test func aFineShadeIsShownAsItsNeighboursByTurns() throws {
+    for (shade, quarter) in [(100, 0), (100, 1), (100, 2), (100, 3), (255, 0), (0, 0)] {
+        let value = UInt16(shade * 257 + quarter * 257 / 4)
+        var pixels = [UInt16](repeating: value, count: 8 * 8 * 4)
+        for i in stride(from: 3, to: pixels.count, by: 4) { pixels[i] = .max }
+        let image = try #require(pixels.withUnsafeMutableBytes { CGContext.fine(8, 8, data: $0.baseAddress)?.dithered() })
+        let bytes = try #require(image.rgbaBytes(width: 8, height: 8, space: image.colorSpace))
+        let shown = stride(from: 0, to: bytes.count, by: 4).map { Int(bytes[$0]) }
+        #expect(Set(shown).isSubset(of: quarter == 0 ? [shade] : [shade, shade + 1]))
+        #expect(abs(Double(shown.reduce(0, +)) / 64 - Double(shade) - Double(quarter) / 4) < 0.05)
+        #expect(stride(from: 3, to: bytes.count, by: 4).allSatisfy { bytes[$0] == 255 })
+    }
+}

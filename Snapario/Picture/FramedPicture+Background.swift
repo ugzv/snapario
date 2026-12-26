@@ -31,16 +31,20 @@ nonisolated extension FramedPicture {
             context.setFillColor(rgb(frame.color ?? 0xff632d))
             context.fill(canvas)
         } else if let ramp = ramp(frame.background) {
-            paint(Backdrop(ramp: ramp), flow: 0.5, in: context, canvas: canvas)
-            waves(frame.background, ramp, context, canvas)
+            smoothly(in: context, canvas) {
+                paint(Backdrop(ramp: ramp), flow: 0.5, in: $0, canvas: canvas)
+                waves(frame.background, ramp, $0, canvas)
+            }
         } else {
             let side = 96
             let sample = subject?.rgbaBytes(width: side, height: side, quality: .high) ?? []
             let icon = source?.site == true ? source?.image.cgImage(forProposedRect: nil, context: nil, hints: nil) : nil
             let palette = AdaptivePalette(rgba: sample, side: side, icon: icon?.rgbaBytes(width: side, height: side, quality: .high) ?? [])
             let room = swatch ? Backdrop.mostSheets : Backdrop.sheetCount(shortSide: min(canvas.width, canvas.height))
-            paint(Backdrop(palette, deep: frame.background == .studio, room: room),
-                  flow: Double(frame.patternStrength ?? CaptureFrame.defaultPatternStrength), in: context, canvas: canvas)
+            smoothly(in: context, canvas) {
+                paint(Backdrop(palette, deep: frame.background == .studio, room: room),
+                      flow: Double(frame.patternStrength ?? CaptureFrame.defaultPatternStrength), in: $0, canvas: canvas)
+            }
         }
     }
 
@@ -59,8 +63,23 @@ nonisolated extension FramedPicture {
         }
     }
 
-    /// Work out the colours small, since they only change slowly, and scale them up. The grain
-    /// keeps its size and hides the steps between neighbouring shades.
+    /// Draws a blend in finer shades than the picture's, and then in the picture's own, so it shows no steps.
+    private static func smoothly(in context: CGContext, _ canvas: CGRect, draw: (CGContext) -> Void) {
+        let place = canvas.applying(context.ctm).integral
+        guard let fine = CGContext.fine(Int(place.width), Int(place.height)) else { return draw(context) }
+        fine.translateBy(x: -place.minX, y: -place.minY)
+        fine.concatenate(context.ctm)
+        draw(fine)
+        guard let blend = fine.dithered() else { return draw(context) }
+        context.saveGState()
+        // Pixel on pixel, or the pattern would blur.
+        context.concatenate(context.ctm.inverted())
+        context.interpolationQuality = .none
+        context.draw(blend, in: place)
+        context.restoreGState()
+    }
+
+    /// Work out the colours small, since they only change slowly, and scale them up.
     private static func paint(_ backdrop: Backdrop, flow: Double, in context: CGContext, canvas: CGRect) {
         let side = 192
         context.saveGState()
@@ -68,9 +87,7 @@ nonisolated extension FramedPicture {
         context.interpolationQuality = .high
         for layer in backdrop.layers(side: side, flow: flow) {
             var pixels = layer.pixels
-            let field = pixels.withUnsafeMutableBytes { bytes in
-                CGContext.rgba(side, side, space: CGColorSpace(name: CGColorSpace.sRGB), data: bytes.baseAddress)?.makeImage()
-            }
+            let field = pixels.withUnsafeMutableBytes { CGContext.fine(side, side, data: $0.baseAddress)?.makeImage() }
             guard let field else { return }
             context.saveGState()
             defer { context.restoreGState() }
@@ -81,11 +98,6 @@ nonisolated extension FramedPicture {
                 context.clip()
             }
             context.draw(field, in: canvas)
-        }
-        if let grain {
-            context.setBlendMode(.overlay)
-            context.setAlpha(0.05)
-            context.draw(grain, in: CGRect(x: 0, y: 0, width: grain.width, height: grain.height), byTiling: true)
         }
     }
 
@@ -118,18 +130,4 @@ nonisolated extension FramedPicture {
                                        options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
         }
     }
-
-    /// One repeatable tile keeps previews and exports identical.
-    private static let grain: CGImage? = {
-        let n = 256
-        guard let tile = CGContext(data: nil, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n,
-                                   space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue),
-              let bytes = tile.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
-        var state: UInt32 = 1
-        for i in 0..<(n * n) {
-            state = state &* 1664525 &+ 1013904223
-            bytes[i] = UInt8(state >> 24)
-        }
-        return tile.makeImage()
-    }()
 }

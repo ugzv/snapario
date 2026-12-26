@@ -24,7 +24,7 @@ private func shown(_ backdrop: Backdrop, flow: Double) -> [(tint: Tint, light: D
     return (0..<(side * side)).compactMap { at in
         let x = (Double(at % side) + 0.5) / Double(side), y = (Double(at / side) + 0.5) / Double(side)
         guard let top = layers.last(where: { $0.path?.contains(CGPoint(x: x, y: y)) ?? true }) else { return nil }
-        let red = Double(top.pixels[at * 4]) / 255, green = Double(top.pixels[at * 4 + 1]) / 255, blue = Double(top.pixels[at * 4 + 2]) / 255
+        let red = Double(top.pixels[at * 4]) / 65535, green = Double(top.pixels[at * 4 + 1]) / 65535, blue = Double(top.pixels[at * 4 + 2]) / 65535
         return (Tint(red: red, green: green, blue: blue),
                 (0.2126 * red * red + 0.7152 * green * green + 0.0722 * blue * blue).squareRoot(), y)
     }

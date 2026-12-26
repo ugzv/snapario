@@ -85,4 +85,23 @@ public class PixelsTests
         Assert.Equal(same, Picture(8).LooksSame(Picture(8, gray)));
         Assert.False(Picture(8).LooksSame(Picture(9)));
     }
+
+    /// <summary>Failure: a blend behind a picture shows steps, or whole colours come out a shade off.</summary>
+    [Theory]
+    [InlineData(100, 0)]
+    [InlineData(100, 1)]
+    [InlineData(100, 2)]
+    [InlineData(100, 3)]
+    [InlineData(255, 0)]
+    [InlineData(0, 0)]
+    public void AFineShadeIsShownAsItsNeighboursByTurns(int shade, int quarter)
+    {
+        var fine = new ushort[8 * 8 * 4];
+        Array.Fill(fine, (ushort)(shade * 257 + quarter * 257 / 4));
+        for (var i = 3; i < fine.Length; i += 4) fine[i] = ushort.MaxValue;
+        var shown = FramedPicture.Dithered(fine, 8, 8).Pixels.Chunk(4).ToArray();
+        Assert.All(shown, pixel => Assert.InRange(pixel[0], shade, quarter == 0 ? shade : shade + 1));
+        Assert.All(shown, pixel => Assert.Equal(255, pixel[3]));
+        Assert.Equal(shade + quarter / 4.0, shown.Average(pixel => pixel[0]), 0.05);
+    }
 }

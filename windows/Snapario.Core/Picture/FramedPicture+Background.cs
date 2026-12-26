@@ -44,8 +44,11 @@ public sealed partial class FramedPicture
         }
         else if (Ramp(frame.Background) is { } ramp)
         {
-            Paint(new Backdrop(ramp), 0.5, context, canvas);
-            Waves(frame.Background, ramp, context, canvas);
+            Smoothly(context, canvas, fine =>
+            {
+                Paint(new Backdrop(ramp), 0.5, fine, canvas);
+                Waves(frame.Background, ramp, fine, canvas);
+            });
         }
         else
         {
@@ -54,8 +57,9 @@ public sealed partial class FramedPicture
             var icon = source?.Site == true ? Scaling.Bytes(source.Image, side, side) : null;
             var palette = new AdaptivePalette(sample, side, icon ?? []);
             var room = swatch ? Backdrop.MostSheets : Backdrop.SheetCount(Math.Min(canvas.Width, canvas.Height));
-            Paint(new Backdrop(palette, deep: frame.Background == CaptureFrame.Backgrounds.Studio, room: room),
-                frame.PatternStrength ?? CaptureFrame.DefaultPatternStrength, context, canvas);
+            Smoothly(context, canvas, fine =>
+                Paint(new Backdrop(palette, deep: frame.Background == CaptureFrame.Backgrounds.Studio, room: room),
+                    frame.PatternStrength ?? CaptureFrame.DefaultPatternStrength, fine, canvas));
         }
     }
 
@@ -81,17 +85,63 @@ public sealed partial class FramedPicture
         _ => null,
     };
 
+    /// <summary>Draws a blend in finer shades than the picture's, and then in the picture's own, so it shows no steps.</summary>
+    static void Smoothly(SKCanvas context, Rect canvas, Action<SKCanvas> draw)
+    {
+        var place = SKRectI.Ceiling(context.TotalMatrix.MapRect(Ink.Box(canvas)), outwards: true);
+        using var fine = SKSurface.Create(Fine(place.Width, place.Height));
+        if (fine is null)
+        {
+            draw(context);
+            return;
+        }
+        fine.Canvas.Translate(-place.Left, -place.Top);
+        fine.Canvas.Concat(context.TotalMatrix);
+        draw(fine.Canvas);
+        using var pixels = fine.PeekPixels();
+        using var blend = Dithered(System.Runtime.InteropServices.MemoryMarshal.Cast<byte, ushort>(pixels.GetPixelSpan()), place.Width, place.Height).ToSkImage();
+        context.Save();
+        // Pixel on pixel, or the pattern would blur.
+        context.ResetMatrix();
+        context.DrawImage(blend, place.Left, place.Top);
+        context.Restore();
+    }
+
+    /// <summary>A canvas with 256 steps between each two shades a screen shows, for blends.</summary>
+    static SKImageInfo Fine(int width, int height) => new(width, height, SKColorType.Rgba16161616, SKAlphaType.Premul);
+
+    /// <summary>How far a shade must be on its way to the next one to be shown as that, in 65536ths.</summary>
+    static readonly uint[] Turns = new uint[] { 0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5 }.Select(turn => (turn * 2 + 1) * 2048).ToArray();
+
     /// <summary>
-    /// Work out the colours small, since they only change slowly, and scale them up. The grain
-    /// keeps its size and hides the steps between neighbouring shades.
+    /// Fine pixels as ordinary ones. A shade between two is shown as both by turns, in a pattern of four
+    /// by four too faint to see. It hides the steps of a blend as random grain does, but repeats, so a
+    /// PNG of it stays small.
     /// </summary>
+    internal static PixelImage Dithered(ReadOnlySpan<ushort> fine, int width, int height)
+    {
+        var bytes = new byte[width * height * 4];
+        for (var y = 0; y < height; y++)
+        {
+            var row = y * width * 4;
+            for (var i = 0; i < width * 4; i++)
+            {
+                // 65535 is 255 whole shades, each of them 257.
+                var shade = fine[row + i] * 255u;
+                bytes[row + i] = (byte)Math.Min(255, (shade + (shade >> 16) + Turns[(y & 3) << 2 | i >> 2 & 3]) >> 16);
+            }
+        }
+        return new PixelImage(width, height, bytes);
+    }
+
+    /// <summary>Work out the colours small, since they only change slowly, and scale them up.</summary>
     static void Paint(Backdrop backdrop, double flow, SKCanvas context, Rect canvas)
     {
         const int side = 192;
         context.Save();
         foreach (var layer in backdrop.Layers(side, flow))
         {
-            using var field = new PixelImage(side, side, layer.Pixels).ToSkImage();
+            using var field = SKImage.FromPixelCopy(Fine(side, side), System.Runtime.InteropServices.MemoryMarshal.AsBytes<ushort>(layer.Pixels));
             context.Save();
             if (layer.Outline is { } outline)
             {
@@ -102,14 +152,6 @@ public sealed partial class FramedPicture
             using var paint = new SKPaint { IsAntialias = true };
             context.DrawImage(field, Ink.Box(canvas), PixelImage.Sampling(Quality.High), paint);
             context.Restore();
-        }
-        // The grain is one tile, laid from the bottom left corner, drawn over with Overlay.
-        using (var tile = Grain.ToSkImage())
-        using (var shader = tile.ToShader(SKShaderTileMode.Repeat, SKShaderTileMode.Repeat,
-                   new SKSamplingOptions(SKFilterMode.Nearest, SKMipmapMode.None), SKMatrix.CreateTranslation((float)canvas.MinX, (float)(canvas.MaxY - tile.Height))))
-        using (var paint = new SKPaint { Shader = shader, BlendMode = SKBlendMode.Overlay, Color = SKColors.White.Faded(0.05) })
-        {
-            context.DrawRect(Ink.Box(canvas), paint);
         }
         context.Restore();
     }
@@ -147,23 +189,5 @@ public sealed partial class FramedPicture
             context.Restore();
         }
         context.Restore();
-    }
-
-    /// <summary>One repeatable tile keeps previews and exports identical.</summary>
-    static PixelImage Grain { get; } = MakeGrain();
-
-    static PixelImage MakeGrain()
-    {
-        const int n = 256;
-        var bytes = new byte[n * n * 4];
-        uint state = 1;
-        for (var i = 0; i < n * n; i++)
-        {
-            state = unchecked(state * 1664525 + 1013904223);
-            var gray = (byte)(state >> 24);
-            bytes[i * 4] = bytes[i * 4 + 1] = bytes[i * 4 + 2] = gray;
-            bytes[i * 4 + 3] = 255;
-        }
-        return new PixelImage(n, n, bytes);
     }
 }

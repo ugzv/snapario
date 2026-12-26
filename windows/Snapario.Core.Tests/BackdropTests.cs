@@ -36,7 +36,7 @@ public class BackdropTests
             double x = (at % side + 0.5) / side, y = (at / side + 0.5) / side;
             var top = layers.LastOrDefault(l => l.Path?.Contains((float)(x * 1000), (float)(y * 1000)) ?? true);
             if (top.Pixels is null) continue;
-            double red = top.Pixels[at * 4] / 255.0, green = top.Pixels[at * 4 + 1] / 255.0, blue = top.Pixels[at * 4 + 2] / 255.0;
+            double red = top.Pixels[at * 4] / 65535.0, green = top.Pixels[at * 4 + 1] / 65535.0, blue = top.Pixels[at * 4 + 2] / 65535.0;
             shown.Add((Tint.FromRgb(red, green, blue),
                 Math.Sqrt(0.2126 * red * red + 0.7152 * green * green + 0.0722 * blue * blue), y));
         }

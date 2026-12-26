@@ -15,6 +15,38 @@ public extension CGContext {
     }
 }
 
+public extension CGContext {
+    /// A canvas with 256 steps between each two shades a screen shows, for blends. With `data`, the
+    /// pixels are kept there: four numbers each, row after row from the top.
+    static func fine(_ width: Int, _ height: Int, data: UnsafeMutableRawPointer? = nil) -> CGContext? {
+        CGContext(data: data, width: width, height: height, bitsPerComponent: 16, bytesPerRow: width * 8,
+                  space: CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB(),
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder16Little.rawValue)
+    }
+
+    /// A fine canvas as a picture of ordinary pixels. A shade between two is shown as both by turns, in
+    /// a pattern of four by four too faint to see. It hides the steps of a blend as random grain does,
+    /// but repeats, so a PNG of it stays small.
+    func dithered() -> CGImage? {
+        guard bitsPerComponent == 16, let data, let result = CGContext.rgba(width, height, space: colorSpace), let out = result.data else { return nil }
+        let from = data.assumingMemoryBound(to: UInt16.self), to = out.assumingMemoryBound(to: UInt8.self)
+        let across = width * 4, down = height, fromRow = bytesPerRow / 2, toRow = result.bytesPerRow
+        // How far a shade must be on its way to the next one to be shown as that, in 65536ths.
+        let turns: [UInt32] = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map { ($0 * 2 + 1) * 2048 }
+        turns.withUnsafeBufferPointer { turns in
+            for y in 0..<down {
+                let source = from + y * fromRow, target = to + y * toRow
+                for i in 0..<across {
+                    // 65535 is 255 whole shades, each of them 257.
+                    let shade = UInt32(source[i]) * 255
+                    target[i] = UInt8(min(255, (shade + shade >> 16 + turns[y & 3 << 2 | i >> 2 & 3]) >> 16))
+                }
+            }
+        }
+        return result.makeImage()
+    }
+}
+
 public extension CGImage {
     /// A canvas with this picture on it, to change or to draw on.
     func canvas() -> CGContext? {
