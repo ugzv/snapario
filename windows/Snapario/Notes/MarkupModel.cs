@@ -736,7 +736,7 @@ sealed class MarkupModel
         var pixels = region.ScaledTo(size).Integral().Intersection(new Rect(Point.Zero, size));
         if (pixels.IsNull || !(pixels.Width > 1 && pixels.Height > 1) || image.Cropping(pixels) is not { } cropped
             || cropped.Encoded(ImageFormat.Png) is not { } data) return null;
-        return (data, pixels.SharesOf(size), cropped.Width, cropped.Height);
+        return (Density.Tagged(data, Density.Of(item.Url)), pixels.SharesOf(size), cropped.Width, cropped.Height);
     }
 
     /// <summary>
@@ -763,6 +763,7 @@ sealed class MarkupModel
         try
         {
             if (data is null) throw new IOException();
+            data = Density.Tagged(data, Density.Of(latest.Url));
             var temp = path + ".tmp";
             await File.WriteAllBytesAsync(temp, data);
             File.Move(temp, path, overwrite: true);

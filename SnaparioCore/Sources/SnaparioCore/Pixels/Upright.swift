@@ -18,6 +18,13 @@ public enum Upright {
         return onItsSide ? (height, width) : (width, height)
     }
 
+    /// How many of the picture's pixels go in an inch, if its file says so: 144 for a Retina
+    /// capture. What is made from it has to say the same, or it opens at twice its size and blurred.
+    public static func dpi(at url: URL) -> CGFloat? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return (CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])?[kCGImagePropertyDPIWidth] as? CGFloat
+    }
+
     /// The whole picture, or with a `limit` a copy no longer than that on either side, read
     /// without loading it at full size.
     public static func image(at url: URL, limit: Int? = nil) -> CGImage? {

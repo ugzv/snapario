@@ -83,7 +83,7 @@ struct PictureBoardView: View {
                     .buttonStyle(.quiet)
                 if mode != .wipe {
                     Button("Save to Shelf") {
-                        if let current, let result { save(result.image, for: current) }
+                        if let current, let result { save(result, for: current) }
                     }
                     .buttonStyle(.brand)
                     .disabled(result == nil || rendered != current || current == nil)
@@ -177,15 +177,15 @@ struct PictureBoardView: View {
             .padding(12)
     }
 
-    private func save(_ image: CGImage, for snapshot: PictureBoard.Request) {
+    private func save(_ result: PictureBoard.Result, for snapshot: PictureBoard.Request) {
         saving = true
         Task {
             defer { saving = false }
             let data = await Task.detached(priority: .userInitiated) {
-                image.encoded(as: .png)
+                result.image.encoded(as: .png, dpi: result.dpi)
             }.value
             let name = mode == .changes ? "Changes" : "Combined"
-            guard snapshot == request, var item = ShelfDisk.keep(data, named: name, width: image.width, height: image.height)
+            guard snapshot == request, var item = ShelfDisk.keep(data, named: name, width: result.image.width, height: result.image.height)
             else { failed = true; return }
             item.guarded = snapshot.items.contains(where: \.keepsWordsIn)
             item.title = name

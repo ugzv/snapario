@@ -129,7 +129,7 @@ public static class Annotator
             if (result.Encoded(ImageFormat.Png) is not { } png) return null;
             // Keep the picture's size in points, so a Retina capture still opens at its true size after shrinking.
             var temp = file + ".tmp";
-            File.WriteAllBytes(temp, PngDensity.Scaled(png, item.Url, density));
+            File.WriteAllBytes(temp, Density.Tagged(png, Density.Of(item.Url) * density));
             File.Move(temp, file, overwrite: true);
             return file;
         }
@@ -342,37 +342,53 @@ public static class Annotator
     }
 }
 
-/// <summary>The size a picture is meant to be shown at, kept in a PNG as pixels per metre.</summary>
-static class PngDensity
+/// <summary>
+/// How many of a picture's pixels go in a metre, which says how large it is meant to be shown. What is made
+/// from a picture has to say the same, or a Retina capture opens at twice its size and blurred.
+/// </summary>
+public static class Density
 {
     static readonly byte[] Signature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
-    /// <summary>
-    /// The PNG with the density of the source file, if it has one, times <paramref name="density"/>.
-    /// A picture shrunk to half keeps half the pixels over the same size on screen.
-    /// </summary>
-    public static byte[] Scaled(byte[] png, string sourcePath, double density)
+    /// <summary>Null when the file doesn't say, or is no PNG.</summary>
+    public static double? Of(string path)
     {
-        try
-        {
-            if (Read(File.ReadAllBytes(sourcePath)) is not { } found) return png;
-            var chunk = new byte[9];
-            WriteBigEndian(chunk, 0, (uint)Math.Round(found.X * density));
-            WriteBigEndian(chunk, 4, (uint)Math.Round(found.Y * density));
-            chunk[8] = found.Unit;
-            // pHYs goes right after the header, which is the first chunk.
-            var at = 8 + 12 + 13;
-            if (png.Length < at || !png.AsSpan(0, 8).SequenceEqual(Signature)) return png;
-            using var output = new MemoryStream();
-            output.Write(png, 0, at);
-            WriteChunk(output, "pHYs", chunk);
-            output.Write(png, at, png.Length - at);
-            return output.ToArray();
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return png; }
+        try { return Read(File.ReadAllBytes(path)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    static (uint X, uint Y, byte Unit)? Read(byte[] data)
+    /// <summary>The PNG or JPEG, as just encoded, with this density written in it.</summary>
+    public static byte[] Tagged(byte[] picture, double? perMetre)
+    {
+        if (perMetre is not double density) return picture;
+        // pHYs goes right after a PNG's header, which is the first chunk.
+        const int header = 8 + 12 + 13;
+        if (picture.Length > header && picture.AsSpan(0, 8).SequenceEqual(Signature))
+        {
+            var chunk = new byte[9];
+            WriteBigEndian(chunk, 0, (uint)Math.Round(density));
+            WriteBigEndian(chunk, 4, (uint)Math.Round(density));
+            chunk[8] = 1;
+            using var output = new MemoryStream();
+            output.Write(picture, 0, header);
+            WriteChunk(output, "pHYs", chunk);
+            output.Write(picture, header, picture.Length - header);
+            return output.ToArray();
+        }
+        // A JPEG starts with a JFIF block: its unit, 1 for an inch, then the density both ways.
+        if (picture.Length > 18 && picture.AsSpan(6, 5).SequenceEqual("JFIF\0"u8))
+        {
+            var tagged = (byte[])picture.Clone();
+            var perInch = (ushort)Math.Clamp(Math.Round(density * 0.0254), 1, ushort.MaxValue);
+            tagged[13] = 1;
+            (tagged[14], tagged[15]) = ((byte)(perInch >> 8), (byte)perInch);
+            (tagged[16], tagged[17]) = (tagged[14], tagged[15]);
+            return tagged;
+        }
+        return picture;
+    }
+
+    static double? Read(byte[] data)
     {
         if (data.Length < 8 || !data.AsSpan(0, 8).SequenceEqual(Signature)) return null;
         var at = 8;
@@ -380,8 +396,9 @@ static class PngDensity
         {
             var length = (int)ReadBigEndian(data, at);
             var kind = System.Text.Encoding.ASCII.GetString(data, at + 4, 4);
+            // Without the unit it is only the shape of a pixel.
             if (kind == "pHYs" && length == 9 && at + 8 + 9 <= data.Length)
-                return (ReadBigEndian(data, at + 8), ReadBigEndian(data, at + 12), data[at + 16]);
+                return data[at + 16] == 1 && ReadBigEndian(data, at + 8) is > 0 and var found ? found : null;
             if (kind is "IDAT" or "IEND" || length < 0) return null;
             at += 12 + length;
         }

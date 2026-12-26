@@ -1,5 +1,4 @@
 import AppKit
-import ImageIO
 import SnaparioCore
 
 /// All destinations use the same covers and numbered notes. Only a presentation
@@ -83,7 +82,6 @@ nonisolated enum Annotator {
     /// Agent copies are always PNG, including a clean image with no additions.
     static func export(_ item: ShelfItem, _ options: Options, into folder: URL) -> URL? {
         guard item.kind == .image, !options.presentation || hasAdditions(item, options),
-              let source = CGImageSourceCreateWithURL(item.url as CFURL, nil),
               let (result, density) = render(item, options) else { return nil }
         let markers = item.markers ?? []
         let stem = item.outgoingName
@@ -91,12 +89,8 @@ nonisolated enum Annotator {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         // Keep the picture's size in points, so a Retina capture still opens at its true size
         // after shrinking.
-        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-        var kept: [CFString: Any] = [:]
-        for key in [kCGImagePropertyDPIWidth, kCGImagePropertyDPIHeight] {
-            if let dpi = properties?[key] as? CGFloat { kept[key] = dpi * density }
-        }
-        return result.writePNG(to: file, properties: kept) ? file : nil
+        let dpi = Upright.dpi(at: item.url).map { $0 * density }
+        return result.writePNG(to: file, dpi: dpi) ? file : nil
     }
 
     /// Also used by Compare and Combine. Apply privacy and notes once, before

@@ -31,7 +31,8 @@ public static class PictureBoard
         public override int GetHashCode() => HashCode.Combine(Items.Count, Mode, Gap, Paper);
     }
 
-    public sealed record Result(PixelImage Image, PixelImage? Before = null, int? Changes = null);
+    /// <param name="PerMetre">The density of the densest picture in it, so none shows larger than its pixels allow.</param>
+    public sealed record Result(PixelImage Image, PixelImage? Before = null, int? Changes = null, double? PerMetre = null);
 
     public static bool Available(IReadOnlyList<ShelfItem> items) =>
         items.Count >= 2 && items.All(i => i.IsReadyPicture);
@@ -41,13 +42,15 @@ public static class PictureBoard
         var items = request.Items;
         if (!Available(items)) return null;
         var options = new Annotator.Options(context: false, shrink: false);
+        var density = items.Max(i => Density.Of(i.Url));
         PicturePlan.Styles style;
         switch (request.Mode)
         {
             case Modes.Wipe or Modes.Changes:
                 if (items.Count != 2 || Annotator.Render(items[0], options)?.Image is not { } first
                     || Annotator.Render(items[1], options)?.Image is not { } second) return null;
-                return Compare(first, second, request.Mode == Modes.Changes);
+                return Compare(first, second, request.Mode == Modes.Changes) is { } made
+                    ? made with { PerMetre = density * made.Image.Width / Math.Max(first.Width, second.Width) } : null;
             case Modes.Column: style = PicturePlan.Styles.Column; break;
             case Modes.Row: style = PicturePlan.Styles.Row; break;
             default: style = PicturePlan.Styles.Grid; break;
@@ -78,7 +81,7 @@ public static class PictureBoard
                 canvas.DrawImage(skImage, Ink.Box(frame), PixelImage.Sampling(Quality.High), paint);
             }
         }
-        return PixelImage.From(bitmap) is { } done ? new Result(done) : null;
+        return PixelImage.From(bitmap) is { } done ? new Result(done, PerMetre: density * plan.Frames[0].Width / sizes[0].Width) : null;
     }
 
     public static Result? Compare(PixelImage first, PixelImage second, bool showChanges)

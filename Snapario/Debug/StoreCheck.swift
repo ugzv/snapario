@@ -812,6 +812,7 @@ extension SelfCheck {
             let decoded = bytes.flatMap { CGImageSourceCreateWithData($0 as CFData, nil) }
             expect(decoded.flatMap { CGImageSourceGetType($0) as String? } == type.identifier, "Save As encodes a real \(type.identifier)")
         }
+        checkSharpness(of: image, as: item)
         let revision = NSPasteboard.shelf.changeCount
         store.copyForAgent(item.id)
         let copied = await wait { NSPasteboard.shelf.changeCount != revision && store.clipboard.forAgent }
@@ -826,6 +827,45 @@ extension SelfCheck {
         expect((try? Data(contentsOf: item.url)) == original, "style, undo and export leave original PNG bytes unchanged")
         item.awaitingCheck = true
         expect(Annotator.render(item, .agent) == nil && Annotator.render(item, options) == nil, "both exports wait for privacy checks")
+    }
+
+    /// What is shared must hold the capture pixel for pixel, and say it is a Retina one.
+    private func checkSharpness(of image: CGImage, as item: ShelfItem) {
+        // Nearly as wide as the shape, so the strip only fits once the canvas has grown.
+        let (width, height) = (1601, 903)
+        let canvas = CGContext.rgba(width, height, space: CGColorSpace(name: CGColorSpace.sRGB))
+        canvas?.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let file = Self.folder.appendingPathComponent("Retina.png")
+        guard let picture = canvas?.makeImage(), picture.writePNG(to: file, dpi: 144) else { return expect(false, "Retina fixture is written") }
+        defer { try? FileManager.default.removeItem(at: file) }
+        var retina = item
+        (retina.url, retina.pixelWidth, retina.pixelHeight, retina.title) = (file, width, height, "Example")
+        (retina.markers, retina.hidden) = (nil, nil)
+        var frame = CaptureFrame(.solid)
+        (frame.footer, frame.rounding) = (true, 0)
+        for shape in [CaptureFrame.Canvas.wide, .portrait, .story, .square] {
+            frame.canvas = shape
+            retina.frame = frame
+            for blend in [true, false] {
+                let options = Annotator.Options(context: true, shrink: false, presentation: true, blendStrip: blend)
+                guard let (made, place) = Annotator.stage(retina, options) else { return expect(false, "\(shape.rawValue) renders") }
+                let spot = CGRect(x: (place.minX * CGFloat(made.width)).rounded(), y: (place.minY * CGFloat(made.height)).rounded(),
+                                  width: CGFloat(width), height: CGFloat(height))
+                expect(made.cropping(to: spot)?.rgbaBytes(width: width, height: height) == picture.rgbaBytes(width: width, height: height),
+                       "\(shape.rawValue) with \(blend ? "a blended" : "a separate") strip keeps every pixel")
+                if !blend, let bytes = made.rgbaBytes(width: made.width, height: made.height) {
+                    let last = (made.height - 1) * made.width * 4
+                    expect(bytes[last] < 80 && bytes[last + (made.width - 1) * 4] < 80, "the strip spans the whole of \(shape.rawValue)")
+                }
+            }
+        }
+        let crop = MarkupModel.croppedImage(retina, region: CGRect(x: 0.1, y: 0.1, width: 0.5, height: 0.5))
+        expect(crop.flatMap { NSBitmapImageRep(data: $0.0) }.map { abs($0.size.width * 2 - CGFloat($0.pixelsWide)) < 1 } == true,
+               "a crop of a Retina capture stays one")
+        for mode in PictureBoard.Mode.allCases {
+            let board = PictureBoard.render(.init(items: [retina, retina], mode: mode, gap: 12, paper: .light))
+            expect(board?.dpi.map { abs($0 - 144) < 0.1 } == true, "\(mode.rawValue) of Retina captures stays one")
+        }
     }
 
     func checkStyles() async {

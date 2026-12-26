@@ -20,6 +20,8 @@ nonisolated enum PictureBoard {
         let image: CGImage
         var before: CGImage?
         var changes: Int?
+        /// That of the densest picture in it, so none shows larger than its pixels allow.
+        var dpi: CGFloat?
     }
 
     static func available(_ items: [ShelfItem]) -> Bool {
@@ -30,12 +32,16 @@ nonisolated enum PictureBoard {
         let items = request.items
         guard available(items) else { return nil }
         let options = Annotator.Options(context: false, shrink: false)
+        let dpi = items.compactMap { Upright.dpi(at: $0.url) }.max()
         let style: PicturePlan.Style
         switch request.mode {
         case .wipe, .changes:
             guard items.count == 2, let first = Annotator.render(items[0], options)?.0,
                   let second = Annotator.render(items[1], options)?.0 else { return nil }
-            return compare(first, second, showChanges: request.mode == .changes)
+            guard var made = compare(first, second, showChanges: request.mode == .changes) else { return nil }
+            let scale = CGFloat(made.image.width) / CGFloat(max(first.width, second.width))
+            made.dpi = dpi.map { $0 * scale }
+            return made
         case .column: style = .column
         case .row: style = .row
         case .grid: style = .grid
@@ -59,7 +65,7 @@ nonisolated enum PictureBoard {
                 return true
             }) else { return nil }
         }
-        return canvas.makeImage().map { Result(image: $0) }
+        return canvas.makeImage().map { Result(image: $0, dpi: dpi.map { $0 * plan.frames[0].width / sizes[0].width }) }
     }
 
     static func compare(_ first: CGImage, _ second: CGImage, showChanges: Bool) -> Result? {

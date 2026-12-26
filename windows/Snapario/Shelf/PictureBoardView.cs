@@ -286,7 +286,7 @@ sealed class PictureBoardView
         }));
         if (mode != PictureBoard.Modes.Wipe)
         {
-            var save = Chrome.Primary("Save to Shelf", () => { if (current is { } c && result is { } r) Save(r.Image, c); });
+            var save = Chrome.Primary("Save to Shelf", () => { if (current is { } c && result is { } r) Save(r, c); });
             save.IsEnabled = result is not null && rendered is not null && current is not null;
             Chrome.Refresh(save);
             end.Children.Add(save);
@@ -323,20 +323,20 @@ sealed class PictureBoardView
         await dialog.ShowAsync();
     }
 
-    void Save(PixelImage image, PictureBoard.Request snapshot)
+    void Save(PictureBoard.Result made, PictureBoard.Request snapshot)
     {
         if (saving) return;
         saving = true;
         ShowBar();
-        _ = Keep(image, snapshot);
+        _ = Keep(made, snapshot);
     }
 
-    async Task Keep(PixelImage image, PictureBoard.Request snapshot)
+    async Task Keep(PictureBoard.Result made, PictureBoard.Request snapshot)
     {
-        var data = await Task.Run(() => image.Encoded(ImageFormat.Png));
+        var data = await Task.Run(() => made.Image.Encoded(ImageFormat.Png) is { } png ? Density.Tagged(png, made.PerMetre) : null);
         saving = false;
         var name = mode == PictureBoard.Modes.Changes ? "Changes" : "Combined";
-        if (!(Request() is { } now && now.Equals(snapshot)) || store.Disk.Keep(data, image.Width, image.Height, name) is not ShelfItem kept)
+        if (!(Request() is { } now && now.Equals(snapshot)) || store.Disk.Keep(data, made.Image.Width, made.Image.Height, name) is not ShelfItem kept)
         {
             failed = true;
             ShowBar();

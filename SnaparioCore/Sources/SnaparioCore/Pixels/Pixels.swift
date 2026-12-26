@@ -55,15 +55,20 @@ public extension CGImage {
         return copy.makeImage()
     }
 
-    func writePNG(to file: URL, properties: [CFString: Any] = [:]) -> Bool {
+    /// For `dpi` see `Upright.dpi`.
+    func writePNG(to file: URL, dpi: CGFloat? = nil) -> Bool {
         guard let destination = CGImageDestinationCreateWithURL(file as CFURL, UTType.png.identifier as CFString, 1, nil)
         else { return false }
-        CGImageDestinationAddImage(destination, self, properties as CFDictionary)
+        CGImageDestinationAddImage(destination, self, Self.density(dpi) as CFDictionary)
         return CGImageDestinationFinalize(destination)
     }
 
-    /// JPEG has no alpha. Composite transparent window corners on white.
-    func encoded(as type: UTType) -> Data? {
+    private static func density(_ dpi: CGFloat?) -> [CFString: Any] {
+        dpi.map { [kCGImagePropertyDPIWidth: $0, kCGImagePropertyDPIHeight: $0] } ?? [:]
+    }
+
+    /// JPEG has no alpha. Composite transparent window corners on white. For `dpi` see `Upright.dpi`.
+    func encoded(as type: UTType, dpi: CGFloat? = nil) -> Data? {
         let data = NSMutableData()
         guard type == .png || type == .jpeg,
               let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else { return nil }
@@ -74,9 +79,11 @@ public extension CGImage {
             canvas.fill(rect)
             canvas.draw(self, in: rect)
             guard let flat = canvas.makeImage() else { return nil }
-            CGImageDestinationAddImage(destination, flat, [kCGImageDestinationLossyCompressionQuality: 0.9] as CFDictionary)
+            var properties = Self.density(dpi)
+            properties[kCGImageDestinationLossyCompressionQuality] = 0.9
+            CGImageDestinationAddImage(destination, flat, properties as CFDictionary)
         } else {
-            CGImageDestinationAddImage(destination, self, nil)
+            CGImageDestinationAddImage(destination, self, Self.density(dpi) as CFDictionary)
         }
         return CGImageDestinationFinalize(destination) ? data as Data : nil
     }

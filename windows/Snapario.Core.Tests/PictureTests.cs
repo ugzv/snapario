@@ -214,6 +214,20 @@ public class PictureTests : IDisposable
         Assert.Equal(Math.Round(5669 * 2000.0 / 2400), DensityOf(File.ReadAllBytes(made)));
     }
 
+    /// <summary>Failure: a Retina capture that was combined or saved elsewhere opens at twice its size, blurred.</summary>
+    [Fact]
+    public void WhatIsMadeFromARetinaCaptureKeepsItsDensity()
+    {
+        var jpeg = Density.Tagged(Page().Encoded(ImageFormat.Jpeg)!, 5669);
+        Assert.Equal(new byte[] { 1, 0, 144, 0, 144 }, jpeg[13..18]);
+        Assert.NotNull(PixelImage.Decode(jpeg));
+        var plain = folder.Item(Page(), "plain");
+        var retina = folder.Item(Page(), "retina");
+        File.WriteAllBytes(retina.Url, WithDensity(File.ReadAllBytes(retina.Url), 5669));
+        foreach (var mode in Enum.GetValues<PictureBoard.Modes>())
+            Assert.Equal(5669, PictureBoard.Render(new PictureBoard.Request([plain, retina], mode, 12, PictureBoard.Papers.Light))!.PerMetre);
+    }
+
     static byte[] WithDensity(byte[] png, uint perMetre)
     {
         var body = new byte[9];

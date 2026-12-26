@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import Testing
+import UniformTypeIdentifiers
 @testable import SnaparioCore
 
 /// Prevents notes and covers being left out of a palette or print picture, or a red note coming
@@ -47,4 +48,14 @@ func looksSame(changed: CGRect, gray: CGFloat, same: Bool) throws {
     let first = try picture(8, changed: .zero)
     #expect(first.looksSame(as: try picture(8, changed: changed)) == same)
     #expect(!first.looksSame(as: try picture(9, changed: .zero)))
+}
+
+/// Failure: a Retina capture that was cropped, combined or saved elsewhere opens at twice its size, blurred.
+@Test(arguments: [UTType.png, .jpeg])
+func aPictureKeepsHowDenseItIs(type: UTType) throws {
+    let picture = try #require(CGContext.rgba(8, 8)?.makeImage())
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).\(type.preferredFilenameExtension ?? "")")
+    defer { try? FileManager.default.removeItem(at: file) }
+    try #require(picture.encoded(as: type, dpi: 144)).write(to: file)
+    #expect(try abs(#require(Upright.dpi(at: file)) - 144) < 0.1)
 }

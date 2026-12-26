@@ -498,13 +498,13 @@ extension MarkupModel {
     }
 
     /// Cover first, then crop. No original hidden pixels get copied into the new file.
-    nonisolated private static func croppedImage(_ item: ShelfItem, region: CGRect) -> (Data, CGRect, Int, Int)? {
+    nonisolated static func croppedImage(_ item: ShelfItem, region: CGRect) -> (Data, CGRect, Int, Int)? {
         guard let image = Redactor.picture(at: item.url, hiding: item.covered) else { return nil }
         let size = CGSize(width: image.width, height: image.height)
         let pixels = region.scaled(to: size).integral
             .intersection(CGRect(origin: .zero, size: size))
         guard pixels.width > 1, pixels.height > 1, let cropped = image.cropping(to: pixels),
-              let data = cropped.encoded(as: .png) else { return nil }
+              let data = cropped.encoded(as: .png, dpi: Upright.dpi(at: item.url)) else { return nil }
         return (data, pixels.shares(of: size), cropped.width, cropped.height)
     }
 
@@ -528,7 +528,9 @@ extension MarkupModel {
             else { return store.show(toast: "That file is on the shelf. Choose another place.") }
             Task {
                 let options = await ShelfExports.presentation(for: latest)
-                let data = await Task.detached(priority: .userInitiated) { Annotator.render(latest, options)?.0.encoded(as: type) }.value
+                let data = await Task.detached(priority: .userInitiated) {
+                    Annotator.render(latest, options)?.0.encoded(as: type, dpi: Upright.dpi(at: latest.url))
+                }.value
                 do {
                     guard let data else { throw CocoaError(.fileWriteUnknown) }
                     try data.write(to: url, options: .atomic)
