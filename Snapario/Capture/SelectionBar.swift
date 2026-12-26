@@ -109,7 +109,7 @@ struct MarkingBar: View {
             HStack(spacing: 10) {
                 Text(hint(tool)).font(.callout).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
                 if tool == .hide {
-                    ErasePill(on: state.marking?.erases == true, action: onErase)
+                    CoverPill(on: state.marking?.erases == false, action: onErase)
                 } else {
                     if tool == .mark { HighlightPill(on: state.marking?.shape == .highlight, action: onHighlight) }
                     ColorPill(ink: ink, clearest: clearest) { state.marking?.choosingColor = true }
@@ -126,7 +126,7 @@ struct MarkingBar: View {
         return switch tool {
         case .arrow: first ? "Click where it should point, or drag there." : "Drag an end to move it."
         case .pencil: first ? "Draw, or click a thing to circle it." : "Hold still at the end to tidy it."
-        case .hide: state.marking?.hidden.isEmpty != false ? "Click or drag over anything to hide it." : "Click it again to show it."
+        case .hide: state.marking?.hidden.isEmpty != false ? MarkupModel.Tool.vanishHint(erases: state.marking?.erases == true) : "Click it again to bring it back."
         default: first ? "Click a thing, or drag around it." : "Drag an edge or a corner to change it."
         }
     }

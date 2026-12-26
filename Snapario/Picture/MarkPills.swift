@@ -83,15 +83,16 @@ struct NumbersPill: View {
     }
 }
 
-struct ErasePill: View {
+/// Covers what is hidden so it shows, in place of leaving no trace of it.
+struct CoverPill: View {
     let on: Bool
     let action: () -> Void
 
     var body: some View {
-        Button("Erase", systemImage: "eraser", action: action)
+        Button("Just Cover", systemImage: "square.grid.3x3.fill", action: action)
             .buttonStyle(.pill(tinted: on))
-            .help(on ? "Show that something was hidden" : "Leave no trace, as if it was never there")
-            .checkpoint("Erase")
+            .help(on ? "Leave no trace, as if it was never there" : "Show that something was hidden")
+            .checkpoint("Just Cover")
     }
 }
 

@@ -3,7 +3,7 @@ import SnaparioCore
 import SwiftUI
 import Vision
 
-/// What a click with Hide on would hide: a word, a button, an icon, or a thing in a photo. Used
+/// What a click with Vanish on would hide: a word, a button, an icon, or a thing in a photo. Used
 /// while capturing and in the editor.
 final class HideAim {
     struct Thing: Equatable {
@@ -17,7 +17,7 @@ final class HideAim {
         static func == (a: Self, b: Self) -> Bool { a.spot == b.spot && a.mask === b.mask && a.drawn == b.drawn }
     }
 
-    /// Gets what Hide needs ready while the hand is on its way.
+    /// Gets what Vanish needs ready while the hand is on its way.
     static func warmUp() {
         ErasePainter.warmUp()
         if #available(macOS 27, *) { PointedAt.warmUp() }
@@ -185,7 +185,7 @@ final class HideAim {
 }
 
 /// Asks Apple's network for the thing at one point of a photo. macOS keeps it apart from the system:
-/// it is fetched from Apple the first time Hide is used, about 55 MB, and runs on this Mac.
+/// it is fetched from Apple the first time Vanish is used, about 55 MB, and runs on this Mac.
 @available(macOS 27, *)
 nonisolated private enum PointedAt {
     /// Below this it often has half a thing, or a stretch of wall.
@@ -203,7 +203,7 @@ nonisolated private enum PointedAt {
                 if let blank = CGContext.rgba(64, 64)?.makeImage() { _ = try? await request.perform(on: blank) }
                 state.withLock { $0.ready = true }
             } catch {
-                // Such as without a connection: the next time Hide is on.
+                // Such as without a connection: the next time Vanish is on.
                 state.withLock { $0.asked = false }
             }
         }

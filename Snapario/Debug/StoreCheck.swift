@@ -365,7 +365,7 @@ extension SelfCheck {
         drawing.keyDown(with: key("\r", 36))
         expect(sent?.map(\.style) == [.pencil, .pencil, .pencil] && sent?.allSatisfy { $0.color == Marker.palette[1] } == true, "Return hands over the lines in the chosen color")
 
-        // What Hide shows while capturing is what is sent.
+        // What Vanish shows while capturing is what is sent.
         let context = CGContext.rgba(Int(bounds.width), Int(bounds.height))
         context?.setFillColor(CGColor(gray: 1, alpha: 1))
         context?.fill(bounds)
@@ -378,18 +378,18 @@ extension SelfCheck {
         var hidden: [HiddenArea] { hiding.state.marking?.hidden ?? [] }
         func covers(_ area: HiddenArea?) -> Bool { area.map { $0.rect.scaled(to: bounds.size).insetBy(dx: -1, dy: -1).contains(button) && $0.rect.width < 0.2 } == true }
         press(hiding, middle)
-        expect(hidden.count == 1 && covers(hidden.first) && hiding.state.marking?.marks.isEmpty == true, "with Hide on, a click hides the whole button and marks nothing")
+        expect(hidden.count == 1 && covers(hidden.first) && hiding.state.marking?.marks.isEmpty == true, "with Vanish on, a click hides the whole button and marks nothing")
         press(hiding, middle)
         expect(hidden.isEmpty, "a second click shows it again")
         hiding.keyDown(with: key("z", 6, .command))
         expect(hidden.count == 1, "undo hides it again")
         press(hiding, CGPoint(x: 100, y: 60))
         expect(hidden.count == 1, "a click on nothing hides nothing")
-        expect(hidden.first?.erased == true, "Hide erases, with nothing else chosen")
+        expect(hidden.first?.erased == true, "Vanish erases, with nothing else chosen")
         hiding.marking?.toggleErase()
-        expect(hidden.first?.erased == nil, "without Erase, what was hidden last is covered instead")
+        expect(hidden.first?.erased == nil, "with Just Cover, what was hidden last is covered instead")
         hiding.marking?.toggleErase()
-        expect(hidden.first?.erased == true, "and with it again, erased")
+        expect(hidden.first?.erased == true, "and without it again, erased")
         for _ in 0..<100 where hiding.state.marking?.covered == nil { try? await Task.sleep(for: .milliseconds(20)) }
         try? await Task.sleep(for: .milliseconds(200))
         let shown = hiding.state.marking?.covered.flatMap { $0.picture.rgbaBytes(width: $0.picture.width, height: $0.picture.height) }
@@ -398,7 +398,7 @@ extension SelfCheck {
         let painted = await Task.detached { ErasePainter.paint(grey) }.value
         expect(painted?.count == PhotoFill.side * PhotoFill.side * 3 && painted?.allSatisfy(\.isFinite) == true && Set(painted?.prefix(1000) ?? []).count > 1, "the network that paints over what is erased in a photo is in the app and runs")
         hiding.keyDown(with: key("\t", Key.tab))
-        expect(hiding.state.marking?.hiding == false && hidden.count == 1, "Tab leaves Hide and keeps what is hidden")
+        expect(hiding.state.marking?.hiding == false && hidden.count == 1, "Tab leaves Vanish and keeps what is hidden")
     }
 
     /// Freezes and captures a small card that lies behind every window. Only that card is let into
@@ -625,7 +625,7 @@ extension SelfCheck {
                "Undo takes back Numbers, not the mark before it")
         model.tool = .hide
         model.click(at: point, in: size)
-        expect(model.hidden.covered.count == hidden.covered.count + 1, "Clicking a thing with Hide covers it")
+        expect(model.hidden.covered.count == hidden.covered.count + 1, "Clicking a thing with Vanish covers it")
         model.hidden = hidden
         model.save()
         checkLooks(model)

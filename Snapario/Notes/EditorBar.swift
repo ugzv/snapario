@@ -167,7 +167,7 @@ struct EditorBar: View {
                 .buttonStyle(.pill(tinted: count > 0))
                 .help(PrivacyToggle(level, hiding: count > 0).title)
             }
-            ErasePill(on: model.erases, action: model.toggleErase)
+            CoverPill(on: !model.erases, action: model.toggleErase)
         case .crop:
             Button("Cancel", action: model.endCrop).buttonStyle(.pill)
             Button("Crop", action: model.saveCrop)
@@ -186,7 +186,7 @@ struct EditorBar: View {
         case .mark: "Click or drag over anything, then type."
         case .arrow: "Click where it should point, then type."
         case .pencil: "Draw, or click a thing to circle it."
-        case .hide: "Click or drag over anything to hide it."
+        case .hide: MarkupModel.Tool.vanishHint(erases: model.erases)
         case .crop: model.crop == nil ? "Click or drag over the part to keep." : "The original stays on the shelf."
         case .background: ""
         }
@@ -203,12 +203,15 @@ extension MarkupModel.Tool {
     /// The tools that are also there while capturing.
     static let shared: [Self] = [.mark, .arrow, .pencil, .hide]
 
+    /// What a click does with it, before anything is hidden.
+    static func vanishHint(erases: Bool) -> String { erases ? "Click anything to make it vanish." : "Click anything to cover it." }
+
     var title: String {
         switch self {
         case .mark: "Mark"
         case .arrow: "Arrow"
         case .pencil: "Pencil"
-        case .hide: "Hide"
+        case .hide: "Vanish"
         case .crop: "Crop"
         case .background: "Background"
         }
@@ -219,7 +222,7 @@ extension MarkupModel.Tool {
         case .mark: "rectangle"
         case .arrow: "arrow.up.right"
         case .pencil: "pencil"
-        case .hide: "eye.slash"
+        case .hide: "wand.and.sparkles"
         case .crop: "crop"
         case .background: "photo.artframe"
         }
@@ -230,7 +233,7 @@ extension MarkupModel.Tool {
         case .mark: "Point something out and write a note"
         case .arrow: "Point an arrow at something"
         case .pencil: "Draw by hand"
-        case .hide: "Hide private details, or anything else"
+        case .hide: "Make private details, or anything else, vanish"
         case .crop: "Keep a part as a new picture"
         case .background: "Change what the picture sits on"
         }
