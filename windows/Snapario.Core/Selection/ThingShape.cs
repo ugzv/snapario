@@ -58,15 +58,22 @@ public sealed record ThingShape(Rect Rect, double[] Radii, double Border)
 
     /// <summary>
     /// The boxes with the true edges and corners of the buttons, cards and photos among them. They
-    /// are measured in <paramref name="size"/>.
+    /// are measured in <paramref name="size"/>. It leaves half of the PC free, for the picture that is
+    /// taken meanwhile, and ends early once <paramref name="stopped"/> says nobody waits for it.
     /// </summary>
-    public static List<ScreenBox> Sharpen(IReadOnlyList<ScreenBox> boxes, PixelImage image, Size size)
+    public static List<ScreenBox> Sharpen(IReadOnlyList<ScreenBox> boxes, PixelImage image, Size size, Func<bool>? stopped = null)
     {
         var pixels = new Size(image.Width, image.Height);
         var across = pixels.Width / Math.Max(size.Width, 1);
         var sharp = boxes.ToArray();
-        Parallel.For(0, sharp.Length, index =>
+        var half = new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) };
+        Parallel.For(0, sharp.Length, half, (index, loop) =>
         {
+            if (stopped?.Invoke() == true)
+            {
+                loop.Stop();
+                return;
+            }
             var box = sharp[index];
             // An icon is not the ring or the button round it.
             if (box.IsWriting == true) return;

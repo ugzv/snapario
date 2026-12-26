@@ -234,7 +234,7 @@ sealed class AreaCapture
                 if (each.IsClosed) return;
                 view.Boxes = read;
                 // Every button has its own edges by the time it is clicked, or the click looks for them.
-                var sharp = await Task.Run(() => ThingShape.Sharpen(read, image, size));
+                var sharp = await Task.Run(() => ThingShape.Sharpen(read, image, size, () => each.IsClosed));
                 if (each.IsClosed) return;
                 view.Boxes = sharp;
                 view.KnowsEdges = true;
