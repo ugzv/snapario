@@ -53,13 +53,15 @@ VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" $APP/Co
 TAG=v$VERSION
 RELEASES=https://github.com/ugzv/snapario/releases
 NOTES="https://snapario.com/release-notes?platform=mac#$TAG"
+# Updates download the same image under a name of their own, so GitHub counts them apart from new people.
+UPDATE=$OUT/feed/Snapario-update.dmg
 mkdir $OUT/feed
-ln $DMG $OUT/feed/
+ln $DMG $UPDATE
 .build/release-build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast $OUT/feed \
     --download-url-prefix $RELEASES/download/$TAG/ --full-release-notes-url "$NOTES" --link https://snapario.com
 grep -q "sparkle:edSignature" $OUT/feed/appcast.xml || { echo "The appcast is not signed." >&2; exit 1 }
 if [[ "${1:-}" == --publish ]]; then
-    gh release create $TAG $DMG $OUT/feed/appcast.xml --target "$(git rev-parse HEAD)" --title "Snapario $VERSION" --notes "[Release notes]($NOTES)"
+    gh release create $TAG $DMG $UPDATE $OUT/feed/appcast.xml --target "$(git rev-parse HEAD)" --title "Snapario $VERSION" --notes "[Release notes]($NOTES)"
 else
     echo "Made $DMG; --publish uploads it as $TAG"
 fi

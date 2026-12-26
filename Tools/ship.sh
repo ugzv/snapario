@@ -30,7 +30,7 @@ watch_run() {
 # Reads the whole page first: grep -q leaves at the first match, and curl then fails for want of a reader.
 shows() { local page; page=$(curl -fsSL "$1") && grep -q "$2" <<< "$page" }
 check_assets() {
-    local v=${1#v} want=(appcast.xml Snapario.dmg) a
+    local v=${1#v} want=(appcast.xml Snapario.dmg Snapario-update.dmg) a
     for a in x64 arm64; do
         want+=(releases.win-$a.json Snapario-win-$a-Setup.exe Snapario-win-$a-Portable.zip
                Snapario-$v-win-$a-full.nupkg Snapario-$v-win-$a-delta.nupkg)
@@ -53,7 +53,7 @@ if [[ "${1:-}" == "" ]]; then
     echo "Windows builds in https://github.com/$REPO/actions/runs/$windows"
     Tools/release.sh
     grep -q "/download/$tag/" .build/release/feed/appcast.xml || { echo "The Mac build is not $tag." >&2; exit 1 }
-    gh release upload "$tag" -R $REPO .build/release/Snapario.dmg .build/release/feed/appcast.xml --clobber
+    gh release upload "$tag" -R $REPO .build/release/Snapario.dmg .build/release/feed/Snapario-update.dmg .build/release/feed/appcast.xml --clobber
     watch_run "Windows release" $windows
     check_assets $tag
     echo "Draft $tag is ready. Add <article id=\"$tag\"> to site/release-notes.html, push it, then run Tools/ship.sh publish"
@@ -84,7 +84,7 @@ gh release edit "$tag" -R $REPO --draft=false --latest >/dev/null
 echo "Published https://github.com/$REPO/releases/tag/$tag"
 
 latest=https://github.com/$REPO/releases/latest/download
-shows $latest/appcast.xml "shortVersionString>${tag#v}<" || { echo "The Mac feed does not offer $tag." >&2; exit 1 }
+shows $latest/appcast.xml "shortVersionString>${tag#v}<" && shows $latest/appcast.xml "/$tag/Snapario-update.dmg" || { echo "The Mac feed does not offer $tag." >&2; exit 1 }
 for a in x64 arm64; do
     shows $latest/releases.win-$a.json "\"Version\": *\"${tag#v}\"" || { echo "The win-$a feed does not offer $tag." >&2; exit 1 }
 done
