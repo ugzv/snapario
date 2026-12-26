@@ -211,7 +211,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
                 state.marking?.hidden.removeAll { $0.id == known.id }
             } else if snapping, let thing = hides(at: press, now: true) {
                 state.marking?.went = thing
-                state.marking?.hidden.cover(thing.spot.rect, erasing: marking.erases)
+                state.marking?.hidden.cover(thing.spot.rect, erasing: marking.erases, shape: thing.mask.flatMap(ShapeMask.init))
             } else { return }
         } else {
             guard box.width > 4, box.height > 4 else { return }
@@ -491,7 +491,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         case .pencil: keep(.pencil)
         case .hide:
             state.marking?.hiding = true
-            ErasePainter.warmUp()
+            HideAim.warmUp()
             state.marking?.hover = nil
             state.marking?.choosingColor = false
         default: keep(boxStyle)

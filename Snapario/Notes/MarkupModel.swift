@@ -43,7 +43,7 @@ final class MarkupModel {
     var tool = Tool.mark {
         didSet {
             guard oldValue != tool else { return }
-            if tool == .hide { ErasePainter.warmUp() }
+            if tool == .hide { HideAim.warmUp() }
             editing = nil
             choosingColor = false
             if oldValue == .crop { crop = nil } else if tool == .crop { beforeCrop = oldValue }
@@ -301,7 +301,7 @@ final class MarkupModel {
         case .pin(let marker), .line(let marker): place(marker)
         case .hide(let thing):
             went = thing
-            cover(thing.spot.rect.scaled(to: size), in: size)
+            cover(thing.spot.rect.scaled(to: size), shape: thing.mask.flatMap(ShapeMask.init), in: size)
         case .hideAgain(let id): if let index = hidden.firstIndex(where: { $0.id == id }) { hidden[index].off = nil }
         case .keep(let box): keep(box.rect, in: size)
         case .nothing: break
@@ -520,11 +520,11 @@ final class MarkupModel {
     /// Hides what a drawn box is over. A box drawn just around known private details
     /// switches those back on, so they get their natural stand-in text. Any other box
     /// becomes a new hidden area of its own, and everything inside it goes.
-    func cover(_ box: CGRect, in size: CGSize) {
+    func cover(_ box: CGRect, shape: ShapeMask? = nil, in size: CGSize) {
         let box = box.intersection(CGRect(origin: .zero, size: size))
         guard box.width > 4, box.height > 4 else { return }
         let before = Set(hidden.map(\.id))
-        hidden.cover(box.shares(of: size), erasing: erases)
+        hidden.cover(box.shares(of: size), erasing: erases, shape: shape)
         covered = hidden.last { !before.contains($0.id) }?.id
     }
 }

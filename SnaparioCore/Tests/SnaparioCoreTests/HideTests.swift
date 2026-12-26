@@ -155,6 +155,36 @@ private func photo(in context: CGContext) {
     #expect(patches[0] == patches[1])
 }
 
+@Test func aShapeIsErasedWithoutATraceAndWhatIsBesideItStays() throws {
+    let box = CGRect(x: 200, y: 80, width: 160, height: 120)
+    func scene(_ secret: CGColor) -> CGImage {
+        var seed: UInt32 = 5
+        return picture { context in
+            for y in stride(from: 0, to: 300, by: 3) { for x in stride(from: 0, to: 600, by: 3) {
+                seed = seed &* 1_664_525 &+ 1_013_904_223
+                context.setFillColor(CGColor(gray: CGFloat(seed >> 24) / 255, alpha: 1))
+                context.fill(CGRect(x: x, y: y, width: 3, height: 3))
+            } }
+            context.setFillColor(secret)
+            context.fillEllipse(in: box)
+        }
+    }
+    let outline = try #require(CGContext.rgba(160, 120))
+    outline.fillEllipse(in: CGRect(x: 0, y: 0, width: 160, height: 120))
+    let drawn = try #require(outline.makeImage())
+    let shape = try #require(ShapeMask(drawn))
+    // The shelf's file keeps it.
+    #expect(try JSONDecoder().decode(ShapeMask.self, from: JSONEncoder().encode(shape)) == shape)
+    let echo: PhotoFill.Painter = { input in Array(input[(PhotoFill.side * PhotoFill.side)...]) }
+    let scenes = [CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1), CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)].map(scene)
+    let patches = try scenes.map { try #require(Fill.patch(over: box, shape: shape, in: $0, painter: echo)) }
+    let bytes = try patches.map { try #require($0.image.rgbaBytes(width: $0.image.width, height: $0.image.height)) }
+    #expect(bytes[0] == bytes[1])
+    let place = patches[0].rect, before = try #require(scenes[0].cropping(to: place)?.rgbaBytes(width: Int(place.width), height: Int(place.height)))
+    let corner = (Int(box.minY - place.minY) * Int(place.width) + Int(box.minX - place.minX)) * 4
+    #expect(bytes[0][corner..<corner + 4] == before[corner..<corner + 4])
+}
+
 @Test func aPictureThatIsAllErasedHasNothingToGoBy() {
     #expect(Fill.patch(over: CGRect(origin: .zero, size: size), in: picture { word(at: 100, 100, letters: 8, in: $0) }) == nil)
 }

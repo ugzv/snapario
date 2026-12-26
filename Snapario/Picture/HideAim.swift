@@ -1,3 +1,4 @@
+import os
 import SnaparioCore
 import SwiftUI
 import Vision
@@ -14,6 +15,12 @@ final class HideAim {
         var drawn = false
 
         static func == (a: Self, b: Self) -> Bool { a.spot == b.spot && a.mask === b.mask && a.drawn == b.drawn }
+    }
+
+    /// Gets what Hide needs ready while the hand is on its way.
+    static func warmUp() {
+        ErasePainter.warmUp()
+        if #available(macOS 27, *) { PointedAt.warmUp() }
     }
 
     /// Told when a photo was looked at, so what is pointed at can be asked again.
@@ -48,7 +55,7 @@ final class HideAim {
         if now {
             looking?.task.cancel()
             looking = nil
-            let found = Self.object(at: share, in: photo, of: image)
+            let found = Self.objectNow(at: share, in: photo, of: image)
             learn(found, at: cell)
             return found ?? spot.map { Thing(spot: $0) }
         }
@@ -58,7 +65,7 @@ final class HideAim {
                 // A hand that is only passing over asks for nothing.
                 try? await Task.sleep(for: .milliseconds(40))
                 guard !Task.isCancelled else { return }
-                let found = await Task.detached(priority: .userInitiated) { Self.object(at: share, in: photo, of: image) }.value
+                let found = await Task.detached(priority: .userInitiated) { await Self.object(at: share, in: photo, of: image) }.value
                 guard !Task.isCancelled else { return }
                 looking = nil
                 learn(found, at: cell)
@@ -72,14 +79,42 @@ final class HideAim {
         if let thing { things.append(thing) } else { bare.insert(cell) }
     }
 
-    /// The object at a point of a photo. Seen whole, a photo has one or two things that stand out.
-    /// Seen closer, round the point, there are the lamp and the cup too.
-    nonisolated private static func object(at share: CGPoint, in photo: CGRect, of image: CGImage) -> Thing? {
+    /// The object at a point of a photo.
+    nonisolated private static func object(at share: CGPoint, in photo: CGRect, of image: CGImage) async -> Thing? {
+        guard !isEmpty(at: share, of: image) else { return nil }
+        if #available(macOS 27, *), let found = await PointedAt.object(at: share, in: photo, of: image) { return found }
+        return standingOut(at: share, in: photo, of: image)
+    }
+
+    /// The same for a click, which cannot wait long.
+    private static func objectNow(at share: CGPoint, in photo: CGRect, of image: CGImage) -> Thing? {
+        guard !isEmpty(at: share, of: image) else { return nil }
+        if #available(macOS 27, *) {
+            let answer = OSAllocatedUnfairLock<(done: Bool, thing: Thing?)>(uncheckedState: (false, nil)), until = Date.now + 0.5
+            Task.detached(priority: .userInitiated) {
+                let found = await PointedAt.object(at: share, in: photo, of: image)
+                answer.withLockUnchecked { $0 = (true, found) }
+            }
+            // Vision finishes on the main queue, so that has to go on meanwhile. Clicks and keys wait.
+            while !answer.withLockUnchecked({ $0.done }), .now < until { CFRunLoopRunInMode(.defaultMode, 0.005, true) }
+            if let found = answer.withLockUnchecked({ $0.thing }) { return found }
+        }
+        return standingOut(at: share, in: photo, of: image)
+    }
+
+    /// On an empty page there is nothing to look for.
+    nonisolated private static func isEmpty(at share: CGPoint, of image: CGImage) -> Bool {
         let pixels = CGSize(width: image.width, height: image.height), point = share.scaled(to: pixels)
-        // On an empty page there is nothing to look for.
         let near = max(pixels.width, pixels.height) / 40, here = CGRect(x: point.x, y: point.y, width: 0, height: 0).insetBy(dx: -near, dy: -near)
-        guard let patch = image.cropping(to: here.integral)?.rgbaBytes(width: 16, height: 16),
-              (0..<3).contains(where: { channel in let of = stride(from: channel, to: patch.count, by: 4).map { patch[$0] }; return of.max()! - of.min()! > 4 }) else { return nil }
+        guard let patch = image.cropping(to: here.integral)?.rgbaBytes(width: 16, height: 16) else { return true }
+        return !(0..<3).contains { channel in let of = stride(from: channel, to: patch.count, by: 4).map { patch[$0] }; return of.max()! - of.min()! > 4 }
+    }
+
+    /// Of the things that stand out in a photo, the one at a point: the only way before macOS 27, and
+    /// where `PointedAt` is not sure. Seen whole, a photo has one or two of them. Seen closer, round
+    /// the point, there are the lamp and the cup too.
+    nonisolated private static func standingOut(at share: CGPoint, in photo: CGRect, of image: CGImage) -> Thing? {
+        let pixels = CGSize(width: image.width, height: image.height), point = share.scaled(to: pixels)
         let photo = photo.scaled(to: pixels).integral.intersection(CGRect(origin: .zero, size: pixels)), long = max(photo.width, photo.height)
         for part in [1, 0.75, 0.5, 0.35, 0.27, 0.2, 0.15] where long * part >= 90 {
             let side = long * part
@@ -142,6 +177,76 @@ final class HideAim {
             for x in left..<right where base[y * row + x] == number {
                 let at = (y - top) * canvas.bytesPerRow + (x - left) * 4
                 for channel in 0..<4 { out[at + channel] = 255 }
+            }
+        }
+        let box = CGRect(x: left, y: top, width: right - left, height: bottom - top).shares(of: CGSize(width: width, height: height))
+        return canvas.makeImage().map { (box, $0) }
+    }
+}
+
+/// Asks Apple's network for the thing at one point of a photo. macOS keeps it apart from the system:
+/// it is fetched from Apple the first time Hide is used, about 55 MB, and runs on this Mac.
+@available(macOS 27, *)
+nonisolated private enum PointedAt {
+    /// Below this it often has half a thing, or a stretch of wall.
+    private static let sure: Float = 0.7
+    private static let state = OSAllocatedUnfairLock(initialState: (ready: false, asked: false))
+
+    static func warmUp() {
+        guard state.withLock({ now in defer { now.asked = true }; return !now.asked }) else { return }
+        Task.detached(priority: .utility) {
+            let request = GenerateIterativeSegmentationRequest(seedPoint: NormalizedPoint(x: 0.5, y: 0.5))
+            do {
+                if await request.assetStatus != .ready { try await request.downloadAssets() }
+                // The first one takes seconds, and should not be the user's.
+                request.qualityLevel = .balanced
+                if let blank = CGContext.rgba(64, 64)?.makeImage() { _ = try? await request.perform(on: blank) }
+                state.withLock { $0.ready = true }
+            } catch {
+                // Such as without a connection: the next time Hide is on.
+                state.withLock { $0.asked = false }
+            }
+        }
+    }
+
+    static func object(at share: CGPoint, in photo: CGRect, of image: CGImage) async -> HideAim.Thing? {
+        let pixels = CGSize(width: image.width, height: image.height), point = share.scaled(to: pixels)
+        let photo = photo.scaled(to: pixels).integral.intersection(CGRect(origin: .zero, size: pixels))
+        guard state.withLock({ $0.ready }), photo.contains(point), var seen = await look(at: point, in: photo, of: image) else { return nil }
+        if seen.sure < sure {
+            // Something small. From closer by it may be plain.
+            let more = max(seen.rect.width, seen.rect.height) * 0.75
+            guard let again = await look(at: point, in: seen.rect.insetBy(dx: -more, dy: -more).integral.intersection(photo), of: image), again.sure >= sure else { return nil }
+            seen = again
+        }
+        guard min(seen.rect.width, seen.rect.height) >= 8, seen.rect.width * seen.rect.height < photo.width * photo.height * 0.7 else { return nil }
+        return HideAim.Thing(spot: HideSpot.Spot(seen.rect.shares(of: pixels)), mask: seen.mask)
+    }
+
+    private static func look(at point: CGPoint, in area: CGRect, of image: CGImage) async -> (rect: CGRect, mask: CGImage, sure: Float)? {
+        guard let crop = image.cropping(to: area) else { return nil }
+        let request = GenerateIterativeSegmentationRequest(seedPoint: NormalizedPoint(x: (point.x - area.minX) / area.width, y: 1 - (point.y - area.minY) / area.height))
+        request.qualityLevel = .balanced
+        guard let seen = try? await request.perform(on: crop), let (box, mask) = (try? seen.cgImage).flatMap(shape) else { return nil }
+        return (box.scaled(to: area.size).offsetBy(dx: area.minX, dy: area.minY), mask, seen.confidence)
+    }
+
+    /// Where the white of a picture is, in shares of it, and the same as an outline that is clear elsewhere.
+    private static func shape(_ white: CGImage) -> (CGRect, CGImage)? {
+        let width = white.width, height = white.height
+        guard let bytes = white.rgbaBytes(width: width, height: height) else { return nil }
+        var (left, top, right, bottom) = (width, height, 0, 0)
+        for y in 0..<height {
+            for x in 0..<width where bytes[(y * width + x) * 4] > 127 { (left, top, right, bottom) = (min(left, x), min(top, y), max(right, x + 1), max(bottom, y + 1)) }
+        }
+        guard right > left, bottom > top else { return nil }
+        // Its soft edge goes with it.
+        (left, top, right, bottom) = (max(0, left - 2), max(0, top - 2), min(width, right + 2), min(height, bottom + 2))
+        guard let canvas = CGContext.rgba(right - left, bottom - top), let out = canvas.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        for y in top..<bottom {
+            for x in left..<right {
+                let at = (y - top) * canvas.bytesPerRow + (x - left) * 4
+                for channel in 0..<4 { out[at + channel] = bytes[(y * width + x) * 4] }
             }
         }
         let box = CGRect(x: left, y: top, width: right - left, height: bottom - top).shares(of: CGSize(width: width, height: height))

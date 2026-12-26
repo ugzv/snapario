@@ -35,7 +35,7 @@ nonisolated enum Redactor {
             if area.erased == true {
                 waiting.removeFirst()
                 let others = waiting.map { $0.rect.scaled(to: CGSize(width: image.width, height: image.height)) }
-                guard let covered = canvas.makeImage(), let patch = Fill.patch(over: source, avoiding: others, in: covered, painter: ErasePainter.paint) else { fillHidden(box, in: canvas); continue }
+                guard let covered = canvas.makeImage(), let patch = Fill.patch(over: source, shape: area.shape, avoiding: others, in: covered, painter: ErasePainter.paint) else { fillHidden(box, in: canvas); continue }
                 let place = patch.rect
                 canvas.draw(patch.image, in: CGRect(x: place.minX, y: CGFloat(image.height) - place.maxY, width: place.width, height: place.height))
                 continue

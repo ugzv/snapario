@@ -32,6 +32,8 @@ public struct HiddenArea: Identifiable, Codable, Hashable, Sendable {
     public var face: Bool?
     /// True when it is gone altogether, with the background closed over it.
     public var erased: Bool?
+    /// What of the box a thing in a photo fills. Only that is erased, and what is beside it stays.
+    public var shape: ShapeMask?
 
     public var level: PrivacyLevel { person == true ? .people : .details }
 
@@ -49,7 +51,8 @@ public struct HiddenArea: Identifiable, Codable, Hashable, Sendable {
     }
 
     public init(
-        _ rect: CGRect, standIn: String? = nil, off: Bool? = nil, person: Bool? = nil, face: Bool? = nil, erased: Bool? = nil
+        _ rect: CGRect, standIn: String? = nil, off: Bool? = nil, person: Bool? = nil, face: Bool? = nil, erased: Bool? = nil,
+        shape: ShapeMask? = nil
     ) {
         id = UUID()
         (x, y, width, height) = (rect.minX, rect.minY, rect.width, rect.height)
@@ -58,6 +61,7 @@ public struct HiddenArea: Identifiable, Codable, Hashable, Sendable {
         self.person = person
         self.face = face
         self.erased = erased
+        self.shape = shape
     }
 }
 
@@ -78,9 +82,9 @@ public extension [HiddenArea] {
 
     /// Covers all of `box`, in shares of the picture. When it lies inside details already found,
     /// those are covered, which hides at least as much.
-    mutating func cover(_ box: CGRect, erasing: Bool = false) {
+    mutating func cover(_ box: CGRect, erasing: Bool = false, shape: ShapeMask? = nil) {
         let around = filter { $0.wasFound && $0.rect.contains(box) }
-        self = around.isEmpty || erasing ? self + [HiddenArea(box, erased: erasing ? true : nil)] : switching(around, off: false)
+        self = around.isEmpty || erasing ? self + [HiddenArea(box, erased: erasing ? true : nil, shape: shape)] : switching(around, off: false)
     }
 
     /// The areas that are covered right now.

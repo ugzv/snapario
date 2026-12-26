@@ -14,9 +14,11 @@ public struct Fill {
 
     /// The part to draw over the picture, and where it goes in pixels from the top left. Nil where
     /// there is nothing round it to go by. Nothing is taken from the parts to be `avoiding`.
-    /// In a photo it is painted by `painter`, or put together from pieces without one.
-    public static func patch(over box: CGRect, avoiding others: [CGRect] = [], in image: CGImage, painter: PhotoFill.Painter? = nil) -> (image: CGImage, rect: CGRect)? {
+    /// In a photo it is painted by `painter`, or put together from pieces without one. With a `shape`
+    /// only that part of the box is painted over.
+    public static func patch(over box: CGRect, shape: ShapeMask? = nil, avoiding others: [CGRect] = [], in image: CGImage, painter: PhotoFill.Painter? = nil) -> (image: CGImage, rect: CGRect)? {
         let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        if let shape, let painter, let painted = PhotoFill.patch(over: box.integral.intersection(bounds), shape: shape, avoiding: others, in: image, painter: painter) { return painted }
         let hole = grown(box.integral.intersection(bounds), in: image)
         guard !hole.isEmpty, hole.width < bounds.width || hole.height < bounds.height else { return nil }
         // As much round it as there is of it, so a photo has enough to copy from.
