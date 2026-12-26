@@ -409,6 +409,30 @@ public class CutoutTests
         Assert.True(Red(cut, 0, 150) < 200);
     }
 
+    /// <summary>
+    /// A page in a browser that rounds only the bottom of it came out with grey bits of the window in
+    /// those corners: the window's edge shades them, so they are not of one colour.
+    /// </summary>
+    [Fact]
+    public void PageRoundedAtTheBottomLosesTheShadedWindowBehindIt()
+    {
+        var image = Canvas(pen =>
+        {
+            foreach (var corner in new[] { 0, 600 })
+            {
+                using var shade = SkiaSharp.SKShader.CreateRadialGradient(new SkiaSharp.SKPoint(corner, 300), 26,
+                    [Pen.Gray(0.92), Pen.Gray(0.8)], SkiaSharp.SKShaderTileMode.Clamp);
+                using var paint = new SkiaSharp.SKPaint { Shader = shade };
+                pen.Canvas.DrawRect(SkiaSharp.SKRect.Create(corner == 0 ? 0 : 300, 0, 300, 300), paint);
+            }
+            pen.Canvas.ClipRoundRect(new SkiaSharp.SKRoundRect(new SkiaSharp.SKRect(0, -100, 600, 300), 26, 26), SkiaSharp.SKClipOperation.Intersect, antialias: true);
+            pen.Grain(new Rect(0, 0, 600, 300), baseLevel: 0.3);
+        });
+        var edges = PhotoEdges.Find(image)!.Value;
+        Assert.Equal(new Rect(0, 0, 600, 300), edges.Rect);
+        Assert.True(Math.Abs(edges.Radius - 26) <= 3);
+    }
+
     [Fact]
     public void DrawingOrWritingKeepsItsMargin()
     {
@@ -591,5 +615,87 @@ public class CutoutTests
                 Assert.Equal(0, Alpha(cut, 0, 0));
             }
         }
+    }
+
+    /// <summary>
+    /// Prevents a button losing its border on the curves or where the pick cut it off, keeping page
+    /// round it, and getting ends it never had.
+    /// </summary>
+    [Fact]
+    public void AButtonKeepsItsWholeBorderHoweverItWasPicked()
+    {
+        SkiaSharp.SKColor page = Pen.Gray(0.96), white = Pen.Gray(1), line = Pen.Srgb(0.1, 0.3, 0.8);
+        var box = new Rect(60, 60, 200, 76);
+        PixelImage Pick(Rect area, Action<Pen> draw) =>
+            PixelImage.Draw(400, 240, canvas =>
+            {
+                var pen = new Pen(canvas) { FillColor = page };
+                pen.Fill(0, 0, 400, 240);
+                draw(pen);
+            }).Cropping(area)!;
+        void Button(Pen pen, double radius)
+        {
+            Fill(pen, box, radius, line);
+            Fill(pen, box.Inset(2), radius - 2, white);
+        }
+        foreach (var radius in new[] { 12.0, 38 })
+        {
+            // Loose and off to one side, exact, and with both ends shaved off.
+            foreach (var (name, area) in new[] { ("loose", new Rect(48, 50, 260, 110)), ("exact", box), ("short", box.Inset(2, 0)) })
+            {
+                var image = new CaptureFrame(Backgrounds.Adaptive).ExportCutout(Pick(area, pen => Button(pen, radius)))!.Value.Image;
+                Assert.True(image.Width == 200 && image.Height == 76, $"{name} {radius}");
+                bool IsLine(int x, int y) => Alpha(image, x, y) > 250 && Red(image, x, y) < 90;
+                Assert.True(Alpha(image, 0, 0) == 0 && IsLine(0, 38) && IsLine(199, 38) && IsLine(100, 0) && IsLine(100, 75), $"{name} {radius}");
+                // On the diagonal, the border is met before the inside.
+                var first = Enumerable.Range(0, 38).First(i => Alpha(image, i, i) > 250);
+                Assert.True(IsLine(first, first), $"{name} {radius}");
+            }
+        }
+        // Cut off in the middle, it goes on there: that side stays square.
+        var half = new CaptureFrame(Backgrounds.Adaptive).ExportCutout(Pick(new Rect(60, 60, 120, 76), pen => Button(pen, 12)))!.Value.Image;
+        Assert.True(half.Width == 120 && Alpha(half, 0, 0) == 0 && Alpha(half, 119, 0) == 255 && Alpha(half, 119, 75) == 255);
+    }
+
+    /// <summary>
+    /// Prevents a row of a table becoming a box with made-up ends, a word being cut like a card, and
+    /// a stripe along the top of a card being taken for page.
+    /// </summary>
+    [Fact]
+    public void WhatOnlyLooksLikeABoxIsLeftAlone()
+    {
+        SkiaSharp.SKColor white = Pen.Gray(1), dark = Pen.Gray(0.1);
+        static PixelImage Picture(SkiaSharp.SKColor page, Action<Pen> draw) =>
+            PixelImage.Draw(220, 90, canvas =>
+            {
+                var pen = new Pen(canvas) { FillColor = page };
+                pen.Fill(0, 0, 220, 90);
+                draw(pen);
+            });
+        var row = Picture(white, pen =>
+        {
+            pen.FillColor = Pen.Gray(0.85);
+            foreach (var y in new[] { 10, 78 }) pen.Fill(0, y, 220, 2);
+            pen.FillColor = dark;
+            for (var i = 0; i < 6; i++) pen.Fill(60 + i * 14, 36, 9, 18);
+        });
+        if (new CaptureFrame(Backgrounds.Adaptive).ExportCutout(row) is { } cut)
+        {
+            Assert.True(cut.Image.Width <= 220);
+            Assert.Equal(255, Alpha(cut.Image, 0, 0));
+        }
+        var word = Picture(white, pen =>
+        {
+            for (var i = 0; i < 5; i++) Fill(pen, new Rect(30 + i * 32, 20, 26, 50), 13, dark);
+        });
+        Assert.Null(new CaptureFrame(Backgrounds.Adaptive).ExportCutout(word));
+        var card = Picture(Pen.Gray(0.6), pen =>
+        {
+            Fill(pen, new Rect(0, -20, 220, 110), 10, white);
+            pen.FillColor = Pen.Srgb(0.1, 0.7, 0.5);
+            pen.Fill(0, 0, 220, 8);
+        });
+        var rect = new CaptureFrame(Backgrounds.Adaptive).ExportCutout(card)?.Rect;
+        Assert.True(rect == null || rect.Value.Height == 90);
     }
 }

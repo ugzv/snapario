@@ -420,6 +420,27 @@ import Testing
     #expect(pixels[150 * cut.bytesPerRow] < 200)
 }
 
+/// A page in a browser that rounds only the bottom of it came out with grey bits of the window in
+/// those corners: the window's edge shades them, so they are not of one colour.
+@Test func pageRoundedAtTheBottomLosesTheShadedWindowBehindIt() throws {
+    let image = canvas { context in
+        let shade = CGGradient(colorsSpace: context.colorSpace, colors: [CGColor(gray: 0.92, alpha: 1), CGColor(gray: 0.8, alpha: 1)] as CFArray, locations: nil)!
+        for x in [0.0, 600] {
+            context.saveGState()
+            context.clip(to: CGRect(x: x == 0 ? 0 : 300, y: 0, width: 300, height: 300))
+            context.drawRadialGradient(shade, startCenter: CGPoint(x: x, y: 300), startRadius: 0, endCenter: CGPoint(x: x, y: 300), endRadius: 26,
+                                       options: .drawsAfterEndLocation)
+            context.restoreGState()
+        }
+        context.addPath(CGPath(roundedRect: CGRect(x: 0, y: -100, width: 600, height: 400), cornerWidth: 26, cornerHeight: 26, transform: nil))
+        context.clip()
+        grain(context, CGRect(x: 0, y: 0, width: 600, height: 300), base: 0.3)
+    }
+    let edges = try #require(PhotoEdges.find(in: image))
+    #expect(edges.rect == CGRect(x: 0, y: 0, width: 600, height: 300))
+    #expect(abs(edges.radius - 26) <= 3)
+}
+
 @Test func drawingOrWritingKeepsItsMargin() {
     let drawing = canvas { context in
         context.setFillColor(CGColor(gray: 0.95, alpha: 1))
@@ -582,4 +603,77 @@ private func fill(_ rect: CGRect, radius: CGFloat, _ color: CGColor, in context:
             #expect(pixels[3] == 0)
         }
     }
+}
+
+/// Prevents a button losing its border on the curves or where the pick cut it off, keeping page
+/// round it, and getting ends it never had.
+@Test func aButtonKeepsItsWholeBorderHoweverItWasPicked() throws {
+    let page = CGColor(gray: 0.96, alpha: 1), white = CGColor(gray: 1, alpha: 1), line = CGColor(red: 0.1, green: 0.3, blue: 0.8, alpha: 1)
+    let box = CGRect(x: 60, y: 60, width: 200, height: 76)
+    func pick(_ area: CGRect, _ draw: (CGContext) -> Void) throws -> CGImage {
+        let context = try #require(CGContext.rgba(400, 240))
+        context.translateBy(x: 0, y: 240)
+        context.scaleBy(x: 1, y: -1)
+        context.setFillColor(page)
+        context.fill(CGRect(x: 0, y: 0, width: 400, height: 240))
+        draw(context)
+        return try #require(context.makeImage()?.cropping(to: area))
+    }
+    func button(_ context: CGContext, radius: CGFloat) {
+        fill(box, radius: radius, line, in: context)
+        fill(box.insetBy(dx: 2, dy: 2), radius: radius - 2, white, in: context)
+    }
+    for radius in [12, 38] as [CGFloat] {
+        // Loose and off to one side, exact, and with both ends shaved off.
+        for (name, area) in [("loose", CGRect(x: 48, y: 50, width: 260, height: 110)), ("exact", box), ("short", box.insetBy(dx: 2, dy: 0))] {
+            let image = try #require(CaptureFrame(.adaptive).exportCutout(in: pick(area) { button($0, radius: radius) })).image
+            #expect(image.width == 200 && image.height == 76, "\(name) \(radius)")
+            let bytes = try #require(image.rgbaBytes(width: image.width, height: image.height))
+            func isLine(_ x: Int, _ y: Int) -> Bool { let i = (y * image.width + x) * 4; return bytes[i + 3] > 250 && bytes[i] < 90 }
+            #expect(bytes[3] == 0 && isLine(0, 38) && isLine(199, 38) && isLine(100, 0) && isLine(100, 75), "\(name) \(radius)")
+            // On the diagonal, the border is met before the inside.
+            let first = try #require((0..<38).first { bytes[($0 * image.width + $0) * 4 + 3] > 250 })
+            #expect(isLine(first, first), "\(name) \(radius)")
+        }
+    }
+    // Cut off in the middle, it goes on there: that side stays square.
+    let half = try #require(CaptureFrame(.adaptive).exportCutout(in: pick(CGRect(x: 60, y: 60, width: 120, height: 76)) { button($0, radius: 12) })).image
+    let bytes = try #require(half.rgbaBytes(width: half.width, height: half.height))
+    #expect(half.width == 120 && bytes[3] == 0 && bytes[119 * 4 + 3] == 255 && bytes[(75 * 120 + 119) * 4 + 3] == 255)
+}
+
+/// Prevents a row of a table becoming a box with made-up ends, a word being cut like a card, and
+/// a stripe along the top of a card being taken for page.
+@Test func whatOnlyLooksLikeABoxIsLeftAlone() throws {
+    let white = CGColor(gray: 1, alpha: 1), dark = CGColor(gray: 0.1, alpha: 1)
+    func picture(_ page: CGColor, _ draw: (CGContext) -> Void) throws -> CGImage {
+        let context = try #require(CGContext.rgba(220, 90))
+        context.translateBy(x: 0, y: 90)
+        context.scaleBy(x: 1, y: -1)
+        context.setFillColor(page)
+        context.fill(CGRect(x: 0, y: 0, width: 220, height: 90))
+        draw(context)
+        return try #require(context.makeImage())
+    }
+    let row = try picture(white) { context in
+        context.setFillColor(CGColor(gray: 0.85, alpha: 1))
+        for y in [10, 78] { context.fill(CGRect(x: 0, y: y, width: 220, height: 2)) }
+        context.setFillColor(dark)
+        for i in 0..<6 { context.fill(CGRect(x: 60 + i * 14, y: 36, width: 9, height: 18)) }
+    }
+    if let cut = CaptureFrame(.adaptive).exportCutout(in: row) {
+        #expect(cut.image.width <= 220)
+        #expect(try #require(cut.image.rgbaBytes(width: cut.image.width, height: cut.image.height))[3] == 255)
+    }
+    let word = try picture(white) { context in
+        for i in 0..<5 { fill(CGRect(x: 30 + i * 32, y: 20, width: 26, height: 50), radius: 13, dark, in: context) }
+    }
+    #expect(CaptureFrame(.adaptive).exportCutout(in: word) == nil)
+    let card = try picture(CGColor(gray: 0.6, alpha: 1)) { context in
+        fill(CGRect(x: 0, y: -20, width: 220, height: 110), radius: 10, white, in: context)
+        context.setFillColor(CGColor(red: 0.1, green: 0.7, blue: 0.5, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 220, height: 8))
+    }
+    let rect = CaptureFrame(.adaptive).exportCutout(in: card)?.rect
+    #expect(rect == nil || rect?.height == 90)
 }

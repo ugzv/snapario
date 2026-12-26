@@ -105,6 +105,7 @@ public partial record struct CaptureFrame
         var bounds = new Rect(0, 0, image.Width, image.Height);
         var selection = exporting ? null : CopyPixels(image);
         var source = exporting ? image : selection!.MakeImage();
+        if (FittedCutout(source, exporting) is { } fitted) return fitted;
         switch (SubjectMask.OutlineIn(source))
         {
             case SubjectMask.Outline.Soft(var mask, var fit):
@@ -162,6 +163,24 @@ public partial record struct CaptureFrame
             ClearCorners(copied, crop.Width, rect, first.Radius, rim);
         }
         return (copy.MakeImage(), first.Rect, first.Radius);
+    }
+
+    /// <summary>A box that is measured with certainty, which the ways below only come near to.</summary>
+    static (PixelImage Image, Rect Rect, double Radius)? FittedCutout(PixelImage image, bool exporting)
+    {
+        var context = CopyPixels(image);
+        var pixels = context.Pixels;
+        var grid = new PixelGrid(context.Width, context.Height, pixels);
+        var bounds = new Rect(0, 0, grid.Width, grid.Height);
+        foreach (var i in new[] { 0, grid.Width - 1, grid.Width * (grid.Height - 1), grid.Width * grid.Height - 1 })
+            if (pixels[i].A != 255) return null;
+        if (FittedBox.Find(grid) is not { } box) return null;
+        // A thin line round a photo goes with the page.
+        if (box.Wide > 0 && Hairline.Find(pixels, grid.Width, box.Rect.Integral().Intersection(bounds), box.Radii.Max(),
+                                          Hairline.Cut(box.Rect, bounds)) != null) return null;
+        // A margin someone dragged is theirs until the picture is shared.
+        if (!exporting && !box.Rect.Inset(-2, -2).Contains(bounds)) return null;
+        return box.Cut(grid, whole: !exporting) is { } cut ? (cut.Image, cut.Rect, box.Radii.Max()) : null;
     }
 
     /// <summary>On a page of more than one colour, as a wallpaper, only the thing's own outline can be followed.</summary>
@@ -436,6 +455,9 @@ public partial record struct CaptureFrame
                         byte covered = 0;
                         for (var i = 0; i <= d; i++)
                         {
+                            // Well inside the curve, the page's colour is the card's own too.
+                            double a = radius - d - 0.5, b = radius - i - 0.5;
+                            if (!(a <= 0 || b <= 0 ? i < 2 : double.Hypot(a, b) > radius * 0.9 - 3)) break;
                             var j = corner + d * along + i * inward;
                             if (pixels[j] == page && covered == 0) { pixels[j] = Pixel.Zero; continue; }
                             if (pixels[j].A != 255) break;

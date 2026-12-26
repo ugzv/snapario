@@ -55,7 +55,9 @@ struct Card {
             // even when a soft shadow originally needed a wider margin.
             let masked = exporting && page == .zero
                 && [.premultipliedFirst, .premultipliedLast, .first, .last].contains(image.alphaInfo)
-            let limit = masked ? 2 : exporting ? 8 : 16
+            // What is shared is the card, however loosely it was picked. On the way there the margin
+            // is still someone's choice, unless it is only a slip.
+            let limit = masked ? 2 : exporting ? 3 : 16
             guard let left = (x0...w / limit).first(where: column),
                   let right = ((w - x1)...w / limit).first(where: { column(w - 1 - $0) }),
                   let top = (y0...h / limit).first(where: row),
@@ -110,13 +112,23 @@ struct Card {
                 let mean = CGFloat(diagonals.reduce(0, +)) / CGFloat(diagonals.count)
                 let radius = (mean + 0.5) / (1 - 1 / CGFloat(2).squareRoot())
                 guard radius <= CGFloat(half) + 2 else { return nil }
-                // Trace both halves of each arc. The first non-page pixel on
-                // every scan line must be within two pixels of the same circle.
+                // Between the arcs the sides are unbroken. A word has gaps there, and a round logo can.
+                let bend = Int(radius.rounded(.up)) + 1
+                if exporting {
+                    let midX = Int(rect.midX), midY = Int(rect.midY)
+                    let across = min(midX - 1, left + bend)..<max(midX + 1, w - right - bend)
+                    let down = min(midY - 1, top + bend)..<max(midY + 1, h - bottom - bend)
+                    guard across.allSatisfy({ pixel($0, top) != page && pixel($0, h - bottom - 1) != page }),
+                          down.allSatisfy({ pixel(left, $0) != page && pixel(w - right - 1, $0) != page }) else { return nil }
+                }
+                // Trace both halves of each arc. The first non-page pixel on every scan line must be
+                // near the same circle. What is cleared follows the outline itself.
+                let slack = max(2, radius * 0.1)
                 for (x, y, dx, dy) in corners {
                     for i in 0...d {
                         func follows(_ at: (Int) -> Pixel) -> Bool {
                             guard let j = (0...Int(radius)).first(where: { at($0) != page }) else { return false }
-                            return abs(hypot(radius - CGFloat(i) - 0.5, radius - CGFloat(j) - 0.5) - radius) <= 2
+                            return abs(hypot(radius - CGFloat(i) - 0.5, radius - CGFloat(j) - 0.5) - radius) <= slack
                         }
                         guard follows({ pixel(x + $0 * dx, y + i * dy) }),
                               follows({ pixel(x + i * dx, y + $0 * dy) }) else { return nil }

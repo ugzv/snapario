@@ -20,6 +20,7 @@ public extension CaptureFrame {
         let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         let selection = exporting ? nil : Self.copyPixels(image)
         guard let source = exporting ? image : selection?.makeImage() else { return nil }
+        if let cut = Self.fittedCutout(in: source, exporting: exporting) { return cut }
         switch SubjectMask.outline(in: source) {
         case .soft(let mask, let fit):
             guard let context = selection ?? Self.copyPixels(source), let data = context.data else { return nil }
@@ -73,6 +74,22 @@ public extension CaptureFrame {
             Self.clearCorners(pixels, stride: crop.width, rect: rect, radius: fit.radius, rim: rim)
         }
         return context.makeImage().map { ($0, fit.rect, fit.radius) }
+    }
+
+    /// A box that is measured with certainty, which the ways below only come near to.
+    private static func fittedCutout(in image: CGImage, exporting: Bool) -> (image: CGImage, rect: CGRect, radius: CGFloat)? {
+        guard let context = copyPixels(image), let data = context.data else { return nil }
+        let pixels = data.assumingMemoryBound(to: SIMD4<UInt8>.self)
+        let grid = PixelGrid(width: context.width, height: context.height, pixels: pixels)
+        let bounds = CGRect(x: 0, y: 0, width: grid.width, height: grid.height)
+        guard [0, grid.width - 1, grid.width * (grid.height - 1), grid.width * grid.height - 1].allSatisfy({ pixels[$0].w == 255 }),
+              let box = FittedBox.find(in: grid) else { return nil }
+        // A thin line round a photo goes with the page.
+        if box.wide > 0, Hairline.find(pixels, stride: grid.width, rect: box.rect.integral.intersection(bounds), radius: box.radii.max() ?? 0,
+                                       cut: Hairline.cut(box.rect, in: bounds)) != nil { return nil }
+        // A margin someone dragged is theirs until the picture is shared.
+        guard exporting || box.rect.insetBy(dx: -2, dy: -2).contains(bounds) else { return nil }
+        return box.cut(from: grid, space: context.colorSpace, whole: !exporting).map { ($0.image, $0.rect, box.radii.max() ?? 0) }
     }
 
     /// On a page of more than one colour, as a wallpaper, only the thing's own outline can be followed.
@@ -296,6 +313,9 @@ public extension CaptureFrame {
                         // Past the edge, the page's colour is the card's own.
                         var covered: UInt8 = 0
                         for i in 0...d {
+                            // Well inside the curve, the page's colour is the card's own too.
+                            let a = radius - CGFloat(d) - 0.5, b = radius - CGFloat(i) - 0.5
+                            guard a <= 0 || b <= 0 ? i < 2 : hypot(a, b) > radius * 0.9 - 3 else { break }
                             let j = corner + d * along + i * inward
                             if pixels[j] == page, covered == 0 { pixels[j] = .zero; continue }
                             guard pixels[j].w == 255 else { break }

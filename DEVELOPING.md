@@ -64,7 +64,7 @@ The agent server is a separate process that reads the saved shelf.
 |---|---|
 | What a click selects | `SmartSelect`, from the boxes `ScreenBoxes` finds and `Reading` corrects by the words |
 | When the trackpad taps | `Trackpad`, which asks `Feel` while something is picked. Checks write their taps down in `Trackpad.felt` and leave the trackpad still |
-| How a thing is cut from its page | `Cutout` asks in turn: `SubjectMask` (a soft shadow) and `Card` on a page of one colour, `RoundedOutline` (round corners) and `FillOutline` (a tail, an odd shape) on a wallpaper or a photo |
+| How a thing is cut from its page | `Cutout` asks in turn: `FittedBox` (a box measured to a fraction of a pixel, also when the pick was loose, short or cut it off), `SubjectMask` (a soft shadow) and `Card` on a page of one colour, `RoundedOutline` (round corners) and `FillOutline` (a tail, an odd shape) on a wallpaper or a photo |
 | The edges of a shared photo | `PhotoEdges`, after none of those found a thing in it |
 | Where a drag stops | `SmartSelect+Drag` |
 | How a screenshot grows with its page, asked for or by scrolling on | `LongCapture` decides when it starts and ends, `LongCaptureStrip` shows it, `LongPicture` puts the page together from `ScrollFrame`s. `ScrollPilot` decides how to scroll a page by itself, `AutoScroll` sends the scrolling |

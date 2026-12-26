@@ -58,11 +58,11 @@ struct PhotoEdges: Equatable {
 
         /// The radius of one corner, or nil when it is square. It is traced along the outside of
         /// the border, which is as wide as on the sides next to it.
-        func round(_ x: Int, _ y: Int, _ dx: Int, _ dy: Int, _ sides: [[Color]]) -> CGFloat? {
+        func round(_ x: Int, _ y: Int, _ dx: Int, _ dy: Int, _ sides: [[Color]], shade: Int) -> CGFloat? {
             let page = color(x, y)
-            func isPage(_ i: Int, _ j: Int) -> Bool { apart(color(x + i * dx, y + j * dy), page) <= 4 }
+            func isPage(_ i: Int, _ j: Int) -> Bool { apart(color(x + i * dx, y + j * dy), page) <= shade }
             guard let d = (0..<half).first(where: { !isPage($0, $0) }), d >= 3 else { return nil }
-            let widest = sides.map { $0.count { apart($0, page) > 4 } }.max() ?? 0
+            let widest = sides.map { $0.count { apart($0, page) > shade } }.max() ?? 0
             return (0...widest).reversed().lazy.compactMap { border -> CGFloat? in
                 let border = CGFloat(border), root = CGFloat(2).squareRoot()
                 let measured = (root * (CGFloat(d) + 0.5) + border) / (root - 1)
@@ -71,17 +71,34 @@ struct PhotoEdges: Equatable {
                 // The first thing on every line in from the side lies on the same circle.
                 for i in 0...d {
                     for across in [true, false] {
-                        guard let j = (0...Int(radius)).first(where: { across ? !isPage($0, i) : !isPage(i, $0) }),
+                        func at(_ k: Int) -> Color { across ? color(x + k * dx, y + i * dy) : color(x + i * dx, y + k * dy) }
+                        // Shade changes little from one pixel to the next. A photo's own grain does not.
+                        // The last pixel before the edge can hold some of what is there.
+                        guard let j = (0...Int(radius)).first(where: { apart(at($0), page) > shade }),
+                              (1..<max(1, j - 1)).allSatisfy({ apart(at($0), at($0 - 1)) <= 8 }),
                               abs(hypot(radius - CGFloat(i) - 0.5, radius - CGFloat(j) - 0.5) - radius - border) <= 2 else { return nil }
                     }
                 }
                 return radius
             }.first
         }
-        let radii = [round(x0, y0, 1, 1, [left, top]), round(x1 - 1, y0, -1, 1, [right, top]),
-                     round(x0, y1 - 1, 1, -1, [left, bottom]), round(x1 - 1, y1 - 1, -1, -1, [right, bottom])].compactMap(\.self)
-        var radius: CGFloat = 0
-        if let least = radii.min(), let most = radii.max(), radii.count >= 2, most - least <= max(4, most * 0.2) { radius = most }
+        func radius(shade: Int) -> CGFloat? {
+            let radii = [round(x0, y0, 1, 1, [left, top], shade: shade), round(x1 - 1, y0, -1, 1, [right, top], shade: shade),
+                         round(x0, y1 - 1, 1, -1, [left, bottom], shade: shade),
+                         round(x1 - 1, y1 - 1, -1, -1, [right, bottom], shade: shade)].compactMap(\.self)
+            guard let least = radii.min(), let most = radii.max(), radii.count >= 2, most - least <= max(4, most * 0.2) else { return nil }
+            return most
+        }
+        /// Whether what starts at the end of these corners is the photo, not more of a soft shade.
+        func isEdge(_ radius: CGFloat) -> Bool {
+            let d = Int(radius * (1 - 1 / CGFloat(2).squareRoot())) + 1
+            return [(x0, y0, 1, 1), (x1 - 1, y0, -1, 1), (x0, y1 - 1, 1, -1), (x1 - 1, y1 - 1, -1, -1)].contains { x, y, dx, dy in
+                apart(color(x + d * dx, y + d * dy), color(x, y)) > 24
+            }
+        }
+        // The page is of one colour, or the photo's own shadow or a window's edge shades it.
+        let fine = radius(shade: 4)
+        let radius = (fine.map(isEdge) == true ? fine : radius(shade: 24) ?? fine) ?? 0
         let rect = CGRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
         return radius > 0 || rect.width < CGFloat(w) || rect.height < CGFloat(h) ? PhotoEdges(rect: rect, radius: radius) : nil
     }

@@ -72,7 +72,9 @@ internal readonly record struct Card(Rect Rect, double Radius)
         // A saved selection already has its matte. Trim only empty pixels,
         // even when a soft shadow originally needed a wider margin.
         var masked = exporting && page == Pixel.Zero;
-        var limit = masked ? 2 : exporting ? 8 : 16;
+        // What is shared is the card, however loosely it was picked. On the way there the margin
+        // is still someone's choice, unless it is only a slip.
+        var limit = masked ? 2 : exporting ? 3 : 16;
         if (First(x0, w / limit, column) is not int l || First(w - x1, w / limit, i => column(w - 1 - i)) is not int r
             || First(y0, h / limit, row) is not int t || First(h - y1, h / limit, i => row(h - 1 - i)) is not int b) return null;
         var trimmed = new Rect(l, t, w - l - r, h - t - b);
@@ -146,8 +148,19 @@ internal readonly record struct Card(Rect Rect, double Radius)
             var mean = (double)diagonals.Sum() / diagonals.Count;
             var radius = (mean + 0.5) / (1 - 1 / Math.Sqrt(2));
             if (!(radius <= half + 2)) return null;
-            // Trace both halves of each arc. The first non-page pixel on
-            // every scan line must be within two pixels of the same circle.
+            // Between the arcs the sides are unbroken. A word has gaps there, and a round logo can.
+            var bend = (int)Math.Ceiling(radius) + 1;
+            if (exporting)
+            {
+                int midX = (int)box.MidX, midY = (int)box.MidY;
+                for (var x = Math.Min(midX - 1, left + bend); x < Math.Max(midX + 1, w - right - bend); x++)
+                    if (pixel(x, top) == page || pixel(x, h - bottom - 1) == page) return null;
+                for (var y = Math.Min(midY - 1, top + bend); y < Math.Max(midY + 1, h - bottom - bend); y++)
+                    if (pixel(left, y) == page || pixel(w - right - 1, y) == page) return null;
+            }
+            // Trace both halves of each arc. The first non-page pixel on every scan line must be
+            // near the same circle. What is cleared follows the outline itself.
+            var slack = Math.Max(2, radius * 0.1);
             foreach (var (x, y, dx, dy) in corners)
             {
                 for (var i = 0; i <= d; i++)
@@ -157,7 +170,7 @@ internal readonly record struct Card(Rect Rect, double Radius)
                         int? j = null;
                         for (var k = 0; k <= (int)radius; k++) if (at(k) != page) { j = k; break; }
                         if (j is not int found) return false;
-                        return Math.Abs(Hypot(radius - i - 0.5, radius - found - 0.5) - radius) <= 2;
+                        return Math.Abs(Hypot(radius - i - 0.5, radius - found - 0.5) - radius) <= slack;
                     }
                     if (!follows(k => pixel(x + k * dx, y + i * dy)) || !follows(k => pixel(x + i * dx, y + k * dy))) return null;
                 }

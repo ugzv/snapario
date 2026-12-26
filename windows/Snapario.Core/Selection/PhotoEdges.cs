@@ -88,14 +88,14 @@ internal readonly record struct PhotoEdges(
 
         // The radius of one corner, or null when it is square. It is traced along the outside of
         // the border, which is as wide as on the sides next to it.
-        double? round(int x, int y, int dx, int dy, List<Rgb>[] sides)
+        double? round(int x, int y, int dx, int dy, List<Rgb>[] sides, int shade)
         {
             var page = color(x, y);
-            bool isPage(int i, int j) => apart(color(x + i * dx, y + j * dy), page) <= 4;
+            bool isPage(int i, int j) => apart(color(x + i * dx, y + j * dy), page) <= shade;
             int? found = null;
             for (var k = 0; k < half; k++) if (!isPage(k, k)) { found = k; break; }
             if (found is not int d || d < 3) return null;
-            var widest = sides.Select(s => s.Count(c => apart(c, page) > 4)).DefaultIfEmpty(0).Max();
+            var widest = sides.Select(s => s.Count(c => apart(c, page) > shade)).DefaultIfEmpty(0).Max();
             for (var border = widest; border >= 0; border--)
             {
                 var root = Math.Sqrt(2);
@@ -108,12 +108,17 @@ internal readonly record struct PhotoEdges(
                 {
                     foreach (var across in new[] { true, false })
                     {
+                        Rgb at(int k) => across ? color(x + k * dx, y + i * dy) : color(x + i * dx, y + k * dy);
                         int? j = null;
                         for (var k = 0; k <= (int)radius; k++)
                         {
-                            if (across ? !isPage(k, i) : !isPage(i, k)) { j = k; break; }
+                            if (apart(at(k), page) > shade) { j = k; break; }
                         }
-                        if (j is not int jj || !(Math.Abs(Math.Sqrt((radius - i - 0.5) * (radius - i - 0.5) + (radius - jj - 0.5) * (radius - jj - 0.5)) - radius - border) <= 2))
+                        // Shade changes little from one pixel to the next. A photo's own grain does not.
+                        // The last pixel before the edge can hold some of what is there.
+                        var calm = true;
+                        for (var k = 1; k < j - 1 && calm; k++) calm = apart(at(k), at(k - 1)) <= 8;
+                        if (!calm || j is not int jj || !(Math.Abs(Math.Sqrt((radius - i - 0.5) * (radius - i - 0.5) + (radius - jj - 0.5) * (radius - jj - 0.5)) - radius - border) <= 2))
                         {
                             ok = false;
                             break;
@@ -124,17 +129,25 @@ internal readonly record struct PhotoEdges(
             }
             return null;
         }
-        var radii = new[]
+        double? radiusAt(int shade)
         {
-            round(x0, y0, 1, 1, [left, top]), round(x1 - 1, y0, -1, 1, [right, top]),
-            round(x0, y1 - 1, 1, -1, [left, bottom]), round(x1 - 1, y1 - 1, -1, -1, [right, bottom]),
-        }.OfType<double>().ToList();
-        double radiusOfAll = 0;
-        if (radii.Count >= 2)
-        {
-            double least = radii.Min(), most = radii.Max();
-            if (most - least <= Math.Max(4, most * 0.2)) radiusOfAll = most;
+            var radii = new[]
+            {
+                round(x0, y0, 1, 1, [left, top], shade), round(x1 - 1, y0, -1, 1, [right, top], shade),
+                round(x0, y1 - 1, 1, -1, [left, bottom], shade), round(x1 - 1, y1 - 1, -1, -1, [right, bottom], shade),
+            }.OfType<double>().ToList();
+            return radii.Count < 2 || radii.Max() - radii.Min() > Math.Max(4, radii.Max() * 0.2) ? null : radii.Max();
         }
+        // Whether what starts at the end of these corners is the photo, not more of a soft shade.
+        bool isEdge(double radius)
+        {
+            var d = (int)(radius * (1 - 1 / Math.Sqrt(2))) + 1;
+            return new[] { (x0, y0, 1, 1), (x1 - 1, y0, -1, 1), (x0, y1 - 1, 1, -1), (x1 - 1, y1 - 1, -1, -1) }
+                .Any(c => apart(color(c.Item1 + d * c.Item3, c.Item2 + d * c.Item4), color(c.Item1, c.Item2)) > 24);
+        }
+        // The page is of one colour, or the photo's own shadow or a window's edge shades it.
+        var fine = radiusAt(4);
+        var radiusOfAll = (fine is double f && isEdge(f) ? fine : radiusAt(24) ?? fine) ?? 0;
         var rect = new Rect(x0, y0, x1 - x0, y1 - y0);
         return radiusOfAll > 0 || rect.Width < w || rect.Height < h ? new PhotoEdges(rect, radiusOfAll) : null;
     }
