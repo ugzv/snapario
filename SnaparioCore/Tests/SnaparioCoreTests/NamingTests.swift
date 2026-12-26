@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import SnaparioCore
 
@@ -72,14 +73,18 @@ func fileName(title: String, expected: String) {
 }
 
 /// Prevents two items going out under one name, which makes Finder ask to replace a file,
-/// and an item being numbered again each time its name is worked out.
-@Test func numbersTellSameNamesApart() {
-    #expect(Naming.unused("New", taken: []) == "New")
-    #expect(Naming.unused("Claude", taken: ["claude", "claude 2"]) == "Claude 3")
-    #expect(Naming.isNumbered("Claude 3", from: "Claude"))
-    #expect(Naming.isNumbered("Claude", from: "Claude"))
-    #expect(!Naming.isNumbered("Claude pricing", from: "Claude"))
-    #expect(!Naming.isNumbered("Claude 3b", from: "Claude"))
+/// and an item getting another name each time it is worked out. "Next Models 2" looked like a
+/// title of its own.
+@Test func theTimeTellsSameNamesApart() throws {
+    let date = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 26, hour: 9, minute: 5)))
+    func name(_ name: String, _ taken: Set<String>) -> String { Naming.unused(name, at: date, isTaken: taken.contains) }
+    #expect(name("Claude", []) == "Claude")
+    #expect(name("Claude", ["Claude"]) == "Claude 09.05")
+    #expect(name("Claude", ["Claude", "Claude 09.05"]) == "Claude 09.05 2")
+    let screenshot = "Screenshot 2026-12-26 at 09.05.10"
+    #expect(name(screenshot, [screenshot]) == screenshot + " 2")
+    for made in ["Claude", "Claude 3", "Claude 09.05", "Claude 09.05 2"] { #expect(Naming.isMade(made, from: "Claude")) }
+    for other in ["Claude pricing", "Claude 3b", "Claude3"] { #expect(!Naming.isMade(other, from: "Claude")) }
 }
 
 /// A picture got the site of the tab switched to right after it was taken.

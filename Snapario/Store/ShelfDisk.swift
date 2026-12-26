@@ -83,7 +83,7 @@ enum ShelfDisk {
     /// shows wherever it is dropped.
     static func keep(_ png: Data?, named name: String? = nil, source: ShelfItem.Source = .snapario, width: Int, height: Int) -> ShelfItem? {
         let now = Date()
-        let file = unused(in: captures, name: name ?? ShelfItem.timeName("Screenshot", at: now), ext: "png")
+        let file = unused(in: captures, name: name ?? ShelfItem.timeName("Screenshot", at: now), ext: "png", at: now)
         guard let png, (try? png.write(to: file, options: .atomic)) != nil else { return nil }
         pack(file)
         return ShelfItem(url: file, kind: .image, source: source, createdAt: now, pixelWidth: width, pixelHeight: height, ownsFile: true)
@@ -112,15 +112,10 @@ enum ShelfDisk {
         return (try? FileManager.default.moveItem(at: file, to: named)) == nil ? file : named
     }
 
-    /// A file with this name that does not exist yet, numbered when the plain name is taken.
-    nonisolated static func unused(in folder: URL, name: String, ext: String) -> URL {
-        var url = folder.appendingPathComponent("\(name).\(ext)")
-        var copy = 2
-        while FileManager.default.fileExists(atPath: url.path) {
-            url = folder.appendingPathComponent("\(name) \(copy).\(ext)")
-            copy += 1
-        }
-        return url
+    /// A file with this name that does not exist yet, with the time when the plain name is taken.
+    nonisolated static func unused(in folder: URL, name: String, ext: String, at date: Date = Date()) -> URL {
+        func file(_ name: String) -> URL { folder.appendingPathComponent("\(name).\(ext)") }
+        return file(Naming.unused(name, at: date) { FileManager.default.fileExists(atPath: file($0).path) })
     }
 
     /// Publish only a complete PNG. A simultaneous capture may take the same name.

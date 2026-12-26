@@ -37,13 +37,13 @@ extension ShelfStore {
     }
 
     /// The name the item goes out under when its title is better than its file's: the title
-    /// made safe for a file, numbered when another item goes out under it already.
+    /// made safe for a file, with its time when another item goes out under it already.
     func fileName(for item: ShelfItem) -> String? {
         guard !item.titleSaysLittle, let wanted = item.title.flatMap(Naming.fileName) else { return nil }
-        if let kept = item.fileName, Naming.isNumbered(kept, from: wanted) { return kept }
+        if let kept = item.fileName, Naming.isMade(kept, from: wanted) { return kept }
         let own = item.url.deletingPathExtension().lastPathComponent
-        if Naming.isNumbered(own, from: wanted) { return nil }
+        if Naming.isMade(own, from: wanted) { return nil }
         let taken = Set(items.lazy.filter { $0.id != item.id }.map { $0.fileStem.lowercased() })
-        return Naming.unused(wanted, taken: taken)
+        return Naming.unused(wanted, at: item.createdAt) { taken.contains($0.lowercased()) }
     }
 }

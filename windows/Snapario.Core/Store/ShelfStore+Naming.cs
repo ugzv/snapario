@@ -60,14 +60,14 @@ public sealed partial class ShelfStore
 
     /// <summary>
     /// The name the item goes out under when its title is better than its file's: the title
-    /// made safe for a file, numbered when another item goes out under it already.
+    /// made safe for a file, with its time when another item goes out under it already.
     /// </summary>
     string? FileNameFor(ShelfItem item)
     {
         if (item.TitleSaysLittle || item.Title is not string title || Naming.FileName(title) is not string wanted) return null;
-        if (item.FileName is string kept && Naming.IsNumbered(kept, wanted)) return kept;
-        if (Naming.IsNumbered(SwiftSupport.NameWithoutExtension(item.Url), wanted)) return null;
+        if (item.FileName is string kept && Naming.IsMade(kept, wanted)) return kept;
+        if (Naming.IsMade(SwiftSupport.NameWithoutExtension(item.Url), wanted)) return null;
         var taken = items.Where(i => i.Id != item.Id).Select(i => i.FileStem.ToLowerInvariant()).ToHashSet();
-        return Naming.Unused(wanted, taken);
+        return Naming.Unused(wanted, item.CreatedAt, name => taken.Contains(name.ToLowerInvariant()));
     }
 }

@@ -240,7 +240,7 @@ public class StorePrivacyTests
         await store.Idle();
         Assert.Equal("existing file", File.ReadAllText(existing));
         var saved = Assert.Single(Directory.GetFiles(folder, "*.png"), path => path != existing);
-        Assert.True(Naming.IsNumbered(Path.GetFileNameWithoutExtension(saved), "Inbox"));
+        Assert.True(Naming.IsMade(Path.GetFileNameWithoutExtension(saved), "Inbox"));
         var bytes = File.ReadAllBytes(store.FileFor(store.Item(id)!.Value)!);
         Assert.Equal(bytes, File.ReadAllBytes(saved));
 

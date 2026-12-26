@@ -308,7 +308,7 @@ public sealed class ShelfDisk
             name ??= ShelfItem.TimeName("Screenshot", now);
             while (true)
             {
-                var file = Unused(Captures, name, "png");
+                var file = Unused(Captures, name, "png", now);
                 FileStream stream;
                 try { stream = File.Open(file, FileMode.CreateNew, FileAccess.Write, FileShare.None); }
                 // A clipboard image or another capture took the same name in the meantime.
@@ -355,18 +355,12 @@ public sealed class ShelfDisk
         return named;
     }
 
-    /// <summary>A file with this name that does not exist yet, numbered when the plain name is taken.</summary>
-    public static string Unused(string folder, string name, string ext)
+    /// <summary>A file with this name that does not exist yet, with the time when the plain name is taken.</summary>
+    public static string Unused(string folder, string name, string ext, DateTimeOffset? date = null)
     {
         name = PathText.SafeFileName(name);
-        var path = Path.Combine(folder, $"{name}.{ext}");
-        var copy = 2;
-        while (File.Exists(path))
-        {
-            path = Path.Combine(folder, $"{name} {copy.ToString(CultureInfo.InvariantCulture)}.{ext}");
-            copy++;
-        }
-        return path;
+        string file(string name) => Path.Combine(folder, $"{name}.{ext}");
+        return file(Naming.Unused(name, date ?? DateTimeOffset.Now, name => File.Exists(file(name))));
     }
 
     /// <summary>Publish only a complete PNG. A simultaneous capture may take the same name.</summary>

@@ -79,22 +79,27 @@ public enum Naming {
         return text.isEmpty ? nil : text
     }
 
-    /// `name`, or else the first of "name 2", "name 3" and on that is not `taken`. `taken`
-    /// holds names in lower case, since a Mac's disk does not tell case apart.
-    public static func unused(_ name: String, taken: Set<String>) -> String {
-        var candidate = name
+    /// `name`, or with the time it was taken when that is `isTaken`: "name 10.54". A bare number
+    /// reads as part of the title, so it comes last, for two in one minute: "name 10.54 2".
+    public static func unused(_ name: String, at date: Date, isTaken: (String) -> Bool) -> String {
+        guard isTaken(name) else { return name }
+        var timed = name
+        if name.firstMatch(of: /\d\d\.\d\d( \d+)?$/) == nil {
+            let time = Calendar.current.dateComponents([.hour, .minute], from: date)
+            timed += String(format: " %02d.%02d", time.hour ?? 0, time.minute ?? 0)
+        }
+        var candidate = timed
         var number = 2
-        while taken.contains(candidate.lowercased()) {
-            candidate = "\(name) \(number)"
+        while isTaken(candidate) {
+            candidate = "\(timed) \(number)"
             number += 1
         }
         return candidate
     }
 
-    /// True for `name` and for `name` with a number after it, as `unused` makes them.
-    public static func isNumbered(_ stem: String, from name: String) -> Bool {
-        guard stem.count > name.count else { return stem == name }
-        return stem.hasPrefix(name + " ") && Int(stem.dropFirst(name.count + 1)) != nil
+    /// True for `name` and for what `unused` makes of it.
+    public static func isMade(_ stem: String, from name: String) -> Bool {
+        stem.hasPrefix(name) && stem.dropFirst(name.count).wholeMatch(of: /( \d\d\.\d\d)?( \d+)?/) != nil
     }
 
     private static let reserved = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters).union(.newlines)

@@ -72,16 +72,19 @@ public class NamingTests
     }
 
     /// Prevents two items going out under one name, which makes Explorer ask to replace a file,
-    /// and an item being numbered again each time its name is worked out.
+    /// and an item getting another name each time it is worked out. "Next Models 2" looked like a
+    /// title of its own.
     [Fact]
-    public void NumbersTellSameNamesApart()
+    public void TheTimeTellsSameNamesApart()
     {
-        Assert.Equal("New", Naming.Unused("New", new HashSet<string>()));
-        Assert.Equal("Claude 3", Naming.Unused("Claude", new HashSet<string> { "claude", "claude 2" }));
-        Assert.True(Naming.IsNumbered("Claude 3", "Claude"));
-        Assert.True(Naming.IsNumbered("Claude", "Claude"));
-        Assert.False(Naming.IsNumbered("Claude pricing", "Claude"));
-        Assert.False(Naming.IsNumbered("Claude 3b", "Claude"));
+        var date = new DateTimeOffset(new DateTime(2026, 12, 26, 9, 5, 0, DateTimeKind.Local));
+        string Name(string name, params string[] taken) => Naming.Unused(name, date, taken.Contains);
+        Assert.Equal("Claude", Name("Claude"));
+        Assert.Equal("Claude 09.05", Name("Claude", "Claude"));
+        Assert.Equal("Claude 09.05 2", Name("Claude", "Claude", "Claude 09.05"));
+        Assert.Equal("Screenshot 2026-12-26 at 09.05.10 2", Name("Screenshot 2026-12-26 at 09.05.10", "Screenshot 2026-12-26 at 09.05.10"));
+        foreach (var made in new[] { "Claude", "Claude 3", "Claude 09.05", "Claude 09.05 2" }) Assert.True(Naming.IsMade(made, "Claude"));
+        foreach (var other in new[] { "Claude pricing", "Claude 3b", "Claude3" }) Assert.False(Naming.IsMade(other, "Claude"));
     }
 
     /// Prevents a picture getting the site of the tab switched to right after it was taken.

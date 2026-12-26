@@ -15,16 +15,16 @@ public class StoreNamingTests
         var first = (await Capture())!.Value;
         var second = (await Capture())!.Value;
         string Stem(ShelfItem item) => SwiftSupport.NameWithoutExtension(item.Url);
-        Assert.True(first.Title == "build-server" && Naming.IsNumbered(Stem(first), "build-server"), "a capture is called after its window, without the spinner");
-        Assert.True(Stem(second) != Stem(first) && second.FileName is null, "a second capture of the window is numbered on disk only");
+        Assert.True(first.Title == "build-server" && Naming.IsMade(Stem(first), "build-server"), "a capture is called after its window, without the spinner");
+        Assert.True(Stem(second) != Stem(first) && second.FileName is null, "a second capture of the window gets its time on disk only");
 
         var page = "Pricing: Plans | Example";
         store.Update(first.Id, (ref ShelfItem i) => i.Title = page);
         store.Update(second.Id, (ref ShelfItem i) => i.Title = page);
         var named = store.Item(first.Id)!.Value;
         var twin = store.Item(second.Id)!.Value;
-        Assert.True(named.FileName == "Pricing - Plans - Example" && twin.FileName == "Pricing - Plans - Example 2",
-            "a later title names what goes out, numbered when another has it");
+        Assert.True(named.FileName == "Pricing - Plans - Example" && twin.FileName == Naming.Unused("Pricing - Plans - Example", twin.CreatedAt, name => name == "Pricing - Plans - Example"),
+            "a later title names what goes out, with its time when another has it");
         Assert.True(named.Url == first.Url && File.Exists(first.Url), "the file on disk keeps its name");
         var plain = store.Exports.Plain(named);
         Assert.Equal("Pricing - Plans - Example.png", Path.GetFileName(plain));

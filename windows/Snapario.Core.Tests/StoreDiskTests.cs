@@ -122,14 +122,14 @@ public class StoreDiskTests
     });
 
     [Fact]
-    public Task ANameThatIsTakenGetsANumber() => StoreFixture.Run(f =>
+    public Task ANameThatIsTakenGetsItsTime() => StoreFixture.Run(f =>
     {
         Directory.CreateDirectory(f.Disk.Captures);
         var first = ShelfDisk.Unused(f.Disk.Captures, "Inbox", "png");
         Assert.Equal("Inbox.png", Path.GetFileName(first));
         File.WriteAllText(first, "");
-        File.WriteAllText(Path.Combine(f.Disk.Captures, "Inbox 2.png"), "");
-        Assert.Equal("Inbox 3.png", Path.GetFileName(ShelfDisk.Unused(f.Disk.Captures, "Inbox", "png")));
+        var date = new DateTimeOffset(new DateTime(2026, 12, 26, 9, 5, 0, DateTimeKind.Local));
+        Assert.Equal("Inbox 09.05.png", Path.GetFileName(ShelfDisk.Unused(f.Disk.Captures, "Inbox", "png", date)));
         // Windows allows no colon, slash or quote in a file name, and no dot at the end.
         Assert.Equal("Re Quarterly plan", Path.GetFileNameWithoutExtension(ShelfDisk.Unused(f.Disk.Captures, "Re: Quarterly/plan...", "png")));
         Assert.Equal("Untitled", PathText.SafeFileName("???"));

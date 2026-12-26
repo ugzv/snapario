@@ -88,7 +88,7 @@ public class StoreIntakeTests
         var one = store.Item((await store.AddCaptureAsync(StoreFixture.Shot(), window, hold: false))!.Value)!.Value;
         var two = store.Item((await store.AddCaptureAsync(StoreFixture.Shot(40, 20), window, hold: false))!.Value)!.Value;
         Assert.NotEqual(one.Url, two.Url);
-        Assert.Equal("Same title 2.png", Path.GetFileName(two.Url));
+        Assert.Equal(Naming.Unused("Same title", two.CreatedAt, name => name == "Same title") + ".png", Path.GetFileName(two.Url));
         await store.Idle();
     });
 

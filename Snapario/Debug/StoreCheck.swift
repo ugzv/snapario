@@ -59,16 +59,16 @@ extension SelfCheck {
         }
         guard let first = capture(), let second = capture() else { return expect(false, "naming captures are kept") }
         let stem = { (item: ShelfItem) in item.url.deletingPathExtension().lastPathComponent }
-        expect(first.title == "build-server" && Naming.isNumbered(stem(first), from: "build-server"),
+        expect(first.title == "build-server" && Naming.isMade(stem(first), from: "build-server"),
                "a capture is called after its window, without the spinner")
-        expect(stem(second) != stem(first) && second.fileName == nil, "a second capture of the window is numbered on disk only")
+        expect(stem(second) != stem(first) && second.fileName == nil, "a second capture of the window gets its time on disk only")
 
         let page = "Pricing: Plans | Example"
         store.update(first.id) { $0.title = page }
         store.update(second.id) { $0.title = page }
         guard let named = store.item(first.id), let twin = store.item(second.id) else { return expect(false, "named captures stay") }
-        expect(named.fileName == "Pricing - Plans - Example" && twin.fileName == "Pricing - Plans - Example 2",
-               "a later title names what goes out, numbered when another has it")
+        expect(named.fileName == "Pricing - Plans - Example" && twin.fileName == Naming.unused("Pricing - Plans - Example", at: twin.createdAt) { $0 == "Pricing - Plans - Example" },
+               "a later title names what goes out, with its time when another has it")
         expect(named.url == first.url && FileManager.default.fileExists(atPath: first.url.path), "the file on disk keeps its name")
         let plain = store.exports.plain(named)
         expect(plain?.lastPathComponent == "Pricing - Plans - Example.png"
@@ -81,7 +81,7 @@ extension SelfCheck {
         try? Data("video".utf8).write(to: video)
         let recorded = store.addRecording(Recording(file: video, area: .zero, window: window, size: .zero, seconds: 1))
         let copied = NSPasteboard.shelf.string(forType: .fileURL).flatMap(URL.init(string:))
-        expect(copied.map { Naming.isNumbered($0.deletingPathExtension().lastPathComponent, from: "build-server") } == true
+        expect(copied.map { Naming.isMade($0.deletingPathExtension().lastPathComponent, from: "build-server") } == true
                && copied?.pathExtension == "mp4" && copied == store.item(recorded)?.url
                && copied.flatMap { try? Data(contentsOf: $0) } == Data("video".utf8),
                "a new recording is pasted under its window's name")

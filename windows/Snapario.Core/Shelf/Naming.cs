@@ -107,29 +107,28 @@ public static partial class Naming
     }
 
     /// <summary>
-    /// <paramref name="name"/>, or else the first of "name 2", "name 3" and on that is not
-    /// <paramref name="taken"/>. <paramref name="taken"/> holds names in lower case, since a disk
-    /// does not tell case apart.
+    /// <paramref name="name"/>, or with the time it was taken when that <paramref name="isTaken"/>:
+    /// "name 10.54". A bare number reads as part of the title, so it comes last, for two in one
+    /// minute: "name 10.54 2".
     /// </summary>
-    public static string Unused(string name, ISet<string> taken)
+    public static string Unused(string name, DateTimeOffset date, Func<string, bool> isTaken)
     {
-        var candidate = name;
-        var number = 2;
-        while (taken.Contains(candidate.ToLowerInvariant()))
-        {
-            candidate = $"{name} {number.ToString(CultureInfo.InvariantCulture)}";
-            number++;
-        }
+        if (!isTaken(name)) return name;
+        var timed = EndsInTime().IsMatch(name) ? name : $"{name} {date.ToLocalTime().ToString("HH.mm", CultureInfo.InvariantCulture)}";
+        var candidate = timed;
+        for (var number = 2; isTaken(candidate); number++) candidate = $"{timed} {number.ToString(CultureInfo.InvariantCulture)}";
         return candidate;
     }
 
-    /// <summary>True for <paramref name="name"/> and for it with a number after it, as <see cref="Unused"/> makes them.</summary>
-    public static bool IsNumbered(string stem, string name)
-    {
-        if (SwiftSupport.Count(stem) <= SwiftSupport.Count(name)) return stem == name;
-        return stem.StartsWith(name + " ", StringComparison.Ordinal)
-            && long.TryParse(stem[(name.Length + 1)..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _);
-    }
+    /// <summary>True for <paramref name="name"/> and for what <see cref="Unused"/> makes of it.</summary>
+    public static bool IsMade(string stem, string name) =>
+        stem.StartsWith(name, StringComparison.Ordinal) && MadeEnding().IsMatch(stem[name.Length..]);
+
+    [GeneratedRegex(@"[0-9]{2}\.[0-9]{2}( [0-9]+)?\z")]
+    private static partial Regex EndsInTime();
+
+    [GeneratedRegex(@"\A( [0-9]{2}\.[0-9]{2})?( [0-9]+)?\z")]
+    private static partial Regex MadeEnding();
 
     // The marks a disk refuses, which are the ones Windows refuses: they are the most.
     static bool IsReserved(char c) => "/\\:*?\"<>|".Contains(c) || char.IsControl(c) || c is '\n' or '\r' or '\u000B' or '\u000C' or '\u0085' or '\u2028' or '\u2029';
