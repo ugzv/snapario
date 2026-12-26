@@ -11,6 +11,8 @@ namespace Snapario;
 /// </summary>
 static class ErasePainter
 {
+    /// <summary>Told when it painted, and why when it could not: the fallback looks like it worked.</summary>
+    public static Action<string>? Note { get; set; }
     static readonly object gate = new();
     static InferenceSession? model;
     // What it painted last. Each part that is hidden draws all the others again, and those are the same.
@@ -37,10 +39,15 @@ static class ErasePainter
                 var picture = made[0].GetTensorDataAsSpan<float>().ToArray();
                 painted.Add((key, picture));
                 if (painted.Count > 8) painted.RemoveAt(0);
+                Note?.Invoke("[erase] The network painted");
                 return picture;
             }
             // Without it, such as with its libraries missing, the photo is filled from pieces.
-            catch (Exception) { return null; }
+            catch (Exception e)
+            {
+                Note?.Invoke($"[erase] The network could not run: {e.GetBaseException().Message}");
+                return null;
+            }
             finally { rest.Change(TimeSpan.FromMinutes(1), Timeout.InfiniteTimeSpan); }
         }
     }

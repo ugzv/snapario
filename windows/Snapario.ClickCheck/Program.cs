@@ -104,6 +104,7 @@ sealed partial class Check(string exe, string look)
         Scenario("sources", OtherSourcesLand);
         Scenario("mark selection", () => ClickTakesWhatIsUnderIt(mark: true));
         Scenario("mark tools", EveryToolMarks);
+        Scenario("vanish", AThingVanishesFromAPhoto);
         Scenario("scroll on", ScrollingOnMakesItLonger);
         Scenario("scrolling page", () => AskedForAScrollingPage(itself: false));
         Scenario("scrolls itself", () => AskedForAScrollingPage(itself: true));
@@ -520,6 +521,54 @@ sealed partial class Check(string exe, string look)
         Expect(marks.Length == 4, $"every tool left its mark, and Undo took back the last: {marks.Length}");
         Expect(marks.Length > 0 && marks[0]["note"]?.ToString() == "Too dark 🎉", "the note stayed with its arrow, and Ctrl+Z took back what was typed first");
         Expect(Wait(card.ClipboardHasPicture, 3), "the marked picture is on the clipboard");
+    }
+
+    /// <summary>The armchair goes from a photo, painted over by the network and not by the fallback, and the rest stays.</summary>
+    void AThingVanishesFromAPhoto()
+    {
+        const int left = 20, top = 200;
+        var chair = new Rectangle(400, 292, 90, 72);
+        using var photo = new Bitmap(Path.Combine(AppContext.BaseDirectory, "photos", "loft.jpg"));
+        card.Front();
+        var window = card.Run(() =>
+        {
+            var form = new Form
+            {
+                Text = "Snapario check photo", StartPosition = FormStartPosition.Manual, Location = new Point(60, 60),
+                ClientSize = photo.Size, FormBorderStyle = FormBorderStyle.FixedSingle, MaximizeBox = false, BackColor = Color.White,
+            };
+            form.Paint += (_, e) => e.Graphics.DrawImage(photo, new Rectangle(Point.Empty, photo.Size));
+            form.Show();
+            form.Activate();
+            return form;
+        });
+        try
+        {
+            Pause(0.8);
+            Point On(int x, int y) => card.Run(() => window.PointToScreen(new Point(x, y)));
+            var before = Ids();
+            var painted = Noted().Count(l => l.Contains("[erase]"));
+            Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_6);
+            if (!Expect(Wait(Overlay, 5) != IntPtr.Zero, "Ctrl+Shift+6 opens the picker over a photo")) return;
+            Pause(0.6);
+            Keyboard.Press(CONTROL);
+            Drag(On(left, top), On(740, 490));
+            Keyboard.Release(CONTROL);
+            if (!Expect(Wait(() => OnBar("Vanish") is not null, 5), "the bar offers Vanish")) return;
+            Pause(0.8);
+            if (!ClickBar("Vanish")) return;
+            Drag(On(chair.Left, chair.Top), On(chair.Right, chair.Bottom), during: () => Shot("vanish-aim"));
+            var said = Wait(() => Noted().Where(l => l.Contains("[erase]")).Skip(painted).FirstOrDefault(), 20);
+            Expect(said?.Contains("The network painted") == true, $"the network paints what was behind it ({said ?? "it never ran"})");
+            Pause(1.5);
+            Shot("vanish-gone");
+            Keyboard.TypeSimultaneously(CONTROL, RETURN);
+            var item = WaitForNew(before);
+            if (!Expect(item is not null, "the photo is kept without it")) return;
+            Say("Marks: " + string.Join(" ", MarksOf(item!.Id).Select(m => m.ToJsonString())));
+            Expect(MarksOf(item.Id).Length == 1, "one part of it is hidden");
+        }
+        finally { card.Run(window.Close); }
     }
 
     void CtrlDragTakesTheArea()
