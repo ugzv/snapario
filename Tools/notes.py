@@ -33,7 +33,8 @@ class Notes(HTMLParser):
             return
         self.found = True
         kept = not self.open or self.open[-1][1]
-        kept = kept and name != "header" and self.platform in attrs.get("data-platform", self.platform).split()
+        # The page's pictures stay on the page: the lists hold words.
+        kept = kept and name not in {"header", "figure"} and self.platform in attrs.get("data-platform", self.platform).split()
         if name not in VOID:
             self.open.append((name, kept))
         if kept and name not in {"article", "div"}:

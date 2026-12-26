@@ -84,6 +84,26 @@
 .file-example { display: grid; grid-template-columns: 1fr 36%; align-items: start; gap: 32px; }
 .file-example img { margin-top: 18px; border-radius: 10% / 7.68%; box-shadow: 0 12px 34px -9px #0e234340; }
 
+.notes figure { margin: 24px 0; }
+.notes figure img { display: block; width: 100%; height: auto; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pair img { border-radius: 14px; }
+.window img { max-width: 580px; filter: drop-shadow(0 14px 22px #0e234330); }
+/* Two windows of Snapario for Windows, on a desktop. */
+.desk {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 4.5%;
+  border-radius: 18px;
+  background: linear-gradient(135deg, #a9d4f5, #4f8fe6 55%, #2f5fd0);
+}
+.desk img { border-radius: 8px; box-shadow: 0 14px 30px -8px #06184480; }
+.notes .desk img:first-child { width: 68%; }
+.notes .desk img:last-child { width: 28%; }
+.notes .tall { float: right; width: 34%; margin: 20px 0 20px 32px; }
+.tall img { border-radius: 12px; box-shadow: 0 0 0 1px #0e234314, 0 14px 34px -10px #0e234350; }
+
 @media (max-width: 840px) {
   .notes article { grid-template-columns: 21% 1fr; }
   .file-example { gap: 22px; }
@@ -103,11 +123,13 @@
   .notes header span:not(.stop) { margin: 0 0 0 auto; font-size: 13px; }
   .file-example { display: block; }
   .file-example img { max-width: 90%; margin: 24px auto 0; }
+  .notes .tall { width: 38%; margin-left: 20px; }
 }
 @media (max-width: 430px) {
   .photos { display: none; }
   .notes-head h1 { font-size: 12vw; }
   .platforms { width: 100%; }
+  .pair { grid-template-columns: 1fr; }
   .platforms button { flex: auto; padding-inline: 8px; }
   .notes article header { gap: 7px; flex-wrap: wrap; }
 }
