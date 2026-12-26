@@ -370,12 +370,13 @@ public sealed class ShelfDisk
         try
         {
             // Before the folder sees anything, as this takes a moment.
-            var packed = PackedPng.Pack(File.ReadAllBytes(file));
+            var png = PackedPng.Bytes(file);
+            png = PackedPng.Pack(png) ?? png;
             var temp = Path.Combine(folder, $".{Guid.NewGuid():N}.tmp");
-            File.Copy(file, temp);
             try
             {
-                if (packed is not null) File.WriteAllBytes(temp, packed);
+                // Not copied from the file, which is packed at the same time and may just be moving.
+                File.WriteAllBytes(temp, png);
                 var remember = tracking?.Prepare(temp, DateTimeOffset.UtcNow);
                 var name = Path.GetFileNameWithoutExtension(file);
                 while (true)

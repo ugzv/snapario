@@ -39,6 +39,18 @@ public static class PackedPng
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
+    /// <summary>
+    /// A picture's file, also in the moment a smaller one takes its place. Windows then refuses anyone
+    /// who does not allow for the file being moved, as <see cref="File.ReadAllBytes(string)"/> doesn't.
+    /// </summary>
+    internal static byte[] Bytes(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        var bytes = new byte[stream.Length];
+        stream.ReadExactly(bytes);
+        return bytes;
+    }
+
     /// <summary>Only while the file still holds what was packed: another picture may have taken its name since.</summary>
     internal static bool Replace(string path, byte[] png, byte[] packed, string scratch)
     {

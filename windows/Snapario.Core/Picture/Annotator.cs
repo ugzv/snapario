@@ -368,7 +368,7 @@ public static class Density
     /// <summary>Null when the file doesn't say, or is no PNG.</summary>
     public static double? Of(string path)
     {
-        try { return Read(File.ReadAllBytes(path)); }
+        try { return Read(PackedPng.Bytes(path)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
     }
 

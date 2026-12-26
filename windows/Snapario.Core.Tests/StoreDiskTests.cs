@@ -143,12 +143,29 @@ public class StoreDiskTests
             var png = StoreFixture.Png(30 + n, 20, SKColors.Red);
             return (png, item: f.Disk.Keep(png, 30 + n, 20, "Inbox"));
         })));
+        await f.Disk.Packing;
         foreach (var (png, item) in pictures)
         {
             Assert.NotNull(item);
             StoreFixture.AssertSamePicture(png, File.ReadAllBytes(item.Value.Url));
         }
         Assert.Equal(pictures.Length, Directory.GetFiles(f.Disk.Captures).Length);
+    });
+
+    /// Prevents: no copy in the user's folder, when it is made just as the capture's smaller file moves in.
+    [Fact]
+    public Task ACaptureIsSavedToTheFolderWhileItsFileIsBeingReplaced() => StoreFixture.Run(f =>
+    {
+        var file = f.Picture("moving");
+        var png = File.ReadAllBytes(file);
+        var folder = Directory.CreateDirectory(Path.Combine(f.Disk.Captures, "..", "chosen")).FullName;
+        // Opened so that it may be deleted, as Windows has a file open while it moves.
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.DeleteOnClose))
+        {
+            if (OperatingSystem.IsWindows()) Assert.Throws<IOException>(() => File.ReadAllBytes(file));
+            Assert.True(ShelfDisk.SaveCopy(file, folder, null, _ => { }));
+        }
+        StoreFixture.AssertSamePicture(png, File.ReadAllBytes(Assert.Single(Directory.GetFiles(folder))));
     });
 
     [Fact]

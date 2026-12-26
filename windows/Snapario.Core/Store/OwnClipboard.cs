@@ -67,7 +67,7 @@ public sealed class OwnClipboard
     /// </summary>
     public bool Put(string path, Guid item, bool forAgent, Action onPaste, byte[]? png = null, string? picture = null)
     {
-        try { png ??= File.ReadAllBytes(picture ?? path); }
+        try { png ??= PackedPng.Bytes(picture ?? path); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         var change = board.SetPicture(path, png);
         if (change < 0) return false;
@@ -128,7 +128,7 @@ public sealed class OwnClipboard
         }
         if (current is null) return null;
         byte[] png;
-        try { png = File.ReadAllBytes(current); }
+        try { png = PackedPng.Bytes(current); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
         if (paste is null) return png;
         if (board.PasteKeyHeld)
