@@ -196,6 +196,10 @@ final class AreaCapture {
             guard let boxes = view?.boxes else { return }
             let read = await ScreenBoxes.read(boxes, in: image, size: size, windows: windows)
             view?.boxes = read
+            // Every button has its own edges by the time it is clicked, or the click looks for them.
+            let sharp = await Task.detached(priority: .userInitiated) { ThingShape.sharpen(read, in: image, size: size) }.value
+            view?.boxes = sharp
+            view?.knowsEdges = true
         }
     }
 

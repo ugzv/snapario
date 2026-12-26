@@ -19,6 +19,8 @@ sealed class SelectionView
     public Screen Screen { get; }
     /// <summary>The frozen screen, which is what the things are found on.</summary>
     public PixelImage? FrozenImage { get; }
+    /// <summary>The boxes have the true edges of what they are round.</summary>
+    public bool KnowsEdges { get; set; }
 
     /// <summary>
     /// What was seen on this screen's frozen picture, in the overlay's points. It arrives a
@@ -285,7 +287,7 @@ sealed class SelectionView
         var all = window is not null && index == levels.Count - 1;
         var candidate = SmartSelect.Cut(index, levels).Intersection(Bounds);
         var kind = levels[index].Kind;
-        var found = !all && kind is ScreenBox.Kinds.Picture or ScreenBox.Kinds.Surface ? CardBounds(candidate, window) : null;
+        var found = !all && !levels[index].IsExact && (kind is ScreenBox.Kinds.Picture or ScreenBox.Kinds.Surface) ? CardBounds(candidate, window) : null;
         var rect = found?.Rect ?? candidate;
         FrozenPicks.Source? source = null;
         if (hovered is not null && !State.Recording)
@@ -705,7 +707,16 @@ sealed class SelectionView
         else if (State.OptionHeld && State.MarksNext && hovered is not null)
             Take(new WindowPick(Hwnd.Id(hovered.Handle), hovered.Bounds), new SelectionState.Mark(target.Rect, target.CornerRadius));
         else
-            Take(new AreaPick(target.Rect, target.Frame, target.Source?.Id));
+            Take(new AreaPick(EdgesOf(target), target.Frame, target.Source?.Id));
+    }
+
+    /// <summary>The true edges of what is clicked, also when the click came before they were all known.</summary>
+    Rect EdgesOf(SelectionState.Pointed target)
+    {
+        if (KnowsEdges || target.Window is not null || FrozenImage is null) return target.Rect;
+        var pixels = new Size(FrozenImage.Width, FrozenImage.Height);
+        var shape = ThingShape.Find(target.Rect.SharesOf(Bounds.Size).ScaledTo(pixels), FrozenImage, 3 * pixels.Width / Math.Max(Bounds.Width, 1));
+        return shape?.Rect.SharesOf(pixels).ScaledTo(Bounds.Size) ?? target.Rect;
     }
 
     /// <summary>

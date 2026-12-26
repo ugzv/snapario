@@ -231,7 +231,13 @@ sealed class AreaCapture
                     view.Boxes = [.. view.Boxes, .. await done];
                 }
                 var read = await ScreenBoxes.Read(view.Boxes, image, size, windows);
-                if (!each.IsClosed) view.Boxes = read;
+                if (each.IsClosed) return;
+                view.Boxes = read;
+                // Every button has its own edges by the time it is clicked, or the click looks for them.
+                var sharp = await Task.Run(() => ThingShape.Sharpen(read, image, size));
+                if (each.IsClosed) return;
+                view.Boxes = sharp;
+                view.KnowsEdges = true;
             }
             catch (Exception e) when (e is InvalidOperationException or ArgumentException or OutOfMemoryException)
             {

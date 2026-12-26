@@ -28,6 +28,8 @@ public record struct ScreenBox(Rect Rect, ScreenBox.Kinds Kind)
     /// not. Null while only its shape is known.
     /// </summary>
     public bool? IsWriting { get; set; }
+    /// <summary>Whether its sides were measured to the pixel, and are not only near the thing.</summary>
+    public bool IsExact { get; set; }
 
     public readonly ScreenBox Offset(double dx, double dy) => this with { Rect = Rect.Offset(dx, dy) };
 

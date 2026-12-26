@@ -19,6 +19,8 @@ final class SelectionView: NSView {
             if state.area != nil { updateDrag() } else { updateHover() }
         }
     }
+    /// The boxes have the true edges of what they are round.
+    var knowsEdges = false
     var bar: NSView?
     /// How far above the bottom of the screen the bar goes, clear of the Dock.
     var barBottom: CGFloat = 16
@@ -208,9 +210,9 @@ final class SelectionView: NSView {
             return
         }
         let whole = window != nil && index == levels.count - 1
-        let candidate = SmartSelect.cut(index, of: levels).intersection(bounds).integral
-        let kind = levels[index].kind
-        let card = !whole && (kind == .picture || kind == .surface) ? cardBounds(near: candidate, within: window) : nil
+        let shown = SmartSelect.cut(index, of: levels).intersection(bounds), kind = levels[index].kind
+        let candidate = levels[index].isExact ? shown : shown.integral
+        let card = !whole && !levels[index].isExact && (kind == .picture || kind == .surface) ? cardBounds(near: candidate, within: window) : nil
         let rect = card?.rect ?? candidate
         var source: FrozenPicks.Source?
         if let hovered, !state.recording {
@@ -414,8 +416,16 @@ final class SelectionView: NSView {
         } else if state.optionHeld, state.marksNext, let hovered {
             take(.window(hovered.id, hovered.bounds), pointingAt: .init(rect: target.rect, cornerRadius: target.cornerRadius))
         } else {
-            take(.area(flipped(target.rect), target.frame, target.source?.id))
+            take(.area(flipped(edges(of: target)), target.frame, target.source?.id))
         }
+    }
+
+    /// The true edges of what is clicked, also when the click came before they were all known.
+    private func edges(of target: SelectionState.Target) -> CGRect {
+        guard !knowsEdges, target.window == nil, let frozenImage else { return target.rect }
+        let pixels = CGSize(width: frozenImage.width, height: frozenImage.height)
+        guard let shape = ThingShape.find(near: target.rect.shares(of: bounds.size).scaled(to: pixels), within: 3 * pixels.width / max(bounds.width, 1), in: frozenImage) else { return target.rect }
+        return shape.rect.shares(of: pixels).scaled(to: bounds.size)
     }
 
     #if DEBUG
@@ -556,7 +566,8 @@ final class SelectionView: NSView {
         if let found = cardBounds(near: crop.rect, within: window(of: drag)) {
             return (found.rect, .init(held: found.rect, cornerRadius: found.radius))
         }
-        return (crop.rect.intersection(bounds).integral, crop.held.map { .init(held: $0) })
+        let rect = crop.rect.intersection(bounds), exact = boxes.contains { $0.isExact && $0.rect == crop.rect }
+        return (exact ? rect : rect.integral, crop.held.map { .init(held: $0) })
     }
 
     override func mouseUp(with event: NSEvent) {

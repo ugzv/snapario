@@ -57,9 +57,11 @@ public sealed record ThingShape(Rect Rect, double[] Radii, double Border)
         Parallel.For(0, sharp.Length, index =>
         {
             var box = sharp[index];
-            if (box.IsWriting == true || Find(box.Rect.SharesOf(size).ScaledTo(pixels), image) is not { } shape) return;
+            // An icon is not the ring or the button round it.
+            if (box.IsWriting == true || Find(box.Rect.SharesOf(size).ScaledTo(pixels), image, box.IsDetail ? 2 * across : 10) is not { } shape) return;
             sharp[index].Rect = shape.Rect.SharesOf(pixels).ScaledTo(size);
             sharp[index].CornerRadius = shape.Radius / across;
+            sharp[index].IsExact = true;
         });
         return [.. sharp];
     }

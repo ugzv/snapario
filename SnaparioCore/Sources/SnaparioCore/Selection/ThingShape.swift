@@ -48,9 +48,11 @@ public struct ThingShape: Equatable, Sendable {
             nonisolated(unsafe) let out = sharp
             DispatchQueue.concurrentPerform(iterations: out.count) { index in
                 let box = out[index]
-                guard box.isWriting != true, let shape = find(near: box.rect.shares(of: size).scaled(to: pixels), in: image) else { return }
+                // An icon is not the ring or the button round it.
+                guard box.isWriting != true, let shape = find(near: box.rect.shares(of: size).scaled(to: pixels), within: box.isDetail ? 2 * across : 10, in: image) else { return }
                 out[index].rect = shape.rect.shares(of: pixels).scaled(to: size)
                 out[index].cornerRadius = shape.radius / across
+                out[index].isExact = true
             }
         }
         return sharp

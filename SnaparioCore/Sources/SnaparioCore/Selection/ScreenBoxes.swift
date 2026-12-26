@@ -27,6 +27,8 @@ public struct ScreenBox: Hashable, Sendable {
     /// Whether detail is writing, once the picture was read: words are, an icon or a drawing is
     /// not. Nil while only its shape is known.
     public var isWriting: Bool?
+    /// Whether its sides were measured to the pixel, and are not only near the thing.
+    public var isExact = false
 
     public func offsetBy(dx: CGFloat, dy: CGFloat) -> Self {
         var moved = self
