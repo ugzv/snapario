@@ -82,7 +82,7 @@ private let size = CGSize(width: 600, height: 300)
 
 /// What was erased can be private, so what is put there may depend on nothing that was there,
 /// nor on another part that is still to go.
-@Test(arguments: [false, true]) func anErasedPartIsMadeOnlyFromWhatIsRoundIt(photo: Bool) throws {
+@Test(arguments: [(false, false), (true, false), (true, true)]) func anErasedPartIsMadeOnlyFromWhatIsRoundIt(photo: Bool, painted: Bool) throws {
     let box = CGRect(x: 240, y: 110, width: 80, height: 50), other = CGRect(x: 326, y: 110, width: 60, height: 50)
     func scene(_ secret: CGColor, _ next: CGColor) -> CGImage {
         picture { context in
@@ -101,8 +101,11 @@ private let size = CGSize(width: 600, height: 300)
         }
     }
     let red = CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1), blue = CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)
+    // Hands back all it is given, so anything it should not have seen is in the picture.
+    let echo: PhotoFill.Painter = { input in Array(input[(PhotoFill.side * PhotoFill.side)...]) }
     let patches = try [scene(red, blue), scene(blue, red)].map { image in
-        let patch = try #require(Fill.patch(over: box, avoiding: [other], in: image))
+        let patch = try #require(Fill.patch(over: box, avoiding: [other], in: image, painter: painted ? echo : nil))
+        #expect(patch.rect.contains(box))
         return try #require(patch.image.rgbaBytes(width: patch.image.width, height: patch.image.height))
     }
     #expect(patches[0] == patches[1])
@@ -110,6 +113,22 @@ private let size = CGSize(width: 600, height: 300)
 
 @Test func aPictureThatIsAllErasedHasNothingToGoBy() {
     #expect(Fill.patch(over: CGRect(origin: .zero, size: size), in: picture { word(at: 100, 100, letters: 8, in: $0) }) == nil)
+}
+
+@Test func aPainterThatFailsLeavesThePhotoToThePieces() throws {
+    var seed: UInt32 = 5
+    let image = picture { context in
+        for y in stride(from: 0, to: 300, by: 3) { for x in stride(from: 0, to: 600, by: 3) {
+            seed = seed &* 1_664_525 &+ 1_013_904_223
+            context.setFillColor(CGColor(gray: CGFloat(seed >> 24) / 255, alpha: 1))
+            context.fill(CGRect(x: x, y: y, width: 3, height: 3))
+        } }
+    }
+    let box = CGRect(x: 240, y: 110, width: 80, height: 50)
+    let plain = try #require(Fill.patch(over: box, in: image)?.image.dataProvider?.data as Data?)
+    for bad: [Float]? in [nil, [], [Float](repeating: .nan, count: PhotoFill.side * PhotoFill.side * 3)] {
+        #expect(Fill.patch(over: box, in: image, painter: { _ in bad })?.image.dataProvider?.data as Data? == plain)
+    }
 }
 
 @Test func anErasedPartOnFoundDetailsIsErasedAndNotOnlyCovered() {

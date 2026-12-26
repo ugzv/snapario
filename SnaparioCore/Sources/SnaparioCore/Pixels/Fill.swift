@@ -14,7 +14,8 @@ public struct Fill {
 
     /// The part to draw over the picture, and where it goes in pixels from the top left. Nil where
     /// there is nothing round it to go by. Nothing is taken from the parts to be `avoiding`.
-    public static func patch(over box: CGRect, avoiding others: [CGRect] = [], in image: CGImage) -> (image: CGImage, rect: CGRect)? {
+    /// In a photo it is painted by `painter`, or put together from pieces without one.
+    public static func patch(over box: CGRect, avoiding others: [CGRect] = [], in image: CGImage, painter: PhotoFill.Painter? = nil) -> (image: CGImage, rect: CGRect)? {
         let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         let hole = grown(box.integral.intersection(bounds), in: image)
         guard !hole.isEmpty, hole.width < bounds.width || hole.height < bounds.height else { return nil }
@@ -24,7 +25,11 @@ public struct Fill {
         guard let crop = image.cropping(to: area), let rgba = crop.rgbaBytes(width: crop.width, height: crop.height, space: image.colorSpace),
               var fill = Fill(rgba, crop.width, crop.height, hole.offsetBy(dx: -area.minX, dy: -area.minY),
                               others.map { $0.offsetBy(dx: -area.minX, dy: -area.minY) }) else { return nil }
-        guard fill.straight() || fill.fromPatches() else { return nil }
+        if !fill.straight() {
+            // Without its shadow: the network needs all of the photo there is round it.
+            if let painter, let painted = PhotoFill.patch(over: box.integral.intersection(bounds), avoiding: others, in: image, painter: painter) { return painted }
+            guard fill.fromPatches() else { return nil }
+        }
         guard let made = fill.image(space: image.colorSpace) else { return nil }
         return (made, hole)
     }

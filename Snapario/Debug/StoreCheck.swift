@@ -391,6 +391,9 @@ extension SelfCheck {
         try? await Task.sleep(for: .milliseconds(200))
         let shown = hiding.state.marking?.covered.flatMap { $0.picture.rgbaBytes(width: $0.picture.width, height: $0.picture.height) }
         expect(shown?.allSatisfy { $0 == 255 } == true, "the picture is drawn as if the button was never there")
+        let grey = [Float](repeating: 0.5, count: PhotoFill.side * PhotoFill.side) + [Float](repeating: 0.2, count: PhotoFill.side * PhotoFill.side * 3)
+        let painted = await Task.detached { ErasePainter.paint(grey) }.value
+        expect(painted?.count == PhotoFill.side * PhotoFill.side * 3 && painted?.allSatisfy(\.isFinite) == true && Set(painted?.prefix(1000) ?? []).count > 1, "the network that paints over what is erased in a photo is in the app and runs")
         hiding.keyDown(with: key("\t", Key.tab))
         expect(hiding.state.marking?.hiding == false && hidden.count == 1, "Tab leaves Hide and keeps what is hidden")
     }
@@ -741,6 +744,16 @@ extension SelfCheck {
             store.remove([covered], forGood: true)
             store.copyFinishedPicture(of: bare)
         } else { expect(false, "a capture with a hidden part is added") }
+        // Held for private details, and then no rule asks for it: it is let go as it was marked up.
+        if let held = store.addCapture(capture, window: nil, hold: true) {
+            store.release(held)
+            expect((NSPasteboard.shelf.types ?? []).isEmpty, "a held capture with a hidden part is let go with the clipboard still empty")
+            _ = await wait { self.store.clipboard.item == held && self.store.clipboard.holds }
+            let pasted = NSPasteboard.shelf.data(forType: .png).flatMap { NSBitmapImageRep(data: $0)?.cgImage }
+            expect(pasted != nil && pasted?.rgbaBytes(width: image.width, height: image.height) != image.rgbaBytes(width: image.width, height: image.height), "and its covered picture comes on it")
+            store.remove([held], forGood: true)
+            store.copyFinishedPicture(of: bare)
+        }
 
         // What was removed by hand comes back whole, to its old place.
         let before = store.items.map(\.id)
