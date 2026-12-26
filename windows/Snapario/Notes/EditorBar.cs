@@ -133,7 +133,7 @@ sealed class EditorBar : UserControl
     readonly Grid line = new() { ColumnSpacing = 10, VerticalAlignment = VerticalAlignment.Center };
     readonly StackPanel hinted = new() { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     readonly LookRow looks;
-    readonly Button highlight, color, numbers, remove, erase, cancel, crop;
+    readonly Button highlight, color, numbers, remove, cover, cancel, crop;
     readonly Ellipse ink = new() { Width = 11, Height = 11, StrokeThickness = 1, Stroke = new SolidColorBrush(Colors.White) };
     /// <summary>The colors to mark with, which take the place of the hint.</summary>
     readonly StackPanel colors = new() { Orientation = Orientation.Horizontal, Spacing = 8, HorizontalAlignment = HorizontalAlignment.Center };
@@ -164,7 +164,7 @@ sealed class EditorBar : UserControl
         Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(color, "Color");
         colors.Children.Add(Swatch(null, "Auto"));
         foreach (var (value, name) in Marker.Palette.Zip(MarkPills.Colors)) colors.Children.Add(Swatch(value, name));
-        (erase, _) = Pill(Glyph.Eraser, "Erase", model.ToggleErase, tinted: () => model.Erases);
+        (cover, _) = Pill(Glyph.Cover, "Just Cover", model.ToggleErase, tinted: () => !model.Erases);
         (numbers, numbersTitle) = Pill(Glyph.Number, "Numbers", model.ToggleNumbers, () => model.ShowsNumbers);
         (remove, _) = Pill(Glyph.Trash, "Remove", () =>
         {
@@ -184,7 +184,7 @@ sealed class EditorBar : UserControl
 
         foreach (var button in new[] { highlight, color, numbers, remove, cancel, crop }) hinted.Children.Add(button);
         foreach (var (button, _) in hides.Values) hinted.Children.Add(button);
-        hinted.Children.Add(erase);
+        hinted.Children.Add(cover);
 
         // The same with pills or without, so the picture above never shifts.
         var upper = new Grid { MinHeight = Chrome.PillHeight, HorizontalAlignment = HorizontalAlignment.Center };
@@ -291,7 +291,7 @@ sealed class EditorBar : UserControl
         Tools.Mark => "Click or drag over anything, then type.",
         Tools.Arrow => "Click where it should point, then type.",
         Tools.Pencil => "Draw, or click a thing to circle it.",
-        Tools.Hide => "Click or drag over anything to hide it.",
+        Tools.Hide => MarkPills.VanishHint(model.Erases),
         Tools.Crop => model.Crop is null ? "Click or drag over the part to keep." : "The original stays on the shelf.",
         _ => "",
     };
@@ -324,9 +324,9 @@ sealed class EditorBar : UserControl
         highlight.Visibility = marking && (open is { } o ? o.IsBox : model.Tool == Tools.Mark) ? Visibility.Visible : Visibility.Collapsed;
         color.Visibility = marking ? Visibility.Visible : Visibility.Collapsed;
         ink.Fill = Brush(model.Ink is int own ? NoteLayout.ColorOf(own) : model.Clearest);
-        erase.Visibility = model.Tool == Tools.Hide ? Visibility.Visible : Visibility.Collapsed;
-        ToolTipService.SetToolTip(erase, model.Erases ? "Show that something was hidden" : "Leave no trace, as if it was never there");
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(erase, model.Erases ? "On" : "Off");
+        cover.Visibility = model.Tool == Tools.Hide ? Visibility.Visible : Visibility.Collapsed;
+        ToolTipService.SetToolTip(cover, model.Erases ? "Show that something was hidden" : "Leave no trace, as if it was never there");
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetItemStatus(cover, model.Erases ? "Off" : "On");
         numbers.Visibility = marking && model.Markers.Count != 0 ? Visibility.Visible : Visibility.Collapsed;
         remove.Visibility = marking && open is not null ? Visibility.Visible : Visibility.Collapsed;
         ToolTipService.SetToolTip(highlight, model.Highlights ? "Draw a box around things" : "Color things in, like a marker pen");
@@ -344,7 +344,7 @@ sealed class EditorBar : UserControl
         }
         cancel.Visibility = crop.Visibility = model.Tool == Tools.Crop ? Visibility.Visible : Visibility.Collapsed;
         crop.IsEnabled = model.Crop is not null;
-        foreach (var button in new[] { highlight, color, numbers, remove, erase, cancel, crop }) Chrome.Refresh(button);
+        foreach (var button in new[] { highlight, color, numbers, remove, cover, cancel, crop }) Chrome.Refresh(button);
     }
 
     /// <summary>The Enter key of the Crop pill, when it has a crop to keep.</summary>
@@ -424,7 +424,7 @@ sealed class ToolButton : Button
         Tools.Mark => "Point something out and write a note",
         Tools.Arrow => "Point an arrow at something",
         Tools.Pencil => "Draw by hand",
-        Tools.Hide => "Hide private details, or anything else",
+        Tools.Hide => "Make private details, or anything else, vanish",
         Tools.Crop => "Keep a part as a new picture",
         _ => "Change what the picture sits on",
     };

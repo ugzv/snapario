@@ -8,7 +8,7 @@ namespace Snapario.Core;
 public enum Glyph
 {
     Camera, Video, Area, Window, Screen, Page, Several, Again, Record, Stop, Play,
-    Pencil, Arrow, Box, Highlighter, Eraser, Number, Crop, Undo, Adjust, Palette, Eye, EyeOff,
+    Pencil, Arrow, Box, Highlighter, Wand, Cover, Number, Crop, Undo, Adjust, Palette, Eye, EyeOff,
     Person, Lock, Shelf, Copy, Picture, Stack, Apart, Compare, Combine, Swap, Sideways,
     Pin, Unpin, Select, Tidy, Trash, Sparkle, Folder, Notes, Open, Save, Download,
     Terminal, Code, Globe, Apps, Keyboard, Settings, Power, Close, Check, More,
@@ -46,7 +46,8 @@ public static class Icons
         [Glyph.Arrow] = "M3.5 12.5 L12.5 3.5 M6.5 3.5 H12.5 V9.5",
         [Glyph.Box] = "r 1.5 3.5 13 9 2",
         [Glyph.Highlighter] = "M3.5 1.5 V5.5 A2 2 0 0 0 5.5 7.5 H9.5 A2 2 0 0 0 11.5 5.5 V1.5 M5.5 7.5 V12.2 L9.5 10.3 V7.5 M2.5 14.5 H12.5",
-        [Glyph.Eraser] = "M6.5 13.5 L2.5 9.5 L9.5 2.5 L13.5 6.5 L6.5 13.5 M5.5 6.5 L9.5 10.5 M6.5 13.5 H14.5",
+        [Glyph.Wand] = "M2 12.6 L9.1 5.5 L10.5 6.9 L3.4 14 Z M7.5 7.1 L8.9 8.5 M12.5 1.5 V4.5 M11 3 H14 M4.5 2.5 V5.5 M3 4 H6 M13.5 9.5 V12.5 M12 11 H15",
+        [Glyph.Cover] = "r 2.5 2.5 11 11 1;M6.5 2.5 V13.5 M9.5 2.5 V13.5 M2.5 6.5 H13.5 M2.5 9.5 H13.5",
         [Glyph.Number] = "M6.5 2.5 L4.5 13.5 M11.5 2.5 L9.5 13.5 M3 5.5 H13.5 M2.5 10.5 H13",
         [Glyph.Crop] = "M4.5 1.5 V9.5 A2 2 0 0 0 6.5 11.5 H14.5 M1.5 4.5 H9.5 A2 2 0 0 1 11.5 6.5 V14.5",
         [Glyph.Undo] = "M5.5 2.5 L2.5 5.5 L5.5 8.5 M2.5 5.5 H9.5 A4 4 0 0 1 9.5 13.5 H6.5",

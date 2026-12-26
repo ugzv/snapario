@@ -10,14 +10,17 @@ static class MarkPills
     /// <summary>The tools that are also there while capturing.</summary>
     public static readonly Tools[] Shared = [Tools.Mark, Tools.Arrow, Tools.Pencil, Tools.Hide];
 
-    public static string Title(this Tools tool) => tool.ToString();
+    public static string Title(this Tools tool) => tool == Tools.Hide ? "Vanish" : tool.ToString();
+
+    /// <summary>What a click does with Vanish, before anything is hidden.</summary>
+    public static string VanishHint(bool erases) => erases ? "Click anything to make it vanish." : "Click anything to cover it.";
 
     public static Glyph Glyph(this Tools tool) => tool switch
     {
         Tools.Mark => Core.Glyph.Box,
         Tools.Arrow => Core.Glyph.Arrow,
         Tools.Pencil => Core.Glyph.Pencil,
-        Tools.Hide => Core.Glyph.EyeOff,
+        Tools.Hide => Core.Glyph.Wand,
         Tools.Crop => Core.Glyph.Crop,
         _ => Core.Glyph.Picture,
     };

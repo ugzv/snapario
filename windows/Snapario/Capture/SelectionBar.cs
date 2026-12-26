@@ -145,7 +145,7 @@ sealed class SelectionBar
             ];
         }
         var parts = new List<Part> { new Words(Hint(session), Small: true) };
-        if (session.Hiding) parts.Add(new Pill("Erase", session.Erases, marking.ToggleErase, Glyph.Eraser));
+        if (session.Hiding) parts.Add(new Pill("Just Cover", !session.Erases, marking.ToggleErase, Glyph.Cover));
         else
         {
             if (session.Tool == MarkupModel.Tools.Mark)
@@ -165,7 +165,7 @@ sealed class SelectionBar
         {
             MarkupModel.Tools.Arrow => first ? "Click where it should point, or drag there." : "Drag an end to move it.",
             MarkupModel.Tools.Pencil => first ? "Draw, or click a thing to circle it." : "Hold still at the end to tidy it.",
-            MarkupModel.Tools.Hide => session.Hidden.Length == 0 ? "Click or drag over anything to hide it." : "Click it again to show it.",
+            MarkupModel.Tools.Hide => session.Hidden.Length == 0 ? MarkPills.VanishHint(session.Erases) : "Click it again to bring it back.",
             _ => first ? "Click a thing, or drag around it." : "Drag an edge or a corner to change it.",
         };
     }
