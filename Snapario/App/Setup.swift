@@ -20,8 +20,7 @@ extension AppDelegate {
         if welcome { defaults.set("open", forKey: Setting.setup) }
         Windows.shared.show(title: "Set Up Snapario", showsTitle: false, size: SetupView.size(), id: Windows.setupID, onClose: { [weak self] in
             UserDefaults.standard.set("done", forKey: Setting.setup)
-            // The window said so.
-            if welcome { UsageCount.shared.answered() }
+            if welcome { UsageCount.shared.setUp() }
             self?.updateSources()
         }) { window in
             SetupView(welcome: welcome) { [weak self] capture in

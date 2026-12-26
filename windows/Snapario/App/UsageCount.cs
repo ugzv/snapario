@@ -14,6 +14,8 @@ namespace Snapario;
 /// </summary>
 static class UsageCount
 {
+    /// <summary>Leaves time to turn counting off first.</summary>
+    static readonly TimeSpan Wait = TimeSpan.FromMinutes(1), Between = TimeSpan.FromHours(1);
     const string Address = "https://snapario.com/count";
     static System.Threading.Timer? timer;
 
@@ -26,7 +28,7 @@ static class UsageCount
         if (!Updater.IsOn || new[] { "CI", "SNAPARIO_DATA" }.Any(name => Environment.GetEnvironmentVariable(name) is not null)) return;
         Asks = Setting.On(Setting.CountCopies) && Setting.Get<string>(Setting.CountTold) != "answered" && Setting.Get<string>(Setting.Setup) == "done";
         // Asked every hour whether today was counted, since a PC sleeps through longer waits.
-        timer = new(_ => _ = Count(), null, TimeSpan.FromMinutes(1), TimeSpan.FromHours(1));
+        timer = new(_ => _ = Count(), null, Wait, Between);
     }
 
     /// <summary>The shelf is up, with the line on it.</summary>
@@ -39,6 +41,16 @@ static class UsageCount
     {
         Asks = false;
         Setting.Set(Setting.CountTold, "answered");
+    }
+
+    /// <summary>
+    /// The setup window has closed, and it said so. Someone who tries Snapario for a few minutes is
+    /// counted too, instead of at the next full hour.
+    /// </summary>
+    public static void SetUp()
+    {
+        Answered();
+        timer?.Change(Wait, Between);
     }
 
     static async Task Count()

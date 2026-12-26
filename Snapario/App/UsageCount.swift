@@ -19,11 +19,14 @@ import SnaparioCore
     /// True while the shelf has to say that copies are counted.
     private(set) var asks = false
     private var timer: Timer?
+    /// Leaves time to turn counting off first.
+    private var wait: TimeInterval = 60
     private let defaults = UserDefaults.standard
 
     /// Only a downloaded copy counts, and not on a build server.
     func start(sendingTo address: URL = address, after wait: TimeInterval = 60) {
         guard Updater.isOn, ProcessInfo.processInfo.environment["CI"] == nil else { return }
+        self.wait = wait
         asks = defaults.on(Self.isOnKey) && defaults.string(forKey: Self.toldKey) != "answered" && defaults.string(forKey: Setting.setup) == "done"
         // Asked every hour whether today was counted, since a Mac sleeps through longer waits.
         timer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in
@@ -40,6 +43,13 @@ import SnaparioCore
     func answered() {
         asks = false
         defaults.set("answered", forKey: Self.toldKey)
+    }
+
+    /// The setup window has closed, and it said so. Someone who tries Snapario for a few minutes
+    /// is counted too, instead of at the next full hour.
+    func setUp() {
+        answered()
+        timer?.fireDate = Date(timeIntervalSinceNow: wait)
     }
 
     private func count(at address: URL) {

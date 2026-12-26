@@ -111,8 +111,7 @@ static class SettingsWindow
             HotKeys.Shared.StopListening();
             setup = null;
             Setting.Set(Setting.Setup, "done");
-            // The window said so.
-            UsageCount.Answered();
+            UsageCount.SetUp();
             App.Current?.UpdateSources();
         };
         window.Activate();
