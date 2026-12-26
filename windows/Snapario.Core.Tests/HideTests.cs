@@ -99,9 +99,10 @@ public class HideTests
     /// nor on another part that is still to go.
     /// </summary>
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AnErasedPartIsMadeOnlyFromWhatIsRoundIt(bool photo)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void AnErasedPartIsMadeOnlyFromWhatIsRoundIt(bool photo, bool painted)
     {
         Rect box = new(240, 110, 80, 50), other = new(326, 110, 60, 50);
         PixelImage Scene(SKColor secret, SKColor next) => Picture(pen =>
@@ -123,13 +124,47 @@ public class HideTests
             pen.Fill(other);
         });
         SKColor red = new(255, 0, 0), blue = new(0, 0, 255);
-        var patches = new[] { Scene(red, blue), Scene(blue, red) }.Select(image => Fill.Patch(box, image, [other])!.Value.Image.Pixels).ToArray();
+        // Hands back all it is given, so anything it should not have seen is in the picture.
+        var asked = 0;
+        float[] Echo(float[] input)
+        {
+            asked++;
+            return input[(PhotoFill.Side * PhotoFill.Side)..];
+        }
+        var patches = new[] { Scene(red, blue), Scene(blue, red) }.Select(image =>
+        {
+            var (made, rect) = Fill.Patch(box, image, [other], painted ? Echo : null)!.Value;
+            Assert.True(rect.Contains(box));
+            return made.Pixels;
+        }).ToArray();
+        Assert.Equal(painted ? 2 : 0, asked);
         Assert.Equal(patches[0], patches[1]);
     }
 
     [Fact]
     public void APictureThatIsAllErasedHasNothingToGoBy() =>
         Assert.Null(Fill.Patch(new Rect(Point.Zero, Size), Picture(pen => Word(pen, 100, 100, 8))));
+
+    [Fact]
+    public void APainterThatFailsLeavesThePhotoToThePieces()
+    {
+        uint seed = 5;
+        var image = Picture(pen =>
+        {
+            for (var y = 0; y < 300; y += 3)
+                for (var x = 0; x < 600; x += 3)
+                {
+                    seed = unchecked(seed * 1_664_525 + 1_013_904_223);
+                    pen.FillColor = Pen.Plain((seed >> 24) / 255.0);
+                    pen.Fill(x, y, 3, 3);
+                }
+        });
+        var box = new Rect(240, 110, 80, 50);
+        var plain = Fill.Patch(box, image)!.Value.Image.Pixels;
+        var notNumbers = Enumerable.Repeat(float.NaN, PhotoFill.Side * PhotoFill.Side * 3).ToArray();
+        foreach (var bad in new[] { null, [], notNumbers })
+            Assert.Equal(plain, Fill.Patch(box, image, painter: _ => bad)!.Value.Image.Pixels);
+    }
 
     [Fact]
     public void AnErasedPartOnFoundDetailsIsErasedAndNotOnlyCovered()

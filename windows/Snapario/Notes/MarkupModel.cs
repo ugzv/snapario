@@ -127,7 +127,7 @@ sealed class MarkupModel
         }
     }
     /// <summary>Whether what is hidden next is erased.</summary>
-    public bool Erases { get; private set; } = Setting.Get<bool>(Setting.EraseHidden);
+    public bool Erases { get; private set; } = Setting.On(Setting.EraseHidden);
     /// <summary>The part hidden last, which Erase is about too.</summary>
     Guid? covered;
 

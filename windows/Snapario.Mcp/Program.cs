@@ -22,5 +22,6 @@ Annotator.Options.ShrinkCaptures = () =>
 
 using var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
 using var output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
+Redactor.Painter = Snapario.ErasePainter.Paint;
 new AgentServer(disk).Run(input, output);
 return 0;

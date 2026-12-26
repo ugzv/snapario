@@ -55,6 +55,7 @@ public partial class App : Application, IXamlMetadataProvider
         Brand.Accent(Resources);
         CaptureStrip.Lockup = Brand.Lockup;
         Reading.Reader = new WindowsTextReader();
+        Redactor.Painter = ErasePainter.Paint;
         PrivateDetails.Faces = WindowsFaceFinder.IfAvailable();
         // The shelf may search a picture as it opens, so it waits for the name, but not for a slow network.
         Task.Run(() => PrivateDetails.FullUserName = Account.FullName()).Wait(300);

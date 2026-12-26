@@ -9,6 +9,9 @@ namespace Snapario.Core;
 /// </summary>
 public static class Redactor
 {
+    /// <summary>What paints over what is erased in a photo. Each program sets it as it starts.</summary>
+    public static PhotoFill.Painter? Painter { get; set; }
+
     /// <summary>Stands in for a hidden part that cannot be covered any other way.</summary>
     static readonly SKColor Fill = Ink.Srgb(0.55, 0.55, 0.55);
 
@@ -42,7 +45,7 @@ public static class Redactor
                 waiting.RemoveAt(0);
                 var others = waiting.Select(a => a.Rect.ScaledTo(new Size(image.Width, image.Height))).ToList();
                 canvas.Flush();
-                if (PixelImage.From(bitmap) is { } covered && Core.Fill.Patch(source, covered, others) is { } patch)
+                if (PixelImage.From(bitmap) is { } covered && Core.Fill.Patch(source, covered, others, Painter) is { } patch)
                     Draw(canvas, patch.Image, patch.Rect, Quality.None);
                 else FillHidden(source, canvas);
                 continue;

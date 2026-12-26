@@ -27,7 +27,7 @@ static class Setting
     public const string Magnifier = "magnifier";
     /// <summary>The shape and colour used last while marking a capture. No colour means the one that stands out from the picture.</summary>
     public const string MarkStyle = "markStyle", MarkColor = "markColor";
-    /// <summary>Whether Hide also erases.</summary>
+    /// <summary>Whether Hide also erases. On until turned off.</summary>
     public const string EraseHidden = "eraseHidden";
     /// <summary>Whether every selection is held to be marked before it is copied. Off unless chosen.</summary>
     public const string MarkFirst = "markFirst";

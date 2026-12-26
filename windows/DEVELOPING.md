@@ -126,6 +126,9 @@ which is why it is done while the page rests, before Done is pressed.
   has built in (`Services/`). `Namer.Model` stays empty: the Windows AI APIs answer only an app with
   a package identity, which Velopack's installer does not give. So Windows names no pictures, and
   finds other people's names only beside a profile picture.
+- The network behind Erase in photos is `Snapario/Assets/Erase.onnx`, made by `Tools/make-erase-model.py`.
+  `PhotoFill` in the core takes it as a function; `Services/ErasePainter.cs`, built into the app and the
+  agent server, runs it with the ONNX Runtime the Windows App SDK already brings.
 - Keep the doc comments, in the same plain words.
 - Tests use xUnit: one class for each Swift test file, with the same test names in PascalCase. Draw
   test pictures with SkiaSharp, antialiased and on whole pixels as CoreGraphics would. If a tuned

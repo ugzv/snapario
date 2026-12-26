@@ -163,7 +163,7 @@ sealed class SelectionState
         /// <summary>True while Hide is the tool.</summary>
         public bool Hiding;
         /// <summary>Whether what is hidden is also erased.</summary>
-        public bool Erases = Setting.Get<bool>(Setting.EraseHidden);
+        public bool Erases = Setting.On(Setting.EraseHidden);
         public HiddenArea[] Hidden = [];
         /// <summary>The picture with its hidden parts covered, and which parts those were.</summary>
         public (PixelImage Picture, HiddenArea[] Areas)? Covered;

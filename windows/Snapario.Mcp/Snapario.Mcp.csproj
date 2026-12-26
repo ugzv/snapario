@@ -12,5 +12,12 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Snapario.Core\Snapario.Core.csproj" />
+    <!-- For the network that paints over what is erased in a photo. This program shares the app's
+         folder, where the Windows App SDK puts ONNX Runtime, so only the one library is taken from
+         that package, at the app's version, and nothing of the Windows SDK comes with it. -->
+    <PackageReference Include="Microsoft.Windows.AI.MachineLearning" Version="2.5.103" ExcludeAssets="all" GeneratePathProperty="true" />
+    <Reference Include="Microsoft.ML.OnnxRuntime" HintPath="$(PkgMicrosoft_Windows_AI_MachineLearning)/lib/net8.0-windows10.0.17763.0/Microsoft.ML.OnnxRuntime.dll" />
+    <PackageReference Include="System.Numerics.Tensors" Version="9.0.0" />
+    <Compile Include="..\Snapario\Services\ErasePainter.cs" />
   </ItemGroup>
 </Project>

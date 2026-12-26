@@ -17,8 +17,9 @@ public sealed class Fill
     /// <summary>
     /// The part to draw over the picture, and where it goes in pixels from the top left. Null where
     /// there is nothing round it to go by. Nothing is taken from the parts to be <paramref name="avoiding"/>.
+    /// In a photo it is painted by <paramref name="painter"/>, or put together from pieces without one.
     /// </summary>
-    public static (PixelImage Image, Rect Rect)? Patch(Rect over, PixelImage image, IReadOnlyList<Rect>? avoiding = null)
+    public static (PixelImage Image, Rect Rect)? Patch(Rect over, PixelImage image, IReadOnlyList<Rect>? avoiding = null, PhotoFill.Painter? painter = null)
     {
         var bounds = new Rect(0, 0, image.Width, image.Height);
         var cut = over.Integral().Intersection(bounds);
@@ -33,7 +34,12 @@ public sealed class Fill
         int x0 = (int)box.MinX, y0 = (int)box.MinY, x1 = (int)box.MaxX, y1 = (int)box.MaxY;
         if (!(x1 > x0 && y1 > y0 && (x0 > 0 || y0 > 0 || x1 < crop.Width || y1 < crop.Height))) return null;
         var fill = new Fill(crop, box, (avoiding ?? []).Select(o => o.Offset(-area.MinX, -area.MinY)));
-        if (!(fill.Straight() || fill.FromPatches())) return null;
+        if (!fill.Straight())
+        {
+            // Without its shadow: the network needs all of the photo there is round it.
+            if (painter is not null && PhotoFill.Patch(cut, avoiding ?? [], image, painter) is { } painted) return painted;
+            if (!fill.FromPatches()) return null;
+        }
         return (fill.Made(), hole);
     }
 
