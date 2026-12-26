@@ -50,7 +50,7 @@ final class SelfCheck {
     private static let mode = ProcessInfo.processInfo.environment["SNAPARIO_CHECK"].flatMap(Mode.init)
     /// True for a check that shows nothing on the screen.
     static let isUnseen = isOn && mode?.takesTheScreen != true
-    static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("snapario-check-\(UUID().uuidString)", isDirectory: true)
+    nonisolated static let folder = FileManager.default.temporaryDirectory.appendingPathComponent("snapario-check-\(UUID().uuidString)", isDirectory: true)
     /// The marked controls now in some window.
     static let marks = NSMapTable<NSView, NSString>.weakToStrongObjects()
 

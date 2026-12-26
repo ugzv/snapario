@@ -48,7 +48,8 @@ public sealed partial class ShelfStore
         }
         if (files.Count < picked.Count) Show($"Copied {files.Count} of {picked.Count}. The rest aren’t ready yet.");
         var ids = picked.Select(i => i.Id).ToHashSet();
-        if (picked.Count == 1 && Item(files[0].Id) is ShelfItem one && Path.GetExtension(files[0].File!).Equals(".png", StringComparison.OrdinalIgnoreCase))
+        if (picked.Count == 1 && Item(files[0].Id) is ShelfItem one && 
+            (Exports.HasExport(one.Id) || Path.GetExtension(files[0].File!).Equals(".png", StringComparison.OrdinalIgnoreCase)))
         {
             // Says so on the picture itself, and goes in as a picture where files are not taken.
             if (!PutOnClipboard(one, files[0].File!)) return;
@@ -236,7 +237,7 @@ public sealed partial class ShelfStore
         if (Item(id) is not ShelfItem current || current.AwaitingCheck == true) return;
         var asked = TakeCopyRequest(id, out var message);
         var file = Annotator.HasAdditions(current, Exports.Options) ? made : Exports.Plain(current);
-        if (awaitingFolder.Remove(id, out var folder)) ui.Track(SaveScreenshot(file, folder));
+        if (awaitingFolder.Remove(id, out var folder)) ui.Track(SaveScreenshot(file is null ? null : Disk.Exact(file), folder));
         if (stillOurs && Clipboard.ForAgent && !asked)
         {
             CopyForAgent(id, refreshing: true);
@@ -336,7 +337,7 @@ public sealed partial class ShelfStore
     {
         var id = item.Id;
         // The shelf never comes to the front, so the app in front is the one that pasted.
-        if (Clipboard.Put(file, id, forAgent, () => MarkUsed([id], app: platform.Front.Current()?.Id), png)) return true;
+        if (Clipboard.Put(file, id, forAgent, () => MarkUsed([id], app: platform.Front.Current()?.Id), png, Disk.Exact(file))) return true;
         Show("Couldn’t copy the picture. Try again from the shelf.");
         return false;
     }

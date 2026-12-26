@@ -66,6 +66,7 @@ nonisolated enum Setting {
     static let blendStrip = "blendStrip"
     static let contextStrip = "contextStrip"
     static let shrinkCaptures = "shrinkCaptures"
+    static let shareLight = "shareLight"
 }
 
 extension UserDefaults {

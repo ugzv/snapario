@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import ImageIO
 import Testing
 import UniformTypeIdentifiers
 @testable import SnaparioCore
@@ -120,4 +121,38 @@ func aPictureKeepsHowDenseItIs(type: UTType) throws {
     // Deleted meanwhile, it does not come back.
     let gone = folder.appendingPathComponent("gone.png")
     #expect(!PackedPNG.pack(fileAt: gone, scratch: scratch) && !FileManager.default.fileExists(atPath: gone.path))
+}
+
+/// Failure: a photo or a grainy page goes out many times too heavy, or a lighter copy loses see-through
+/// parts or dulls thin coloured lines.
+@Test func onlyAHeavyOpaquePictureGoesOutLighterAndKeepsItsColours() throws {
+    let side = 1200, space = CGColorSpace(name: CGColorSpace.sRGB)
+    func picture(grain: Bool, clear: Bool = false) throws -> CGImage {
+        var seed: UInt32 = 7
+        var pixels = [UInt8](repeating: 255, count: side * side * 4)
+        if grain {
+            for i in 0..<side * side where i % side > 100 {
+                for channel in 0..<3 {
+                    seed = seed &* 1664525 &+ 1013904223
+                    pixels[i * 4 + channel] = UInt8(100 + seed >> 28)
+                }
+            }
+        }
+        // A thin red line on white.
+        for y in 0..<side { (pixels[(y * side + 51) * 4 + 1], pixels[(y * side + 51) * 4 + 2]) = (0, 0) }
+        if clear { for channel in 0..<4 { pixels[channel] = 0 } }
+        return try #require(pixels.withUnsafeMutableBytes { CGContext.rgba(side, side, space: space, data: $0.baseAddress)?.makeImage() })
+    }
+    let heavy = try picture(grain: true)
+    let light = try #require(heavy.lighter(than: 4_000_000, dpi: 144))
+    let source = try #require(CGImageSourceCreateWithData(light as CFData, nil))
+    let shown = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil)?.rgbaBytes(width: side, height: side, space: space))
+    let line = (600 * side + 51) * 4
+    #expect(shown[line] > 230 && shown[line + 1] < 40 && shown[line + 2] < 40)
+    let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+    #expect(properties?[kCGImagePropertyDPIWidth] as? Double == 144)
+    #expect(try picture(grain: true, clear: true).lighter(than: 4_000_000) == nil)
+    #expect(heavy.lighter(than: 2_000_000) == nil)
+    // Saves too little to give up the exact picture.
+    #expect(heavy.lighter(than: light.count * 2) == nil)
 }

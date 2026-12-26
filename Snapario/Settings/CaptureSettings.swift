@@ -2,6 +2,8 @@ import SnaparioCore
 import SwiftUI
 
 struct CaptureSettings: View {
+    let store: ShelfStore
+    @AppStorage(Setting.shareLight) private var light = true
     @AppStorage(Setting.screenshotFolder) private var folder: String?
     @AppStorage(Setting.copyDays) private var copyDays = 0
     @State private var choosing = false
@@ -27,6 +29,11 @@ struct CaptureSettings: View {
 
     var body: some View {
         Section {
+            Toggle(isOn: $light) {
+                Text("Share smaller files")
+                Text("They look the same. Your original doesn’t change.")
+            }
+            .onChange(of: light) { store.refreshAllExports() }
             LabeledContent {
                 if let destination {
                     Button("Show in Finder", systemImage: "folder") {

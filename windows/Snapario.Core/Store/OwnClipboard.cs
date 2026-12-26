@@ -25,6 +25,8 @@ public sealed class OwnClipboard
     readonly UiContext ui;
     readonly object gate = new();
     string? file;
+    /// <summary>Where the picture itself is read from. A lighter file has the exact one beside it.</summary>
+    string? picture;
     Action? onPaste;
     /// <summary>The clipboard's change count after the last write.</summary>
     long written = -1;
@@ -63,9 +65,9 @@ public sealed class OwnClipboard
     /// files are taken and the image elsewhere. The clipboard watcher skips anything that
     /// carries a file. Nothing happens when the picture cannot be read.
     /// </summary>
-    public bool Put(string path, Guid item, bool forAgent, Action onPaste, byte[]? png = null)
+    public bool Put(string path, Guid item, bool forAgent, Action onPaste, byte[]? png = null, string? picture = null)
     {
-        try { png ??= File.ReadAllBytes(path); }
+        try { png ??= File.ReadAllBytes(picture ?? path); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         var change = board.SetPicture(path, png);
         if (change < 0) return false;
@@ -73,6 +75,7 @@ public sealed class OwnClipboard
         {
             Item = item;
             file = path;
+            this.picture = picture ?? path;
             ForAgent = forAgent;
             this.onPaste = onPaste;
             rearmsLeft = Rearms;
@@ -120,7 +123,7 @@ public sealed class OwnClipboard
         Action? paste;
         lock (gate)
         {
-            current = file;
+            current = picture;
             paste = onPaste;
         }
         if (current is null) return null;

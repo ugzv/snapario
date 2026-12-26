@@ -41,6 +41,8 @@ public static class Annotator
         public bool Presentation { get; set; }
         public bool Branding { get; set; }
         public bool BlendStrip { get; set; }
+        /// <summary>Whether a heavy picture goes out as a JPEG.</summary>
+        public bool Light { get; set; }
         /// <summary>The wallpaper on screen now, for an item that has not kept the one it was taken on.</summary>
         public PixelImage? Wallpaper { get; set; }
         public Guid? DesktopID { get; set; }
@@ -86,7 +88,15 @@ public static class Annotator
         return (item.Markers ?? []).Length != 0 || item.KeepsWordsIn
             || (options.Presentation && item.Frame?.Decorated == true)
             || (options.Presentation && (item.Frame?.Footer ?? options.Context) && item.Strip != null)
-            || (options.Shrink && Shrinks(item));
+            || (options.Shrink && Shrinks(item)) || (options.Light && IsHeavy(item));
+    }
+
+    /// <summary>True for a capture that may be worth making lighter. A downloaded picture goes out as it is.</summary>
+    static bool IsHeavy(ShelfItem item)
+    {
+        if (!item.Source.IsCapture()) return false;
+        try { return new FileInfo(item.Url) is { Exists: true, Length: > 2_000_000 }; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
     }
 
     /// <summary>How much smaller the finished picture is than the original, 1 for the same size.</summary>
@@ -129,9 +139,14 @@ public static class Annotator
             if (result.Encoded(ImageFormat.Png) is not { } png) return null;
             // Keep the picture's size in points, so a Retina capture still opens at its true size after shrinking.
             var temp = file + ".tmp";
-            File.WriteAllBytes(temp, Density.Tagged(png, Density.Of(item.Url) * density));
+            var perMetre = Density.Of(item.Url) * density;
+            File.WriteAllBytes(temp, Density.Tagged(png, perMetre));
             File.Move(temp, file, overwrite: true);
-            return file;
+            if (!options.Light || result.Lighter(png.Length) is not { } jpeg) return file;
+            // The exact picture stays beside it. See ShelfDisk.Exact.
+            var light = Path.ChangeExtension(file, ".jpg");
+            File.WriteAllBytes(light, Density.Tagged(jpeg, perMetre));
+            return light;
         }
         catch (IOException) { return null; }
         catch (UnauthorizedAccessException) { return null; }

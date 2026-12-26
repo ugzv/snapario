@@ -53,6 +53,7 @@ static class Setting
     public const string BlendStrip = "blendStrip";
     public const string ContextStrip = "contextStrip";
     public const string ShrinkCaptures = "shrinkCaptures";
+    public const string ShareLight = "shareLight";
     public const string AutomaticUpdates = "automaticUpdates";
     public const string LastUpdateCheck = "lastUpdateCheck";
     /// <summary>The version to announce once it runs. See Updater.</summary>

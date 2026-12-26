@@ -120,6 +120,7 @@ public static class SettingKeys
     public const string BlendStrip = "blendStrip";
     public const string ContextStrip = "contextStrip";
     public const string ShrinkCaptures = "shrinkCaptures";
+    public const string ShareLight = "shareLight";
     internal const string PrivateSearchRules = "privateSearchRules";
 }
 

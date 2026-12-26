@@ -29,6 +29,8 @@ nonisolated enum Annotator {
         var presentation = false
         var branding = true
         var blendStrip = true
+        /// Whether a heavy picture goes out as a JPEG.
+        var light = false
         /// The wallpaper on screen now, for an item that has not kept the one it was taken on.
         var wallpaper: CGImage?
         var desktopID: UUID?
@@ -53,7 +55,12 @@ nonisolated enum Annotator {
         return !(item.markers ?? []).isEmpty || item.keepsWordsIn
             || (options.presentation && item.frame?.decorated == true)
             || (options.presentation && (item.frame?.footer ?? options.context) && item.strip != nil)
-            || (options.shrink && shrinks(item))
+            || (options.shrink && shrinks(item)) || (options.light && isHeavy(item))
+    }
+
+    /// True for a capture that may be worth making lighter. A downloaded picture goes out as it is.
+    private static func isHeavy(_ item: ShelfItem) -> Bool {
+        item.source.isCapture && (try? item.url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { $0 > 2_000_000 } == true
     }
 
     /// How much smaller the finished picture is than the original, 1 for the same size.
@@ -90,7 +97,17 @@ nonisolated enum Annotator {
         // Keep the picture's size in points, so a Retina capture still opens at its true size
         // after shrinking.
         let dpi = Upright.dpi(at: item.url).map { $0 * density }
-        return result.writePNG(to: file, dpi: dpi) ? file : nil
+        guard result.writePNG(to: file, dpi: dpi) else { return nil }
+        guard options.light, let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+              let jpeg = result.lighter(than: size, dpi: dpi) else { return file }
+        let light = file.deletingPathExtension().appendingPathExtension("jpg")
+        return (try? jpeg.write(to: light)) != nil ? light : file
+    }
+
+    /// The exact picture, which `export` leaves beside a lighter one.
+    static func exact(_ made: URL) -> URL {
+        let png = made.deletingPathExtension().appendingPathExtension("png")
+        return made.path.hasPrefix(ShelfDisk.exports.path + "/") && FileManager.default.fileExists(atPath: png.path) ? png : made
     }
 
     /// Also used by Compare and Combine. Apply privacy and notes once, before

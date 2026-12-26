@@ -381,6 +381,33 @@ public class StoreSharingTests
         Assert.Equal(f.Board.PictureFile, store.FileFor(store.Item(id)!.Value));
     });
 
+    /// <summary>Failure: a grainy capture is pasted at many times the size it needs, or its exact picture is lost.</summary>
+    [Fact]
+    public Task AHeavyCaptureIsSharedLighterUnlessThatIsTurnedOff() => StoreFixture.Run(async f =>
+    {
+        var store = f.Open();
+        var random = new Random(3);
+        var pixels = new byte[1600 * 1200 * 4];
+        for (var i = 0; i < pixels.Length; i++) pixels[i] = i % 4 == 3 ? (byte)255 : (byte)(100 + random.Next(30));
+        var id = (await store.AddCaptureAsync(StoreFixture.Shot() with { Image = new PixelImage(1600, 1200, pixels) }, new ShelfWindow("Page", "contoso.exe", "Page"), hold: false))!.Value;
+        await store.Idle();
+        var light = store.FileFor(store.Item(id)!.Value)!;
+        Assert.Equal(".jpg", Path.GetExtension(light));
+        Assert.Equal(light, f.Board.PictureFile);
+        // An app that takes pictures and not files gets the exact one.
+        var exact = Path.ChangeExtension(light, ".png");
+        await f.Disk.Packing;
+        Assert.Equal(PixelImage.Decode(File.ReadAllBytes(exact))!.Pixels, PixelImage.Decode(f.Board.Picture ?? f.Board.Ask()!)!.Pixels);
+        store.Copy([store.Item(id)!.Value]);
+        await store.Idle();
+        Assert.Equal(light, f.Board.PictureFile);
+
+        f.Settings.SetOn(SettingKeys.ShareLight, false);
+        store.RefreshAllExports();
+        await store.Idle();
+        Assert.Equal(".png", Path.GetExtension(store.FileFor(store.Item(id)!.Value)!));
+    });
+
     [Fact]
     public Task ARefreshOfAPictureCopiedForAnAgentKeepsGivingTheAgentsPicture() => StoreFixture.Run(async f =>
     {

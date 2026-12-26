@@ -818,6 +818,7 @@ extension SelfCheck {
             expect(decoded.flatMap { CGImageSourceGetType($0) as String? } == type.identifier, "Save As encodes a real \(type.identifier)")
         }
         checkSharpness(of: image, as: item)
+        checkLighterSharing(of: item)
         let revision = NSPasteboard.shelf.changeCount
         store.copyForAgent(item.id)
         let copied = await wait { NSPasteboard.shelf.changeCount != revision && store.clipboard.forAgent }
@@ -871,6 +872,37 @@ extension SelfCheck {
             let board = PictureBoard.render(.init(items: [retina, retina], mode: mode, gap: 12, paper: .light))
             expect(board?.dpi.map { abs($0 - 144) < 0.1 } == true, "\(mode.rawValue) of Retina captures stays one")
         }
+    }
+
+    /// A grainy picture goes out light, with the exact one beside it for the folder and for apps that
+    /// take only a PNG. With the setting off, and for an agent, it is a PNG.
+    private func checkLighterSharing(of item: ShelfItem) {
+        let side = 1600
+        var pixels = [UInt8](repeating: 255, count: side * side * 4)
+        for i in pixels.indices where i % 4 != 3 { pixels[i] = .random(in: 100...110) }
+        let picture = pixels.withUnsafeMutableBytes { CGContext.rgba(side, side, space: CGColorSpace(name: CGColorSpace.sRGB), data: $0.baseAddress)?.makeImage() }
+        let file = Self.folder.appendingPathComponent("Grain.png"), folder = ShelfDisk.newExportFolder(for: item.id)
+        guard picture?.writePNG(to: file, dpi: 144) == true else { return expect(false, "grainy fixture is written") }
+        defer { [file, folder].forEach { try? FileManager.default.removeItem(at: $0) } }
+        var grainy = item
+        (grainy.url, grainy.pixelWidth, grainy.pixelHeight, grainy.title) = (file, side, side, "Grain")
+        (grainy.markers, grainy.hidden, grainy.frame) = (nil, nil, nil)
+        var options = Annotator.Options(context: false, shrink: false, presentation: true, light: true)
+        let light = Annotator.export(grainy, options, into: folder)
+        let exact = light.map(Annotator.exact)
+        expect(light?.pathExtension == "jpg" && light.flatMap(Upright.dpi(at:)).map { abs($0 - 144) < 1 } == true, "a grainy picture is shared as a lighter file")
+        expect(exact?.pathExtension == "png" && exact.flatMap(Self.pixels) == Self.pixels(file), "the exact picture is kept beside it")
+        if let light {
+            let clipboard = OwnClipboard()
+            clipboard.put(light, of: item.id) {}
+            let types = NSPasteboard.shelf.types ?? []
+            expect(types.contains(.png) && types.contains(NSPasteboard.PasteboardType("public.jpeg")) && types.contains(.fileURL),
+                   "a paste gets the lighter file, or a PNG where only that is taken")
+            NSPasteboard.shelf.clearContents()
+        }
+        options.light = false
+        expect(!Annotator.hasAdditions(grainy, options), "with the setting off a plain picture goes out as it is")
+        expect(Annotator.export(grainy, .agent, into: folder)?.pathExtension == "png", "an agent gets a PNG")
     }
 
     func checkStyles() async {

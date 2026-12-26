@@ -205,6 +205,21 @@ public sealed class PixelImage
         return data?.ToArray();
     }
 
+    /// <summary>
+    /// As a JPEG that looks the same, when that saves a lot. Photos and pages with grain make a heavy
+    /// PNG, of <paramref name="png"/> bytes before packing. Text and flat colours do well as one, and stay exact.
+    /// </summary>
+    public byte[]? Lighter(int png)
+    {
+        if (png <= 3_000_000) return null;
+        for (var i = 3; i < Pixels.Length; i += 4) if (Pixels[i] != 255) return null;
+        using var image = ToSkImage();
+        using var pixels = image.PeekPixels();
+        // Colour in full. Halved, it dulls thin coloured lines and text.
+        using var data = pixels.Encode(new SKJpegEncoderOptions(95, SKJpegEncoderDownsample.Downsample444, SKJpegEncoderAlphaOption.Ignore));
+        return data is not null && data.Size * 5 < png * 2L ? data.ToArray() : null;
+    }
+
     SKImage OnWhite()
     {
         using var source = ToSkImage();

@@ -72,7 +72,7 @@ struct SettingsView: View {
                 Form {
                     switch page {
                     case .general: GeneralSettings()
-                    case .capture: CaptureSettings()
+                    case .capture: CaptureSettings(store: store)
                     case .shelf: ShelfSettings(store: store, updateSources: updateSources)
                     case .style: StyleSettings(store: store)
                     case .privacy: PrivacySettings(store: store)

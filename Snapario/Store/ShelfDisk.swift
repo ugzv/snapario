@@ -4,7 +4,7 @@ import SnaparioCore
 /// Where the shelf lives on disk, and how its lists are read and written. The agent server
 /// reads the same files from its own process.
 enum ShelfDisk {
-    static let folder: URL = {
+    nonisolated static let folder: URL = {
         #if DEBUG
         if SelfCheck.isOn { return SelfCheck.folder }
         // SNAPARIO_DATA=<folder> keeps the shelf somewhere else, for scripted checks.
@@ -18,7 +18,7 @@ enum ShelfDisk {
     /// Clipboard images are written here so they can be dragged as files.
     static let captures = folder.appendingPathComponent("Captures", isDirectory: true)
     static let copies = ScreenshotCopies(directory: folder)
-    private static let exports = folder.appendingPathComponent("Exports", isDirectory: true)
+    nonisolated static let exports = folder.appendingPathComponent("Exports", isDirectory: true)
     private static var itemsFile = SavedFile(folder.appendingPathComponent("items.json"))
     private static var rulesFile = SavedFile(folder.appendingPathComponent("hide-rules.json"))
     private static var sitesFile = SavedFile(folder.appendingPathComponent("project-sites.json"))

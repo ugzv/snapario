@@ -31,6 +31,7 @@ public sealed class ShelfExports
         Presentation = true,
         Branding = settings.On(SettingKeys.Branding),
         BlendStrip = settings.On(SettingKeys.BlendStrip),
+        Light = settings.On(SettingKeys.ShareLight),
         Assets = styles.Folder,
         Favicons = disk.Favicons,
         Projects = projectFolders.Roots.ToArray(),
@@ -183,7 +184,7 @@ public sealed class ShelfExports
         else ready[id] = made;
         if (old is not null && old != made) Discard(old);
         done(made, options.DesktopID);
-        if (made is not null) disk.Pack(made);
+        if (made is not null) disk.Pack(disk.Exact(made));
     }
 
     bool Current(Guid id, Render run) => remaking.GetValueOrDefault(id) == run;

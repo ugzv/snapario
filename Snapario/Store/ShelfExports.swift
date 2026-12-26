@@ -7,7 +7,8 @@ final class ShelfExports {
     static var options: Annotator.Options {
         Annotator.Options(context: UserDefaults.standard.on(Setting.contextStrip), shrink: false,
                           presentation: true, branding: UserDefaults.standard.on(Setting.branding),
-                          blendStrip: UserDefaults.standard.on(Setting.blendStrip), assets: StyleLibrary.shared.folder,
+                          blendStrip: UserDefaults.standard.on(Setting.blendStrip),
+                          light: UserDefaults.standard.on(Setting.shareLight), assets: StyleLibrary.shared.folder,
                           favicons: Favicons.folder, projects: ProjectFolders.roots)
     }
 
@@ -113,7 +114,7 @@ final class ShelfExports {
         let made = Annotator.export(item, options, into: ShelfDisk.newExportFolder(for: item.id))
         if let made {
             ready[item.id] = made
-            ShelfDisk.pack(made)
+            ShelfDisk.pack(Annotator.exact(made))
         }
         faces.removeObject(forKey: item.id as NSUUID)
         return made
@@ -183,7 +184,7 @@ final class ShelfExports {
             else { faces.removeObject(forKey: id as NSUUID) }
             if let old, old != made { Self.discard(old) }
             done(made, options.desktopID)
-            if let made { ShelfDisk.pack(made) }
+            if let made { ShelfDisk.pack(Annotator.exact(made)) }
         }
     }
 

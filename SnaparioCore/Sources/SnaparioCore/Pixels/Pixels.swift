@@ -100,23 +100,44 @@ public extension CGImage {
     }
 
     /// JPEG has no alpha. Composite transparent window corners on white. For `dpi` see `Upright.dpi`.
-    func encoded(as type: UTType, dpi: CGFloat? = nil) -> Data? {
+    func encoded(as type: UTType, dpi: CGFloat? = nil, quality: CGFloat = 0.9) -> Data? {
         let data = NSMutableData()
         guard type == .png || type == .jpeg,
               let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else { return nil }
         if type == .jpeg {
-            guard let canvas = CGContext.rgba(width, height, space: CGColorSpace(name: CGColorSpace.sRGB)) else { return nil }
-            let rect = CGRect(x: 0, y: 0, width: width, height: height)
-            canvas.setFillColor(gray: 1, alpha: 1)
-            canvas.fill(rect)
-            canvas.draw(self, in: rect)
-            guard let flat = canvas.makeImage() else { return nil }
+            guard let flat = isOpaque ? self : onWhite() else { return nil }
             var properties = Self.density(dpi)
-            properties[kCGImageDestinationLossyCompressionQuality] = 0.9
+            properties[kCGImageDestinationLossyCompressionQuality] = quality
+            // Colour in full. Left alone, ImageIO halves it, which dulls thin coloured lines and text.
+            // It takes these two only by their names.
+            properties["ChromaSubsamplingX" as CFString] = 1
+            properties["ChromaSubsamplingY" as CFString] = 1
             CGImageDestinationAddImage(destination, flat, properties as CFDictionary)
         } else {
             CGImageDestinationAddImage(destination, self, Self.density(dpi) as CFDictionary)
         }
         return CGImageDestinationFinalize(destination) ? data as Data : nil
+    }
+
+    /// As a JPEG that looks the same, when that saves a lot. Photos and pages with grain make a heavy
+    /// PNG, of `png` bytes as macOS writes it. Text and flat colours do well as one, and stay exact.
+    func lighter(than png: Int, dpi: CGFloat? = nil) -> Data? {
+        guard png > 3_000_000, isOpaque, let jpeg = encoded(as: .jpeg, dpi: dpi, quality: 0.95), jpeg.count * 5 < png * 2 else { return nil }
+        return jpeg
+    }
+
+    private var isOpaque: Bool {
+        if [.none, .noneSkipFirst, .noneSkipLast].contains(alphaInfo) { return true }
+        guard let pixels = rgbaBytes(width: width, height: height, space: colorSpace) else { return false }
+        return stride(from: 3, to: pixels.count, by: 4).allSatisfy { pixels[$0] == 255 }
+    }
+
+    private func onWhite() -> CGImage? {
+        guard let canvas = CGContext.rgba(width, height, space: CGColorSpace(name: CGColorSpace.sRGB)) else { return nil }
+        let rect = CGRect(x: 0, y: 0, width: width, height: height)
+        canvas.setFillColor(gray: 1, alpha: 1)
+        canvas.fill(rect)
+        canvas.draw(self, in: rect)
+        return canvas.makeImage()
     }
 }

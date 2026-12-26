@@ -410,6 +410,13 @@ public sealed class ShelfDisk
     public string NewExportFolder(Guid id) =>
         Path.Combine(Exports, $"{ShelfIds.Text(id)}-{ShelfIds.Text(Guid.NewGuid())[..8]}");
 
+    /// <summary>The exact picture, which an export keeps beside a lighter one.</summary>
+    public string Exact(string made)
+    {
+        var png = Path.ChangeExtension(made, ".png");
+        return made.StartsWith(Exports + Path.DirectorySeparatorChar, StringComparison.Ordinal) && File.Exists(png) ? png : made;
+    }
+
     public void ClearExports()
     {
         try { if (Directory.Exists(Exports)) Directory.Delete(Exports, recursive: true); }

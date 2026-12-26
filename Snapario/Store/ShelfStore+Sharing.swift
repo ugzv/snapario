@@ -15,7 +15,8 @@ extension ShelfStore {
         guard !files.isEmpty else { return show(toast: "Not ready yet. Try again in a moment.") }
         if files.count < picked.count { show(toast: "Copied \(files.count) of \(picked.count). The rest aren’t ready yet.") }
         selected.removeAll { id in picked.contains { $0.id == id } }
-        if picked.count == 1, let item = item(files[0].id), files[0].url.pathExtension.lowercased() == "png" {
+        if picked.count == 1, let item = item(files[0].id), 
+           files[0].url.pathExtension.lowercased() == "png" || exports.hasExport(item.id) {
             // Says so on the picture itself, and goes in as a picture where files are not taken.
             putOnClipboard(item, file: files[0].url)
         } else {
@@ -137,7 +138,8 @@ extension ShelfStore {
         guard let current = item(id), current.awaitingCheck != true else { return }
         let file = Annotator.hasAdditions(current, ShelfExports.options) ? made : exports.plain(current)
         if let folder = awaitingFolder.removeValue(forKey: id) {
-            Task { await saveScreenshot(file, in: folder) }
+            // The copy to keep is the exact one.
+            Task { await saveScreenshot(file.map(Annotator.exact), in: folder) }
         }
         if stillOurs && clipboard.forAgent && !asked {
             copyForAgent(id, refreshing: true)

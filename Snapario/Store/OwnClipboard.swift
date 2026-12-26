@@ -1,5 +1,6 @@
 import AppKit
 import os
+import UniformTypeIdentifiers
 
 extension NSPasteboard {
     /// Where the shelf copies to and takes from: the clipboard, except in the click-through
@@ -22,6 +23,7 @@ extension NSPasteboard {
 /// never happened.
 final class OwnClipboard: NSObject, NSPasteboardItemDataProvider {
     private static let transient = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
+    private static let jpeg = NSPasteboard.PasteboardType(UTType.jpeg.identifier)
     /// Long enough for a clipboard history to take the ordinary copy first.
     private static let armDelay: Duration = .seconds(1.5)
     /// After a request that was no paste, the watch is set again this soon, so a paste right
@@ -47,14 +49,24 @@ final class OwnClipboard: NSObject, NSPasteboardItemDataProvider {
     /// files are taken and the image elsewhere. The clipboard watcher skips anything that
     /// carries a file. Nothing happens when the picture cannot be read.
     func put(_ file: URL, of item: UUID, forAgent: Bool = false, onPaste: @escaping () -> Void) {
-        guard let png = try? Data(contentsOf: file) else { return }
+        let pictures = Self.pictures(file)
+        guard pictures.allSatisfy({ $0.data != nil }) else { return }
         self.item = item
         self.file = file
         self.forAgent = forAgent
         self.onPaste = onPaste
         rearmsLeft = Self.rearms
-        write(file) { $0.setData(png, forType: .png) }
+        write(file) { entry in
+            for picture in pictures { picture.data.map { _ = entry.setData($0, forType: picture.type) } }
+        }
         arm()
+    }
+
+    /// A lighter picture comes first, for apps that take pictures and not files. Some take only a PNG.
+    private static func pictures(_ file: URL) -> [(type: NSPasteboard.PasteboardType, data: Data?)] {
+        let exact = Annotator.exact(file)
+        let png = (type: NSPasteboard.PasteboardType.png, data: try? Data(contentsOf: exact))
+        return exact == file ? [png] : [(jpeg, try? Data(contentsOf: file)), png]
     }
 
     func stopWatching() {
@@ -79,21 +91,21 @@ final class OwnClipboard: NSObject, NSPasteboardItemDataProvider {
             guard !Task.isCancelled, holds, let file else { return }
             write(file) {
                 $0.setData(Data(), forType: Self.transient)
-                $0.setDataProvider(self, forTypes: [.png])
+                $0.setDataProvider(self, forTypes: Self.pictures(file).map(\.type))
             }
         }
     }
 
     /// Someone wants the picture that was held back.
     nonisolated func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem, provideDataForType type: NSPasteboard.PasteboardType) {
-        guard let png = MainActor.assumeIsolated({ heldPictureAsked() }) else { return }
-        item.setData(png, forType: type)
+        guard let picture = MainActor.assumeIsolated({ heldPictureAsked(as: type) }) else { return }
+        item.setData(picture, forType: type)
     }
 
     /// The picture to answer with. Counts the request as a paste, or sets the watch again.
-    private func heldPictureAsked() -> Data? {
-        guard let file, let png = try? Data(contentsOf: file) else { return nil }
-        guard let onPaste else { return png }
+    private func heldPictureAsked(as type: NSPasteboard.PasteboardType) -> Data? {
+        guard let file, let picture = Self.pictures(file).first(where: { $0.type == type })?.data else { return nil }
+        guard let onPaste else { return picture }
         let pasted = !NSEvent.modifierFlags.isDisjoint(with: [.command, .control])
         // For telling, from the log, what asked when a paste seems to have been missed.
         Self.log.notice("Held picture asked for with \(pasted ? "a key" : "no key", privacy: .public) held, front app \(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "unknown", privacy: .public)")
@@ -105,6 +117,6 @@ final class OwnClipboard: NSObject, NSPasteboardItemDataProvider {
             rearmsLeft -= 1
             arm(after: Self.rearmDelay)
         }
-        return png
+        return picture
     }
 }

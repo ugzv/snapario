@@ -161,6 +161,8 @@ static class SettingsPages
     static UIElement ScreenshotFolder()
     {
         var screenshots = new Section("Screenshots");
+        screenshots.Add(Form.SettingSwitch(Setting.ShareLight, "Share smaller files",
+            "They look the same. Your original doesn’t change.", _ => Store.RefreshAllExports()));
         var note = screenshots.AddNote("");
         void Say(string? text)
         {

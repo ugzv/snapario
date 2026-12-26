@@ -149,4 +149,32 @@ public class PixelsTests
         }
         finally { Directory.Delete(folder, recursive: true); }
     }
+
+    /// <summary>
+    /// Failure: a photo or a grainy page goes out many times too heavy, or a lighter copy loses
+    /// see-through parts or dulls thin coloured lines.
+    /// </summary>
+    [Fact]
+    public void OnlyAHeavyOpaquePictureGoesOutLighterAndKeepsItsColours()
+    {
+        const int side = 1200;
+        var random = new Random(7);
+        var pixels = new byte[side * side * 4];
+        Array.Fill(pixels, (byte)255);
+        for (var i = 0; i < side * side; i++)
+            if (i % side > 100) for (var channel = 0; channel < 3; channel++) pixels[i * 4 + channel] = (byte)(100 + random.Next(16));
+        // A thin red line on white.
+        for (var y = 0; y < side; y++) pixels[(y * side + 51) * 4 + 1] = pixels[(y * side + 51) * 4 + 2] = 0;
+        var heavy = new PixelImage(side, side, pixels);
+        var light = heavy.Lighter(4_000_000)!;
+        var shown = PixelImage.Decode(light)!.Pixels;
+        var line = (600 * side + 51) * 4;
+        Assert.True(shown[line] > 230 && shown[line + 1] < 40 && shown[line + 2] < 40);
+        Assert.Null(heavy.Lighter(2_000_000));
+        // Saves too little to give up the exact picture.
+        Assert.Null(heavy.Lighter(light.Length * 2));
+        var clear = (byte[])pixels.Clone();
+        Array.Clear(clear, 0, 4);
+        Assert.Null(new PixelImage(side, side, clear).Lighter(4_000_000));
+    }
 }
