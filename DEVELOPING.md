@@ -98,7 +98,7 @@ The agent server is a separate process that reads the saved shelf.
 
 ## Release and website
 
-`Tools/release.sh` builds, signs and notarizes the Mac app and writes `Snapario.dmg` and `appcast.xml`. `Tools/dmg.sh` lays out the disk image's window with Finder, so the first release from a terminal asks to let it control Finder. The installer pictures for both platforms come from `Tools/RenderIcon.swift`. Installed copies download it with [Sparkle](https://sparkle-project.org), check that it is signed with our key, and install it when the Mac locks, its screen turns off or Snapario quits. The shelf then offers the notes once, if the release has any for the Mac. The private key is in the Keychain.
+`Tools/release.sh` builds, signs and notarizes the Mac app and writes `Snapario.dmg`, the same image as `Snapario-update.dmg` for installed copies, and `appcast.xml`. `Tools/dmg.sh` lays out the disk image's window with Finder, so the first release from a terminal asks to let it control Finder. The installer pictures for both platforms come from `Tools/RenderIcon.swift`. Installed copies download it with [Sparkle](https://sparkle-project.org), check that it is signed with our key, and install it when the Mac locks, its screen turns off or Snapario quits. The shelf then offers the notes once, if the release has any for the Mac. The private key is in the Keychain.
 
 `Tools/ship.sh` releases both platforms from a clean, pushed `main`. It tags `HEAD` as `v0.1.<commit count>`, creates a draft release and starts **Windows release**, which builds, signs and checks the Windows app in GitHub Actions while this Mac runs `Tools/release.sh`. It ends when the draft holds the disk image, the appcast and both Windows channels, about ten minutes later. Don't run `Tools/release.sh --publish`: it publishes the Mac files alone, and the website's Windows downloads then lead nowhere.
 
@@ -110,6 +110,8 @@ Cloudflare Pages serves `site/`. The redirects in `functions/` send visitors to 
 
 The browser picks the installer in `site/downloads.js`. Run `node --test Tools/downloads.test.mjs` to check the choices. The version shown on the page comes from `functions/release.js`, which caches the latest GitHub tag for five minutes. Downloads always go straight to GitHub’s latest release.
 
-Copies in use are counted without an ID. Once a day `UsageCount` in each app posts what `DailyCount` works out to `functions/count.js`, which adds it to a total in the D1 database of `Tools/usage.sql`. `Tools/usage.py` shows the totals. A copy sends nothing before it has said so on screen. What is sent must match [the privacy page](site/privacy.html).
+Copies in use are counted without an ID. Once a day `UsageCount` in each app posts what `DailyCount` works out to `functions/count.js`, which adds it to a total in the D1 database of `Tools/usage.sql`. `Tools/usage.py` shows the totals. A copy sends nothing before it has said so on screen, and a new one is counted a minute after its setup window closes. What is sent must match [the privacy page](site/privacy.html).
+
+GitHub only gives download totals, so each run of `Tools/usage.py` also saves today's and shows what came since the last saved day. On the Mac, updates download `Snapario-update.dmg`, the same disk image under another name, which keeps them apart from new people.
 
 `swift Tools/RenderIcon.swift` draws the app icon, menu bar glyph, logo and site artwork again, with Fredoka from `Tools/Fonts`.
