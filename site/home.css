@@ -351,6 +351,23 @@
 .switches [aria-checked="true"] i { background: var(--accent); }
 .switches [aria-checked="true"] i::after { translate: 22px 0; }
 
+/* ---------- A messy room, and things that go from it ---------- */
+/* The whole photo as wide as the page, with some of its floor cut off on low screens. */
+.vanish { --high: min(66.67vw, 108svh); position: relative; height: var(--high); overflow: clip; background: #a92a0e; color: #fff; }
+.room { position: absolute; left: 0; top: calc((var(--high) - 66.67vw) * 0.12); width: 100%; aspect-ratio: 3 / 2; }
+.room > *, .room-lines svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.room .behind { inset: auto; height: auto; max-width: none; opacity: 0; transition: opacity 0.45s; }
+.room .behind.shown { opacity: 1; transition-duration: 0.18s; }
+.room-dust { pointer-events: none; }
+.room-lines path { fill: rgb(255 84 36 / 0); stroke: transparent; stroke-width: 4; stroke-linejoin: round; cursor: pointer; outline: none; pointer-events: all; transition: fill 0.14s, stroke 0.14s; }
+.room-lines path:is(:hover, :focus-visible, .aimed):not(.gone) { fill: rgb(255 84 36 / 0.3); stroke: #fff; filter: drop-shadow(0 0 5px var(--accent)); }
+.room-lines path.gone:focus-visible { stroke: rgb(255 255 255 / 0.7); stroke-dasharray: 9 9; }
+.vanish-words { position: relative; padding: clamp(56px, 7.4vw, 112px) var(--pad) 0; pointer-events: none; }
+.home .vanish h2 { font-size: clamp(44px, 6.6vw, 96px); }
+.vanish .lead { max-width: 19em; margin-top: clamp(10px, 1.2vw, 18px); }
+.vanish .sam-says { right: var(--pad); top: clamp(96px, 8.6vw, 130px); color: #111b21; transition: opacity 0.2s, translate 0.4s var(--spring), scale 0.4s var(--spring); transform-origin: 0 100%; pointer-events: none; }
+.vanish .sam-says.unsaid { opacity: 0; translate: 0 14px; scale: 0.8; }
+
 /* ---------- The rest of it: each line does what it says ---------- */
 .more { overflow-x: clip; padding: clamp(96px, 10vw, 144px) var(--pad); background: var(--butter); color: #1a1305; }
 .things { margin-top: clamp(40px, 5vw, 72px); }
@@ -518,6 +535,8 @@
   .edit .sam-says { left: var(--pad); bottom: 60px; }
 }
 @media (721px <= width <= 1080px) {
+  .vanish { height: calc(66.67vw + 72px); }
+  .room { top: 72px; mask-image: linear-gradient(transparent, #000 22%); }
   .home { --dock: 236px; }
   .shelf-head::after { left: 88px; }
   .chat { font-size: 13px; }
@@ -592,6 +611,12 @@
   .versus-pair { height: auto; min-height: 0; aspect-ratio: 5 / 7; }
   .versus-pair img { object-position: 49% 50%; }
   .verdict { top: 24px; font-size: 10.8vw; }
+  .vanish { height: auto; padding-bottom: 112vw; }
+  .vanish-words { padding: 60px var(--pad) 26px; }
+  .room { top: auto; bottom: 0; left: -66vw; width: 168vw; mask-image: linear-gradient(transparent, #000 22%); }
+  .vanish .sam-says { top: auto; bottom: 80vw; }
+  .room-lines path { stroke-width: 26; }
+  .room-lines path:is(:focus-visible, .aimed):not(.gone) { stroke-width: 7; }
   .versus-words { display: block; padding: 28px var(--pad) 44px; }
   .versus .lead { margin-top: 12px; }
 

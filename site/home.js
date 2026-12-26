@@ -5,6 +5,7 @@ import { boxOf, middle, mix, inside, sleep, tween, bezier, fly } from "./flight.
 import { Picker, rectOf, levelsAt, subjectOf, shotOf, cutoutIn, linesIn } from "./capture.js";
 import { once } from "./page.js";
 import { startEditor } from "./editor.js";
+import { startVanish } from "./vanish.js";
 
 const sky = $("[data-sky]");
 const shelfRoot = $("[data-shelf]");
@@ -563,3 +564,4 @@ async function done(rect, hand) {
 }
 
 startEditor({ done, hurry });
+startVanish();
