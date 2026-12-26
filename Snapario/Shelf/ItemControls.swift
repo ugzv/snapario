@@ -184,16 +184,21 @@ struct CopiedMark: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             CornerMark {
-                Image(systemName: "doc.on.clipboard")
+                sheets(7.5)
                 Text("Copied")
             }
             .frame(minWidth: 110, alignment: .trailing)
-            CornerMark(round: true) { Image(systemName: "doc.on.clipboard") }
+            CornerMark(round: true) { sheets(7) }
         }
         .task {
             while store.clipboard.holds, (try? await Task.sleep(for: .seconds(1))) != nil {}
             if !Task.isCancelled { store.copied = nil }
         }
+    }
+
+    /// A little smaller than the word, so both look the same height. A clipboard is a white blob at this size.
+    private func sheets(_ size: CGFloat) -> some View {
+        Image(systemName: "square.on.square").font(.system(size: size, weight: .bold))
     }
 }
 
