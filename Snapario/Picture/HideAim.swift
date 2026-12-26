@@ -1,3 +1,4 @@
+import CoreImage.CIFilterBuiltins
 import os
 import SnaparioCore
 import SwiftUI
@@ -227,30 +228,69 @@ nonisolated private enum PointedAt {
         guard let crop = image.cropping(to: area) else { return nil }
         let request = GenerateIterativeSegmentationRequest(seedPoint: NormalizedPoint(x: (point.x - area.minX) / area.width, y: 1 - (point.y - area.minY) / area.height))
         request.qualityLevel = .balanced
-        guard let seen = try? await request.perform(on: crop), let (box, mask) = (try? seen.cgImage).flatMap(shape) else { return nil }
+        guard let seen = try? await request.perform(on: crop), let (box, mask) = (try? seen.cgImage).flatMap({ shape($0, of: crop) }) else { return nil }
         return (box.scaled(to: area.size).offsetBy(dx: area.minX, dy: area.minY), mask, seen.confidence)
     }
 
     /// Where the white of a picture is, in shares of it, and the same as an outline that is clear elsewhere.
-    private static func shape(_ white: CGImage) -> (CGRect, CGImage)? {
-        let width = white.width, height = white.height
+    private static func shape(_ white: CGImage, of photo: CGImage) -> (CGRect, CGImage)? {
+        let width = white.width, height = white.height, whole = CGRect(x: 0, y: 0, width: width, height: height)
         guard let bytes = white.rgbaBytes(width: width, height: height) else { return nil }
-        var (left, top, right, bottom) = (width, height, 0, 0)
-        for y in 0..<height {
-            for x in 0..<width where bytes[(y * width + x) * 4] > 127 { (left, top, right, bottom) = (min(left, x), min(top, y), max(right, x + 1), max(bottom, y + 1)) }
-        }
-        guard right > left, bottom > top else { return nil }
-        // Its soft edge goes with it.
-        (left, top, right, bottom) = (max(0, left - 2), max(0, top - 2), min(width, right + 2), min(height, bottom + 2))
-        guard let canvas = CGContext.rgba(right - left, bottom - top), let out = canvas.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
-        for y in top..<bottom {
-            for x in left..<right {
-                let at = (y - top) * canvas.bytesPerRow + (x - left) * 4
-                for channel in 0..<4 { out[at + channel] = bytes[(y * width + x) * 4] }
+        let thing = pieces(of: (0..<width * height).map { bytes[$0 * 4] > 127 }, width)
+        guard let left = thing.indices.lazy.filter({ thing[$0] }).map({ $0 % width }).min(), let right = thing.indices.lazy.filter({ thing[$0] }).map({ $0 % width }).max(),
+              let top = thing.firstIndex(of: true), let bottom = thing.lastIndex(of: true) else { return nil }
+        // Its soft edge goes with it, and the edge has room to move.
+        let long = max(right - left, bottom / width - top / width) + 1, more = CGFloat(max(3, long / 40))
+        let box = CGRect(x: left, y: top / width, width: right - left + 1, height: bottom / width - top / width + 1).insetBy(dx: -more, dy: -more).intersection(whole)
+        guard let coarse = CGContext.rgba(width, height), let out = coarse.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        for at in thing.indices { for c in 0..<4 { out[at / width * coarse.bytesPerRow + at % width * 4 + c] = c == 3 || thing[at] ? 255 : 0 } }
+        guard let clean = coarse.makeImage()?.cropping(to: box), let under = photo.cropping(to: box.shares(of: whole.size).scaled(to: CGSize(width: photo.width, height: photo.height)).integral),
+              let mask = fitted(clean, to: under, cell: min(CGFloat(max(width, height)) / 256, CGFloat(long) / 16)) else { return nil }
+        return (box.shares(of: whole.size), mask)
+    }
+
+    /// The network sees the photo small, in some 256 cells across, so its edges waver by one. They
+    /// are drawn to those in the photo and smoothed.
+    private static func fitted(_ mask: CGImage, to photo: CGImage, cell: CGFloat) -> CGImage? {
+        let scale = min(1, 800 / CGFloat(max(photo.width, photo.height)))
+        let guide = CIImage(cgImage: photo).transformed(by: CGAffineTransform(scaleX: scale, y: scale)), size = guide.extent.integral
+        let fit = CGAffineTransform(scaleX: size.width / CGFloat(mask.width), y: size.height / CGFloat(mask.height)), cell = max(1.5, cell * fit.a)
+        let drawn = CIImage(cgImage: mask).transformed(by: fit).clampedToExtent().cropped(to: size)
+            .applyingFilter("CIGuidedFilter", parameters: ["inputGuideImage": guide, "inputRadius": cell * 1.2, "inputEpsilon": 0.0004])
+        let smooth = drawn.clampedToExtent().applyingGaussianBlur(sigma: cell * 0.7).cropped(to: size)
+        // Sharp again after the blur, and as clear as it is dark.
+        let sharp = CIFilter.colorMatrix(), steep: CGFloat = 5
+        sharp.inputImage = smooth
+        (sharp.rVector, sharp.gVector, sharp.bVector) = (CIVector(x: 0), CIVector(x: 0), CIVector(x: 0))
+        (sharp.aVector, sharp.biasVector) = (CIVector(x: steep, y: 0, z: 0, w: 0), CIVector(x: 1, y: 1, z: 1, w: -steep * 0.42))
+        guard let made = sharp.outputImage?.applyingFilter("CIColorClamp") else { return nil }
+        return context.createCGImage(made, from: size, format: .RGBA8, colorSpace: CGColorSpace(name: CGColorSpace.sRGB))
+    }
+
+    private static let context = CIContext(options: [.workingColorSpace: NSNull(), .cacheIntermediates: false])
+
+    /// Without the specks beside it and the pinholes in it.
+    private static func pieces(of mask: [Bool], _ width: Int) -> [Bool] {
+        var mask = mask
+        for white in [true, false] {
+            var seen = mask.map { $0 != white }, parts: [[Int]] = []
+            for start in mask.indices where !seen[start] {
+                var part = [start], next = 0
+                seen[start] = true
+                while next < part.count {
+                    let at = part[next], x = at % width
+                    next += 1
+                    for near in [x > 0 ? at - 1 : -1, x < width - 1 ? at + 1 : -1, at - width, at + width] where near >= 0 && near < mask.count && !seen[near] {
+                        seen[near] = true
+                        part.append(near)
+                    }
+                }
+                parts.append(part)
             }
+            let least = (white ? parts.map(\.count).max() ?? 0 : mask.count { $0 }) / (white ? 25 : 300)
+            for part in parts where part.count < least { for at in part { mask[at] = !white } }
         }
-        let box = CGRect(x: left, y: top, width: right - left, height: bottom - top).shares(of: CGSize(width: width, height: height))
-        return canvas.makeImage().map { (box, $0) }
+        return mask
     }
 }
 

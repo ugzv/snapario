@@ -185,6 +185,36 @@ private func photo(in context: CGContext) {
     #expect(bytes[0][corner..<corner + 4] == before[corner..<corner + 4])
 }
 
+@Test func aSoftShadowGoesWithWhatThrewItAndWhatLiesInItStays() throws {
+    let box = CGRect(x: 230, y: 90, width: 120, height: 120), page: CGFloat = 0.7
+    /// A dark disc on a page with one lighter line across, in a shadow that fades out.
+    func scene(shadow: Bool) -> CGImage {
+        picture { context in
+            for y in 0..<300 { for x in 0..<600 {
+                let off = hypot(CGFloat(x) - box.midX, CGFloat(y) - box.midY) - 60, dark = shadow ? 0.5 * exp(-max(0, off) / 14) : 0
+                context.setFillColor(CGColor(gray: off < 0 ? 0.1 : (y == 150 ? 0.8 : page) * (1 - dark), alpha: 1))
+                context.fill(CGRect(x: x, y: y, width: 1, height: 1))
+            } }
+        }
+    }
+    let outline = try #require(CGContext.rgba(120, 120))
+    outline.fillEllipse(in: CGRect(x: 0, y: 0, width: 120, height: 120))
+    let drawn = try #require(outline.makeImage())
+    let echo: PhotoFill.Painter = { input in Array(input[(PhotoFill.side * PhotoFill.side)...]) }
+    let patch = try #require(Fill.patch(over: box, shape: ShapeMask(drawn), in: scene(shadow: true), painter: echo))
+    let bytes = try #require(patch.image.rgbaBytes(width: patch.image.width, height: patch.image.height))
+    /// Right beside the disc, in a row of the picture.
+    func beside(_ y: Int) -> [Int] {
+        (Int(box.maxX) + 16..<Int(box.maxX) + 40).map { Int(bytes[((y - Int(patch.rect.minY)) * patch.image.width + $0 - Int(patch.rect.minX)) * 4]) }
+    }
+    try #require(patch.rect.maxX >= box.maxX + 40)
+    // As light close to it as further away.
+    #expect(beside(130).max()! - beside(130).min()! < 8)
+    #expect((145...155).contains { y in zip(beside(y), beside(130)).allSatisfy { $0 - $1 > 12 } })
+    // Without a shadow there is nothing to do round it.
+    #expect(try #require(Fill.patch(over: box, shape: ShapeMask(drawn), in: scene(shadow: false), painter: echo)).rect.maxX < box.maxX + 20)
+}
+
 @Test func aPictureThatIsAllErasedHasNothingToGoBy() {
     #expect(Fill.patch(over: CGRect(origin: .zero, size: size), in: picture { word(at: 100, 100, letters: 8, in: $0) }) == nil)
 }
