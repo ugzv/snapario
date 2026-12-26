@@ -461,8 +461,10 @@ sealed partial class Check(string exe, string look)
     }
 
     /// <summary>The marks of a picture as they were saved.</summary>
-    JsonObject[] MarksOf(Guid item) =>
-        ((ReadJson("items.json") as JsonArray)?.OfType<JsonObject>().FirstOrDefault(i => i["id"]?.ToString() == item.ToString())?["markers"] as JsonArray)?
+    JsonObject[] MarksOf(Guid item) => Saved(item, "markers");
+
+    JsonObject[] Saved(Guid item, string what) =>
+        ((ReadJson("items.json") as JsonArray)?.OfType<JsonObject>().FirstOrDefault(i => i["id"]?.ToString() == item.ToString())?[what] as JsonArray)?
             .OfType<JsonObject>().ToArray() ?? [];
 
     /// <summary>Ctrl+Shift+6, a pick, then each tool of the bar once, a colour, the numbers, a note and a mark moved.</summary>
@@ -565,8 +567,13 @@ sealed partial class Check(string exe, string look)
             Keyboard.TypeSimultaneously(CONTROL, RETURN);
             var item = WaitForNew(before);
             if (!Expect(item is not null, "the photo is kept without it")) return;
-            Say("Marks: " + string.Join(" ", MarksOf(item!.Id).Select(m => m.ToJsonString())));
-            Expect(MarksOf(item.Id).Length == 1, "one part of it is hidden");
+            var hidden = Saved(item!.Id, "hidden");
+            Say("Hidden: " + string.Join(" ", hidden.Select(m => m.ToJsonString())));
+            Expect(hidden.Length == 1 && hidden[0]["erased"]?.GetValue<bool>() == true, "one part of it is erased");
+            Expect(Wait(card.ClipboardHasPicture, 20), "and it is on the clipboard");
+            Pause(1);
+            var times = Noted().Count(l => l.Contains("[erase]")) - painted;
+            Expect(times == 1, $"what was painted once is used again, and not painted anew ({times})");
         }
         finally { card.Run(window.Close); }
     }
