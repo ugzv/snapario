@@ -29,6 +29,17 @@ public enum Pencil {
         return circle(in: bounds)
     }
 
+    /// The circle a click on a thing leaves round it. An oval has to be larger than what it goes
+    /// round, more so sideways. `unit` is half a number's size.
+    public static func circle(round thing: CGRect, unit: CGFloat, in picture: CGRect) -> [CGPoint] {
+        circle(in: thing.insetBy(dx: -unit * 0.5 - thing.width * 0.08, dy: -unit * 0.5).intersection(picture))
+    }
+
+    /// The dot a click on a bare spot leaves, as a pencil does.
+    public static func dot(at point: CGPoint, unit: CGFloat) -> [CGPoint] {
+        circle(in: CGRect(x: point.x - unit * 0.2, y: point.y - unit * 0.2, width: unit * 0.4, height: unit * 0.4))
+    }
+
     public static func circle(in box: CGRect) -> [CGPoint] {
         (0...48).map { step in
             let angle = CGFloat(step) / 48 * 2 * .pi - .pi / 2

@@ -55,8 +55,10 @@ public enum SmartSelect {
                 $0.isDetail && pill.rect.insetBy(dx: 2, dy: 2).contains($0.rect) && $0.rect.width * 4 >= pill.rect.width
             }
         }
+        // Photos in a row can look like one long strip of detail. The photo is what is seen.
+        let photo = here.first { $0.kind == .picture && min($0.rect.width, $0.rect.height) >= 60 }?.rect.insetBy(dx: -8, dy: -8)
         let under = here.filter { box in
-            !box.isDetail || !pills.contains { pill in
+            !box.isDetail || (box.isWriting == true || photo?.contains(box.rect) != false) && !pills.contains { pill in
                 box.rect.height <= pill.rect.height && (box.rect.minX < pill.rect.minX - 3 || box.rect.maxX > pill.rect.maxX + 3)
             }
         }
