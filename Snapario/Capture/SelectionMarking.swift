@@ -210,7 +210,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
     }
 
     /// Draws the picture with its hidden parts covered, as it will be sent.
-    private func cover() {
+    func cover() {
         guard let areas = state.marking?.hidden, let image else { return }
         guard !areas.isEmpty else {
             state.marking?.covered = nil
@@ -218,7 +218,7 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         }
         Task {
             let made = await Task.detached(priority: .userInitiated) { Redactor.hiding(areas, in: image) }.value
-            guard let made, state.marking?.hidden == areas else { return }
+            guard let made, state.marking?.hidden == areas, self.image === image else { return }
             state.marking?.covered = (made, areas)
         }
     }

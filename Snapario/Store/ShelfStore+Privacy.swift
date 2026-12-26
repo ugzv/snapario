@@ -79,7 +79,9 @@ extension ShelfStore {
             // No rule after all: copied as any capture is, then searched as any is.
             update(id) { $0.awaitingCheck = nil }
             if let current = self.item(id) {
-                if copy { putOnClipboard(current, file: current.url) }
+                // What was marked or hidden while capturing never goes out without it.
+                if copy, current.keepsWordsIn || current.markers?.isEmpty == false { copyFinishedPicture(of: id) }
+                else if copy { putOnClipboard(current, file: current.url) }
                 searchForPrivate(id)
             }
             return

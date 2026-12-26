@@ -329,6 +329,8 @@ final class SelectionView: NSView {
                 state.marking?.picture = picture
                 marking?.look = PictureView(picture)
                 marking?.image = picture
+                // What was hidden meanwhile is covered in this picture too.
+                marking?.cover()
                 // Its own things, without whatever was in front of it.
                 let size = rect.size
                 let found = await Task.detached(priority: .userInitiated) { ScreenBoxes.find(in: picture, size: size) }.value
