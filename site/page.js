@@ -115,6 +115,30 @@ if (!still && before.getBoundingClientRect().top > innerHeight) {
   once(before, () => before.classList.replace("pre", "in"), 0.45);
 }
 
+/* ---------- The film: by itself without sound, once, and from the start with sound ---------- */
+
+const film = $("[data-film]");
+const video = $("video", film);
+const withSound = $("[data-film-sound]");
+video.controls = false;
+withSound.hidden = false;
+function playWithSound() {
+  video.controls = true;
+  video.muted = false;
+  video.currentTime = 0;
+  video.play();
+}
+withSound.addEventListener("click", playWithSound);
+// Once it has its controls, a click on it is theirs.
+video.addEventListener("click", () => !video.controls && playWithSound());
+if (!still) {
+  once(film, () => {
+    if (video.controls) return;
+    video.muted = true;
+    video.play().catch(() => {}); // A phone saving power says no: the picture and the button stay.
+  }, 0.6);
+}
+
 /* ---------- Backgrounds: the colours pour out of each photo ---------- */
 
 const pour = $("[data-pour]");

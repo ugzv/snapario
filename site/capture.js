@@ -75,7 +75,7 @@ export function subjectOf(rect) {
 /** Settles a copy of part of the page: nothing in it can be found, focused or still be waiting to appear. */
 function settle(copy) {
   for (const node of [copy, ...copy.querySelectorAll("*")]) {
-    for (const name of ["id", "name", "loading", "tabindex", "data-scene"]) node.removeAttribute(name);
+    for (const name of ["id", "name", "loading", "tabindex", "data-scene", "controls"]) node.removeAttribute(name);
     node.classList.remove("pre", "in");
   }
   copy.inert = true;

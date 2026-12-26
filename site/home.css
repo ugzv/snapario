@@ -233,6 +233,14 @@
 .before .keep { max-width: 30em; margin-top: clamp(28px, 3.4vw, 49px); }
 .before .keep b { font-weight: 750; }
 
+/* ---------- The film ---------- */
+.film { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: clamp(28px, 3vw, 43px); padding: 0 var(--pad) clamp(96px, 11vw, 158px); }
+.film .lead { max-width: 15em; margin-top: clamp(20px, 2.2vw, 32px); }
+.film .btn { margin-top: clamp(24px, 2.6vw, 36px); }
+/* As large as the window shows whole. */
+.film-screen { width: min(66vw, 940px, (100svh - 130px) * 4 / 3); overflow: hidden; border-radius: 22px; background: #ffe6d6; }
+.film-screen video { width: 100%; aspect-ratio: 4 / 3; }
+
 /* ---------- The editor ---------- */
 .edit > * { transition: translate 0.55s cubic-bezier(0.3, 0, 0.1, 1), scale 0.55s cubic-bezier(0.3, 0, 0.1, 1), opacity 0.35s; }
 .edit { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7.2fr); align-items: center; gap: clamp(28px, 3vw, 43px); padding: clamp(72px, 7vw, 101px) var(--pad); background: var(--sky); color: #06121a; }
@@ -556,6 +564,9 @@
   .shelf-strip .cells { flex: 0 1 auto; height: 66px; overflow: auto hidden; scrollbar-width: none; }
 }
 @media (max-width: 860px) {
+  .film { grid-template-columns: minmax(0, 1fr); }
+  .film .lead { max-width: 26em; }
+  .film-screen { width: auto; margin-inline: calc(6px - var(--pad)); border-radius: 18px; }
   .edit { grid-template-columns: minmax(0, 1fr); padding-top: 110px; }
   .edit .lead { max-width: 26em; }
   .edit .sam-says { position: static; justify-self: end; margin-top: -8px; }
