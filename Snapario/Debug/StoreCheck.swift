@@ -1089,8 +1089,9 @@ extension SelfCheck {
             for y in 1..<(page.height - 1) {
                 for x in 1..<(page.width - 1) {
                     let i = (y * page.width + x) * 4
-                    if data[i] < 5 && [i - 4, i + 4, i - page.width * 4, i + page.width * 4].allSatisfy({
-                        data[$0] > 250 && data[$0 + 1] < 5 && data[$0 + 2] > 250
+                    // The tile's light changes each colour a little.
+                    if data[i] < 45 && [i - 4, i + 4, i - page.width * 4, i + page.width * 4].allSatisfy({
+                        data[$0] > 225 && data[$0 + 1] < 45 && data[$0 + 2] > 225
                     }) { dots += 1 }
                 }
             }

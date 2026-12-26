@@ -7,6 +7,7 @@ import SnaparioCore
 final class Favicons {
     static let shared = Favicons()
 
+    /// Each site's icon as an app tile.
     private(set) var images: [String: NSImage] = [:]
     @ObservationIgnored private var loading: [String: Task<Void, Never>] = [:]
 
@@ -49,14 +50,14 @@ final class Favicons {
         loading[host] = Task {
             let kept = Self.image(host, in: Self.folder, projects: ProjectFolders.roots)
             guard !Task.isCancelled else { return }
-            if let kept { images[host] = kept }
+            if let kept { images[host] = kept.siteTileImage() }
             guard UserDefaults.standard.on(Setting.siteIcons), kept.map({ Self.mayImprove($0, file) }) ?? true else {
                 loading[host] = nil
                 return
             }
             if let fetched = await Self.fetch(host), !Task.isCancelled,
                let image = NSImage(data: fetched), Self.side(image) > kept.map(Self.side) ?? 0 {
-                images[host] = image
+                images[host] = image.siteTileImage()
                 try? FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
                 if (try? fetched.write(to: file, options: .atomic)) != nil { onDownload?(host) }
             } else if kept != nil, !Task.isCancelled {
@@ -72,11 +73,18 @@ final class Favicons {
         icon.representations.map { $0 is NSBitmapImageRep ? $0.pixelsWide : .max }.max() ?? 0
     }
 
-    /// A small icon is looked up again after a week, in case the site has a sharper one.
+    /// When Snapario began to look for sharp icons. What it kept before that may have a better one.
+    private static let sharpSince: Date = {
+        let kept = UserDefaults.standard.object(forKey: Setting.sharpIconsSince) as? Date ?? .now
+        UserDefaults.standard.set(kept, forKey: Setting.sharpIconsSince)
+        return kept
+    }()
+
+    /// A small icon is looked up again once, and then after a week, in case the site has a sharper one.
     private static func mayImprove(_ icon: NSImage, _ file: URL) -> Bool {
         guard side(icon) < SiteIcon.sharp,
               let saved = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate else { return false }
-        return saved.timeIntervalSinceNow < -7 * 24 * 3600
+        return saved < max(sharpSince, .now.addingTimeInterval(-7 * 24 * 3600))
     }
 
     /// The system's own name for the app makes some sites send their phone page, which names only small icons.

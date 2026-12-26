@@ -10,6 +10,7 @@ nonisolated enum Setting {
     static let copyDays = "screenshotCopyDays"
     static let nameImages = "nameImages"
     static let siteIcons = "downloadSiteIcons"
+    static let sharpIconsSince = "sharpIconsSince"
     static let opening = "shelfOpening"
     static let shelfDelay = "shelfDelay"
     static let keepDays = "shelfKeepDays"

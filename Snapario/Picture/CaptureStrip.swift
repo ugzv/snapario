@@ -8,21 +8,24 @@ nonisolated struct CaptureStrip {
     nonisolated struct SourceIcon {
         let image: NSImage
         let site: Bool
+        let tile: SiteTile?
 
         init?(appBundleID: String?, favicon: NSImage?) {
             if let favicon {
                 image = favicon
                 site = true
+                tile = favicon.siteTile
             } else if let app = appBundleID.flatMap({ NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }) {
                 image = NSWorkspace.shared.icon(forFile: app.path)
                 site = false
+                tile = nil
             } else { return nil }
         }
 
         // A small stretch blurs one-pixel strokes. Keep a nearby native
         // bitmap size without letting a tiny favicon shrink the whole row.
         func side(fitting preferred: CGFloat) -> CGFloat {
-            guard site else { return preferred }
+            guard site, tile?.isWhole != false else { return preferred }
             let native = image.representations
                 .filter { $0.pixelsWide == $0.pixelsHigh && CGFloat($0.pixelsWide) <= preferred }
                 .map { CGFloat($0.pixelsWide) }.max() ?? 0
@@ -146,14 +149,11 @@ nonisolated struct CaptureStrip {
     func draw(darkInk: Bool) {
         let ink = darkInk ? NSColor(white: 0.07, alpha: 1) : .white
         if let icon {
-            NSGraphicsContext.saveGraphicsState()
-            if icon.source.site {
-                let radius = icon.rect.width * 0.23
-                NSBezierPath(roundedRect: icon.rect, xRadius: radius, yRadius: radius).addClip()
+            if icon.source.site, let canvas = NSGraphicsContext.current?.cgContext {
+                icon.source.image.drawSiteIcon(icon.source.tile, in: icon.rect, on: canvas)
+            } else {
+                icon.source.image.draw(in: icon.rect)
             }
-            NSGraphicsContext.current?.imageInterpolation = .high
-            icon.source.image.draw(in: icon.rect)
-            NSGraphicsContext.restoreGraphicsState()
         }
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineBreakMode = .byTruncatingTail

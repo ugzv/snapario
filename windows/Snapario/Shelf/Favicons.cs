@@ -12,9 +12,12 @@ sealed class Favicons
     readonly Dictionary<string, Icon> images = [];
     readonly Dictionary<string, DateTime> retryAfter = [];
     CancellationTokenSource downloads = new();
+    readonly DateTime sharpSince = DateTime.UtcNow;
 
     Favicons()
     {
+        if (Setting.Get<DateTime?>(Setting.SharpIconsSince) is { } since) sharpSince = since.ToUniversalTime();
+        else Setting.Set(Setting.SharpIconsSince, sharpSince);
         Setting.Changed += name =>
         {
             if (name != Setting.SiteIcons) return;
@@ -96,9 +99,13 @@ sealed class Favicons
         Loaded?.Invoke(host);
     }
 
-    /// <summary>A small icon is looked up again after a week, in case the site has a sharper one.</summary>
-    static bool MayImprove(PixelImage icon, string file) =>
-        icon.Width < SiteIcon.Sharp && File.Exists(file) && DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > TimeSpan.FromDays(7);
+    /// <summary>A small icon is looked up again once, and then after a week, in case the site has a sharper one.</summary>
+    bool MayImprove(PixelImage icon, string file)
+    {
+        if (icon.Width >= SiteIcon.Sharp || !File.Exists(file)) return false;
+        var saved = File.GetLastWriteTimeUtc(file);
+        return saved < sharpSince || saved < DateTime.UtcNow.AddDays(-7);
+    }
 
     static bool Save(PixelImage icon, string host, string folder)
     {

@@ -18,6 +18,8 @@ static class Setting
     public const string ScreenshotFolder = "screenshotFolder";
     public const string NameImages = "nameImages";
     public const string SiteIcons = "downloadSiteIcons";
+    /// <summary>When Snapario began to look for sharp icons. What it kept before that may have a better one.</summary>
+    public const string SharpIconsSince = "sharpIconsSince";
     public const string Opening = "shelfOpening";
     public const string ShelfDelay = "shelfDelay";
     public const string Flight = "captureFlight";

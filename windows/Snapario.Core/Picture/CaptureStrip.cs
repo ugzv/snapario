@@ -23,7 +23,8 @@ public sealed class CaptureStrip
         /// <summary>Finds the icon of an app by its identifier. Null means no app icons are available.</summary>
         public static IAppIcons? Apps { get; set; }
 
-        SourceIcon(PixelImage image, bool site) => (Image, Site) = (image, site);
+        internal SiteTile? Tile { get; }
+        SourceIcon(PixelImage image, bool site) => (Image, Site, Tile) = (image, site, site ? SiteTile.Of(image) : null);
 
         /// <summary>The site's icon when there is one, else the app's, else null.</summary>
         public static SourceIcon? Create(string? appBundleID, PixelImage? favicon)
@@ -39,7 +40,7 @@ public sealed class CaptureStrip
         /// </summary>
         public double Side(double preferred)
         {
-            if (!Site) return preferred;
+            if (!Site || Tile?.IsWhole == false) return preferred;
             double native = Image.Width == Image.Height && Image.Width <= preferred ? Image.Width : 0;
             return native >= preferred * 0.875 ? native : preferred;
         }
@@ -238,17 +239,9 @@ public sealed class CaptureStrip
         var ink = darkInk ? Ink.Srgb(0.07, 0.07, 0.07) : SKColors.White;
         if (icon is { } shown)
         {
-            canvas.Save();
             var target = new SKRect((float)shown.Rect.MinX, (float)Top(shown.Rect), (float)shown.Rect.MaxX, (float)(Top(shown.Rect) + shown.Rect.Height));
-            if (shown.Source.Site)
-            {
-                var radius = (float)(shown.Rect.Width * 0.23);
-                using var clip = new SKPath();
-                clip.AddRoundRect(target, radius, radius);
-                canvas.ClipPath(clip, SKClipOperation.Intersect, antialias: true);
-            }
-            shown.Source.Image.DrawCrisp(canvas, target);
-            canvas.Restore();
+            if (shown.Source.Site) SiteTile.Draw(shown.Source.Image, shown.Source.Tile, canvas, target);
+            else shown.Source.Image.DrawCrisp(canvas, target);
         }
         var opacity = Integrated ? 0.84 : 0.74;
         for (var index = 0; index < lines.Length; index++)

@@ -196,7 +196,8 @@ public class PictureStripTests : IDisposable
         {
             for (var x = 1; x < page.Width - 1; x++)
             {
-                if (Pictures.At(page, x, y) == SKColors.Black
+                // The tile's light changes each colour a little.
+                if (Pictures.At(page, x, y) is { Red: < 45, Green: < 45, Blue: < 45 }
                     && Magenta(page, x - 1, y) && Magenta(page, x + 1, y) && Magenta(page, x, y - 1) && Magenta(page, x, y + 1)) dots++;
             }
         }
@@ -261,5 +262,43 @@ public class PictureStripTests : IDisposable
             for (var x = 0; x < plain.Width; x++)
                 if (Pictures.At(plain, x, y) != Pictures.At(plain, 0, y)) textEnd = Math.Max(textEnd, x);
         Assert.True(minX > textEnd && minX - textEnd <= maxY - minY + 1);
+    }
+
+    /// <summary>Failure: a mark disappears into the background it is shown on, or a finished icon loses its colours.</summary>
+    [Fact]
+    public void EveryIconBecomesATileItsMarkStandsOutOn()
+    {
+        const int side = SiteTile.Side;
+        SiteTile? Tile(Func<double, double, SKColor?> draw)
+        {
+            var pixels = new byte[side * side * 4];
+            for (var at = 0; at < side * side; at++)
+                if (draw(at % side - 31.5, at / side - 31.5) is { } c)
+                    (pixels[at * 4], pixels[at * 4 + 1], pixels[at * 4 + 2], pixels[at * 4 + 3]) = (c.Red, c.Green, c.Blue, 255);
+            return SiteTile.Of(pixels);
+        }
+        var clay = new SKColor(204, 102, 51);
+        var white = new SiteTile.Color(1, 1, 1);
+        static bool Cross(double x, double y) => Math.Min(Math.Abs(x), Math.Abs(y)) < 5 && Math.Max(Math.Abs(x), Math.Abs(y)) < 20;
+
+        var mark = Tile((x, y) => Cross(x, y) ? clay : null)!;
+        Assert.Equal(0.8, mark.Plate.R, 2);
+        Assert.Equal(0.2, mark.Plate.B, 2);
+        Assert.Equal(white, mark.Ink);
+        Assert.Equal(0.5, mark.Mark.MidX, 2);
+        // White would not show on yellow.
+        Assert.True(Tile((x, y) => Cross(x, y) ? new SKColor(255, 230, 25) : null)!.Ink!.Value.R < 0.3);
+        var black = Tile((x, y) => Cross(x, y) ? SKColors.Black : null)!;
+        Assert.True(black.Plate.Light < 0.2 && black.Ink == white);
+        var colorful = Tile((x, y) => Cross(x, y) ? x < 0 ? clay : new SKColor(25, 76, 230) : null)!;
+        Assert.True(colorful.Plate.Light > 0.9 && colorful.Ink is null);
+        Assert.True(Tile((x, y) => Cross(x, y) ? SKColors.White : null)!.Plate.Light < 0.2);
+
+        Assert.True(Tile((_, _) => clay)!.IsWhole);
+        // A finished disc fills the tile, in the colour of its rim.
+        var disc = Tile((x, y) => double.Hypot(x, y) < 24 ? double.Hypot(x, y) < 8 ? SKColors.White : clay : null)!;
+        Assert.Equal(0.8, disc.Plate.R, 2);
+        Assert.True(disc.Ink is null && disc.Share == 1 && disc.Mark.Width < 0.8);
+        Assert.Null(Tile((_, _) => null));
     }
 }
