@@ -141,6 +141,20 @@ public sealed class PixelImage
         });
     }
 
+    /// <summary>
+    /// Draws a logo or an icon small and crisp. Halving it exactly until it is close to its size keeps
+    /// every edge, where drawing it in one go blends two sizes and softens them.
+    /// </summary>
+    internal void DrawCrisp(SKCanvas canvas, SKRect target)
+    {
+        var fitted = this;
+        while (fitted.Width >= target.Width * 2 && fitted.Height >= target.Height * 2 && fitted.Width > 1 && fitted.Height > 1)
+            fitted = fitted.Resized((fitted.Width + 1) / 2, (fitted.Height + 1) / 2, Quality.Low);
+        using var picture = fitted.ToSkImage();
+        using var paint = new SKPaint { IsAntialias = true };
+        canvas.DrawImage(picture, target, new SKSamplingOptions(SKCubicResampler.CatmullRom), paint);
+    }
+
     internal static SKSamplingOptions Sampling(Quality quality) => quality switch
     {
         Quality.None => new SKSamplingOptions(SKFilterMode.Nearest, SKMipmapMode.None),

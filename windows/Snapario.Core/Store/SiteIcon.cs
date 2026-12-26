@@ -9,6 +9,12 @@ namespace Snapario.Core;
 /// <summary>Fetches a site's own public icon. Never sends the captured URL, browser cookies or a referrer.</summary>
 public static partial class SiteIcon
 {
+    /// <summary>
+    /// Pixels an icon needs to look sharp under a shared picture. Many sites keep a smaller one at
+    /// the standard address and name a better one on their page.
+    /// </summary>
+    public const int Sharp = 64;
+
     static readonly HttpClient web = new(new SocketsHttpHandler
     {
         AllowAutoRedirect = false,
@@ -55,30 +61,50 @@ public static partial class SiteIcon
     static bool SameSite(Uri root, Uri url) => url.Scheme == "https" && url.IsDefaultPort && url.UserInfo.Length == 0
         && url.SiteName() == root.SiteName();
 
-    /// <summary>Some pages list an SVG first and a usable PNG later.</summary>
-    internal static IEnumerable<Uri> Links(Uri root, string html)
+    /// <summary>The icons a page names, the likeliest sharp one first. An SVG cannot be read here.</summary>
+    internal static IEnumerable<Uri> Links(Uri root, string html) =>
+        // The site's own icon comes before the one it made for a phone's home screen.
+        Named(root, html).OrderBy(i => i switch
+        {
+            (_, false, >= Sharp) => 0,
+            (_, true, 0 or >= Sharp) => 1,
+            (_, false, 0) => 2,
+            _ => 3,
+        }).ThenByDescending(i => i.Size).Select(i => i.Url);
+
+    static IEnumerable<(Uri Url, bool Touch, int Size)> Named(Uri root, string html)
     {
         foreach (Match tag in Link().Matches(html))
         {
-            var icon = false;
+            bool icon = false, touch = false;
+            var size = 0;
             string? href = null;
             foreach (Match attribute in Attribute().Matches(tag.Value))
             {
                 var value = attribute.Groups["value"].Value;
-                if (attribute.Groups[1].Value.Equals("href", StringComparison.OrdinalIgnoreCase)) href = WebUtility.HtmlDecode(value);
-                else icon = value.ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-                    .Any(rel => rel is "icon" or "apple-touch-icon" or "apple-touch-icon-precomposed");
+                switch (attribute.Groups[1].Value.ToLowerInvariant())
+                {
+                    case "href": href = WebUtility.HtmlDecode(value); break;
+                    case "sizes":
+                        size = value.Split([' ', 'x', 'X']).Select(n => int.TryParse(n, out var side) ? side : 0).Max();
+                        break;
+                    default:
+                        var kinds = value.ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                        touch = kinds.Any(rel => rel is "apple-touch-icon" or "apple-touch-icon-precomposed");
+                        icon = touch || kinds.Contains("icon");
+                        break;
+                }
             }
             if (icon && !string.IsNullOrWhiteSpace(href) && Uri.TryCreate(root, href, out var url)
                 && SameSite(root, url) && !url.AbsolutePath.EndsWith(".svg", StringComparison.OrdinalIgnoreCase))
-                yield return url;
+                yield return (url, touch, size);
         }
     }
 
     [GeneratedRegex(@"<link\s[^>]*>", RegexOptions.IgnoreCase | RegexOptions.NonBacktracking)]
     private static partial Regex Link();
 
-    [GeneratedRegex("""\s(href|rel)\s*=\s*(?:"(?<value>[^"]*)"|'(?<value>[^']*)'|(?<value>[^\s>]+))""", RegexOptions.IgnoreCase)]
+    [GeneratedRegex("""\s(href|rel|sizes)\s*=\s*(?:"(?<value>[^"]*)"|'(?<value>[^']*)'|(?<value>[^\s>]+))""", RegexOptions.IgnoreCase)]
     private static partial Regex Attribute();
 
     public static async Task<PixelImage?> Download(string host, CancellationToken token)
@@ -86,11 +112,18 @@ public static partial class SiteIcon
         if (!CanFetch(host)) return null;
         var root = new Uri($"https://{host}/");
         var standard = new Uri(root, "favicon.ico");
-        if (await Image(standard, token) is { } icon) return icon;
-        if (await Read(root, 200_000, token) is not { } page) return null;
-        foreach (var url in Links(page.Url, Encoding.UTF8.GetString(page.Data)).Where(url => url != standard).Distinct().Take(4))
-            if (await Image(url, token) is { } image) return image;
-        return null;
+        var best = await Image(standard, token);
+        if (best?.Width >= Sharp) return best;
+        IEnumerable<Uri> links = await Read(root, 2_000_000, token) is { } page
+            ? Links(page.Url, Encoding.UTF8.GetString(page.Data)).Where(url => url != standard).Distinct().Take(4) : [];
+        // Phones look for this one even when the page does not name it.
+        foreach (var url in links.Append(new Uri(root, "apple-touch-icon.png")))
+        {
+            if (await Image(url, token) is not { } image || image.Width <= (best?.Width ?? 0)) continue;
+            best = image;
+            if (best.Width >= Sharp) break;
+        }
+        return best;
     }
 
     static async Task<PixelImage?> Image(Uri url, CancellationToken token)

@@ -151,6 +151,7 @@ nonisolated struct CaptureStrip {
                 let radius = icon.rect.width * 0.23
                 NSBezierPath(roundedRect: icon.rect, xRadius: radius, yRadius: radius).addClip()
             }
+            NSGraphicsContext.current?.imageInterpolation = .high
             icon.source.image.draw(in: icon.rect)
             NSGraphicsContext.restoreGraphicsState()
         }

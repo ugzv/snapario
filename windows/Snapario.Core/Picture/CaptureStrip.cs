@@ -247,9 +247,7 @@ public sealed class CaptureStrip
                 clip.AddRoundRect(target, radius, radius);
                 canvas.ClipPath(clip, SKClipOperation.Intersect, antialias: true);
             }
-            using var picture = shown.Source.Image.ToSkImage();
-            using var paint = new SKPaint { IsAntialias = true };
-            canvas.DrawImage(picture, target, PixelImage.Sampling(Quality.Default), paint);
+            shown.Source.Image.DrawCrisp(canvas, target);
             canvas.Restore();
         }
         var opacity = Integrated ? 0.84 : 0.74;
@@ -261,10 +259,7 @@ public sealed class CaptureStrip
         }
         if (credit is { } place && Lockup?.Invoke(darkInk) is { } logo)
         {
-            using var picture = logo.ToSkImage();
-            using var paint = new SKPaint { IsAntialias = true };
-            var target = new SKRect((float)place.MinX, (float)Top(place), (float)place.MaxX, (float)(Top(place) + place.Height));
-            canvas.DrawImage(picture, target, PixelImage.Sampling(Quality.Default), paint);
+            logo.DrawCrisp(canvas, new SKRect((float)place.MinX, (float)Top(place), (float)place.MaxX, (float)(Top(place) + place.Height)));
         }
     }
 }

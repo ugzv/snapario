@@ -94,6 +94,14 @@ public class PictureStripTests : IDisposable
             <link href="/fallback.ico" rel="shortcut icon">
             """;
         Assert.Equal(["/assets/icon-180.png?v=2", "/fallback.ico"], SiteIcon.Links(root, page).Select(u => u.PathAndQuery));
+        // The small icon would be stretched and blurry under a shared picture.
+        var sizes = """
+            <link rel="icon" sizes="16x16 32x32" href="/small.png">
+            <link rel="apple-touch-icon" href="/touch.png">
+            <link rel=icon sizes=96x96 href=/96.png>
+            <link rel="icon" href="/192.png" sizes="192x192">
+            """;
+        Assert.Equal(["/192.png", "/96.png", "/touch.png", "/small.png"], SiteIcon.Links(root, sizes).Select(u => u.PathAndQuery));
     }
 
     [Theory]

@@ -58,18 +58,25 @@ sealed class Favicons
         bool Allowed() => Setting.On(Setting.SiteIcons) && store.HideRules.Levels(app, host, isBrowser: true) == PrivacyLevel.None;
         try
         {
-            var icon = await Task.Run(() => CaptureStrip.SourceIcon.Favicon(host, folder, projects), cancel);
-            if (icon is null)
+            var kept = await Task.Run(() => CaptureStrip.SourceIcon.Favicon(host, folder, projects), cancel);
+            if (kept is not null)
             {
-                if (cancel.IsCancellationRequested || !Allowed()) return;
-                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-                deadline.CancelAfter(TimeSpan.FromSeconds(10));
-                icon = await Task.Run(() => SiteIcon.Download(host, deadline.Token), deadline.Token);
-                if (icon is null || cancel.IsCancellationRequested || !Allowed()) return;
-                if (await Task.Run(() => Save(icon, host, folder), cancel)) store.FaviconDownloaded(host);
+                Show(kept, host);
+                if (!await Task.Run(() => MayImprove(kept, Path.Combine(folder, host)), cancel)) return;
             }
-            images[host] = new Icon(Bitmaps.From(icon), IsLight(icon));
-            Loaded?.Invoke(host);
+            if (cancel.IsCancellationRequested || !Allowed()) return;
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            deadline.CancelAfter(TimeSpan.FromSeconds(10));
+            var icon = await Task.Run(() => SiteIcon.Download(host, deadline.Token), deadline.Token);
+            if (cancel.IsCancellationRequested || !Allowed()) return;
+            if (icon is null || icon.Width <= (kept?.Width ?? 0))
+            {
+                // Saved again as it is, so the site is not asked again for a week.
+                if (kept is not null) await Task.Run(() => Save(kept, host, folder), cancel);
+                return;
+            }
+            if (await Task.Run(() => Save(icon, host, folder), cancel)) store.FaviconDownloaded(host);
+            Show(icon, host);
         }
         catch (OperationCanceledException) { }
         finally
@@ -82,6 +89,16 @@ sealed class Favicons
             }
         }
     }
+
+    void Show(PixelImage icon, string host)
+    {
+        images[host] = new Icon(Bitmaps.From(icon), IsLight(icon));
+        Loaded?.Invoke(host);
+    }
+
+    /// <summary>A small icon is looked up again after a week, in case the site has a sharper one.</summary>
+    static bool MayImprove(PixelImage icon, string file) =>
+        icon.Width < SiteIcon.Sharp && File.Exists(file) && DateTime.UtcNow - File.GetLastWriteTimeUtc(file) > TimeSpan.FromDays(7);
 
     static bool Save(PixelImage icon, string host, string folder)
     {
