@@ -34,6 +34,29 @@ private func button(_ rect: CGRect, in context: CGContext) {
 
 private let size = CGSize(width: 600, height: 300)
 
+/// A pick that ended at the picture on a button cut the button in half, and one of two joined
+/// buttons took a strip of the other.
+@Test func aButtonIsTakenToTheEndOfItsOwnColorAndNoFurther() {
+    let violet = CGColor(srgbRed: 0.36, green: 0.09, blue: 0.77, alpha: 1), button = CGRect(x: 60, y: 100, width: 220, height: 45)
+    let pictured = picture {
+        $0.setFillColor(violet)
+        $0.fill(button)
+        $0.fill(CGRect(x: 288, y: 100, width: 220, height: 45))
+        $0.setFillColor(ink)
+        $0.fill(CGRect(x: 200, y: 90, width: 50, height: 65))
+    }
+    #expect(ThingShape.whole(near: CGRect(x: 60, y: 100, width: 160, height: 45), in: pictured)?.rect.isClose(to: button, within: 1) == true)
+    let joined = picture {
+        $0.setFillColor(violet)
+        $0.fill(button)
+        $0.setFillColor(CGColor(srgbRed: 0.9, green: 0.5, blue: 0.1, alpha: 1))
+        $0.fill(CGRect(x: 280, y: 100, width: 120, height: 45))
+    }
+    #expect(ThingShape.whole(near: CGRect(x: 60, y: 100, width: 238, height: 45), in: joined)?.rect.isClose(to: button, within: 1) == true)
+    // Part of a page of one colour has no end to go to.
+    #expect(ThingShape.whole(near: CGRect(x: 40, y: 220, width: 160, height: 45), in: joined) == nil)
+}
+
 @Test func aBoxDrawnThroughAWordHidesAllOfItAndNeverLess() {
     let image = picture { word(at: 100, 100, letters: 8, in: $0); word(at: 164, 100, letters: 4, in: $0) }
     // From the middle of the third letter to the middle of the sixth.

@@ -39,6 +39,13 @@ public struct ThingShape: Equatable, Sendable {
         return nil
     }
 
+    /// As `find`, and also for a button that `rect` stops short of, or runs out of into the next one.
+    public static func whole(near rect: CGRect, within: CGFloat = 10, in image: CGImage) -> ThingShape? {
+        if let found = find(near: rect, within: within, in: image) { return found }
+        guard let whole = OwnColor.fit(rect, in: image) else { return nil }
+        return find(near: whole, within: 4, in: image) ?? ThingShape(rect: whole, radii: [0, 0, 0, 0], border: 0)
+    }
+
     /// The boxes with the true edges and corners of the buttons, cards and photos among them. They
     /// are measured in `size`.
     public static func sharpen(_ boxes: [ScreenBox], in image: CGImage, size: CGSize) -> [ScreenBox] {
@@ -49,7 +56,9 @@ public struct ThingShape: Equatable, Sendable {
             DispatchQueue.concurrentPerform(iterations: out.count) { index in
                 let box = out[index]
                 // An icon is not the ring or the button round it.
-                guard box.isWriting != true, let shape = find(near: box.rect.shares(of: size).scaled(to: pixels), within: box.isDetail ? 2 * across : 10, in: image) else { return }
+                guard box.isWriting != true else { return }
+                let read = box.rect.shares(of: size).scaled(to: pixels)
+                guard let shape = box.isDetail ? find(near: read, within: 2 * across, in: image) : whole(near: read, in: image) else { return }
                 out[index].rect = shape.rect.shares(of: pixels).scaled(to: size)
                 out[index].cornerRadius = shape.radius / across
                 out[index].isExact = true

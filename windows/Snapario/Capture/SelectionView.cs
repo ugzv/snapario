@@ -715,7 +715,7 @@ sealed class SelectionView
     {
         if (KnowsEdges || target.Window is not null || FrozenImage is null) return target.Rect;
         var pixels = new Size(FrozenImage.Width, FrozenImage.Height);
-        var shape = ThingShape.Find(target.Rect.SharesOf(Bounds.Size).ScaledTo(pixels), FrozenImage, 3 * pixels.Width / Math.Max(Bounds.Width, 1));
+        var shape = ThingShape.Whole(target.Rect.SharesOf(Bounds.Size).ScaledTo(pixels), FrozenImage, 3 * pixels.Width / Math.Max(Bounds.Width, 1));
         return shape?.Rect.SharesOf(pixels).ScaledTo(Bounds.Size) ?? target.Rect;
     }
 

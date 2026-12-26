@@ -424,7 +424,7 @@ final class SelectionView: NSView {
     private func edges(of target: SelectionState.Target) -> CGRect {
         guard !knowsEdges, target.window == nil, let frozenImage else { return target.rect }
         let pixels = CGSize(width: frozenImage.width, height: frozenImage.height)
-        guard let shape = ThingShape.find(near: target.rect.shares(of: bounds.size).scaled(to: pixels), within: 3 * pixels.width / max(bounds.width, 1), in: frozenImage) else { return target.rect }
+        guard let shape = ThingShape.whole(near: target.rect.shares(of: bounds.size).scaled(to: pixels), within: 3 * pixels.width / max(bounds.width, 1), in: frozenImage) else { return target.rect }
         return shape.rect.shares(of: pixels).scaled(to: bounds.size)
     }
 

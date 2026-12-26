@@ -32,6 +32,36 @@ public class HideTests
         }
     }
 
+    /// <summary>
+    /// A pick that ended at the picture on a button cut the button in half, and one of two joined
+    /// buttons took a strip of the other.
+    /// </summary>
+    [Fact]
+    public void AButtonIsTakenToTheEndOfItsOwnColorAndNoFurther()
+    {
+        var violet = Pen.Srgb(0.36, 0.09, 0.77);
+        var button = new Rect(60, 100, 220, 45);
+        var pictured = Picture(pen =>
+        {
+            pen.FillColor = violet;
+            pen.Fill(button);
+            pen.Fill(288, 100, 220, 45);
+            pen.FillColor = Ink;
+            pen.Fill(200, 90, 50, 65);
+        });
+        Assert.True(ThingShape.Whole(new Rect(60, 100, 160, 45), pictured)?.Rect.IsClose(button, 1) == true);
+        var joined = Picture(pen =>
+        {
+            pen.FillColor = violet;
+            pen.Fill(button);
+            pen.FillColor = Pen.Srgb(0.9, 0.5, 0.1);
+            pen.Fill(280, 100, 120, 45);
+        });
+        Assert.True(ThingShape.Whole(new Rect(60, 100, 238, 45), joined)?.Rect.IsClose(button, 1) == true);
+        // Part of a page of one colour has no end to go to.
+        Assert.Null(ThingShape.Whole(new Rect(40, 220, 160, 45), joined));
+    }
+
     [Fact]
     public void ABoxDrawnThroughAWordHidesAllOfItAndNeverLess()
     {

@@ -46,6 +46,17 @@ public sealed record ThingShape(Rect Rect, double[] Radii, double Border)
     }
 
     /// <summary>
+    /// As <see cref="Find"/>, and also for a button that <paramref name="rect"/> stops short of, or
+    /// runs out of into the next one.
+    /// </summary>
+    public static ThingShape? Whole(Rect rect, PixelImage image, double within = 10)
+    {
+        if (Find(rect, image, within) is { } found) return found;
+        if (OwnColor.Fit(rect, image) is not Rect whole) return null;
+        return Find(whole, image, 4) ?? new ThingShape(whole, [0, 0, 0, 0], 0);
+    }
+
+    /// <summary>
     /// The boxes with the true edges and corners of the buttons, cards and photos among them. They
     /// are measured in <paramref name="size"/>.
     /// </summary>
@@ -58,7 +69,9 @@ public sealed record ThingShape(Rect Rect, double[] Radii, double Border)
         {
             var box = sharp[index];
             // An icon is not the ring or the button round it.
-            if (box.IsWriting == true || Find(box.Rect.SharesOf(size).ScaledTo(pixels), image, box.IsDetail ? 2 * across : 10) is not { } shape) return;
+            if (box.IsWriting == true) return;
+            var read = box.Rect.SharesOf(size).ScaledTo(pixels);
+            if ((box.IsDetail ? Find(read, image, 2 * across) : Whole(read, image)) is not { } shape) return;
             sharp[index].Rect = shape.Rect.SharesOf(pixels).ScaledTo(size);
             sharp[index].CornerRadius = shape.Radius / across;
             sharp[index].IsExact = true;
