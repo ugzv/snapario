@@ -385,8 +385,11 @@ extension SelfCheck {
         expect(hidden.count == 1, "undo hides it again")
         press(hiding, CGPoint(x: 100, y: 60))
         expect(hidden.count == 1, "a click on nothing hides nothing")
+        expect(hidden.first?.erased == true, "Hide erases, with nothing else chosen")
         hiding.marking?.toggleErase()
-        expect(hidden.first?.erased == true, "Erase also erases what was hidden last")
+        expect(hidden.first?.erased == nil, "without Erase, what was hidden last is covered instead")
+        hiding.marking?.toggleErase()
+        expect(hidden.first?.erased == true, "and with it again, erased")
         for _ in 0..<100 where hiding.state.marking?.covered == nil { try? await Task.sleep(for: .milliseconds(20)) }
         try? await Task.sleep(for: .milliseconds(200))
         let shown = hiding.state.marking?.covered.flatMap { $0.picture.rgbaBytes(width: $0.picture.width, height: $0.picture.height) }

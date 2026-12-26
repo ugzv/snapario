@@ -55,7 +55,7 @@ nonisolated enum Setting {
     }
 
     static var erases: Bool {
-        get { isChecking ? false : UserDefaults.standard.bool(forKey: eraseHidden) }
+        get { isChecking || UserDefaults.standard.object(forKey: eraseHidden) as? Bool ?? true }
         set { if !isChecking { UserDefaults.standard.set(newValue, forKey: eraseHidden) } }
     }
 
