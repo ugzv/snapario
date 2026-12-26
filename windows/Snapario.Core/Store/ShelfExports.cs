@@ -183,6 +183,7 @@ public sealed class ShelfExports
         else ready[id] = made;
         if (old is not null && old != made) Discard(old);
         done(made, options.DesktopID);
+        if (made is not null) disk.Pack(made);
     }
 
     bool Current(Guid id, Render run) => remaking.GetValueOrDefault(id) == run;

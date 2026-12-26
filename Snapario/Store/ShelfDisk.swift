@@ -85,7 +85,19 @@ enum ShelfDisk {
         let now = Date()
         let file = unused(in: captures, name: name ?? ShelfItem.timeName("Screenshot", at: now), ext: "png")
         guard let png, (try? png.write(to: file, options: .atomic)) != nil else { return nil }
+        pack(file)
         return ShelfItem(url: file, kind: .image, source: source, createdAt: now, pixelWidth: width, pixelHeight: height, ownsFile: true)
+    }
+
+    private static let packing = DispatchQueue(label: "com.futuristica.snapario.packing", qos: .utility)
+
+    /// Makes a picture's file smaller in a moment, once it is ready to be pasted. On the way it is among
+    /// the exports, which are cleared when Snapario starts, so quitting leaves no copy behind.
+    static func pack(_ file: URL) {
+        packing.async { [exports] in
+            try? FileManager.default.createDirectory(at: exports, withIntermediateDirectories: true)
+            PackedPNG.pack(fileAt: file, scratch: exports)
+        }
     }
 
     static func newRecording(at date: Date) -> URL {
@@ -115,10 +127,13 @@ enum ShelfDisk {
     @concurrent static func saveCopy(_ file: URL?, in folder: URL, tracking: ScreenshotCopies?,
                                      beforeMove: @MainActor (String) -> Void) async -> Bool {
         guard let file else { return false }
+        // Before the folder sees anything, as this takes a moment.
+        let packed = (try? Data(contentsOf: file)).flatMap(PackedPNG.pack)
         let files = FileManager.default
         let temp = folder.appendingPathComponent(".\(UUID().uuidString).tmp")
         do {
             try files.copyItem(at: file, to: temp)
+            try packed?.write(to: temp)
             let remember = tracking?.prepare(temp, at: Date())
             let name = file.deletingPathExtension().lastPathComponent
             while true {

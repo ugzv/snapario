@@ -759,7 +759,7 @@ sealed class MarkupModel
         }
         var options = await Store.Exports.Presentation(latest);
         var format = Path.GetExtension(path).ToLowerInvariant() is ".jpg" or ".jpeg" ? ImageFormat.Jpeg : ImageFormat.Png;
-        var data = await Task.Run(() => Annotator.Render(latest, options)?.Image.Encoded(format));
+        var data = await Task.Run(() => Annotator.Render(latest, options)?.Image.Encoded(format) is { } made ? PackedPng.Pack(made) ?? made : null);
         try
         {
             if (data is null) throw new IOException();

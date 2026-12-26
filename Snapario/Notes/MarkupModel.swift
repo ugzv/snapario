@@ -530,6 +530,7 @@ extension MarkupModel {
                 let options = await ShelfExports.presentation(for: latest)
                 let data = await Task.detached(priority: .userInitiated) {
                     Annotator.render(latest, options)?.0.encoded(as: type, dpi: Upright.dpi(at: latest.url))
+                        .map { PackedPNG.pack($0) ?? $0 }
                 }.value
                 do {
                     guard let data else { throw CocoaError(.fileWriteUnknown) }

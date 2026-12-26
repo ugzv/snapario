@@ -28,7 +28,7 @@ public class StoreNamingTests
         Assert.True(named.Url == first.Url && File.Exists(first.Url), "the file on disk keeps its name");
         var plain = store.Exports.Plain(named);
         Assert.Equal("Pricing - Plans - Example.png", Path.GetFileName(plain));
-        Assert.Equal(File.ReadAllBytes(first.Url), File.ReadAllBytes(plain!));
+        StoreFixture.AssertSamePicture(File.ReadAllBytes(first.Url), File.ReadAllBytes(plain!));
         Assert.Equal(plain, store.Exports.Plain(named));
         store.Update(first.Id, (ref ShelfItem i) => i.Title = "Warp");
         Assert.Null(store.Item(first.Id)!.Value.FileName);

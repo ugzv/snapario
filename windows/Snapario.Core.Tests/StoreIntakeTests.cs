@@ -74,7 +74,7 @@ public class StoreIntakeTests
         Assert.True(item.OwnsFile);
         // The plain picture is on the clipboard at once, so a paste never waits.
         Assert.Equal(item.Url, f.Board.PictureFile);
-        Assert.Equal(File.ReadAllBytes(item.Url), f.Board.Picture);
+        StoreFixture.AssertSamePicture(File.ReadAllBytes(item.Url), f.Board.Picture!);
         // With no default chosen, the background takes its colours from the picture.
         Assert.Equal(CaptureFrame.Backgrounds.Adaptive, item.Frame!.Value.Background);
         await store.Idle();

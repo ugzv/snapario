@@ -112,12 +112,12 @@ extension SelfCheck {
         store.release(id, copy: false)
         _ = await wait { contents()?.count == 1 && !self.store.exports.isRemaking(id) }
         guard let item = store.item(id), let shared = store.fileURL(for: item),
-              let saved = contents()?.first, let bytes = try? Data(contentsOf: saved) else {
+              let saved = contents()?.first, let pixels = Self.pixels(saved) else {
             return expect(false, "release saves the screenshot without copying it")
         }
         expect(NSPasteboard.shelf.changeCount == board, "saving a batch leaves the clipboard alone")
-        expect(contents() == [saved] && saved.pathExtension == "png" && bytes != (try? Data(contentsOf: item.url))
-               && bytes == (try? Data(contentsOf: shared)), "the folder gets one marked PNG at release")
+        expect(contents() == [saved] && saved.pathExtension == "png" && pixels != Self.pixels(item.url)
+               && pixels == Self.pixels(shared), "the folder gets one marked PNG at release")
 
         store.addFile(saved, source: .downloads)
         expect(!store.items.contains { $0.url == saved }, "a watched folder skips Snapario’s own copy")
@@ -139,7 +139,7 @@ extension SelfCheck {
         let moved = Marker(box.offsetBy(dx: 120, dy: 0), on: area, cornerRadius: 9)
         store.setMarkup(markers: [moved], hidden: [], for: id)
         _ = await wait { !self.store.exports.isRemaking(id) }
-        expect(contents() == [saved] && bytes == (try? Data(contentsOf: saved)), "later edits leave the saved PNG alone")
+        expect(contents() == [saved] && pixels == Self.pixels(saved), "later edits leave the saved PNG alone")
     }
 
     /// Runs on the same disposable shelf without needing a visible screen.
@@ -765,8 +765,13 @@ extension SelfCheck {
                "One Undo takes back the background and the slider drag with it")
     }
 
+    /// What a file shows. Its bytes change when it is packed, a moment after it is made.
+    private static func pixels(_ file: URL) -> [UInt8]? {
+        Upright.image(at: file).flatMap { $0.rgbaBytes(width: $0.width, height: $0.height) }
+    }
+
     func checkFrames() async {
-        guard var item = store.items.first, let original = try? Data(contentsOf: item.url),
+        guard var item = store.items.first, let original = Self.pixels(item.url),
               let image = Upright.image(at: item.url) else { return expect(false, "frame fixture opens") }
         let size = CGRect(x: 0, y: 0, width: image.width, height: image.height)
         let model = MarkupModel(item: item, store: store)
@@ -824,7 +829,7 @@ extension SelfCheck {
         NSPasteboard.shelf.setString(newer, forType: .string)
         await pause(0.35)
         expect(NSPasteboard.shelf.string(forType: .string) == newer, "delayed agent export preserves a newer clipboard copy")
-        expect((try? Data(contentsOf: item.url)) == original, "style, undo and export leave original PNG bytes unchanged")
+        expect(Self.pixels(item.url) == original, "style, undo and export leave the original's pixels unchanged")
         item.awaitingCheck = true
         expect(Annotator.render(item, .agent) == nil && Annotator.render(item, options) == nil, "both exports wait for privacy checks")
     }

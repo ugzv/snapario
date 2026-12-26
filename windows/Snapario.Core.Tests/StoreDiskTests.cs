@@ -146,7 +146,7 @@ public class StoreDiskTests
         foreach (var (png, item) in pictures)
         {
             Assert.NotNull(item);
-            Assert.Equal(png, File.ReadAllBytes(item.Value.Url));
+            StoreFixture.AssertSamePicture(png, File.ReadAllBytes(item.Value.Url));
         }
         Assert.Equal(pictures.Length, Directory.GetFiles(f.Disk.Captures).Length);
     });
@@ -163,6 +163,7 @@ public class StoreDiskTests
         Assert.StartsWith(ShelfIds.Text(item.Id) + "-", Path.GetFileName(export));
         Assert.NotEqual(export, f.Disk.NewExportFolder(item.Id));
         Directory.CreateDirectory(export);
+        f.Disk.Packing.Wait();
         f.Disk.ClearExports();
         Assert.False(Directory.Exists(f.Disk.Exports));
     });

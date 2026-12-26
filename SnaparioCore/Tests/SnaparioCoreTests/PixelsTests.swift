@@ -74,3 +74,47 @@ func aPictureKeepsHowDenseItIs(type: UTType) throws {
         #expect(stride(from: 3, to: bytes.count, by: 4).allSatisfy { bytes[$0] == 255 })
     }
 }
+
+/// Failure: a packed picture loses a pixel, its colours or its density, or an app that had opened the
+/// file shows it scrambled, as it takes the new pixels for the old ones.
+@Test func aPackedPictureIsTheSamePicture() throws {
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let scratch = folder.appendingPathComponent("scratch")
+    try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let space = try #require(CGColorSpace(name: CGColorSpace.displayP3))
+    for clear in [false, true] {
+        // Flat areas, a blend and noise, so every way of storing a row is used.
+        let canvas = try #require(CGContext.rgba(300, 200, space: space))
+        var seed: UInt32 = 7
+        for y in 0..<200 {
+            for x in 0..<300 {
+                seed = seed &* 1664525 &+ 1013904223
+                let gray = y < 60 ? 0.9 : y < 130 ? CGFloat(x) / 300 : CGFloat(seed >> 24) / 255
+                canvas.setFillColor(CGColor(colorSpace: space, components: [gray, 0.4, 1 - gray, clear && x < 40 ? 0.5 : 1]) ?? .black)
+                canvas.fill(CGRect(x: x, y: y, width: 1, height: 1))
+            }
+        }
+        let picture = try #require(canvas.makeImage()), file = folder.appendingPathComponent("\(clear).png")
+        #expect(picture.writePNG(to: file, dpi: 144))
+        let made = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes([.creationDate: made, .modificationDate: made], ofItemAtPath: file.path)
+        let before = try Data(contentsOf: file), opened = try #require(Upright.image(at: file))
+        #expect(PackedPNG.pack(fileAt: file, scratch: scratch))
+        let after = try Data(contentsOf: file), packed = try #require(Upright.image(at: file))
+        #expect(after.count < before.count && PackedPNG.pack(after) == nil)
+        let pixels = picture.rgbaBytes(width: 300, height: 200, space: space)
+        #expect(packed.rgbaBytes(width: 300, height: 200, space: space) == pixels)
+        #expect(opened.rgbaBytes(width: 300, height: 200, space: space) == pixels)
+        #expect(packed.colorSpace?.name == opened.colorSpace?.name)
+        #expect(try abs(#require(Upright.dpi(at: file)) - 144) < 0.1)
+        let dates = try file.resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey])
+        #expect(dates.creationDate == made && dates.contentModificationDate == made)
+        // Cut short, it is left as it is.
+        #expect(PackedPNG.pack(before.prefix(before.count / 2)) == nil)
+    }
+    #expect(try FileManager.default.contentsOfDirectory(atPath: scratch.path).isEmpty)
+    // Deleted meanwhile, it does not come back.
+    let gone = folder.appendingPathComponent("gone.png")
+    #expect(!PackedPNG.pack(fileAt: gone, scratch: scratch) && !FileManager.default.fileExists(atPath: gone.path))
+}

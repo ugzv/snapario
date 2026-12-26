@@ -253,6 +253,10 @@ internal sealed class StoreFixture : IDisposable
 
     public ProjectFolders Folders(ISpelling? spelling = null) => new(Settings, Home, spelling, Projects, windows: false);
 
+    /// <summary>A file is packed a moment after it is written, so its bytes may change but never a pixel.</summary>
+    public static void AssertSamePicture(byte[] one, byte[] other) =>
+        Assert.Equal(PixelImage.Decode(one)!.Pixels, PixelImage.Decode(other)!.Pixels);
+
     public static byte[] Png(int width, int height, SKColor color) =>
         PixelImage.Draw(width, height, canvas => canvas.Clear(color)).Encoded(ImageFormat.Png)!;
 

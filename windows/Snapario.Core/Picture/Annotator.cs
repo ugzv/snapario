@@ -426,7 +426,7 @@ public static class Density
         return ~crc;
     }
 
-    static void WriteChunk(Stream output, string kind, byte[] body)
+    internal static void WriteChunk(Stream output, string kind, byte[] body)
     {
         var length = new byte[4];
         WriteBigEndian(length, 0, (uint)body.Length);

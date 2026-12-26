@@ -111,7 +111,10 @@ final class ShelfExports {
         if let screen = Self.display(for: item) { options.wallpaper = Self.desktops[screen.displayID]?.image }
         guard Annotator.hasAdditions(item, options) else { return plain(item) }
         let made = Annotator.export(item, options, into: ShelfDisk.newExportFolder(for: item.id))
-        if let made { ready[item.id] = made }
+        if let made {
+            ready[item.id] = made
+            ShelfDisk.pack(made)
+        }
         faces.removeObject(forKey: item.id as NSUUID)
         return made
     }
@@ -180,6 +183,7 @@ final class ShelfExports {
             else { faces.removeObject(forKey: id as NSUUID) }
             if let old, old != made { Self.discard(old) }
             done(made, options.desktopID)
+            if let made { ShelfDisk.pack(made) }
         }
     }
 

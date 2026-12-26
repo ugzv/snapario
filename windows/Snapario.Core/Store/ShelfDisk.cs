@@ -315,6 +315,7 @@ public sealed class ShelfDisk
                 catch (IOException) when (File.Exists(file)) { continue; }
                 owned = file;
                 using (stream) stream.Write(png);
+                Pack(file);
                 return new ShelfItem(file, ShelfItem.Kinds.Image, source, now, pixelWidth: width, pixelHeight: height, ownsFile: true);
             }
         }
@@ -324,6 +325,19 @@ public sealed class ShelfDisk
             catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
             return null;
         }
+    }
+
+    /// <summary>The packing under way, one file after another.</summary>
+    internal Task Packing { get; private set; } = Task.CompletedTask;
+    readonly Lock packs = new();
+
+    /// <summary>
+    /// Makes a picture's file smaller in a moment, once it is ready to be pasted. On the way it is among
+    /// the exports, which are cleared when Snapario starts, so quitting leaves no copy behind.
+    /// </summary>
+    public void Pack(string file)
+    {
+        lock (packs) Packing = Packing.ContinueWith(_ => PackedPng.Pack(file, Exports), TaskScheduler.Default);
     }
 
     public string NewRecording(DateTimeOffset date) => Unused(Captures, ShelfItem.TimeName("Recording", date), "mp4");
@@ -361,10 +375,13 @@ public sealed class ShelfDisk
         if (file is null) return false;
         try
         {
+            // Before the folder sees anything, as this takes a moment.
+            var packed = PackedPng.Pack(File.ReadAllBytes(file));
             var temp = Path.Combine(folder, $".{Guid.NewGuid():N}.tmp");
             File.Copy(file, temp);
             try
             {
+                if (packed is not null) File.WriteAllBytes(temp, packed);
                 var remember = tracking?.Prepare(temp, DateTimeOffset.UtcNow);
                 var name = Path.GetFileNameWithoutExtension(file);
                 while (true)

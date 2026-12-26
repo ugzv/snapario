@@ -216,8 +216,8 @@ public class StorePrivacyTests
         var saved = Assert.Single(Directory.GetFileSystemEntries(folder));
         Assert.Equal(".png", Path.GetExtension(saved));
         var bytes = File.ReadAllBytes(saved);
-        Assert.NotEqual(File.ReadAllBytes(item.Url), bytes);
-        Assert.Equal(File.ReadAllBytes(store.FileFor(item)!), bytes);
+        Assert.NotEqual(PixelImage.Decode(File.ReadAllBytes(item.Url))!.Pixels, PixelImage.Decode(bytes)!.Pixels);
+        StoreFixture.AssertSamePicture(File.ReadAllBytes(store.FileFor(item)!), bytes);
 
         store.SetMarkup([new Marker(0.2, 0.3, "later")], [], id);
         await store.Idle();

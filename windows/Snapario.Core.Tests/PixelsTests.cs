@@ -104,4 +104,46 @@ public class PixelsTests
         Assert.All(shown, pixel => Assert.Equal(255, pixel[3]));
         Assert.Equal(shade + quarter / 4.0, shown.Average(pixel => pixel[0]), 0.05);
     }
+
+    /// <summary>Failure: a packed picture loses a pixel or its density, or the only copy is damaged or comes back after it was deleted.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void APackedPictureIsTheSamePicture(bool clear)
+    {
+        var folder = Directory.CreateTempSubdirectory("snapario-pack-").FullName;
+        try
+        {
+            // Flat areas, a blend and noise, so every way of storing a row is used.
+            var random = new Random(7);
+            var pixels = new byte[300 * 200 * 4];
+            for (var i = 0; i < 300 * 200; i++)
+            {
+                int x = i % 300, y = i / 300, alpha = clear && x < 40 ? 128 : 255;
+                var gray = y < 60 ? 230 : y < 130 ? x * 255 / 300 : random.Next(256);
+                (pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2], pixels[i * 4 + 3]) =
+                    ((byte)(gray * alpha / 255), (byte)(100 * alpha / 255), (byte)((255 - gray) * alpha / 255), (byte)alpha);
+            }
+            var png = Density.Tagged(new PixelImage(300, 200, pixels).CapturePng()!, 5669);
+            string file = Path.Combine(folder, "picture.png"), scratch = Path.Combine(folder, "scratch");
+            File.WriteAllBytes(file, png);
+            var made = new DateTime(2026, 1, 2, 3, 4, 5, DateTimeKind.Utc);
+            File.SetLastWriteTimeUtc(file, made);
+
+            Assert.True(PackedPng.Pack(file, scratch));
+            var packed = File.ReadAllBytes(file);
+            Assert.True(packed.Length < png.Length);
+            Assert.Equal(PixelImage.Decode(png)!.Pixels, PixelImage.Decode(packed)!.Pixels);
+            Assert.Equal(5669, Density.Of(file));
+            Assert.Equal(made, File.GetLastWriteTimeUtc(file));
+            Assert.Null(PackedPng.Pack(packed));
+            Assert.Null(PackedPng.Pack(png[..(png.Length / 2)]));
+
+            File.Delete(file);
+            Assert.False(PackedPng.Pack(file, scratch));
+            Assert.False(File.Exists(file));
+            Assert.Empty(Directory.GetFiles(scratch));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
 }
