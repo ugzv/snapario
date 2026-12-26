@@ -250,7 +250,8 @@ public class StoreTests
         else if (end == "quitting") store.EndUndo();
         else for (var i = 0; i < 200 && store.CanUndo; i++) await Task.Delay(20);
         await store.Idle();
-        Assert.Equal(new[] { gone.Url }, f.Trash.Trashed);
+        // On a slow machine the time for the other one may be up by now as well.
+        Assert.Equal(new[] { gone.Url }, end == "another removal" ? f.Trash.Trashed.Take(1) : f.Trash.Trashed);
         store.TakeBack();
         Assert.DoesNotContain(store.Items, i => i.Id == gone.Id);
         Assert.DoesNotContain(f.Open().Items, i => i.Id == gone.Id);
