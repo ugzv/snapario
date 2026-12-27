@@ -53,6 +53,11 @@ sealed class SelectionState
     public bool MarksNext => !Recording && !ScrollChosen && (MarkChosen || MarkFirst != OptionHeld);
     /// <summary>True while the Scroll button is on: what is picked next is followed while it scrolls.</summary>
     public bool ScrollChosen { get; private set; }
+    /// <summary>
+    /// It was turned on with nothing pointed at, so it is about whole pages. Otherwise it goes on
+    /// from what is pointed at.
+    /// </summary>
+    public bool ScrollsWhole { get; private set; }
 
     public void ToggleMarking()
     {
@@ -60,9 +65,9 @@ sealed class SelectionState
         (MarkChosen, MarkFirst, ScrollChosen) = (!on, false, false);
     }
 
-    public void SetScrolling(bool on)
+    public void SetScrolling(bool on, bool whole = true)
     {
-        ScrollChosen = on;
+        (ScrollChosen, ScrollsWhole) = (on, whole);
         if (on) MarkChosen = false;
     }
 
@@ -222,6 +227,8 @@ sealed class SelectionState
         Rect Rect, double? CornerRadius, Window? Window, FrozenPicks.Source? Source, Rect? SourceRect, CaptureFrame? Frame,
         PickHistory.Choice? Correction, bool Learned, bool Stepped)
     {
+        /// <summary>It goes on below what is pointed at, down to the window's bottom.</summary>
+        public bool IsColumn { get; init; }
         /// <summary>The corner its outline is drawn with.</summary>
         public double OutlineRadius => CornerRadius ?? (Window is null ? 7 : 12);
     }

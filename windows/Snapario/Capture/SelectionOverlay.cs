@@ -215,7 +215,7 @@ sealed class SelectionOverlay
         }
         if (state.ScrollChosen)
         {
-            const string hint = "Click to capture its whole page";
+            var hint = target.IsColumn ? "Click to capture from here down" : "Click to capture its whole page";
             parts.Add((Drawing.Width(hint, plain), (c, x, y) => Drawing.Text(c, hint, x, Drawing.Middle(plain, y - 10, 20), plain, Drawing.White.Fade(0.7))));
         }
         if (state.Recording)

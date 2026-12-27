@@ -258,6 +258,7 @@ sealed class SelectionView
     /// <summary>Works out what a click would take where the pointer is.</summary>
     void UpdateHover(int step = 0)
     {
+        var before = State.Target?.Rect;
         if (State.Marking is not null || drag is not null || State.OverBar || State.Pointer is not Point point)
         {
             State.Target = null;
@@ -270,8 +271,9 @@ sealed class SelectionView
             ? window is Rect whole ? [new ScreenBox(whole, ScreenBox.Kinds.Surface)] : []
             : SmartSelect.Levels(point, boxes, window);
         int? preference = null;
-        // A long picture is of a page, so a click takes the whole window unless one scrolls to less.
-        if (State.ScrollChosen && window is not null) preference = levels.Count - 1;
+        var scrolls = State.ScrollChosen && window is not null;
+        // The wheel still goes to a part of it.
+        if (scrolls && State.ScrollsWhole) preference = levels.Count - 1;
         else if (!State.Recording && !State.WindowMode && hovered is { IsOrdinary: true } front
             && Windows.FirstOrDefault(w => w.ProcessId == front.ProcessId && w.IsOrdinary)?.Handle == front.Handle)
         {
@@ -284,10 +286,23 @@ sealed class SelectionView
             State.Target = null;
             return;
         }
+        Rect? column = null;
+        if (scrolls)
+        {
+            var followed = SmartSelect.Column(index, levels, boxes);
+            // Levels too small to follow all show the same one, so a step goes past them.
+            while (step != 0 && before is Rect shown && followed.Rect.IsClose(shown, 1) && cursor.Index(levels, step, preference) is int next && next != index)
+            {
+                index = next;
+                followed = SmartSelect.Column(index, levels, boxes);
+            }
+            index = followed.Level;
+            if (index < levels.Count - 1) column = followed.Rect;
+        }
         var all = window is not null && index == levels.Count - 1;
-        var candidate = SmartSelect.Cut(index, levels).Intersection(Bounds);
+        var candidate = (column ?? SmartSelect.Cut(index, levels)).Intersection(Bounds);
         var kind = levels[index].Kind;
-        var found = !all && !levels[index].IsExact && (kind is ScreenBox.Kinds.Picture or ScreenBox.Kinds.Surface) ? CardBounds(candidate, window) : null;
+        var found = !all && column is null && !levels[index].IsExact && (kind is ScreenBox.Kinds.Picture or ScreenBox.Kinds.Surface) ? CardBounds(candidate, window) : null;
         var rect = found?.Rect ?? candidate;
         FrozenPicks.Source? source = null;
         if (hovered is not null && !State.Recording)
@@ -304,12 +319,12 @@ sealed class SelectionView
             }
         }
         State.Target = new SelectionState.Pointed(
-            rect, found?.Radius ?? levels[index].CornerRadius,
+            rect, column is null ? found?.Radius ?? levels[index].CornerRadius : 0,
             all && hovered is not null ? new SelectionState.Window(Hwnd.Id(hovered.Handle), WindowProbe.AppName(hovered.Path), hovered.Path) : null,
             source, source is null || hovered is null ? null : Local(hovered.Bounds),
-            CaptureFrame.Selection(levels[index]),
+            column is null ? CaptureFrame.Selection(levels[index]) : null,
             cursor.Adjusted && window is not null ? PickHistory.Choice.Make(levels, index) : null,
-            !State.ScrollChosen && preference == index, step != 0);
+            !State.ScrollChosen && preference == index, step != 0) { IsColumn = column is not null };
         State.Thing = Things.Of(levels[index]);
         State.HasLevels = levels.Count > 1;
     }
@@ -713,7 +728,7 @@ sealed class SelectionView
     /// <summary>The true edges of what is clicked, also when the click came before they were all known.</summary>
     Rect EdgesOf(SelectionState.Pointed target)
     {
-        if (KnowsEdges || target.Window is not null || FrozenImage is null) return target.Rect;
+        if (KnowsEdges || target.Window is not null || target.IsColumn || FrozenImage is null) return target.Rect;
         var pixels = new Size(FrozenImage.Width, FrozenImage.Height);
         var shape = ThingShape.Whole(target.Rect.SharesOf(Bounds.Size).ScaledTo(pixels), FrozenImage, 3 * pixels.Width / Math.Max(Bounds.Width, 1));
         return shape?.Rect.SharesOf(pixels).ScaledTo(Bounds.Size) ?? target.Rect;

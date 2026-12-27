@@ -259,7 +259,12 @@ sealed class AreaCapture
             if (scrolling) ScrollNext(false);
             Refresh();
         },
-        ToggleScrolling: () => ScrollNext(!scrolling),
+        ToggleScrolling: () =>
+        {
+            // The bar covers what is under the pointer, so its button is about whole pages.
+            var lit = panels.Select(p => p.View.State.Target).FirstOrDefault(t => t is not null);
+            ScrollNext(!scrolling, whole: lit is null || lit.Window is not null);
+        },
         Marking: view => KeepOnly(view),
         Picture: async id =>
         {
@@ -349,13 +354,13 @@ sealed class AreaCapture
     }
 
     /// <summary>Turns the Scroll button on or off.</summary>
-    void ScrollNext(bool on)
+    void ScrollNext(bool on, bool whole = true)
     {
         if (on && (selectingForRecording || panels.Any(p => p.View.State.Marking is not null || p.View.State.Batch.Collecting))) return;
         scrolling = on;
         foreach (var each in panels.ToList())
         {
-            each.View.State.SetScrolling(on);
+            each.View.State.SetScrolling(on, whole);
             each.View.SetWindowMode(false);
         }
     }

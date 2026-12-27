@@ -231,6 +231,37 @@ public static partial class SmartSelect
     /// </summary>
     const double NarrowestProse = 200;
 
+    /// <summary>The least a page can be followed by, each way.</summary>
+    public const double LeastFollowed = 160;
+
+    /// <summary>
+    /// The part of the window a long picture follows when it starts from a level: from its top to
+    /// the window's bottom, or the end of the page would never come into it. A heading is as wide
+    /// as the text it stands over. What is too small gives way to the next level.
+    /// </summary>
+    public static (int Level, Rect Rect) Column(int index, IReadOnlyList<ScreenBox> levels, IReadOnlyList<ScreenBox> boxes)
+    {
+        var last = levels.Count - 1;
+        var window = levels[last].Rect;
+        for (var level = index; level < last; level++)
+        {
+            var start = Cut(level, levels);
+            double left = start.MinX, right = start.MaxX;
+            foreach (var box in boxes)
+            {
+                // Only text of the same column: other columns can be a row further down.
+                var text = box.Rect;
+                if (box.Room is not double room || text.MinY < start.MaxY - room - 3 || !window.Contains(text)) continue;
+                if (text.MinX >= start.MinX - 3 && text.MaxX <= start.MaxX + 3) continue;
+                if (Math.Abs(text.MinX - start.MinX) > 48 && Math.Abs(text.MidX - start.MidX) > 8) continue;
+                (left, right) = (Math.Min(left, text.MinX - Air), Math.Max(right, text.MaxX + Air));
+            }
+            var rect = new Rect(left, start.MinY, right - left, window.MaxY - start.MinY).Intersection(window);
+            if (Math.Min(rect.Width, rect.Height) >= LeastFollowed) return (level, rect);
+        }
+        return (last, window);
+    }
+
     static bool IsIcon(Rect rect) => rect.Width >= 13 && rect.Width <= 20 && rect.Height >= 15 && rect.Height <= 20;
 
     static bool IsOneThing(Rect block, Rect part)

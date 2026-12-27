@@ -293,6 +293,26 @@ public class SmartSelectTests
         Assert.Null(cursor.Index([], step: -1));
     }
 
+    /// <summary>
+    /// A long picture must not cut the text under a heading, take in the column beside it, stop
+    /// before the page's end, or start from something too small to follow.
+    /// </summary>
+    [Fact]
+    public void LongPictureFollowsTheColumnPointedAt()
+    {
+        static ScreenBox Text(double x, double y, double width, double height)
+        {
+            var box = Content(x, y, width, height);
+            box.Room = 6;
+            return box;
+        }
+        ScreenBox window = Surface(0, 0, 1000, 800), heading = Text(300, 100, 120, 30);
+        ScreenBox[] boxes = [heading, Text(300, 150, 500, 90), Text(40, 300, 200, 400), Text(820, 300, 170, 200)];
+        Assert.Equal((0, new Rect(294, 94, 512, 706)), SmartSelect.Column(0, [heading, window], boxes));
+        Assert.Equal((1, new Rect(300, 200, 400, 600)), SmartSelect.Column(0, [Surface(320, 220, 60, 30), Surface(300, 200, 400, 120), window], []));
+        Assert.Equal((1, window.Rect), SmartSelect.Column(0, [Surface(300, 700, 400, 60), window], []));
+    }
+
     [Fact]
     public void LoupeKeepsSnappedCornerUnderCrosshairAtRetinaEdges()
     {
