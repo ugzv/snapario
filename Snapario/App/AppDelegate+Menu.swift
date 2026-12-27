@@ -18,7 +18,7 @@ extension AppDelegate {
             .sectionHeader(title: "Screenshot"),
             actionItem("Area or Window", symbol: "rectangle.dashed", shortcut: .chosen(.capture)) { [weak self] in self?.capture?.begin() },
             actionItem("Whole Screen", symbol: "inset.filled.rectangle", shortcut: .chosen(.captureScreen)) { [weak self] in self?.capture?.captureScreen() },
-            actionItem("Long Page", symbol: "arrow.down.to.line", shortcut: .chosen(.captureLong)) { [weak self] in self?.capture?.beginLong() },
+            actionItem("Long Page", symbol: "arrow.down.document", shortcut: .chosen(.captureLong)) { [weak self] in self?.capture?.beginLong() },
             actionItem("Take and Mark", symbol: "pencil.and.outline", shortcut: .chosen(.captureToMark)) { [weak self] in self?.capture?.begin(marking: true) },
             actionItem("Same Area Again", symbol: "arrow.clockwise", shortcut: .chosen(.captureAgain), enabled: capture?.canRepeat == true) { [weak self] in self?.capture?.repeatLast() },
             .sectionHeader(title: "Video"),

@@ -23,33 +23,33 @@ struct SelectionBar: View {
                 let count = state.batch.picks.items.count
                 Text("Click or drag to add. Click again to remove.")
                     .font(.callout.weight(.medium)).foregroundStyle(.white).padding(.horizontal, 12)
-                Choice("Undo", symbol: "arrow.uturn.backward", key: "⌫", on: false) { state.batch.picks.undo() }
+                Choice("Undo", icon: .undo, key: "⌫", on: false) { state.batch.picks.undo() }
                     .disabled(count == 0)
                 if count == 0 {
-                    Choice("Back", symbol: "chevron.backward", key: "", on: false) { onCollect(false) }
+                    Choice("Back", icon: .back, key: "", on: false) { onCollect(false) }
                 } else {
-                    Choice("Save \(count)", symbol: "checkmark", key: "↩", on: false, main: true, action: onSave)
+                    Choice("Save \(count)", icon: .check, key: "↩", on: false, main: true, action: onSave)
                 }
             } else {
-                Choice("Screenshot", symbol: "camera", key: Shortcut.chosen(.capture)?.label ?? "", on: !state.recording) { onKind(false) }
-                Choice("Video", symbol: "video", key: Shortcut.chosen(.record)?.label ?? "", on: state.recording, tint: .red) { onKind(true) }
+                Choice("Screenshot", icon: .camera, key: Shortcut.chosen(.capture)?.label ?? "", on: !state.recording) { onKind(false) }
+                Choice("Video", icon: .video, key: Shortcut.chosen(.record)?.label ?? "", on: state.recording, tint: .red) { onKind(true) }
                 BarSeparator()
-                Choice("Window", symbol: "macwindow", key: "hold Space", on: state.windowMode) { onWindowMode(!state.windowMode) }
-                Choice("Screen", symbol: "inset.filled.rectangle", key: Shortcut.chosen(state.recording ? .recordScreen : .captureScreen)?.label ?? "", on: false, action: onScreen)
+                Choice("Window", icon: .window, key: "hold Space", on: state.windowMode) { onWindowMode(!state.windowMode) }
+                Choice("Screen", icon: .screen, key: Shortcut.chosen(state.recording ? .recordScreen : .captureScreen)?.label ?? "", on: false, action: onScreen)
                     // A whole screen has no page to follow.
                     .disabled(state.scrollChosen)
                     .opacity(state.scrollChosen ? 0.35 : 1)
                 if state.recording {
                     BarSteps(first: state.windowMode ? "Click a window" : "Click or drag an area", then: "Then press ↩ to start", width: 276)
                 } else {
-                    Choice("Long Page", symbol: "arrow.down.to.line", key: "S", on: state.scrollChosen, tint: Brand.orange, action: onScroll)
+                    Choice("Long Page", icon: .page, key: "S", on: state.scrollChosen, tint: Brand.orange, action: onScroll)
                 }
                 if !state.recording {
                     // A page is followed live, so it goes with none of these.
                     Group {
-                        Choice("Several", symbol: "square.stack", key: "⇧ click", on: false) { onCollect(true) }
-                        Choice("Mark", symbol: "pencil.and.outline", key: "⌥", on: state.marksNext, action: onMark)
-                        Choice(MarkupModel.Tool.hide.title, symbol: MarkupModel.Tool.hide.symbol, key: state.vanishing.hidden.isEmpty ? "V" : "V, ⌫ undo",
+                        Choice("Several", icon: .several, key: "⇧ click", on: false) { onCollect(true) }
+                        Choice("Mark", icon: .mark, key: "⌥ click", on: state.marksNext && !state.vanishNext, tint: Brand.orange, action: onMark)
+                        Choice(MarkupModel.Tool.hide.title, icon: MarkupModel.Tool.hide.icon, key: state.vanishing.hidden.isEmpty ? "V" : "V, ⌫ undo",
                                on: state.vanishNext, tint: Brand.orange, action: onVanish)
                     }
                     .disabled(state.scrollChosen)
@@ -57,7 +57,7 @@ struct SelectionBar: View {
                 }
             }
             BarSeparator()
-            Choice("Cancel", symbol: "xmark", key: "esc", on: false, action: onCancel)
+            Choice("Cancel", icon: .cancel, key: "esc", on: false, action: onCancel)
         }
     }
 }
@@ -89,15 +89,15 @@ struct MarkingBar: View {
                 case .outline, .highlight: each == .mark
                 case nil: false
                 }
-                Choice(each.title, symbol: each.symbol, key: each == .hide ? "V" : tabs ? "tab" : "", on: each == tool, tint: Brand.orange, name: each == .mark ? "Box" : nil) { onTool(each) }
+                Choice(each.title, icon: each.icon, key: each == .hide ? "V" : tabs ? "tab" : "", on: each == tool, tint: Brand.orange, name: each == .mark ? "Box" : nil) { onTool(each) }
             }
             BarSeparator()
-            Choice("Undo", symbol: "arrow.uturn.backward", key: "⌫", on: false, action: onUndo)
+            Choice("Undo", icon: .undo, key: "⌫", on: false, action: onUndo)
                 .disabled(bare)
                 .opacity(bare ? 0.35 : 1)
-            Choice("Copy", symbol: "checkmark", key: "⌘↩", on: false, main: true, action: onDone)
+            Choice("Copy", icon: .check, key: "⌘↩", on: false, main: true, action: onDone)
             // The picture goes with it, so it says so.
-            Choice("Discard", symbol: "trash", key: "esc", on: false, action: onCancel)
+            Choice("Discard", icon: .trash, key: "esc", on: false, action: onCancel)
         }
     }
 
@@ -185,7 +185,7 @@ private struct BarSeparator: View {
 
 private struct Choice: View {
     let title: String
-    let symbol: String
+    let icon: Icon
     let key: String
     let on: Bool
     var tint: Color?
@@ -197,9 +197,9 @@ private struct Choice: View {
 
     @State private var hovering = false
 
-    init(_ title: String, symbol: String, key: String, on: Bool, tint: Color? = nil, main: Bool = false, name: String? = nil, action: @escaping () -> Void) {
+    init(_ title: String, icon: Icon, key: String, on: Bool, tint: Color? = nil, main: Bool = false, name: String? = nil, action: @escaping () -> Void) {
         self.title = title
-        self.symbol = symbol
+        self.icon = icon
         self.key = key
         self.on = on
         self.tint = tint
@@ -211,8 +211,7 @@ private struct Choice: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 3) {
-                Image(systemName: symbol)
-                    .font(.system(size: 17, weight: .medium))
+                icon.view(size: 21)
                     .foregroundStyle(on ? tint ?? .white : .white.opacity(main ? 1 : 0.85))
                     .frame(height: 20)
                 Text(title)

@@ -1092,7 +1092,8 @@ extension SelfCheck {
         let light = Annotator.export(grainy, options, into: folder)
         let exact = light.map(Annotator.exact)
         expect(light?.pathExtension == "jpg" && light.flatMap(Upright.dpi(at:)).map { abs($0 - 144) < 1 } == true, "a grainy picture is shared as a lighter file")
-        expect(exact?.pathExtension == "png" && exact.flatMap(Self.pixels) == Self.pixels(file), "the exact picture is kept beside it")
+        expect(exact?.pathExtension == "png", "a PNG is kept beside it (\(exact?.lastPathComponent ?? "nothing"))")
+        expect(exact.flatMap(Self.pixels) == Self.pixels(file), "and it is the exact picture")
         if let light {
             let clipboard = OwnClipboard()
             clipboard.put(light, of: item.id) {}

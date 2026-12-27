@@ -50,9 +50,32 @@ final class SelectionState {
     /// from what is pointed at.
     private(set) var scrollsWhole = false
 
+    /// What to do next, after a button that is about what is clicked next and not what was lit
+    /// before. Not for the setting or for ⌥, which are there all the time.
+    var steps: [Step] {
+        if recording || batch.collecting || marking != nil { return [] }
+        if vanishNext { return [Step("Click what should vanish", "or drag around it")] }
+        if scrollChosen { return Step.scrolling(itself: AutoScroll.isReady) }
+        return markChosen ? [Step("Click what you want to mark", "or drag over an area")] : []
+    }
+
+    struct Step: Hashable {
+        let what: String
+        let more: String
+
+        init(_ what: String, _ more: String) { (self.what, self.more) = (what, more) }
+
+        /// From the pick to the finished picture.
+        static func scrolling(itself: Bool) -> [Step] {
+            [Step("Click the page", "or drag over part of it"),
+             itself ? Step("Snapario scrolls it", "keep the pointer on the page") : Step("Scroll down", "not too fast"),
+             itself ? Step("Saved at the end", "↩ stops sooner") : Step("Press ↩", "when it has it all")]
+        }
+    }
+
     func toggleMarking() {
-        let on = !scrollChosen && (markChosen || markFirst)
-        (markChosen, markFirst, scrollChosen) = (!on, false, false)
+        let on = !scrollChosen && !vanishNext && (markChosen || markFirst)
+        (markChosen, markFirst, scrollChosen, vanishNext) = (!on, false, false, false)
     }
 
     func setScrolling(_ on: Bool, whole: Bool = true) {

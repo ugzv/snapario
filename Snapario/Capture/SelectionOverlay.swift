@@ -106,8 +106,8 @@ struct SelectionOverlay: View {
                         .offset(x: pick.rect.minX, y: pick.rect.minY)
                 }
             }
-            if state.scrollChosen, state.area == nil, let bar = state.bar {
-                ScrollSteps()
+            if state.area == nil, let bar = state.bar, case let steps = state.steps, !steps.isEmpty {
+                StepCard(steps: steps)
                     .position(x: bar.midX, y: bar.minY > bounds.midY ? bar.minY - 44 : bar.maxY + 44)
                     .transition(.opacity.combined(with: .offset(y: calm ? 0 : 10)).animation(.smooth(duration: 0.22)))
             }
@@ -133,7 +133,7 @@ struct SelectionOverlay: View {
     private func highlight(_ target: SelectionState.Target, radius: CGFloat, in bounds: CGRect) -> some View {
         let rect = target.rect
         let frame = rect.insetBy(dx: -2, dy: -2).intersection(bounds)
-        let margin: CGFloat = (target.window == nil ? 62 : 90) + (state.recording || state.vanishNext ? 66 : state.scrollChosen ? 100 : 0)
+        let margin: CGFloat = (target.window == nil ? 62 : 90) + (state.recording || state.vanishNext || state.markChosen ? 66 : state.scrollChosen ? 100 : 0)
 
         return ZStack(alignment: .topLeading) {
             FocusOutline(radius: radius + 2)
@@ -157,7 +157,7 @@ struct SelectionOverlay: View {
                     Text(state.thing.rawValue).fontWeight(.semibold)
                 }
                 if state.recording { Text("Click or ↩ to select") }
-                if state.vanishNext { Text("Click to make it vanish") }
+                if state.vanishNext { Text("Click to make it vanish") } else if state.markChosen { Text("Click to mark it") }
                 if state.scrollChosen { Text(target.isColumn ? "Click to capture from here down" : "Click to capture its whole page") }
                 if target.learned { Image(systemName: "scope").foregroundStyle(Brand.orange) }
                 if state.hasLevels {
@@ -271,17 +271,27 @@ struct SelectionOverlay: View {
     }
 }
 
-/// What to do with the Scroll button on, from the pick to the finished picture.
-struct ScrollSteps: View {
-    var itself = AutoScroll.isReady
+/// What to do after a button in the bar, on a card beside it. One step goes without a number.
+struct StepCard: View {
+    let steps: [SelectionState.Step]
 
     var body: some View {
         HStack(spacing: 12) {
-            step(1, "Click the page", "or drag over part of it")
-            next
-            step(2, itself ? "Snapario scrolls it" : "Scroll down", itself ? "keep the pointer on the page" : "not too fast")
-            next
-            step(3, itself ? "Saved at the end" : "Press ↩", itself ? "↩ stops sooner" : "when it has it all")
+            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                if index > 0 {
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.4))
+                }
+                HStack(spacing: 9) {
+                    if steps.count > 1 {
+                        Text("\(index + 1)").font(.callout.weight(.bold))
+                            .frame(width: 24, height: 24).background(Brand.orange, in: .circle)
+                    }
+                    VStack(alignment: steps.count > 1 ? .leading : .center, spacing: 1) {
+                        Text(step.what).font(.callout.weight(.semibold))
+                        Text(step.more).font(.caption).foregroundStyle(.white.opacity(0.65))
+                    }
+                }
+            }
         }
         .foregroundStyle(.white)
         .padding(.horizontal, 16)
@@ -291,21 +301,6 @@ struct ScrollSteps: View {
         .environment(\.colorScheme, .dark)
         .fixedSize()
         .accessibilityElement(children: .combine)
-    }
-
-    private var next: some View {
-        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.4))
-    }
-
-    private func step(_ number: Int, _ what: String, _ more: String) -> some View {
-        HStack(spacing: 9) {
-            Text("\(number)").font(.callout.weight(.bold))
-                .frame(width: 24, height: 24).background(Brand.orange, in: .circle)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(what).font(.callout.weight(.semibold))
-                Text(more).font(.caption).foregroundStyle(.white.opacity(0.65))
-            }
-        }
     }
 }
 

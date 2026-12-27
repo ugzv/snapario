@@ -228,6 +228,19 @@ extension SelfCheck {
                 $0.bar = CGRect(x: 100, y: 610, width: 700, height: 80)
             })
         }
+        await shoot("selection-mark-next", CGSize(width: 900, height: 700)) {
+            overlay(state {
+                $0.toggleMarking()
+                $0.target = .init(rect: button, cornerRadius: 14)
+                $0.bar = CGRect(x: 100, y: 610, width: 700, height: 80)
+            })
+        }
+        await shoot("selection-vanish-next", CGSize(width: 900, height: 700)) {
+            overlay(state {
+                $0.vanishNext = true
+                $0.bar = CGRect(x: 100, y: 610, width: 700, height: 80)
+            })
+        }
         await shoot("selection-scroll-column", CGSize(width: 900, height: 700)) {
             overlay(state {
                 $0.setScrolling(true, whole: false)
@@ -261,10 +274,11 @@ extension SelfCheck {
         }
         let wide = CGSize(width: 850, height: 110)
         await shoot("bar-screenshot", wide) { bar(state { _ in }) }
+        await shoot("bar-mark", wide) { bar(state { $0.toggleMarking() }) }
         await shoot("bar-vanish", wide) { bar(state { ($0.vanishNext, $0.vanishing.hidden) = (true, [HiddenArea(button)]) }) }
         await shoot("bar-scroll", wide) { bar(state { $0.setScrolling(true) }) }
-        await shoot("scroll-steps", CGSize(width: 850, height: 90)) { ScrollSteps(itself: false) }
-        await shoot("scroll-steps-itself", CGSize(width: 850, height: 90)) { ScrollSteps(itself: true) }
+        await shoot("scroll-steps", CGSize(width: 850, height: 90)) { StepCard(steps: SelectionState.Step.scrolling(itself: false)) }
+        await shoot("scroll-steps-itself", CGSize(width: 850, height: 90)) { StepCard(steps: SelectionState.Step.scrolling(itself: true)) }
         await shoot("bar-video", wide) { bar(state { $0.recording = true }) }
         await shoot("bar-multiple", wide) { bar(state { $0.batch.collecting = true }) }
         await shoot("bar-multiple-picked", wide) {

@@ -115,7 +115,7 @@ struct EditorBar: View {
                             .clipShape(.rect(cornerRadius: 5))
                             .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.white.opacity(selected ? 0.9 : 0.35)) }
                     } else {
-                        Image(systemName: tool.symbol).font(.system(size: 16, weight: .medium))
+                        tool.icon.view(size: 20)
                     }
                 }
                 .frame(height: 19)
@@ -217,14 +217,14 @@ extension MarkupModel.Tool {
         }
     }
 
-    var symbol: String {
+    var icon: Icon {
         switch self {
-        case .mark: "rectangle"
-        case .arrow: "arrow.up.right"
-        case .pencil: "pencil"
-        case .hide: "wand.and.sparkles"
-        case .crop: "crop"
-        case .background: "photo.artframe"
+        case .mark: .box
+        case .arrow: .arrow
+        case .pencil: .pencil
+        case .hide: .vanish
+        case .crop: .crop
+        case .background: .background
         }
     }
 
