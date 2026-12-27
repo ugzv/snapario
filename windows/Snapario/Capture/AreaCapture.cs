@@ -265,6 +265,12 @@ sealed class AreaCapture
             var lit = panels.Select(p => p.View.State.Target).FirstOrDefault(t => t is not null);
             ScrollNext(!scrolling, whole: lit is null || lit.Window is not null);
         },
+        ToggleVanishing: () =>
+        {
+            var on = panels.FirstOrDefault()?.View.State.VanishNext != true;
+            foreach (var each in panels) each.View.State.VanishNext = on;
+            Refresh();
+        },
         Marking: view => KeepOnly(view),
         Picture: async id =>
         {
@@ -308,10 +314,22 @@ sealed class AreaCapture
         batch.Collecting = on;
         foreach (var each in panels)
         {
-            each.View.State.MarkChosen = false;
+            (each.View.State.MarkChosen, each.View.State.VanishNext) = (false, false);
             each.View.SetWindowMode(false);
         }
         Refresh();
+    }
+
+    /// <summary>
+    /// What is to be hidden in a pick, as it had vanished before. What was taken off a window is gone from
+    /// the frozen screen itself.
+    /// </summary>
+    static async Task<HiddenArea[]> Vanished(SelectionView? view, Pick pick, Screen screen, FrozenScreens? from)
+    {
+        if (view?.Vanish is not { } gone) return [];
+        await gone.Work;
+        from?.Replace(gone.Image, screen);
+        return gone.Hidden(screen.ToPoints(pick.Place(screen)), pick.Source());
     }
 
     void SaveBatch(Screen screen)
@@ -337,12 +355,13 @@ sealed class AreaCapture
                 Pick selection = pick.Source is FrozenPicks.Source.Window window && from.Sources.TryGetValue(window.Id, out var source)
                     ? new WindowPick(window.Id, source.Bounds)
                     : new AreaPick(pick.Rect, pick.Frame, pick.Source?.Id);
+                var hidden = await Vanished(panels.FirstOrDefault(p => p.View.State.Display == pick.Screen)?.View, selection, display, from);
                 if (await from.Resolve(selection, display) is not { } resolved)
                 {
                     App.Beep();
                     return;
                 }
-                captures.Add(resolved with { Batch = batch, Correction = pick.Correction });
+                captures.Add(resolved with { Batch = batch, Correction = pick.Correction, Hidden = hidden });
             }
             // Keep the selection editable on failure. Never save a batch that was canceled or
             // changed while a window was loading.
@@ -361,6 +380,7 @@ sealed class AreaCapture
         foreach (var each in panels.ToList())
         {
             each.View.State.SetScrolling(on, whole);
+            if (on) each.View.SeesLive();
             each.View.SetWindowMode(false);
         }
     }
@@ -433,7 +453,8 @@ sealed class AreaCapture
         var chosen = panels.FirstOrDefault(p => p.Screen.DisplayId() == screen.DisplayId());
         var correction = chosen?.View.AcceptedCorrection;
         Numbering? numbering = marks.Length == 0 ? null : chosen?.View.State.Marking?.Numbers == true ? Numbering.Always : Numbering.Never;
-        var hidden = chosen?.View.State.Marking?.Hidden ?? [];
+        var view = chosen?.View;
+        var marked = view?.State.Marking?.Hidden;
         var forRecording = selectingForRecording;
         var asked = scrolling && !forRecording;
         // What was picked stays in sight until its picture is there to lift off it. A page to
@@ -465,8 +486,11 @@ sealed class AreaCapture
         {
             Taken? picture = null;
             PixelImage? ground = null;
+            HiddenArea[] hidden = marked ?? [];
             try
             {
+                var before = await Vanished(view, pick, screen, taken);
+                hidden = marked ?? before;
                 if (taken is not null)
                 {
                     picture = await taken.Resolve(pick, screen);

@@ -105,6 +105,7 @@ sealed partial class Check(string exe, string look)
         Scenario("mark selection", () => ClickTakesWhatIsUnderIt(mark: true));
         Scenario("mark tools", EveryToolMarks);
         Scenario("vanish", AThingVanishesFromAPhoto);
+        Scenario("vanish first", ThingsVanishBeforeThePicture);
         Scenario("scroll on", ScrollingOnMakesItLonger);
         Scenario("scrolling page", () => AskedForAScrollingPage(itself: false));
         Scenario("scrolls itself", () => AskedForAScrollingPage(itself: true));
@@ -556,7 +557,7 @@ sealed partial class Check(string exe, string look)
             Keyboard.Press(CONTROL);
             Drag(On(left, top), On(740, 490));
             Keyboard.Release(CONTROL);
-            if (!Expect(Wait(() => OnBar("Vanish") is not null, 5), "the bar offers Vanish")) return;
+            if (!Expect(Wait(() => OnBar("Copy") is not null && OnBar("Vanish") is not null, 5), "the bar offers Vanish")) return;
             Pause(0.8);
             if (!ClickBar("Vanish")) return;
             Drag(On(chair.Left, chair.Top), On(chair.Right, chair.Bottom), during: () => Shot("vanish-aim"));
@@ -576,6 +577,80 @@ sealed partial class Check(string exe, string look)
             Expect(times == 1, $"what was painted once is used again, and not painted anew ({times})");
         }
         finally { card.Run(window.Close); }
+    }
+
+    /// <summary>
+    /// V while picking: a notification over the window goes and the window itself shows there, and a
+    /// thing in the window is erased, comes back with Ctrl+Z, and goes along with the picture.
+    /// </summary>
+    void ThingsVanishBeforeThePicture()
+    {
+        var badge = card.BadgeOnScreen;
+        var middle = new Point(badge.X + badge.Width / 2, badge.Y + badge.Height / 2);
+        Point from = card.At(10, 10), to = card.At(510, 290);
+        // How many of the things that vanished were really behind something, and how many are erased.
+        string? Last() => Noted().LastOrDefault(l => l.Contains("[vanish] "))?.Split("[vanish] ")[1].Trim();
+        void Take()
+        {
+            Keyboard.Press(CONTROL);
+            Drag(from, to);
+            Keyboard.Release(CONTROL);
+        }
+
+        var before = Ids();
+        var over = card.Run(() =>
+        {
+            var form = new Form
+            {
+                Text = "Snapario check notification", StartPosition = FormStartPosition.Manual, FormBorderStyle = FormBorderStyle.None,
+                TopMost = true, ShowInTaskbar = false, BackColor = Color.FromArgb(45, 45, 48), Bounds = Rectangle.Inflate(badge, 30, 16),
+            };
+            form.Controls.Add(new Panel { BackColor = Color.Orange, Bounds = new Rectangle(16, 16, 40, 40) });
+            form.Show();
+            return form;
+        });
+        try
+        {
+            Pause(0.5);
+            if (!OpenSelection()) return;
+            Mouse.MoveTo(middle);
+            Pause(1);
+            Keyboard.Type(KEY_V);
+            Expect(Wait(() => Last() == "1 behind, 0 erased", 6), $"the notification gives way to the window behind it ({Last() ?? "nothing vanished"})");
+            Shot("vanish-notification");
+            Take();
+            var clear = WaitForNew(before);
+            if (!Expect(clear is not null, "the window is taken without it")) return;
+            using var picture = new Bitmap(clear!.Url);
+            var there = picture.GetPixel(middle.X - from.X, middle.Y - from.Y);
+            Expect(Math.Abs(there.R - Color.Indigo.R) + Math.Abs(there.G - Color.Indigo.G) + Math.Abs(there.B - Color.Indigo.B) < 12, $"what was behind it is in the picture ({there})");
+            Expect(Saved(clear.Id, "hidden").Length == 0, "and nothing is painted over");
+        }
+        finally { card.Run(over.Close); }
+
+        before = Ids();
+        if (!OpenSelection()) return;
+        Mouse.MoveTo(middle with { Y = middle.Y - 20 });
+        Mouse.MoveTo(middle);
+        Pause(1);
+        Keyboard.Type(KEY_V);
+        Expect(Wait(() => Last() == "0 behind, 1 erased", 6), $"the badge in the window is erased ({Last()})");
+        Shot("vanish-first");
+        Keyboard.TypeSimultaneously(CONTROL, KEY_Z);
+        Expect(Wait(() => Last() == "0 behind, 0 erased", 6), $"Ctrl+Z brings it back ({Last()})");
+        Pause(0.5);
+        Keyboard.Type(KEY_V);
+        Expect(Wait(() => Last() == "0 behind, 1 erased", 6), "and V takes it again");
+        Take();
+        var item = WaitForNew(before);
+        if (!Expect(item is not null, "the window is taken without the badge")) return;
+        var hidden = Saved(item!.Id, "hidden");
+        Say("Hidden: " + string.Join(" ", hidden.Select(m => m.ToJsonString())));
+        if (!Expect(hidden.Length == 1 && hidden[0]["erased"]?.GetValue<bool>() == true, "the picture knows what was erased, so it can come back")) return;
+        double Of(string side) => hidden[0][side]!.GetValue<double>();
+        var x = (Of("x") + Of("width") / 2) * (to.X - from.X) + from.X;
+        var y = (Of("y") + Of("height") / 2) * (to.Y - from.Y) + from.Y;
+        Expect(Math.Abs(x - middle.X) < 6 && Math.Abs(y - middle.Y) < 6, $"and it is the badge ({x:0}, {y:0} for {middle.X}, {middle.Y})");
     }
 
     void CtrlDragTakesTheArea()

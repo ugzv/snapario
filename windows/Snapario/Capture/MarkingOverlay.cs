@@ -7,7 +7,7 @@ namespace Snapario.Capture;
 /// <summary>Draws a pick being marked: held still, with its marks and notes.</summary>
 sealed class MarkingOverlay
 {
-    static readonly SKColor Grey = new(142, 142, 147);
+    internal static readonly SKColor Grey = new(142, 142, 147);
     SKImage? shown;
     PixelImage? source;
 

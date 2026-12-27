@@ -15,6 +15,9 @@ abstract record Pick
         _ => Rect.Null,
     };
 
+    /// <summary>The window whose own picture supplies the pixels, or null for the screen's.</summary>
+    public uint? Source() => this switch { WindowPick window => window.Id, AreaPick area => area.Window, _ => null };
+
     /// <summary>A box of whole pixels: each edge rounded to the nearest one.</summary>
     public static Rect Pixels(Rect rect)
     {

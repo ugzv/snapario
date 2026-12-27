@@ -15,10 +15,13 @@ sealed class SelectionView
     public SelectionState State { get; } = new();
     /// <summary>Other apps' windows, menus and popovers, front to back.</summary>
     public IReadOnlyList<WindowProbe.AppWindow> Windows { get; }
+    /// <summary>The ones that have not vanished.</summary>
+    IReadOnlyList<WindowProbe.AppWindow> Open =>
+        Vanish?.Closed is { Count: > 0 } closed ? Windows.Where(w => !closed.Contains(Hwnd.Id(w.Handle))).ToList() : Windows;
     public SelectionPanel Panel { get; }
     public Screen Screen { get; }
     /// <summary>The frozen screen, which is what the things are found on.</summary>
-    public PixelImage? FrozenImage { get; }
+    public PixelImage? FrozenImage { get; private set; }
     /// <summary>The boxes have the true edges of what they are round.</summary>
     public bool KnowsEdges { get; set; }
 
@@ -32,12 +35,22 @@ sealed class SelectionView
         set
         {
             boxes = value;
-            targets = new SmartSelect.Targets(value);
-            if (closed) return;
-            if (State.Area is not null) UpdateDrag(); else UpdateHover();
-            Panel.Invalidate();
+            See();
         }
     }
+
+    void See()
+    {
+        targets = new SmartSelect.Targets(Vanish is { } gone ? boxes.Where(b => !gone.IsGone(b.Rect)).ToList() : boxes);
+        if (closed) return;
+        if (State.Area is not null) UpdateDrag(); else UpdateHover();
+        Panel.Invalidate();
+    }
+
+    /// <summary>Once something has vanished.</summary>
+    public SelectionVanish? Vanish { get; private set; }
+    /// <summary>The screen without it, as it is drawn, and the picture that was made from.</summary>
+    (PixelImage From, SKImage Image)? without;
 
     /// <summary>A drag smaller than this is a slip of the hand: a click, and a mark on one spot.</summary>
     public const double MinSide = 4;
@@ -57,7 +70,7 @@ sealed class SelectionView
     readonly SelectionOverlay overlay;
     readonly SKImage? still;
     List<ScreenBox> boxes = [];
-    /// <summary>The same, worked out once for drags to catch on.</summary>
+    /// <summary>The ones that have not vanished, worked out once for drags to catch on.</summary>
     SmartSelect.Targets targets = new([]);
     Drag? drag;
     bool closed, finished, shownSettled, leftDown, barPressed, entered, barAtTop, abandoned;
@@ -99,7 +112,7 @@ sealed class SelectionView
         State.Batch = batch;
         barBottom = Math.Max(0, screen.Bounds.MaxY - screen.WorkArea.MaxY) / screen.Scale + 16;
         still = image?.ToSkImage();
-        overlay = new SelectionOverlay(State, screen, still, events.Picture, panel.Invalidate);
+        overlay = new SelectionOverlay(State, screen, still, Seen, panel.Invalidate);
         LayoutBar();
     }
 
@@ -126,6 +139,7 @@ sealed class SelectionView
         marking?.Close();
         overlay.Close();
         still?.Dispose();
+        without?.Image.Dispose();
     }
 
     /// <summary>Something went wrong here: the selection is dropped, so it never stays on screen.</summary>
@@ -140,9 +154,17 @@ sealed class SelectionView
     public void SetRecording(bool recording)
     {
         State.Recording = recording;
+        if (recording) SeesLive();
         UpdateHover();
         PlaceBar();
         Panel.Invalidate();
+    }
+
+    /// <summary>What vanished is still there on the live screen.</summary>
+    public void SeesLive()
+    {
+        State.VanishNext = false;
+        Vanish?.Clear();
     }
 
     public void SetWindowMode(bool on)
@@ -161,8 +183,8 @@ sealed class SelectionView
     {
         // The frozen screen lies underneath everything. Where it is not drawn the window is
         // made almost clear, but not quite: Windows sends clicks through what has no alpha at all.
-        if (still is not null && !State.Recording)
-            canvas.DrawImage(still, new SKRect(0, 0, (float)Screen.Bounds.Width, (float)Screen.Bounds.Height));
+        if (overlay.Still is { } shown && !State.Recording)
+            canvas.DrawImage(shown, new SKRect(0, 0, (float)Screen.Bounds.Width, (float)Screen.Bounds.Height));
         else
             canvas.Clear(new SKColor(0, 0, 0, 1));
         canvas.Save();
@@ -245,7 +267,7 @@ sealed class SelectionView
 
     Rect? WindowUnder(Point point)
     {
-        foreach (var window in Windows)
+        foreach (var window in Open)
         {
             if (Local(window.Bounds).Contains(point)) return Local(window.Bounds);
         }
@@ -265,17 +287,17 @@ sealed class SelectionView
             return;
         }
         var at = Screen.ToDesktop(new Rect(point, Size.Zero)).Origin;
-        hovered = Windows.FirstOrDefault(w => w.Bounds.Contains(at));
+        hovered = Open.FirstOrDefault(w => w.Bounds.Contains(at));
         Rect? window = hovered is null ? null : Local(hovered.Bounds).Intersection(Bounds);
         List<ScreenBox> levels = State.WindowMode
             ? window is Rect whole ? [new ScreenBox(whole, ScreenBox.Kinds.Surface)] : []
-            : SmartSelect.Levels(point, boxes, window);
+            : SmartSelect.Levels(point, targets.Boxes, window);
         int? preference = null;
         var scrolls = State.ScrollChosen && window is not null;
         // The wheel still goes to a part of it.
         if (scrolls && State.ScrollsWhole) preference = levels.Count - 1;
         else if (!State.Recording && !State.WindowMode && hovered is { IsOrdinary: true } front
-            && Windows.FirstOrDefault(w => w.ProcessId == front.ProcessId && w.IsOrdinary)?.Handle == front.Handle)
+            && Open.FirstOrDefault(w => w.ProcessId == front.ProcessId && w.IsOrdinary)?.Handle == front.Handle)
         {
             var process = front.ProcessId;
             if (requestedScopes.Add(process)) _ = LoadScope(process);
@@ -289,12 +311,12 @@ sealed class SelectionView
         Rect? column = null;
         if (scrolls)
         {
-            var followed = SmartSelect.Column(index, levels, boxes);
+            var followed = SmartSelect.Column(index, levels, targets.Boxes);
             // Levels too small to follow all show the same one, so a step goes past them.
             while (step != 0 && before is Rect shown && followed.Rect.IsClose(shown, 1) && cursor.Index(levels, step, preference) is int next && next != index)
             {
                 index = next;
-                followed = SmartSelect.Column(index, levels, boxes);
+                followed = SmartSelect.Column(index, levels, targets.Boxes);
             }
             index = followed.Level;
             if (index < levels.Count - 1) column = followed.Rect;
@@ -312,7 +334,7 @@ sealed class SelectionView
             {
                 source = new FrozenPicks.Source.Window(id);
             }
-            else if (!hovered.IsOrdinary || Windows.TakeWhile(w => w.Handle != hovered.Handle).Any(w => Local(w.Bounds).Intersects(rect)))
+            else if (!hovered.IsOrdinary || Open.TakeWhile(w => w.Handle != hovered.Handle).Any(w => Local(w.Bounds).Intersects(rect)))
             {
                 // Keep the frozen screen for unobstructed content, including transient hover states.
                 source = new FrozenPicks.Source.Element(id);
@@ -611,6 +633,19 @@ sealed class SelectionView
             PointerMoved(point);
             return;
         }
+        if (State.VanishNext)
+        {
+            var under = Open.FirstOrDefault(w => Local(w.Bounds).Contains(area));
+            EndDrag();
+            State.VanishNext = false;
+            if (CanVanish && area.Width >= MinSide && area.Height >= MinSide)
+            {
+                var drawn = area.SharesOf(Bounds.Size);
+                VanishIt(new(d.Snapping ? HideSpot.Area(drawn, FrozenImage!) : drawn, Window: under is null ? null : Hwnd.Id(under.Handle)));
+            }
+            PointerMoved(point);
+            return;
+        }
         // A drag back to almost nothing is no pick, and nothing to mark.
         if (area.Width >= MinSide && area.Height >= MinSide)
         {
@@ -702,11 +737,18 @@ sealed class SelectionView
         State.Target = null;
         State.Drag(null);
         State.Marking = new SelectionState.MarkSession(rect, Screen.Scale);
-        var seen = boxes.Where(b => rect.Inset(-3, -3).Contains(b.Rect)).ToList();
+        var seen = targets.Boxes.Where(b => rect.Inset(-3, -3).Contains(b.Rect)).ToList();
         marking = new SelectionMarking(State, this, seen, CopyMarked, KeepBarOff);
         var part = FrozenImage?.Cropping(Pick.Pixels(new Rect(rect.X * Screen.Scale, rect.Y * Screen.Scale, rect.Width * Screen.Scale, rect.Height * Screen.Scale)));
         marking.Look(part);
         if (part is not null) _ = Sharpen(marking, part, rect, seen);
+        if (Vanish is { } gone)
+        {
+            // Shown as it was until the marking has made its own.
+            var shown = State.Vanished.Covered is var (cleared, _)
+                ? cleared.Cropping(Pick.Pixels(new Rect(rect.X * Screen.Scale, rect.Y * Screen.Scale, rect.Width * Screen.Scale, rect.Height * Screen.Scale))) : null;
+            marking.Keep(gone.Hidden(rect, pick.Source()), shown);
+        }
         events.Marking(this);
         // Along the far side from what is pointed at, or else along the bottom unless the pick reaches down there.
         barAtTop = clearOf is Rect thing ? thing.MidY > Bounds.Height / 2 : rect.MaxY > Bounds.Height - barBottom - SelectionBar.MarkingHeight;
@@ -741,6 +783,11 @@ sealed class SelectionView
             if (!State.Batch.Collecting && !State.Recording) events.Done(null, []);
             return;
         }
+        if (State.VanishNext)
+        {
+            VanishLit();
+            return;
+        }
         if (State.Batch.Collecting)
         {
             State.Batch.Picks.Toggle(State.Display, target.Rect, target.CornerRadius, target.Frame, target.Source, target.Correction);
@@ -763,6 +810,69 @@ sealed class SelectionView
         return shape?.Rect.SharesOf(pixels).ScaledTo(Bounds.Size) ?? target.Rect;
     }
 
+    // Vanishing
+
+    /// <summary>
+    /// Makes what is lit vanish. A window goes when another can be seen behind it, or else what is at the
+    /// pointer in it.
+    /// </summary>
+    public void VanishLit()
+    {
+        if (!CanVanish || State.Target is not { } target || State.Pointer is not Point point)
+        {
+            App.Beep();
+            return;
+        }
+        State.VanishNext = false;
+        uint? id = hovered is null ? null : Hwnd.Id(hovered.Handle);
+        if (target.Window is not null && target.Points is null && hovered is not null)
+        {
+            var next = Open.SkipWhile(w => w.Handle != hovered.Handle).Skip(1).FirstOrDefault(w => Local(w.Bounds).Contains(target.Rect));
+            if (next is not null || !hovered.IsOrdinary)
+                VanishIt(new(target.Rect.SharesOf(Bounds.Size), Closes: id, Behind: next is null ? null : (Hwnd.Id(next.Handle), Local(next.Bounds))));
+            else if (HideSpot.Area(point, targets.Boxes, Bounds.Size, FrozenImage!) is Rect found)
+                VanishIt(new(found, Window: id));
+            else App.Beep();
+            return;
+        }
+        var part = target.Points is { } points ? target with { Rect = points.Rect, Window = null, Points = null } : target;
+        VanishIt(new(EdgesOf(part).SharesOf(Bounds.Size), Window: id, Behind: hovered is { IsOrdinary: true } ? (id!.Value, Local(hovered.Bounds)) : null));
+    }
+
+    /// <summary>Only from a screen that stands still, and one picture at a time.</summary>
+    bool CanVanish => FrozenImage is not null && drag is null && State.Marking is null && !State.Recording && !State.ScrollChosen && !State.Batch.Collecting;
+
+    void VanishIt(SelectionVanish.Thing thing)
+    {
+        if (FrozenImage is null) return;
+        Vanish ??= new SelectionVanish(State, Bounds.Size, Screen.Scale, FrozenImage, events.Picture, () =>
+        {
+            if (closed || finished || State.Marking is not null || Vanish is null) return;
+            if (!ReferenceEquals(FrozenImage, Vanish.Image)) (FrozenImage, card) = (Vanish.Image, null);
+            var now = State.Vanished.Covered?.Picture;
+            if (!ReferenceEquals(now, without?.From))
+            {
+                var old = without;
+                without = now is null ? null : (now, now.ToSkImage());
+                overlay.Still = without?.Image ?? still;
+                old?.Image.Dispose();
+            }
+            See();
+        });
+        cursor = new SmartSelect.Cursor();
+        Vanish.Add(thing);
+    }
+
+    /// <summary>A window's own picture, without what vanished from it.</summary>
+    async Task<Shot?> Seen(uint id)
+    {
+        if (await events.Picture(id) is not { } shot) return null;
+        if (Vanish is null || Windows.FirstOrDefault(w => Hwnd.Id(w.Handle) == id) is not { } window) return shot;
+        var hidden = Vanish.Hidden(Local(window.Bounds), id);
+        if (hidden.Length == 0) return shot;
+        return await Task.Run(() => Redactor.Hiding(hidden, shot.Image)) is { } made ? shot with { Image = made } : shot;
+    }
+
     /// <summary>
     /// It is over. What is on screen stays until the picture has lifted off it, and takes no
     /// more input. <paramref name="area"/> is in desktop pixels.
@@ -778,9 +888,9 @@ sealed class SelectionView
         List<Rect> Pixels(List<Rect> found) => found.Select(t => new Rect(t.MinX * scale, t.MinY * scale, t.Width * scale, t.Height * scale)).ToList();
         return new Shelf.Release(
             new Point((hand.X - rect.MinX) * scale, (hand.Y - rect.MinY) * scale),
-            Pixels(SmartSelect.Things(rect, boxes)),
+            Pixels(SmartSelect.Things(rect, targets.Boxes)),
             (State.Fit?.CornerRadius ?? State.Target?.OutlineRadius ?? 0) * scale,
-            Pixels(SmartSelect.Lines(rect, boxes)));
+            Pixels(SmartSelect.Lines(rect, targets.Boxes)));
     }
 
     // Keys
@@ -857,10 +967,19 @@ sealed class SelectionView
             if (key == VK_RETURN) CopyMarked();
             else if (undoes) marking?.Undo();
             else if (key == VK_TAB) marking?.NextShape(back: WasDown(VK_SHIFT));
+            else if (key == 'V' && !ctrl) marking?.VanishPointed();
         }
         else if (key == 'S' && !ctrl && !State.Recording && !State.Batch.Collecting && drag is null)
         {
             events.ToggleScrolling();
+        }
+        else if (key == 'V' && !ctrl)
+        {
+            VanishLit();
+        }
+        else if (undoes && drag is null)
+        {
+            Vanish?.Undo();
         }
         else if (key == VK_SPACE)
         {

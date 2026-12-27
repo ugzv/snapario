@@ -208,4 +208,57 @@ public class HideTests
         // A shelf saved earlier has no such value, and one is written only when set.
         Assert.DoesNotContain("erased", System.Text.Json.JsonSerializer.Serialize(found, Json.Options));
     }
+
+    /// <summary>What vanished on the screen has to be gone from the part that is then taken, at the same place.</summary>
+    [Fact]
+    public void HiddenAreaMovesOntoAPartOfThePicture()
+    {
+        var area = new HiddenArea(new Rect(0.4, 0.4, 0.2, 0.2), erased: true);
+        var whole = area.Inside(new Rect(0.2, 0.2, 0.5, 0.5));
+        Assert.True(whole!.Value.Rect.IsClose(new Rect(0.4, 0.4, 0.4, 0.4), 0.0001) && whole.Value.Erased == true && whole.Value.Id == area.Id);
+        var cut = area.Inside(new Rect(0.45, 0, 0.5, 1));
+        Assert.True(cut!.Value.Rect.IsClose(new Rect(0, 0.4, 0.3, 0.2), 0.0001));
+        Assert.Null(area.Inside(new Rect(0.7, 0, 0.3, 1)));
+    }
+
+    /// <summary>
+    /// What lay over a window can be taken off it, and the page behind it is then real. A button that is only
+    /// lit under the pointer is the page's own, and would come straight back.
+    /// </summary>
+    [Fact]
+    public void WhatLiesOverAWindowIsToldFromTheWindow()
+    {
+        static PixelImage Page(Action<SKCanvas>? over = null) => PixelImage.Draw(400, 200, canvas =>
+        {
+            canvas.Clear(SKColors.White);
+            for (var row = 0; row < 9; row++) Fill(canvas, 20, 12 + row * 20, 300 - row * 17, 8, new SKColor(25, 25, 25));
+            over?.Invoke(canvas);
+        });
+        static void Fill(SKCanvas canvas, float x, float y, float width, float height, SKColor color)
+        {
+            using var paint = new SKPaint { Color = color };
+            canvas.DrawRect(x, y, width, height, paint);
+        }
+        static void Button(SKCanvas canvas, byte blue)
+        {
+            Fill(canvas, 80, 40, 240, 120, new SKColor(25, 76, blue));
+            Fill(canvas, 160, 90, 80, 20, SKColors.White);
+        }
+        static void Note(SKCanvas canvas, byte gray)
+        {
+            Fill(canvas, 80, 40, 240, 120, new SKColor(gray, gray, gray));
+            Fill(canvas, 95, 80, 40, 40, SKColors.Orange);
+        }
+        var box = new Rect(0.2, 0.2, 0.6, 0.6);
+        var text = Page();
+        Assert.True(Page(c => Note(c, 247)).IsCovered(text, box));
+        Assert.True(Page(c => Note(c, 38)).IsCovered(text, box));
+        Assert.False(text.IsCovered(text, box));
+        Assert.False(Page(c => Button(c, 230)).IsCovered(Page(c => Button(c, 150)), box));
+        Assert.False(Page(c => Note(c, 247)).IsCovered(Page(c => Fill(c, 0, 0, 400, 200, new SKColor(50, 50, 50))), box));
+
+        // Laid back over the screen, the page is as it was.
+        var part = text.Cropping(new Rect(80, 40, 240, 120))!;
+        Assert.Equal(text.Pixels, Page(c => Note(c, 38)).With([(part, new Point(80, 40))]).Pixels);
+    }
 }

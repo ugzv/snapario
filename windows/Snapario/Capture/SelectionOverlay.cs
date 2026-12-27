@@ -14,7 +14,8 @@ sealed class SelectionOverlay
 {
     readonly SelectionState state;
     readonly Screen screen;
-    readonly SKImage? still;
+    /// <summary>The frozen screen as it is shown, without what has vanished.</summary>
+    public SKImage? Still { get; set; }
     readonly Func<uint, Task<Shot?>> picture;
     readonly Action invalidate;
     bool animating;
@@ -31,6 +32,8 @@ sealed class SelectionOverlay
 
     // The window picture shown in place of the cut-out.
     SelectionState.Pointed? requested;
+    /// <summary>What had vanished then: a window's picture is asked for again when something goes from it.</summary>
+    HiddenArea[] requestedWithout = [];
     (SelectionState.Pointed Target, Shot Shot, SKImage Image, double At)? preview;
     CancellationTokenSource? loading;
 
@@ -40,7 +43,7 @@ sealed class SelectionOverlay
     {
         this.state = state;
         this.screen = screen;
-        this.still = still;
+        Still = still;
         this.picture = picture;
         this.invalidate = invalidate;
     }
@@ -74,6 +77,13 @@ sealed class SelectionOverlay
         var shot = asked is not null && preview is { } p && p.Target == asked ? preview : null;
         var radius = shot?.Shot.CornerRadius ?? target?.OutlineRadius ?? 0;
         var focused = !state.Recording && target is not null;
+        // Grey until the screen without it is ready, so it never looks as if nothing happened.
+        foreach (var part in state.Vanished.Hidden)
+        {
+            if (state.Vanished.Covered?.Areas.Contains(part) == true) continue;
+            using var wait = Drawing.Fill(MarkingOverlay.Grey.WithAlpha(140));
+            canvas.DrawRoundRect(Drawing.R(part.Rect.ScaledTo(bounds.Size)), 3, 3, wait);
+        }
 
         // The cut-out, outline and label travel together. Only a deliberate step can glide across a large gap.
         if (target is null) focus.Clear();
@@ -186,7 +196,7 @@ sealed class SelectionOverlay
     {
         var frame = rect.Inset(-2).Intersection(bounds);
         if (frame.IsNull) return;
-        var margin = (target.Window is null ? 62 : 90) + (state.Recording ? 66 : state.ScrollChosen ? 100 : 0);
+        var margin = (target.Window is null ? 62 : 90) + (state.Recording || state.VanishNext ? 66 : state.ScrollChosen ? 100 : 0);
         Drawing.FocusOutline(canvas, frame, radius + 2);
         if (target.Points is { } part) Drawing.FocusOutline(canvas, part.Rect, part.CornerRadius ?? 7);
         if (!calm)
@@ -222,6 +232,11 @@ sealed class SelectionOverlay
         if (state.Recording)
         {
             const string hint = "Click or Enter to select";
+            parts.Add((Drawing.Width(hint, plain), (c, x, y) => Drawing.Text(c, hint, x, Drawing.Middle(plain, y - 10, 20), plain, Drawing.White.Fade(0.7))));
+        }
+        if (state.VanishNext)
+        {
+            const string hint = "Click to make it vanish";
             parts.Add((Drawing.Width(hint, plain), (c, x, y) => Drawing.Text(c, hint, x, Drawing.Middle(plain, y - 10, 20), plain, Drawing.White.Fade(0.7))));
         }
         if (target.Learned) parts.Add((16, (c, x, y) => Icons.Draw(c, Glyph.Learned, x + 8, y, 16, Drawing.Orange)));
@@ -264,8 +279,8 @@ sealed class SelectionOverlay
     /// <summary>Starts or drops the look at a window's own picture when what is pointed at changes.</summary>
     void Track(SelectionState.Pointed? asked)
     {
-        if (asked == requested) return;
-        requested = asked;
+        if (asked == requested && ReferenceEquals(requestedWithout, state.Vanished.Hidden)) return;
+        (requested, requestedWithout) = (asked, state.Vanished.Hidden);
         loading?.Cancel();
         preview?.Image.Dispose();
         preview = null;
@@ -385,7 +400,7 @@ sealed class SelectionOverlay
         }
         var right = pointer.X >= area.MidX;
         var down = pointer.Y >= area.MidY;
-        var sample = Setting.On(Setting.Magnifier) && !state.Recording && still is not null
+        var sample = Setting.On(Setting.Magnifier) && !state.Recording && Still is { } still
             ? SmartSelect.Loupe(area, pointer, bounds.Size, new Size(still.Width, still.Height), LoupeSize / 2 / 4)
             : null;
         var size = sample is null ? new Size(76, 26) : new Size(LoupeSize, LoupeSize + 34);
@@ -407,7 +422,7 @@ sealed class SelectionOverlay
     /// </summary>
     void Loupe(SKCanvas canvas, Rect area, Point pointer, Rect bounds, (Rect Crop, Point Offset) sample, Point centre)
     {
-        if (still is null) return;
+        if (Still is not { } still) return;
         const double zoom = 4;
         var middle = LoupeSize / 2;
         var circle = new Rect(centre.X - middle, centre.Y - middle, LoupeSize, LoupeSize);

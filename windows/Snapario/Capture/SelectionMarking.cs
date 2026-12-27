@@ -305,6 +305,27 @@ sealed class SelectionMarking
         Cover();
     }
 
+    /// <summary>V does what a click with Vanish does, and has it on from then.</summary>
+    public void VanishPointed()
+    {
+        var at = pointer;
+        if (state.Marking is not { } marking || press is not null) return;
+        if (!marking.Hiding) Choose(MarkupModel.Tools.Hide);
+        if (at is not Point point || CoveredAt(point) is not null) return;
+        Hide(marking, point, point, snapping: true);
+        Moved(point);
+    }
+
+    /// <summary>Starts with what had vanished before the picture was taken, as <paramref name="shown"/>.</summary>
+    public void Keep(HiddenArea[] hidden, PixelImage? shown)
+    {
+        if (hidden.Length == 0 || state.Marking is not { } marking) return;
+        for (var index = 0; index < hidden.Length; index++) history.Add((-1, null, hidden[..index]));
+        marking.Hidden = hidden;
+        marking.Covered = shown is null ? null : (shown, hidden);
+        Cover();
+    }
+
     /// <summary>Draws the picture with its hidden parts covered, as it will be sent.</summary>
     async void Cover()
     {

@@ -51,7 +51,7 @@ sealed class SelectionState
     public bool MarkFirst;
     public bool OptionHeld;
     /// <summary>Alt takes the whole window with the thing in it marked, where it does not skip marking.</summary>
-    public bool PointsNext => OptionHeld && MarksNext && !Batch.Collecting;
+    public bool PointsNext => OptionHeld && MarksNext && !Batch.Collecting && !VanishNext;
     public bool MarksNext => !Recording && !ScrollChosen && (MarkChosen || MarkFirst != OptionHeld);
     /// <summary>True while the Scroll button is on: what is picked next is followed while it scrolls.</summary>
     public bool ScrollChosen { get; private set; }
@@ -70,8 +70,16 @@ sealed class SelectionState
     public void SetScrolling(bool on, bool whole = true)
     {
         (ScrollChosen, ScrollsWhole) = (on, whole);
-        if (on) MarkChosen = false;
+        if (on) (MarkChosen, VanishNext) = (false, false);
     }
+
+    /// <summary>The Vanish button is on: what is clicked next goes from the screen, instead of being taken.</summary>
+    public bool VanishNext;
+    /// <summary>
+    /// What was made to vanish from the frozen screen, in shares of it, and the screen without it with which
+    /// parts those were. For <see cref="SelectionVanish"/>.
+    /// </summary>
+    public (HiddenArea[] Hidden, (PixelImage Picture, HiddenArea[] Areas)? Covered) Vanished = ([], null);
 
     /// <summary>The pick being marked, once made.</summary>
     public MarkSession? Marking;

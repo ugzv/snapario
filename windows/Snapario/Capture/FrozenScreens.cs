@@ -53,6 +53,12 @@ sealed class FrozenScreens
         return frozen;
     }
 
+    /// <summary>Shows what was behind something that has vanished.</summary>
+    public void Replace(PixelImage image, Screen screen)
+    {
+        if (Of(screen) is { } shot) screens[screen.DisplayId()] = shot with { Image = image };
+    }
+
     public Shot? Of(Screen screen) => screens.GetValueOrDefault(screen.DisplayId());
 
     public PixelImage? Image(Screen screen) => Of(screen)?.Image;

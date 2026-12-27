@@ -21,6 +21,7 @@ sealed record SelectionEvents(
     Action<bool> WindowMode,
     Action ToggleMarking,
     Action ToggleScrolling,
+    Action ToggleVanishing,
     Action<SelectionView> Marking,
     Func<uint, Task<Shot?>> Picture,
     Action<Pick?, Marker[]> Done,

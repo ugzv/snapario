@@ -75,8 +75,7 @@ sealed class SelectionBar
             new Choice("Screenshot", Glyph.Camera, keys(ShortcutAction.Capture), !state.Recording, () => events.ChooseRecording(false)),
             new Choice("Video", Glyph.Video, keys(ShortcutAction.Record), state.Recording, () => events.ChooseRecording(true), Red),
             new Separator(),
-            new Choice("Area", Glyph.Area, "click or drag", !state.WindowMode, () => events.WindowMode(false)),
-            new Choice("Window", Glyph.Window, "hold Space", state.WindowMode, () => events.WindowMode(true)),
+            new Choice("Window", Glyph.Window, "hold Space", state.WindowMode, () => events.WindowMode(!state.WindowMode)),
             // A whole screen has no page to follow.
             new Choice("Screen", Glyph.Screen, keys(state.Recording ? ShortcutAction.RecordScreen : ShortcutAction.CaptureScreen), false, screen, Enabled: !state.ScrollChosen),
         };
@@ -86,9 +85,11 @@ sealed class SelectionBar
             parts.Add(new Choice("Long Page", Glyph.Page, "S", state.ScrollChosen, events.ToggleScrolling, Drawing.Orange));
         if (!state.Recording)
         {
-            // A page is followed live, so it goes with neither of these.
+            // A page is followed live, so it goes with none of these.
             parts.Add(new Choice("Several", Glyph.Several, "Shift+click", false, () => events.Collect(true), Enabled: !state.ScrollChosen));
             parts.Add(new Choice("Mark", Glyph.Pencil, "Alt", state.MarksNext, events.ToggleMarking, Enabled: !state.ScrollChosen));
+            parts.Add(new Choice(MarkupModel.Tools.Hide.Title(), MarkupModel.Tools.Hide.Glyph(), state.Vanished.Hidden.Length == 0 ? "V" : "V, Ctrl+Z",
+                state.VanishNext, events.ToggleVanishing, Drawing.Orange, Enabled: !state.ScrollChosen));
         }
         parts.Add(new Separator());
         parts.Add(new Choice("Cancel", Glyph.Close, "Esc", false, () => events.Done(null, [])));
@@ -109,7 +110,7 @@ sealed class SelectionBar
                 Marker.Styles.Pencil => MarkupModel.Tools.Pencil,
                 _ => MarkupModel.Tools.Mark,
             };
-            parts.Add(new Choice(tool == MarkupModel.Tools.Mark ? "Box" : tool.Title(), tool.Glyph(), tabs ? "Tab" : "", tool == session.Tool,
+            parts.Add(new Choice(tool == MarkupModel.Tools.Mark ? "Box" : tool.Title(), tool.Glyph(), tool == MarkupModel.Tools.Hide ? "V" : tabs ? "Tab" : "", tool == session.Tool,
                 () => marking.Choose(tool), Drawing.Orange, Label: tool.Title()));
         }
         parts.Add(new Separator());

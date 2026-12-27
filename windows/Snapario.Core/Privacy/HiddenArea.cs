@@ -64,6 +64,20 @@ public record struct HiddenArea
     [JsonIgnore]
     public readonly Rect Rect => new(X, Y, Width, Height);
 
+    /// <summary>
+    /// The same area on a picture of only <paramref name="part"/>, which is in shares of this one. Null when it
+    /// is not in there.
+    /// </summary>
+    public readonly HiddenArea? Inside(Rect part)
+    {
+        var here = Rect.Intersection(part);
+        if (here.IsNull || here.Width <= part.Width * 0.001 || here.Height <= part.Height * 0.001) return null;
+        var area = this;
+        (area.X, area.Y) = ((here.MinX - part.MinX) / part.Width, (here.MinY - part.MinY) / part.Height);
+        (area.Width, area.Height) = (here.Width / part.Width, here.Height / part.Height);
+        return area;
+    }
+
     /// <summary>True when two boxes cover mostly the same spot, so the same detail is not hidden twice.</summary>
     public readonly bool Overlaps(HiddenArea other)
     {
