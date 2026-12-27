@@ -125,6 +125,37 @@ public class HideTests
     }
 
     /// <summary>
+    /// On the screen an icon went cleanly, but in the picture taken of it, where it touched the edge,
+    /// the letters under it were drawn on over it as stripes.
+    /// </summary>
+    [Theory]
+    [InlineData(60, 400)]
+    [InlineData(200, 260)]
+    [InlineData(200, 80)]
+    public void WhatIsErasedAtTheEdgeOfAPictureTakesNothingFromTheLettersBesideIt(double left, double wide)
+    {
+        Rect icon = new(200, 100, 80, 50), line = new(262, 0, 2, 300), taken = new(left, 100, wide, 150);
+        var image = Picture(pen =>
+        {
+            pen.FillColor = Pen.Srgb(0.8, 0.1, 0.1);
+            pen.Fill(icon);
+            Word(pen, 205, 151, 7);
+            pen.FillColor = Ink;
+            pen.Fill(line);
+        }).Cropping(taken)!;
+        var patch = Fill.Patch(icon.Offset(-taken.MinX, -taken.MinY), image);
+        Assert.NotNull(patch);
+        var (made, rect) = patch.Value;
+        for (var x = 0; x < made.Width; x++)
+        {
+            var there = x + rect.MinX + taken.MinX;
+            // Halfway up, and at the edge.
+            foreach (var y in new[] { 0, 25 })
+                Assert.Equal(there >= line.MinX && there < line.MaxX ? 26 : 242, made.Pixels[(y * made.Width + x) * 4]);
+        }
+    }
+
+    /// <summary>
     /// What was erased can be private, so what is put there may depend on nothing that was there,
     /// nor on another part that is still to go.
     /// </summary>

@@ -130,7 +130,58 @@ public sealed class Fill
 
     // MARK: Calm backgrounds
 
-    sealed record Sides(Color[] From, Color[] To, float Off, float Rough);
+    /// <summary>
+    /// The colours along two opposite sides of the part to fill. <c>Off</c> is how much the two differ:
+    /// null where the picture ends at one of them, so there is only one to go by. <c>Rough</c> is the grain
+    /// of a photo. <c>Lines</c> tells, of only one side, where it has a line that runs on.
+    /// </summary>
+    sealed record Sides(Color[] From, Color[] To, float? Off, float Rough, bool[] Lines, bool IsLow)
+    {
+        public Color Color(int i, float t) => From[i] * (1 - t) + To[i] * t;
+        /// <summary>Nearer sides say more.</summary>
+        public float Weight(float t) => 1 / (Off is not null ? Math.Min(t, 1 - t) : IsLow ? t : 1 - t);
+    }
+
+    static Color Middle(IReadOnlyCollection<Color> colors)
+    {
+        float Of(Func<Color, float> channel) => colors.Select(channel).Order().ElementAt(colors.Count / 2);
+        return new Color(Of(c => c.X), Of(c => c.Y), Of(c => c.Z));
+    }
+
+    /// <summary>
+    /// What is known of one side only: the page there without what stands out from it, such as the
+    /// tops of letters, unless it <paramref name="runsOn"/> as a line does.
+    /// </summary>
+    static (Color[] Colors, bool[] Lines, bool[] Page) Calm(Color[] side, Func<int, bool> runsOn)
+    {
+        var middle = Middle(side);
+        var all = Enumerable.Range(0, side.Length).ToList();
+        var start = all.MinBy(i => Apart(side[i], middle));
+        var page = new bool[side.Length];
+        foreach (var way in new[] { 1, -1 })
+        {
+            var last = side[start];
+            for (var i = start; i >= 0 && i < side.Length; i += way)
+            {
+                // A blend goes on slowly.
+                if (Apart(side[i], last) <= 12) (page[i], last) = (true, side[i]);
+            }
+        }
+        var lines = all.Select(i => !page[i] && runsOn(i)).ToArray();
+        // The soft edge of a letter can be close to the page.
+        var sure = all.Where(i => i == start || page[i]
+            && all.Skip(Math.Max(0, i - 2)).TakeWhile(n => n <= i + 2).All(n => page[n] || lines[n])).ToList();
+        var colors = (Color[])side.Clone();
+        var next = 0;
+        foreach (var i in all.Where(i => !lines[i]))
+        {
+            while (next < sure.Count && sure[next] < i) next++;
+            int before = next > 0 ? sure[next - 1] : sure[0], after = next < sure.Count ? sure[next] : before;
+            var t = after > before ? (float)Math.Max(0, i - before) / (after - before) : 0;
+            colors[i] = side[before] * (1 - t) + side[after] * t;
+        }
+        return (colors, lines, page);
+    }
 
     /// <summary>
     /// Fills across or down where the two sides go together, as with one colour, a blend, the
@@ -138,7 +189,6 @@ public sealed class Fill
     /// </summary>
     bool Straight()
     {
-        // The colours along two opposite sides, and how much they differ from each other.
         Sides? Look(bool across)
         {
             int low = across ? x0 : y0, high = across ? x1 : y1, end = across ? width : height;
@@ -149,69 +199,82 @@ public sealed class Fill
             // Where one side has nothing to go by the other stands in for it, and where neither has, what is beside it.
             var there = Enumerable.Range(start, stop - start).Where(i => Known(low - 1, i) || Known(high, i)).ToList();
             if (!(there.Count * 2 > stop - start)) return null;
-            var from = new Color[stop - start];
-            var to = new Color[stop - start];
-            var off = new float[stop - start];
-            for (var index = start; index < stop; index++)
-            {
-                var i = Known(low - 1, index) || Known(high, index) ? index : there.MinBy(t => Math.Abs(t - index));
-                from[index - start] = At(Known(low - 1, i) ? low - 1 : high, i);
-                to[index - start] = At(Known(high, i) ? high : low - 1, i);
-                off[index - start] = Apart(from[index - start], to[index - start]);
-            }
-            Array.Sort(off);
-            // The grain of a photo: how much a pixel differs from the one further out.
+            var used = Enumerable.Range(start, stop - start)
+                .Select(i => Known(low - 1, i) || Known(high, i) ? i : there.MinBy(t => Math.Abs(t - i))).ToArray();
+            var from = used.Select(i => At(Known(low - 1, i) ? low - 1 : high, i)).ToArray();
+            var to = used.Select(i => At(Known(high, i) ? high : low - 1, i)).ToArray();
             float Step(int a, int b, int i) => Known(a, i) && Known(b, i) ? Apart(At(a, i), At(b, i)) : 0;
-            var grain = new List<float>();
-            for (var i = start; i < stop; i++)
+            float Rough(IEnumerable<int> along)
             {
-                for (var d = 1; d <= 3; d++)
+                var grain = new List<float>();
+                foreach (var i in along)
                 {
-                    grain.Add(Step(low - d, low - 1 - d, i));
-                    grain.Add(Step(high + d - 1, high + d, i));
+                    for (var d = 1; d <= 3; d++)
+                    {
+                        grain.Add(Step(low - d, low - 1 - d, i));
+                        grain.Add(Step(high + d - 1, high + d, i));
+                    }
                 }
+                grain.Sort();
+                return grain[grain.Count * 9 / 10];
             }
-            grain.Sort();
-            return new Sides(from, to, off[off.Length * 97 / 100], grain[grain.Count * 9 / 10]);
+            var along = Enumerable.Range(start, stop - start).ToList();
+            if (there.Any(i => Known(low - 1, i) && Known(high, i)))
+            {
+                var each = from.Zip(to, Apart).ToArray();
+                var off = each.Order().ElementAt(each.Length * 97 / 100);
+                // Where only one of them meets a letter, what is beside it goes on there.
+                var most = Math.Max(off, 24);
+                var agree = Enumerable.Range(0, each.Length).Where(i => each[i] <= most).ToList();
+                var like = Enumerable.Range(0, each.Length).Select(i => each[i] <= most ? i : agree.MinBy(n => Math.Abs(n - i))).ToArray();
+                return new Sides([.. like.Select(i => from[i])], [.. like.Select(i => to[i])], off, Rough(along), [], false);
+            }
+            var (colors, lines, plainAt) = Calm(from, index =>
+            {
+                var i = used[index];
+                var (first, last) = Known(low - 1, i) ? (0, low) : (high, end);
+                for (var depth = first; depth < last; depth++)
+                {
+                    if (Known(depth, i) && Apart(At(depth, i), from[index]) > 16) return false;
+                }
+                return true;
+            });
+            // The soft tops of letters are no grain, as long as most of it is page.
+            var plain = along.Where(i => plainAt[i - start]).ToList();
+            return new Sides(colors, colors, null, Rough(plain.Count * 2 > along.Count ? plain : along), lines, there.Any(i => Known(low - 1, i)));
         }
         Sides? across = Look(true), down = Look(false);
-        var calm = new[] { across, down }.OfType<Sides>().Where(s => s.Rough <= 4).Select(s => s.Off).ToList();
-        if (calm.Count == 0 || !(calm.Min() <= 24)) return false;
-        var best = calm.Min();
-        bool takeAcross = across is not null && across.Rough <= 4 && across.Off <= best + 0.5f;
-        bool takeDown = down is not null && down.Rough <= 4 && down.Off <= best + 0.5f;
+        if (across is not { Rough: <= 4 } || across.Off > 24) across = null;
+        if (down is not { Rough: <= 4 } || down.Off > 24) down = null;
+        var best = Math.Min(across?.Off ?? float.MaxValue, down?.Off ?? float.MaxValue);
+        if (across?.Off > best + 0.5f) across = null;
+        if (down?.Off > best + 0.5f) down = null;
         // What a line that runs through stands out from.
-        var round = new[] { takeAcross ? across : null, takeDown ? down : null }.OfType<Sides>().SelectMany(s => s.From.Concat(s.To)).ToList();
-        float Middle(Func<Color, float> channel) => round.Select(channel).Order().ElementAt(round.Count / 2);
-        var page = new Color(Middle(c => c.X), Middle(c => c.Y), Middle(c => c.Z));
-        Span<(Color Color, float Weight)> made = stackalloc (Color, float)[2];
+        var round = new[] { across, down }.OfType<Sides>().SelectMany(s => s.From.Concat(s.To)).ToList();
+        if (round.Count == 0) return false;
+        var page = Middle(round);
         for (var y = y0; y < y1; y++)
         {
             for (var x = x0; x < x1; x++)
             {
-                var count = 0;
-                if (takeAcross)
+                float s = ((float)(x - x0) + 1) / (x1 - x0 + 1), t = ((float)(y - y0) + 1) / (y1 - y0 + 1);
+                if (across is null || down is null)
                 {
-                    var t = ((float)(x - x0) + 1) / (x1 - x0 + 1);
-                    made[count++] = (across!.From[y - y0] * (1 - t) + across.To[y - y0] * t, 1 / Math.Min(t, 1 - t));
+                    pixels[y * width + x] = across?.Color(y - y0, s) ?? down!.Color(x - x0, t);
+                    continue;
                 }
-                if (takeDown)
-                {
-                    var t = ((float)(y - y0) + 1) / (y1 - y0 + 1);
-                    made[count++] = (down!.From[x - x0] * (1 - t) + down.To[x - x0] * t, 1 / Math.Min(t, 1 - t));
-                }
+                Color a = across.Color(y - y0, s), b = down.Color(x - x0, t);
                 // A line goes on in its own direction. The other one knows nothing of it.
-                if (count == 2 && Apart(made[0].Color, made[1].Color) > 8)
+                bool? isAcross = (across.Off, down.Off) switch
                 {
-                    if (!(Apart(made[0].Color, page) > Apart(made[1].Color, page))) made[0] = made[1];
-                    count = 1;
-                }
-                // Nearer sides say more.
-                float total = 0;
-                for (var i = 0; i < count; i++) total += made[i].Weight;
-                Color sum = default;
-                for (var i = 0; i < count; i++) sum += made[i].Color * (made[i].Weight / total);
-                pixels[y * width + x] = sum;
+                    (not null, not null) => Apart(a, b) > 8 ? Apart(a, page) > Apart(b, page) : null,
+                    // Two sides that go together say more than one alone, which has only its lines to add.
+                    (not null, null) => !down.Lines[x - x0],
+                    (null, not null) => across.Lines[y - y0],
+                    _ => across.Lines[y - y0] == down.Lines[x - x0] ? null : across.Lines[y - y0],
+                };
+                float u = across.Weight(s), v = down.Weight(t);
+                pixels[y * width + x] = isAcross is { } only ? only ? a : b : a * (u / (u + v)) + b * (v / (u + v));
             }
         }
         return true;
