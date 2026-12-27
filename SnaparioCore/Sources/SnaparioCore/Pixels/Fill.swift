@@ -100,10 +100,15 @@ public struct Fill {
         func weight(at t: Float) -> Float { 1 / (off != nil ? min(t, 1 - t) : isLow ? t : 1 - t) }
     }
 
+    private static func middle(_ colors: [Color]) -> Color {
+        func of(_ channel: KeyPath<Color, Float>) -> Float { colors.map { $0[keyPath: channel] }.sorted()[colors.count / 2] }
+        return Color(of(\.x), of(\.y), of(\.z))
+    }
+
     /// What is known of one side only: the page there without what stands out from it, such as the
     /// tops of letters, unless it `runsOn` as a line does.
     private static func calm(_ side: [Color], runsOn: (Int) -> Bool) -> (colors: [Color], lines: [Bool], page: [Bool]) {
-        let middle = Color(side.map(\.x).sorted()[side.count / 2], side.map(\.y).sorted()[side.count / 2], side.map(\.z).sorted()[side.count / 2])
+        let middle = middle(side)
         let start = side.indices.min { apart(side[$0], middle) < apart(side[$1], middle) }!
         var page = [Bool](repeating: false, count: side.count)
         for way in [Array(start..<side.count), Array((0...start).reversed())] {
@@ -161,13 +166,16 @@ public struct Fill {
             let plain = along.filter { page[$0 - along.lowerBound] }
             return Sides(from: colors, to: colors, off: nil, rough: rough(plain.count * 2 > along.count ? plain : Array(along)), lines: lines, isLow: there.contains { known(low - 1, $0) })
         }
-        let both = [sides(true), sides(false)].map { $0.flatMap { $0.rough <= 4 && $0.off ?? 0 <= 24 ? $0 : nil } }
+        let found = [sides(true), sides(false)]
+        // In a corner of the picture there is one side each way. When they differ, neither is known to be the page.
+        if let across = found[0], let down = found[1], across.off == nil, down.off == nil, Self.apart(Self.middle(across.from), Self.middle(down.from)) > 24 { return false }
+        let both = found.map { $0.flatMap { $0.rough <= 4 && $0.off ?? 0 <= 24 ? $0 : nil } }
         let best = both.compactMap { $0?.off }.min() ?? 0
         let taken = both.map { $0.flatMap { $0.off ?? 0 <= best + 0.5 ? $0 : nil } }
         // What a line that runs through stands out from.
         let round = taken.compactMap(\.self).flatMap { $0.from + $0.to }
         guard !round.isEmpty else { return false }
-        let page = Color(round.map(\.x).sorted()[round.count / 2], round.map(\.y).sorted()[round.count / 2], round.map(\.z).sorted()[round.count / 2])
+        let page = Self.middle(round)
         for y in y0..<y1 {
             for x in x0..<x1 {
                 let s = (Float(x - x0) + 1) / Float(x1 - x0 + 1), t = (Float(y - y0) + 1) / Float(y1 - y0 + 1)

@@ -309,6 +309,20 @@ func whatIsErasedAtTheEdgeOfAPictureTakesNothingFromTheLettersBesideIt(taken: CG
     #expect(area.inside(CGRect(x: 0.7, y: 0, width: 0.3, height: 1)) == nil)
 }
 
+/// On the shelf a part that vanished was painted again from the little that was taken, and was not
+/// what had been on the screen.
+@Test func whatWasPaintedOnTheScreenGoesAlongAtItsPlace() throws {
+    let image = picture { $0.setFillColor(ink); $0.fill(CGRect(x: 100, y: 50, width: 20, height: 40)) }
+    let painted = try #require(image.cropping(to: CGRect(x: 80, y: 40, width: 100, height: 80)))
+    // The picture taken cuts through it at the left.
+    let part = try #require(PaintedPart(painted, at: CGRect(x: 80, y: 40, width: 100, height: 80), in: CGRect(x: 110, y: 0, width: 200, height: 200)))
+    #expect(part.rect.scaled(to: CGSize(width: 200, height: 200)).isClose(to: CGRect(x: 0, y: 40, width: 70, height: 80), within: 0.001))
+    let read = try JSONDecoder().decode(PaintedPart.self, from: JSONEncoder().encode(part))
+    let bytes = try #require(read.image?.rgbaBytes(width: 70, height: 80))
+    #expect(bytes[(20 * 70 + 5) * 4] < 60 && bytes[(20 * 70 + 15) * 4] > 230 && bytes[(5 * 70 + 5) * 4] > 230)
+    #expect(PaintedPart(painted, at: CGRect(x: 80, y: 40, width: 100, height: 80), in: CGRect(x: 300, y: 0, width: 50, height: 50)) == nil)
+}
+
 /// What lay over a window can be taken off it, and the page behind it is then real. A button that
 /// is only lit under the pointer is the page's own, and would come straight back.
 @Test func whatLiesOverAWindowIsToldFromTheWindow() throws {

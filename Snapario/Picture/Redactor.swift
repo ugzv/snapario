@@ -18,13 +18,23 @@ nonisolated enum Redactor {
     }
 
     /// The picture with each of `areas` covered. One with a stand-in is rewritten to look
-    /// untouched; any other is dotted out, melted or pixelated.
-    static func hiding(_ areas: [HiddenArea], in image: CGImage) -> CGImage? {
+    /// untouched; any other is dotted out, melted or pixelated. Tells `onPaint` what it puts in the place
+    /// of each that is erased, and where, in pixels from the top left.
+    static func hiding(_ areas: [HiddenArea], in image: CGImage, onPaint: ((HiddenArea, CGImage, CGRect) -> Void)? = nil) -> CGImage? {
         guard !areas.isEmpty else { return image }
         guard let canvas = image.canvas() else { return nil }
         NSGraphicsContext.saveGraphicsState()
         NSGraphicsContext.current = NSGraphicsContext(cgContext: canvas, flipped: false)
         defer { NSGraphicsContext.restoreGraphicsState() }
+        // What was painted on the screen comes first, as if the picture had been taken so: what is
+        // hidden beside it later has to cover that too.
+        var image = image, areas = areas
+        for (area, part, place) in areas.compactMap({ area in painted(over: area, in: image).map { (area, $0.image, $0.place) } }) {
+            canvas.draw(part, in: CGRect(x: place.minX, y: CGFloat(image.height) - place.maxY, width: place.width, height: place.height))
+            areas.removeAll { $0.id == area.id }
+        }
+        if areas.isEmpty { return canvas.makeImage() }
+        if let now = canvas.makeImage() { image = now }
         // What is erased goes last, and is made from what is round it: never from a part that is
         // still to be hidden, or that would come back there.
         var waiting = areas.filter { $0.erased == true }
@@ -37,6 +47,7 @@ nonisolated enum Redactor {
                 let others = waiting.map { $0.rect.scaled(to: CGSize(width: image.width, height: image.height)) }
                 guard let covered = canvas.makeImage(), let patch = Fill.patch(over: source, shape: area.shape, avoiding: others, in: covered, painter: ErasePainter.paint) else { fillHidden(box, in: canvas); continue }
                 let place = patch.rect
+                onPaint?(area, patch.image, place)
                 canvas.draw(patch.image, in: CGRect(x: place.minX, y: CGFloat(image.height) - place.maxY, width: place.width, height: place.height))
                 continue
             }
@@ -80,6 +91,15 @@ nonisolated enum Redactor {
             }
         }
         return canvas.makeImage()
+    }
+
+    /// What was painted over an erased part on the screen, when that is there and covers all of it.
+    private static func painted(over area: HiddenArea, in image: CGImage) -> (image: CGImage, place: CGRect)? {
+        guard area.erased == true, let painted = area.painted else { return nil }
+        let size = CGSize(width: image.width, height: image.height), at = painted.rect.scaled(to: size)
+        let place = CGRect(x: at.minX.rounded(), y: at.minY.rounded(), width: at.width.rounded(), height: at.height.rounded())
+        guard place.insetBy(dx: -1, dy: -1).contains(area.rect.scaled(to: size)), let part = painted.image else { return nil }
+        return (part, place)
     }
 
     /// Paints over a piece of text with the colour behind it and writes `standIn` there in
@@ -203,9 +223,10 @@ nonisolated enum Redactor {
         canvas.fill(box)
     }
 
-    /// A line of text is at most this share of the picture's height. Anything taller in a
-    /// box is a picture or an icon, which dots would not stand in for.
-    private static let tallestLine: CGFloat = 0.08
+    /// A line of text is at most so many pixels high, or this share of a larger picture. Anything
+    /// taller in a box is a picture or an icon, which dots would not stand in for. The share alone made
+    /// a word that was dots on the screen a grey block in a small picture taken of it.
+    private static let tallestLine: (pixels: CGFloat, share: CGFloat) = (144, 0.08)
 
     /// Hides a box drawn by hand over text: paints the whole box in the colour behind the
     /// text, then puts a row of dots where each line was, in the line's own colour. Nothing
@@ -273,7 +294,7 @@ nonisolated enum Redactor {
             canvas.fillPath()
         }
         // An icon can be in several pieces, one under the other.
-        let tallest = max(CGFloat(image.height) * tallestLine, 24)
+        let tallest = max(CGFloat(image.height) * tallestLine.share, tallestLine.pixels)
         let all = bands[0].lowerBound..<bands[bands.count - 1].upperBound
         let whole = runs(in: all, apart: columns)
         if bands.count > 1, let one = whole.first, CGFloat(all.count) <= tallest, distance(one.ink) > 0, Double(one.columns.count) < Double(all.count) * 1.5 {

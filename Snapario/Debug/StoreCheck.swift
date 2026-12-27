@@ -326,6 +326,26 @@ extension SelfCheck {
         let part = CGRect(x: 50, y: 250, width: 300, height: 200), hidden = view.vanish?.hidden(in: part, window: nil) ?? []
         expect(hidden.count == 1 && hidden.first?.erased == true && hidden.first.map { $0.rect.scaled(to: part.size).isClose(to: button.offsetBy(dx: -50, dy: -250), within: 1) } == true,
                "a button of the page is erased, at its place in the picture taken")
+        let word = CGContext.rgba(600, 2000).flatMap { canvas in
+            canvas.setFillColor(gray: 1, alpha: 1)
+            canvas.fill(CGRect(x: 0, y: 0, width: 600, height: 2000))
+            canvas.setFillColor(gray: 0, alpha: 1)
+            for at in 0..<8 { canvas.fill(CGRect(x: 100 + at * 16, y: 1000, width: 10, height: 40)) }
+            return canvas.makeImage()
+        }
+        let covered = [word, word?.cropping(to: CGRect(x: 80, y: 940, width: 200, height: 80))].compactMap(\.self).map { image in
+            let size = CGSize(width: image.width, height: image.height), box = size.height > 80 ? CGRect(x: 90, y: 950, width: 150, height: 60) : CGRect(x: 10, y: 10, width: 150, height: 60)
+            return bytes(Redactor.hiding([HiddenArea(box.shares(of: size))], in: image), box)?.count { $0 < 100 } ?? 0
+        }
+        expect(covered.count == 2 && covered[0] > 0 && abs(covered[0] - covered[1]) * 10 < covered[0], "a covered word is the same dots in a small picture as on the screen")
+        let cut = CGRect(x: 100, y: 330, width: 300, height: 120), kept = view.vanish?.hidden(in: cut, window: nil) ?? []
+        // A picture of only a dark line has nothing of the page to paint it from.
+        let dark = CGContext.rgba(300, 120).flatMap { canvas in canvas.setFillColor(gray: 0, alpha: 1); canvas.fill(CGRect(x: 0, y: 0, width: 300, height: 120)); return canvas.makeImage() }
+        let there = CGRect(x: 40, y: 0, width: 20, height: 5)
+        expect(bytes(dark.flatMap { Redactor.hiding(kept, in: $0) }, there)?.min() == 255, "what was painted on the screen is what the picture gets")
+        let over = kept + [HiddenArea(CGRect(x: 0, y: 0, width: 1, height: 1))]
+        expect(bytes(dark.flatMap { Redactor.hiding(over, in: $0) }, there) != bytes(dark.flatMap { Redactor.hiding(kept, in: $0) }, there), "and what is hidden later covers that too")
+        expect(view.vanish?.hidden(in: bounds, window: 1, whole: true).first?.painted == nil, "a whole window has all it needs itself")
         expect(view.vanish?.hidden(in: bounds, window: 1).count == 1 && view.vanish?.hidden(in: bounds, window: 2).isEmpty == true, "it is only gone from the window it was in")
         expect(bytes(view.state.vanishing.covered?.picture, button)?.min() == 255, "and the page has closed over it")
         await key("", Key.backspace)

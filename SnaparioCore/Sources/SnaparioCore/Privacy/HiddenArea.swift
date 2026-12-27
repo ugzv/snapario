@@ -34,6 +34,9 @@ public struct HiddenArea: Identifiable, Codable, Hashable, Sendable {
     public var erased: Bool?
     /// What of the box a thing in a photo fills. Only that is erased, and what is beside it stays.
     public var shape: ShapeMask?
+    /// What was put in its place on the screen it was taken from. The picture alone can have too
+    /// little round it to make that again.
+    public var painted: PaintedPart?
 
     public var level: PrivacyLevel { person == true ? .people : .details }
 
@@ -48,6 +51,7 @@ public struct HiddenArea: Identifiable, Codable, Hashable, Sendable {
         let here = rect.intersection(part)
         guard !here.isNull, here.width > part.width * 0.001, here.height > part.height * 0.001 else { return nil }
         var area = self
+        area.painted = nil
         (area.x, area.y) = ((here.minX - part.minX) / part.width, (here.minY - part.minY) / part.height)
         (area.width, area.height) = (here.width / part.width, here.height / part.height)
         guard let shape, here != rect else { return area }

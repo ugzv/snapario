@@ -269,8 +269,8 @@ final class AreaCapture {
         guard let view, let vanish = view.vanish else { return [] }
         await vanish.work?.value
         frozen?.replace(vanish.image, on: screen)
-        let window: CGWindowID? = switch pick { case .window(let id, _): id; case .area(_, _, let id): id }
-        return vanish.hidden(in: view.local(pick.place(on: screen)), window: window)
+        let (window, whole): (CGWindowID?, Bool) = switch pick { case .window(let id, _): (id, true); case .area(_, _, let id): (id, false) }
+        return vanish.hidden(in: view.local(pick.place(on: screen)), window: window, whole: whole)
     }
 
     private func saveBatch(on screen: NSScreen) {

@@ -402,8 +402,8 @@ final class SelectionView: NSView {
         }
         if let vanish {
             // Shown as it was until the marking has made its own.
-            let id: CGWindowID? = switch pick { case .window(let id, _): id; case .area(_, _, let id): id }
-            marking?.keep(hidden: vanish.hidden(in: rect, window: id), shown: state.vanishing.covered.flatMap { covered in
+            let (id, whole): (CGWindowID?, Bool) = switch pick { case .window(let id, _): (id, true); case .area(_, _, let id): (id, false) }
+            marking?.keep(hidden: vanish.hidden(in: rect, window: id, whole: whole), shown: state.vanishing.covered.flatMap { covered in
                 covered.picture.cropping(to: rect.shares(of: bounds.size).scaled(to: CGSize(width: covered.picture.width, height: covered.picture.height)).integral)
             })
         }
@@ -537,7 +537,7 @@ final class SelectionView: NSView {
     /// A window's own picture, without what vanished from it.
     func seen(_ id: CGWindowID) async -> Shot? {
         guard var shot = await events?.picture(id) else { return nil }
-        guard let window = windows.first(where: { $0.id == id }), let hidden = vanish?.hidden(in: local(window.bounds), window: id), !hidden.isEmpty else { return shot }
+        guard let window = windows.first(where: { $0.id == id }), let hidden = vanish?.hidden(in: local(window.bounds), window: id, whole: true), !hidden.isEmpty else { return shot }
         let whole = shot.image
         if let without = await Task.detached(priority: .userInitiated, operation: { Redactor.hiding(hidden, in: whole) }).value { shot.image = without }
         return shot

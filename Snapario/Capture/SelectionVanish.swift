@@ -34,6 +34,8 @@ final class SelectionVanish {
     /// Told when `image` or what is gone from it has changed.
     private let onChange: () -> Void
     private var gone: [Gone] = []
+    /// What was put in the place of each that is erased, and where, in pixels of the screen.
+    private var painted: [UUID: (image: CGImage, at: CGRect)] = [:]
     /// The picture without what is gone is being made.
     private(set) var work: Task<Void, Never>?
 
@@ -90,12 +92,13 @@ final class SelectionVanish {
             let pixels = CGSize(width: frozen.width, height: frozen.height)
             let real = gone.compactMap { one in one.real.map { (image: $0, at: one.area.rect.scaled(to: pixels).integral) } }
             let rest = gone.filter { $0.real == nil }.map(\.area), frozen = frozen
-            let made = await Task.detached(priority: .userInitiated) { () -> (CGImage, CGImage)? in
-                guard let base = frozen.with(real), let covered = Redactor.hiding(rest, in: base) else { return nil }
-                return (base, covered)
+            let made = await Task.detached(priority: .userInitiated) { () -> (CGImage, CGImage, [UUID: (image: CGImage, at: CGRect)])? in
+                var painted: [UUID: (image: CGImage, at: CGRect)] = [:]
+                guard let base = frozen.with(real), let covered = Redactor.hiding(rest, in: base, onPaint: { painted[$0.id] = ($1, $2) }) else { return nil }
+                return (base, covered, painted)
             }.value
             guard state.vanishing.hidden == areas, let made else { return }
-            image = made.0
+            (image, painted) = (made.0, made.2)
             state.vanishing.covered = areas.isEmpty ? nil : (made.1, areas)
             onChange()
         }
@@ -119,9 +122,15 @@ final class SelectionVanish {
     }
 
     /// What is to be hidden in a picture of `place`, in the overlay's points. One that comes from a
-    /// window's own picture has only that window's things in it.
-    func hidden(in place: CGRect, window: CGWindowID?) -> [HiddenArea] {
-        gone.filter { $0.real == nil && (window == nil || $0.thing.window == window) }
-            .compactMap { $0.area.inside(place.shares(of: size)) }
+    /// window's own picture has only that window's things in it. A part of the screen keeps what was
+    /// painted there: it has less round it to make that from. A `whole` window has all of its own.
+    func hidden(in place: CGRect, window: CGWindowID?, whole: Bool = false) -> [HiddenArea] {
+        let across = CGFloat(frozen.width) / size.width
+        let pixels = CGRect(x: (place.minX * across).rounded(), y: (place.minY * across).rounded(), width: (place.width * across).rounded(), height: (place.height * across).rounded())
+        return gone.filter { $0.real == nil && (window == nil || $0.thing.window == window) }.compactMap { one in
+            var area = one.area.inside(place.shares(of: size))
+            if !whole, let painted = painted[one.area.id] { area?.painted = PaintedPart(painted.image, at: painted.at, in: pixels) }
+            return area
+        }
     }
 }
