@@ -188,9 +188,9 @@ final class SelectionView: NSView {
             : SmartSelect.levels(at: point, in: boxes, window: window)
         var preference: Int?
         var learned = false
-        if state.scrollChosen, !state.recording, window != nil {
-            // Scroll is about a page, so it starts from the whole window. The wheel still goes to a
-            // part of it.
+        let scrolls = state.scrollChosen && !state.recording && window != nil
+        if scrolls, state.scrollsWhole {
+            // The wheel still goes to a part of it.
             preference = levels.count - 1
         } else if !state.recording, !state.windowMode, let hovered, hovered.isOrdinary,
            windows.first(where: { $0.pid == hovered.pid && $0.isOrdinary })?.id == hovered.id {
@@ -205,14 +205,25 @@ final class SelectionView: NSView {
             preference = SelectionLearning.preferred(levels, source: scopes[pid])
             learned = true
         }
-        guard let index = cursor.index(in: levels, step: step, preferred: preference) else {
+        guard var index = cursor.index(in: levels, step: step, preferred: preference) else {
             state.target = nil
             return
         }
+        var column: CGRect?
+        if scrolls {
+            var found = SmartSelect.column(from: index, of: levels, in: boxes)
+            // Levels too small to follow all show the same one, so a step goes past them.
+            while step != 0, let before, found.rect.isClose(to: before, within: 1), let next = cursor.index(in: levels, step: step, preferred: preference), next != index {
+                index = next
+                found = SmartSelect.column(from: index, of: levels, in: boxes)
+            }
+            index = found.level
+            if index < levels.count - 1 { column = found.rect }
+        }
         let whole = window != nil && index == levels.count - 1
-        let shown = SmartSelect.cut(index, of: levels).intersection(bounds), kind = levels[index].kind
+        let shown = (column ?? SmartSelect.cut(index, of: levels)).intersection(bounds), kind = levels[index].kind
         let candidate = levels[index].isExact ? shown : shown.integral
-        let card = !whole && !levels[index].isExact && (kind == .picture || kind == .surface) ? cardBounds(near: candidate, within: window) : nil
+        let card = !whole && column == nil && !levels[index].isExact && (kind == .picture || kind == .surface) ? cardBounds(near: candidate, within: window) : nil
         let rect = card?.rect ?? candidate
         var source: FrozenPicks.Source?
         if let hovered, !state.recording {
@@ -227,12 +238,12 @@ final class SelectionView: NSView {
         }
         state.target = SelectionState.Target(
             rect: rect,
-            cornerRadius: card?.radius ?? levels[index].cornerRadius,
+            cornerRadius: column == nil ? card?.radius ?? levels[index].cornerRadius : 0,
             window: whole ? hovered.map { .init(id: $0.id, name: $0.ownerName, pid: $0.pid) } : nil,
             source: source, sourceRect: source == nil ? nil : hovered.map { local($0.bounds) },
-            frame: .selection(levels[index]),
+            frame: column == nil ? .selection(levels[index]) : nil,
             correction: cursor.adjusted && window != nil ? PickHistory.Choice(levels, selected: index) : nil,
-            learned: learned && preference == index, stepped: step != 0)
+            learned: learned && preference == index, stepped: step != 0, isColumn: column != nil)
         (state.thing, state.hasLevels) = (Thing(levels[index]), levels.count > 1)
         sure = whole || SmartSelect.isSure(levels[index])
         // At the last level a step changes nothing, and is not felt.
@@ -422,7 +433,7 @@ final class SelectionView: NSView {
 
     /// The true edges of what is clicked, also when the click came before they were all known.
     private func edges(of target: SelectionState.Target) -> CGRect {
-        guard !knowsEdges, target.window == nil, let frozenImage else { return target.rect }
+        guard !knowsEdges, target.window == nil, !target.isColumn, let frozenImage else { return target.rect }
         let pixels = CGSize(width: frozenImage.width, height: frozenImage.height)
         guard let shape = ThingShape.whole(near: target.rect.shares(of: bounds.size).scaled(to: pixels), within: 3 * pixels.width / max(bounds.width, 1), in: frozenImage) else { return target.rect }
         return shape.rect.shares(of: pixels).scaled(to: bounds.size)

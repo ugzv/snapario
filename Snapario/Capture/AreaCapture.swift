@@ -210,7 +210,9 @@ final class AreaCapture {
             toggleMarking: { [weak self] in self?.panels.forEach { $0.selectionView.state.toggleMarking() } },
             toggleScrolling: { [weak self] in
                 guard let self, let on = panels.first?.selectionView.state.scrollChosen else { return }
-                scrollNext(!on)
+                // The bar covers what is under the pointer, so its button is about whole pages.
+                let lit = panels.lazy.compactMap { $0.selectionView.state.target }.first
+                scrollNext(!on, whole: lit == nil || lit?.window != nil)
             },
             marking: { [weak self] view in self?.keepOnly(view) },
             picture: { [weak self, weak frozen] id in
@@ -235,10 +237,10 @@ final class AreaCapture {
     }
 
     /// Turns the Scroll button on or off, unless something is being marked or gathered already.
-    private func scrollNext(_ on: Bool) {
+    private func scrollNext(_ on: Bool, whole: Bool = true) {
         guard !selectingForRecording, !panels.contains(where: { $0.selectionView.state.marking != nil || $0.selectionView.state.batch.collecting }) else { return }
         for panel in panels {
-            panel.selectionView.state.setScrolling(on)
+            panel.selectionView.state.setScrolling(on, whole: whole)
             panel.selectionView.setWindowMode(false)
         }
     }

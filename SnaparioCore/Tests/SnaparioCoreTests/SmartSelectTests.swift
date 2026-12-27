@@ -263,6 +263,24 @@ func cropping(name: String, boxes: [ScreenBox], from: CGPoint, to: CGPoint, expe
     #expect(cursor.index(in: [], step: -1) == nil)
 }
 
+/// A long picture must not cut the text under a heading, take in the column beside it, stop
+/// before the page's end, or start from something too small to follow.
+@Test func longPictureFollowsTheColumnPointedAt() {
+    func text(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) -> ScreenBox {
+        var box = content(x, y, width, height)
+        box.room = 6
+        return box
+    }
+    let window = surface(0, 0, 1000, 800), heading = text(300, 100, 120, 30)
+    let boxes = [heading, text(300, 150, 500, 90), text(40, 300, 200, 400), text(820, 300, 170, 200)]
+    let column = SmartSelect.column(from: 0, of: [heading, window], in: boxes)
+    #expect(column.level == 0)
+    #expect(column.rect == CGRect(x: 294, y: 94, width: 512, height: 706))
+    let card = surface(300, 200, 400, 120)
+    #expect(SmartSelect.column(from: 0, of: [surface(320, 220, 60, 30), card, window], in: []) == (1, CGRect(x: 300, y: 200, width: 400, height: 600)))
+    #expect(SmartSelect.column(from: 0, of: [surface(300, 700, 400, 60), window], in: []) == (1, window.rect))
+}
+
 @Test func loupeKeepsSnappedCornerUnderCrosshairAtRetinaEdges() throws {
     let area = CGRect(x: 0, y: 30, width: 120, height: 70)
     let screen = CGSize(width: 200, height: 100)

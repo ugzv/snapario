@@ -10,6 +10,7 @@ extension SelfCheck {
         store.onNewItem = nil
         checkMenuDot()
         checkBatch()
+        checkScrollingFrom()
         await checkMarking()
         checkNaming()
         await checkScreenshotFolder()
@@ -202,6 +203,51 @@ extension SelfCheck {
         view.mouseUp(with: event(.leftMouseUp, end))
         expect(collection.picks.items.last?.rect == balanced && view.state.area == nil, "release keeps the fitted crop")
         expect(NSPasteboard.shelf.changeCount == board, "collecting a batch preserves the clipboard")
+    }
+
+    /// S goes on from what is pointed at, and only with nothing pointed at from the whole window.
+    func checkScrollingFrom() {
+        let bounds = CGRect(x: 0, y: 0, width: 800, height: 600), card = CGRect(x: 200, y: 150, width: 300, height: 100)
+        let view = SelectionView(frame: bounds)
+        view.screenFrame = bounds
+        view.windows = [WindowProbe.AppWindow(id: 1, bounds: bounds.offsetBy(dx: 0, dy: NSScreen.primaryHeight - bounds.height), pid: 0)]
+        view.boxes = [ScreenBox(CGRect(x: 220, y: 180, width: 60, height: 30), .surface), ScreenBox(card, .surface)]
+        var taken: AreaCapture.Pick?
+        view.events = SelectionEvents(chooseRecording: { _ in }, windowMode: { _ in }, toggleMarking: {}, toggleScrolling: {}, marking: { _ in },
+                                      picture: { _ in nil }, done: { pick, _ in taken = pick }, collect: { _ in }, finishBatch: {})
+        func scroll(_ on: Bool, whole: Bool = false) {
+            view.state.setScrolling(on, whole: whole)
+            view.setWindowMode(false)
+        }
+        func arrow(_ code: UInt16) {
+            view.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                                characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)!)
+        }
+        let column = CGRect(x: 200, y: 150, width: 300, height: 450)
+        view.pointerMoved(to: CGPoint(x: 400, y: 200))
+        expect(view.state.target?.rect == card, "a card is pointed at")
+        scroll(true)
+        expect(view.state.target?.rect == column && view.state.target?.isColumn == true, "S keeps its sides and top, and goes down to the bottom")
+        scroll(false)
+        expect(view.state.target?.rect == card, "S again goes back to it")
+        view.pointerMoved(to: CGPoint(x: 250, y: 195))
+        scroll(true)
+        expect(view.state.target?.rect == column, "a button too small to follow gives way to its card")
+        arrow(Key.up)
+        expect(view.state.target?.window != nil, "one step larger is the window")
+        arrow(Key.down)
+        expect(view.state.target?.rect == column, "and one step back is the card")
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = NSEvent.mouseEvent(with: type, location: CGPoint(x: 250, y: bounds.height - 195), modifierFlags: [], timestamp: 0,
+                                           windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            if type == .leftMouseDown { view.mouseDown(with: event) } else { view.mouseUp(with: event) }
+        }
+        if case .area(let rect, let frame, _) = taken {
+            expect(rect == CGRect(x: 200, y: 0, width: 300, height: 450) && frame == nil, "a click takes just that")
+        } else { expect(false, "a click takes just that") }
+        view.pointerMoved(to: CGPoint(x: 400, y: 200))
+        scroll(true, whole: true)
+        expect(view.state.target?.window != nil, "asked for with nothing pointed at, it is the whole window")
     }
 
     /// Marks a made-up window by clicks, drags and keys sent straight to a view that is not on

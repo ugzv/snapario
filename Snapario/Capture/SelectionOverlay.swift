@@ -137,7 +137,7 @@ struct SelectionOverlay: View {
                     Text(state.thing.rawValue).fontWeight(.semibold)
                 }
                 if state.recording { Text("Click or ↩ to select") }
-                if state.scrollChosen { Text("Click to capture its whole page") }
+                if state.scrollChosen { Text(target.isColumn ? "Click to capture from here down" : "Click to capture its whole page") }
                 if target.learned { Image(systemName: "scope").foregroundStyle(Brand.orange) }
                 if state.hasLevels {
                     Image(systemName: "chevron.up.chevron.down")

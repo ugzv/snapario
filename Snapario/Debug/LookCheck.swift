@@ -198,6 +198,13 @@ extension SelfCheck {
                 $0.bar = CGRect(x: 100, y: 610, width: 700, height: 80)
             })
         }
+        await shoot("selection-scroll-column", CGSize(width: 900, height: 700)) {
+            overlay(state {
+                $0.setScrolling(true, whole: false)
+                $0.thing = .text
+                $0.target = .init(rect: CGRect(x: 234, y: 124, width: 200, height: 536), cornerRadius: 0, isColumn: true)
+            })
+        }
         await shoot("selection-drag", size) {
             overlay(state {
                 $0.pointer = CGPoint(x: 420, y: 300)

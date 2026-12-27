@@ -197,6 +197,29 @@ public enum SmartSelect {
         return block.height <= 48 || block.height <= tallestBlock && block.width >= narrowestProse
     }
 
+    /// The least a page can be followed by, each way.
+    public static let leastFollowed: CGFloat = 160
+
+    /// The part of the window a long picture follows when it starts from a level: from its top to
+    /// the window's bottom, or the end of the page would never come into it. A heading is as wide
+    /// as the text it stands over. What is too small gives way to the next level.
+    public static func column(from index: Int, of levels: [ScreenBox], in boxes: [ScreenBox]) -> (level: Int, rect: CGRect) {
+        let last = levels.count - 1, window = levels[last].rect
+        for level in index..<max(index, last) {
+            let start = cut(level, of: levels)
+            // Only text of the same column: other columns can be a row further down.
+            let text = boxes.filter {
+                guard let room = $0.room, $0.rect.minY >= start.maxY - room - 3, window.contains($0.rect) else { return false }
+                guard $0.rect.minX < start.minX - 3 || $0.rect.maxX > start.maxX + 3 else { return false }
+                return abs($0.rect.minX - start.minX) <= 48 || abs($0.rect.midX - start.midX) <= 8
+            }
+            let wide = text.reduce(start) { $0.union($1.rect.insetBy(dx: -air, dy: 0)) }
+            let rect = CGRect(x: wide.minX, y: start.minY, width: wide.width, height: window.maxY - start.minY).intersection(window)
+            if min(rect.width, rect.height) >= leastFollowed { return (level, rect) }
+        }
+        return (last, window)
+    }
+
     /// Whether a group is seen to be more than what is in it. One line under a photo adds
     /// little to its size and is still a caption.
     private static func isStep(from inner: CGRect, to outer: CGRect) -> Bool {

@@ -92,7 +92,7 @@ import SwiftUI
         if SelfCheck.isOn { return false }
         #endif
         return (asked || UserDefaults.standard.on(Setting.keepScrolling)) && capture.batch == nil && capture.marks.isEmpty && capture.hidden.isEmpty
-            && capture.area.width >= 160 && capture.area.height >= 160
+            && min(capture.area.width, capture.area.height) >= SmartSelect.leastFollowed
             && !NSScreen.screens.contains { $0.frame.size == capture.area.size }
             && capture.source?.isOrdinary != false
     }

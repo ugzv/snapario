@@ -7,16 +7,21 @@ import WebKit
 /// Scrolls a made-up web page in a window under the desktop picture, where nobody sees it, and
 /// checks that following it gives the whole page. `SNAPARIO_LOOK` is a folder to keep the pictures in.
 /// With `SNAPARIO_SCROLL_PAGE=<address>` it scrolls that page instead, in flicks as a
-/// hand does, for you to look at what comes of it.
+/// hand does, for you to look at what comes of it. `SNAPARIO_SCROLL_COLUMN=<left>,<top>,<width>` follows
+/// only that part of it, down to the bottom, as S does from what is pointed at.
 extension SelfCheck {
     func checkScrolling() async {
         if let address = ProcessInfo.processInfo.environment["SNAPARIO_SCROLL_PAGE"].flatMap(URL.init(string:)) {
             guard ProcessInfo.processInfo.environment["SNAPARIO_SCROLL_ITSELF"] == nil else { return await scrollsItselfToTheEnd(of: address) }
-            return await followsPage("own", at: address, through: Self.flicks, size: CGSize(width: 1728, height: 1040), seconds: 7.5)
+            let part = (ProcessInfo.processInfo.environment["SNAPARIO_SCROLL_COLUMN"] ?? "").split(separator: ",").compactMap { Double($0) }
+            return await followsPage("own", at: address, through: Self.flicks, size: CGSize(width: 1728, height: 1040),
+                                     column: part.count == 3 ? CGRect(x: part[0], y: part[1], width: part[2], height: 1040 - part[1]) : nil, seconds: 7.5)
         }
         await followsPage("page", Self.page(sidebar: false), through: Self.down)
         await followsPage("sidebar", Self.page(sidebar: true), through: Self.down)
         await followsPage("chat", Self.chat, through: Self.up)
+        await followsPage("column", Self.page(sidebar: true), through: Self.down, column: CGRect(x: 214, y: 160, width: 580, height: 480))
+        await followsPage("column-over-a-bar", Self.chat, through: Self.up, column: CGRect(x: 20, y: 120, width: 780, height: 520))
         await longTakesThePlaceOfShort()
         await askedForKeepsWhatThereIs()
         await scrollsItselfToTheEnd()
@@ -54,7 +59,7 @@ extension SelfCheck {
 
     /// Goes back to places all along a real page, lets it rest there, and says how much of what is
     /// in the middle of the window is the same in the picture. What plays or has changed since is not.
-    private func compare(_ picture: CGImage, with web: WKWebView, _ shooter: ScreenShooter, _ id: CGWindowID, scale: CGFloat) async {
+    private func compare(_ picture: CGImage, with web: WKWebView, _ shooter: ScreenShooter, _ id: CGWindowID, scale: CGFloat, column: CGRect? = nil) async {
         let across = picture.width / 16
         func tones(_ image: CGImage) -> [Int] {
             let bytes = image.rgbaBytes(width: across, height: image.height, quality: .medium) ?? []
@@ -62,11 +67,11 @@ extension SelfCheck {
         }
         let long = tones(picture), rows = long.count / across
         var said: [String] = [], worst = 1.0, down = 0
-        for top in stride(from: 0, to: CGFloat(rows) / scale - web.bounds.height, by: web.bounds.height / 2) {
+        for top in stride(from: 0, to: CGFloat(rows) / scale - (column ?? web.bounds).height, by: web.bounds.height / 2) {
             _ = try? await web.evaluateJavaScript("scrollTo({ top: \(top), behavior: 'instant' }); 0")
             await pause(0.35)
-            guard let shot = await shooter.shot(ofWindow: id) else { return expect(false, "the page can be compared") }
-            let there = tones(shot.image), high = there.count / across, at = Int(top * scale)
+            guard let shot = await shooter.shot(ofWindow: id)?.image, let shot = Self.part(column, of: shot, scale: scale) else { return expect(false, "the page can be compared") }
+            let there = tones(shot), high = there.count / across, at = Int(top * scale)
             // The words and edges, which are what goes wrong.
             let edges = (high / 4..<high * 3 / 4).flatMap { y in (0..<across - 2).filter { abs(there[y * across + $0] - there[(y - 1) * across + $0]) > 40 }.map { (y, $0) } }
             guard edges.count > 200 else { continue }
@@ -88,7 +93,7 @@ extension SelfCheck {
             if same < 0.9, let folder = ProcessInfo.processInfo.environment["SNAPARIO_SCROLL_ITSELF"] ?? ProcessInfo.processInfo.environment["SNAPARIO_LOOK"],
                let part = picture.cropping(to: CGRect(x: 0, y: at + down, width: picture.width, height: high)),
                let canvas = CGContext.rgba(picture.width, high / 2, space: picture.colorSpace) {
-                for (i, image) in [shot.image, part].enumerated() { canvas.draw(image, in: CGRect(x: i * picture.width / 2, y: 0, width: picture.width / 2, height: high / 2)) }
+                for (i, image) in [shot, part].enumerated() { canvas.draw(image, in: CGRect(x: i * picture.width / 2, y: 0, width: picture.width / 2, height: high / 2)) }
                 try? canvas.makeImage()?.png(scale: 1)?.write(to: URL(fileURLWithPath: folder).appending(path: "apart-\(Int(top)).png"))
             }
             said.append("\(Int(top)):\(Int(same * 100))%\(down == 0 ? "" : "(\(down))")")
@@ -207,14 +212,16 @@ extension SelfCheck {
         for (const e of [document.documentElement, document.body]) { e.style.setProperty('overflow', 'visible', 'important'); e.style.setProperty('position', 'static', 'important') } 0
         """
 
-    private func followsPage(_ name: String, _ html: String = "", at address: URL? = nil, through path: String, size: CGSize = CGSize(width: 820, height: 640), seconds: Double = 3) async {
+    private func followsPage(_ name: String, _ html: String = "", at address: URL? = nil, through path: String, size: CGSize = CGSize(width: 820, height: 640), column: CGRect? = nil, seconds: Double = 3) async {
         guard let (window, web) = await open(html, address: address, at: "end = document.documentElement.scrollHeight - innerHeight; path = t => { \(path) }; scrollTo(0, path(0))", size: size) else { return }
         defer { window.orderOut(nil) }
         let shooter = ScreenShooter(), id = CGWindowID(window.windowNumber)
         shooter.lookUp()
         guard let base = await shooter.shot(ofWindow: id), let source = await shooter.recordingSource(ofWindow: id),
-              let reader = ScrollReader(base: base.image, scale: base.scale, area: CGRect(origin: CGPoint(x: -5000, y: 0), size: size))
+              let first = Self.part(column, of: base.image, scale: base.scale),
+              let reader = ScrollReader(base: first, scale: base.scale, area: CGRect(origin: CGPoint(x: -5000, y: 0), size: column?.size ?? size))
         else { return expect(false, "\(name): the page can be captured") }
+        if let column { source.config.sourceRect = column }
         let seen = Seen()
         reader.onUpdate = { seen.add($0) }
         do { try await reader.start(source) } catch { return expect(false, "\(name): the page can be followed: \(error)") }
@@ -225,12 +232,16 @@ extension SelfCheck {
         let made = await reader.finish()
         reader.stop()
         let wanted = (try? await web.evaluateJavaScript("Math.abs(path(9) - path(0))")) as? Double ?? 0
-        let grown = made.map { CGFloat($0.image.height - base.image.height) / base.scale } ?? -1
+        let grown = made.map { CGFloat($0.image.height - first.height) / base.scale } ?? -1
         expect(address != nil ? grown > 1000 : abs(grown - wanted) < 1, "\(name): it grew by \(grown) of \(wanted) points, in \(seen.count) updates, \(seen.lost) of them lost, \(String(format: "%.1f", Date().timeIntervalSince(began))) s to finish")
         if let folder = ProcessInfo.processInfo.environment["SNAPARIO_LOOK"], let made {
             try? made.png.write(to: URL(fileURLWithPath: folder).appendingPathComponent("scroll-\(name).png"))
         }
-        if address != nil, let made { await compare(made.image, with: web, shooter, id, scale: base.scale) }
+        if address != nil, let made { await compare(made.image, with: web, shooter, id, scale: base.scale, column: column) }
+    }
+
+    private static func part(_ column: CGRect?, of image: CGImage, scale: CGFloat) -> CGImage? {
+        column.map { image.cropping(to: $0.applying(.init(scaleX: scale, y: scale))) } ?? image
     }
 
     nonisolated private final class Seen: @unchecked Sendable {

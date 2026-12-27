@@ -44,14 +44,17 @@ final class SelectionState {
     var marksNext: Bool { !recording && !scrollChosen && (markChosen || markFirst != optionHeld) }
     /// The Scroll button is on: what is picked next is followed while its page is scrolled.
     private(set) var scrollChosen = false
+    /// It was turned on with nothing pointed at, so it is about whole pages. Otherwise it goes on
+    /// from what is pointed at.
+    private(set) var scrollsWhole = false
 
     func toggleMarking() {
         let on = !scrollChosen && (markChosen || markFirst)
         (markChosen, markFirst, scrollChosen) = (!on, false, false)
     }
 
-    func setScrolling(_ on: Bool) {
-        scrollChosen = on
+    func setScrolling(_ on: Bool, whole: Bool = true) {
+        (scrollChosen, scrollsWhole) = (on, whole)
         if on { markChosen = false }
     }
     /// The pick being marked, once made.
@@ -235,6 +238,8 @@ final class SelectionState {
         var correction: PickHistory.Choice?
         var learned = false
         var stepped = false
+        /// It goes on below what is pointed at, down to the window's bottom.
+        var isColumn = false
         /// The corner its outline is drawn with.
         var outlineRadius: CGFloat { cornerRadius ?? (window == nil ? 7 : 12) }
     }
