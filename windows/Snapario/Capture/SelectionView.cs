@@ -258,7 +258,7 @@ sealed class SelectionView
     /// <summary>Works out what a click would take where the pointer is.</summary>
     void UpdateHover(int step = 0)
     {
-        var before = State.Target?.Rect;
+        var before = State.Target?.Itself;
         if (State.Marking is not null || drag is not null || State.OverBar || State.Pointer is not Point point)
         {
             State.Target = null;
@@ -325,6 +325,13 @@ sealed class SelectionView
             column is null ? CaptureFrame.Selection(levels[index]) : null,
             cursor.Adjusted && window is not null ? PickHistory.Choice.Make(levels, index) : null,
             !State.ScrollChosen && preference == index, step != 0) { IsColumn = column is not null };
+        // What is lit is what a click takes, so with Alt that is the window round it.
+        if (State.PointsNext && !all && hovered is not null && window is Rect around)
+        {
+            var id = Hwnd.Id(hovered.Handle);
+            State.Target = new SelectionState.Pointed(around, null, new SelectionState.Window(id, WindowProbe.AppName(hovered.Path), hovered.Path),
+                new FrozenPicks.Source.Window(id), Local(hovered.Bounds), null, null, false, step != 0) { Points = (rect, State.Target.CornerRadius) };
+        }
         State.Thing = Things.Of(levels[index]);
         State.HasLevels = levels.Count > 1;
     }
@@ -520,8 +527,26 @@ sealed class SelectionView
 
     SmartSelect.Crop CropOf(Drag d) => SmartSelect.CropFor(d.Anchor, d.Corner, targets, WindowUnder(d.Press), Bounds);
 
+    /// <summary>
+    /// The part of a page that is followed when <paramref name="area"/> is drawn, or the area as it is for any
+    /// other picture. Ctrl keeps it as it was drawn, as far as it can be followed.
+    /// </summary>
+    Rect Followed(Rect area, Drag d)
+    {
+        if (!State.ScrollChosen || State.Recording || area.Width < MinSide || area.Height < MinSide) return area;
+        var window = WindowUnder(d.Press)?.Intersection(Bounds);
+        return SmartSelect.Followed(area, window ?? Bounds, d.Snapping && window is not null);
+    }
+
     /// <summary>What a release would take, with the outline of the card that is, if it is one.</summary>
     (Rect Rect, SelectionState.CaughtFit? Fit) Settled(SmartSelect.Crop crop, Drag d)
+    {
+        var (rect, fit) = Fitted(crop, d);
+        var page = Followed(rect, d);
+        return page == rect ? (rect, fit) : (page, new SelectionState.CaughtFit(page));
+    }
+
+    (Rect Rect, SelectionState.CaughtFit? Fit) Fitted(SmartSelect.Crop crop, Drag d)
     {
         if (CardBounds(crop.Rect, WindowUnder(d.Press)) is { } found)
             return (found.Rect, new SelectionState.CaughtFit(found.Rect, found.Radius));
@@ -570,6 +595,10 @@ sealed class SelectionView
             var (rect, fit) = Settled(CropOf(d), d);
             State.Drag(rect, fit, true);
         }
+        else if (State.Area is Rect drawn && Followed(drawn, d) is var page && page != drawn)
+        {
+            State.Drag(page, new SelectionState.CaughtFit(page), true);
+        }
         var area = State.Area ?? shown;
         drag = null;
         movingFrom = null;
@@ -606,6 +635,8 @@ sealed class SelectionView
 
     public void RightClicked()
     {
+        // By then there is work to lose. Escape and Discard say what they do.
+        if (State.Marking is not null) return;
         waiting.Cancel();
         events.Done(null, []);
     }
@@ -718,9 +749,7 @@ sealed class SelectionView
         }
         if (!State.MarksNext) AcceptedCorrection = target.Correction;
         if (target.Window?.Id is uint id && hovered is not null && Hwnd.Id(hovered.Handle) == id && (hovered.IsOrdinary || !State.Recording))
-            Take(new WindowPick(id, hovered.Bounds));
-        else if (State.OptionHeld && State.MarksNext && hovered is not null)
-            Take(new WindowPick(Hwnd.Id(hovered.Handle), hovered.Bounds), new SelectionState.Mark(target.Rect, target.CornerRadius));
+            Take(new WindowPick(id, hovered.Bounds), target.Points is { } part ? new SelectionState.Mark(part.Rect, part.CornerRadius) : null);
         else
             Take(new AreaPick(EdgesOf(target), target.Frame, target.Source?.Id));
     }
@@ -764,7 +793,12 @@ sealed class SelectionView
         // The next Ctrl shortcut is for the app below, which gets the keys back as this goes.
         if (finished && WasDown(VK_CONTROL)) Panel.Dispose();
         if (Settling) return;
-        State.OptionHeld = Alt;
+        if (State.OptionHeld != Alt)
+        {
+            State.OptionHeld = Alt;
+            UpdateHover();
+            Panel.Invalidate();
+        }
         if (State.Area is null || drag is not { } d) return;
         var snapping = Snaps(Panel.CtrlHeld);
         if (d.Snapping == snapping) return;

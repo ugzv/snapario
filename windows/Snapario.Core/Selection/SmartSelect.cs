@@ -262,6 +262,29 @@ public static partial class SmartSelect
         return (last, window);
     }
 
+    /// <summary>
+    /// The part of the window a long picture follows when <paramref name="area"/> was drawn: never less
+    /// than can be followed, and <paramref name="toEnd"/> down to the window's bottom, or the end of the
+    /// page would never come into it.
+    /// </summary>
+    public static Rect Followed(Rect area, Rect window, bool toEnd)
+    {
+        var (x, y, width, height) = (area.MinX, area.MinY, area.Width, area.Height);
+        if (toEnd) height = Math.Max(area.MaxY, window.MaxY) - y;
+        // Room the window does not have on one side is taken on the other.
+        if (width < LeastFollowed)
+        {
+            x = Math.Max(window.MinX, Math.Min(x - (LeastFollowed - width) / 2, window.MaxX - LeastFollowed));
+            width = LeastFollowed;
+        }
+        if (height < LeastFollowed)
+        {
+            y = Math.Max(window.MinY, Math.Min(y - (LeastFollowed - height) / 2, window.MaxY - LeastFollowed));
+            height = LeastFollowed;
+        }
+        return new Rect(x, y, width, height);
+    }
+
     static bool IsIcon(Rect rect) => rect.Width >= 13 && rect.Width <= 20 && rect.Height >= 15 && rect.Height <= 20;
 
     static bool IsOneThing(Rect block, Rect part)

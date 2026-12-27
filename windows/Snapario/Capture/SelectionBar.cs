@@ -84,14 +84,11 @@ sealed class SelectionBar
             parts.Add(new Words(state.WindowMode ? "Click a window" : "Click or drag an area", "Then press Enter to start", 150));
         else
             parts.Add(new Choice("Long Page", Glyph.Page, "S", state.ScrollChosen, events.ToggleScrolling, Drawing.Orange));
-        // In the place of the two buttons it does not go with, so nothing moves.
-        if (state.ScrollChosen)
-            parts.Add(new Words(state.WindowMode ? "Click a window" : "Click or drag",
-                LongCapture.StartsItself ? "Then it scrolls" : "Then scroll down", 2 * CellWidth + Gap));
-        else if (!state.Recording)
+        if (!state.Recording)
         {
-            parts.Add(new Choice("Several", Glyph.Several, "Shift+click", false, () => events.Collect(true)));
-            parts.Add(new Choice("Mark", Glyph.Pencil, "Alt", state.MarksNext, events.ToggleMarking));
+            // A page is followed live, so it goes with neither of these.
+            parts.Add(new Choice("Several", Glyph.Several, "Shift+click", false, () => events.Collect(true), Enabled: !state.ScrollChosen));
+            parts.Add(new Choice("Mark", Glyph.Pencil, "Alt", state.MarksNext, events.ToggleMarking, Enabled: !state.ScrollChosen));
         }
         parts.Add(new Separator());
         parts.Add(new Choice("Cancel", Glyph.Close, "Esc", false, () => events.Done(null, [])));

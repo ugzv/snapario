@@ -50,6 +50,8 @@ sealed class SelectionState
     public bool MarkChosen;
     public bool MarkFirst;
     public bool OptionHeld;
+    /// <summary>Alt takes the whole window with the thing in it marked, where it does not skip marking.</summary>
+    public bool PointsNext => OptionHeld && MarksNext && !Batch.Collecting;
     public bool MarksNext => !Recording && !ScrollChosen && (MarkChosen || MarkFirst != OptionHeld);
     /// <summary>True while the Scroll button is on: what is picked next is followed while it scrolls.</summary>
     public bool ScrollChosen { get; private set; }
@@ -229,6 +231,10 @@ sealed class SelectionState
     {
         /// <summary>It goes on below what is pointed at, down to the window's bottom.</summary>
         public bool IsColumn { get; init; }
+        /// <summary>With Alt held: the thing in this window that a click points at.</summary>
+        public (Rect Rect, double? CornerRadius)? Points { get; init; }
+        /// <summary>The thing itself, or the one that is pointed at.</summary>
+        public Rect Itself => Points?.Rect ?? Rect;
         /// <summary>The corner its outline is drawn with.</summary>
         public double OutlineRadius => CornerRadius ?? (Window is null ? 7 : 12);
     }

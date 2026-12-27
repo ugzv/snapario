@@ -313,6 +313,20 @@ public class SmartSelectTests
         Assert.Equal((1, window.Rect), SmartSelect.Column(0, [Surface(300, 700, 400, 60), window], []));
     }
 
+    /// <summary>
+    /// An area drawn for a long page could miss the page's end, or be too small to follow and quietly
+    /// come out as a short screenshot.
+    /// </summary>
+    [Fact]
+    public void DrawnPageCanBeFollowedToItsEnd()
+    {
+        var window = new Rect(100, 100, 800, 700);
+        Assert.Equal(new Rect(300, 200, 400, 600), SmartSelect.Followed(new Rect(300, 200, 400, 100), window, true));
+        Assert.Equal(new Rect(250, 200, 160, 600), SmartSelect.Followed(new Rect(300, 200, 60, 100), window, true));
+        Assert.Equal(new Rect(100, 640, 160, 160), SmartSelect.Followed(new Rect(110, 750, 60, 20), window, true));
+        Assert.Equal(new Rect(300, 200, 400, 300), SmartSelect.Followed(new Rect(300, 200, 400, 300), window, false));
+    }
+
     [Fact]
     public void LoupeKeepsSnappedCornerUnderCrosshairAtRetinaEdges()
     {

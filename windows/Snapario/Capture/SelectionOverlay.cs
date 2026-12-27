@@ -135,7 +135,7 @@ sealed class SelectionOverlay
         var itself = LongCapture.StartsItself;
         (string What, string More)[] steps =
         [
-            ("Click a window", "or drag over just the page"),
+            ("Click the page", "or drag over part of it"),
             itself ? ("Snapario scrolls it", "keep the pointer on the page") : ("Scroll down", "not too fast"),
             itself ? ("Saved at the end", "Enter stops sooner") : ("Press Enter", "when it has it all"),
         ];
@@ -188,6 +188,7 @@ sealed class SelectionOverlay
         if (frame.IsNull) return;
         var margin = (target.Window is null ? 62 : 90) + (state.Recording ? 66 : state.ScrollChosen ? 100 : 0);
         Drawing.FocusOutline(canvas, frame, radius + 2);
+        if (target.Points is { } part) Drawing.FocusOutline(canvas, part.Rect, part.CornerRadius ?? 7);
         if (!calm)
         {
             var progress = (now - focusPulse) / 0.36;
