@@ -190,6 +190,13 @@ extension SelfCheck {
                 $0.hasLevels = true
             })
         }
+        await shoot("selection-option", size) {
+            overlay(state {
+                $0.target = .init(rect: CGRect(x: 0, y: 0, width: 900, height: 620), cornerRadius: 12, window: .init(id: 0, name: "Safari", pid: getpid()),
+                                  points: .init(rect: button, cornerRadius: 10))
+                $0.hasLevels = true
+            })
+        }
         await shoot("selection-scroll", CGSize(width: 900, height: 700)) {
             overlay(state {
                 $0.setScrolling(true)

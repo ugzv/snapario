@@ -41,6 +41,8 @@ final class SelectionState {
     var markChosen = false
     var markFirst = false
     var optionHeld = false
+    /// ⌥ takes the whole window with the thing in it marked, where it does not skip marking.
+    var pointsNext: Bool { optionHeld && marksNext && !batch.collecting }
     var marksNext: Bool { !recording && !scrollChosen && (markChosen || markFirst != optionHeld) }
     /// The Scroll button is on: what is picked next is followed while its page is scrolled.
     private(set) var scrollChosen = false
@@ -240,8 +242,17 @@ final class SelectionState {
         var stepped = false
         /// It goes on below what is pointed at, down to the window's bottom.
         var isColumn = false
+        /// With ⌥ held: the thing in this window that a click points at.
+        var points: Part?
+        /// The thing itself, or the one that is pointed at.
+        var thing: CGRect { points?.rect ?? rect }
         /// The corner its outline is drawn with.
         var outlineRadius: CGFloat { cornerRadius ?? (window == nil ? 7 : 12) }
+    }
+
+    struct Part: Equatable {
+        var rect: CGRect
+        var cornerRadius: CGFloat?
     }
 
     struct Window: Equatable {

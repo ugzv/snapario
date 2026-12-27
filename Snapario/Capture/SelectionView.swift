@@ -171,9 +171,9 @@ final class SelectionView: NSView {
 
     /// Works out what a click would take where the pointer is.
     private func updateHover(step: Int = 0) {
-        let before = state.target?.rect
+        let before = state.target?.thing
         defer {
-            if let before, before != state.target?.rect { feel.leaves(before, at: ProcessInfo.processInfo.systemUptime) }
+            if let before, before != state.target?.thing { feel.leaves(before, at: ProcessInfo.processInfo.systemUptime) }
             if state.target == nil { resting = nil }
         }
         guard state.marking == nil, drag == nil, !state.overBar, let point = state.pointer else {
@@ -244,6 +244,12 @@ final class SelectionView: NSView {
             frame: column == nil ? .selection(levels[index]) : nil,
             correction: cursor.adjusted && window != nil ? PickHistory.Choice(levels, selected: index) : nil,
             learned: learned && preference == index, stepped: step != 0, isColumn: column != nil)
+        // What is lit is what a click takes, so with ⌥ that is the window round it.
+        if state.pointsNext, !whole, let hovered, let window {
+            state.target = SelectionState.Target(
+                rect: window, window: .init(id: hovered.id, name: hovered.ownerName, pid: hovered.pid), source: .window(hovered.id),
+                sourceRect: local(hovered.bounds), stepped: step != 0, points: .init(rect: rect, cornerRadius: state.target?.cornerRadius))
+        }
         (state.thing, state.hasLevels) = (Thing(levels[index]), levels.count > 1)
         sure = whole || SmartSelect.isSure(levels[index])
         // At the last level a step changes nothing, and is not felt.
@@ -261,7 +267,7 @@ final class SelectionView: NSView {
             var from = self?.state.pointer
             while true {
                 do { try await Task.sleep(for: .milliseconds(140)) } catch { return }
-                guard let self, !settling, state.target?.rect == rect, let now = state.pointer else { return }
+                guard let self, !settling, state.target?.thing == rect, let now = state.pointer else { return }
                 if let from, hypot(now.x - from.x, now.y - from.y) <= 6 { return tap(on: rect, for: .found) }
                 from = now
             }
@@ -412,7 +418,7 @@ final class SelectionView: NSView {
             if !state.batch.collecting && !state.recording { events?.done(nil, []) }
             return
         }
-        if sure { tap(on: target.rect, for: .taken) }
+        if sure { tap(on: target.thing, for: .taken) }
         if state.batch.collecting {
             state.batch.picks.toggle(screen: state.display, rect: target.rect, radius: target.cornerRadius,
                                      frame: target.frame, source: target.source, correction: target.correction)
@@ -423,9 +429,7 @@ final class SelectionView: NSView {
         }
         if !state.marksNext { acceptedCorrection = target.correction }
         if let id = target.window?.id, let hovered, hovered.id == id, hovered.isOrdinary || !state.recording {
-            take(.window(id, hovered.bounds))
-        } else if state.optionHeld, state.marksNext, let hovered {
-            take(.window(hovered.id, hovered.bounds), pointingAt: .init(rect: target.rect, cornerRadius: target.cornerRadius))
+            take(.window(id, hovered.bounds), pointingAt: target.points.map { .init(rect: $0.rect, cornerRadius: $0.cornerRadius) })
         } else {
             take(.area(flipped(edges(of: target)), target.frame, target.source?.id))
         }
@@ -564,6 +568,14 @@ final class SelectionView: NSView {
         }
     }
 
+    /// The part of a page that is followed when `area` is drawn, or `area` as it is for any other
+    /// picture. ⌘ keeps it as it was drawn, as far as it can be followed.
+    private func followed(_ area: CGRect, _ drag: Drag) -> CGRect {
+        guard state.scrollChosen, !state.recording, area.width >= Self.minSide, area.height >= Self.minSide else { return area }
+        let window = window(of: drag)?.intersection(bounds)
+        return SmartSelect.followed(area, in: window ?? bounds, toEnd: drag.snapping && window != nil)
+    }
+
     private func window(of drag: Drag) -> CGRect? {
         windows.lazy.map { self.local($0.bounds) }.first { $0.contains(drag.press) }
     }
@@ -574,6 +586,11 @@ final class SelectionView: NSView {
 
     /// What a release would take, with the outline of the card that is, if it is one.
     private func settled(_ crop: SmartSelect.Crop, _ drag: Drag) -> (rect: CGRect, fit: SelectionState.Fit?) {
+        let (rect, fit) = fitted(crop, drag), page = followed(rect, drag)
+        return page == rect ? (rect, fit) : (page, .init(held: page))
+    }
+
+    private func fitted(_ crop: SmartSelect.Crop, _ drag: Drag) -> (rect: CGRect, fit: SelectionState.Fit?) {
         if let found = cardBounds(near: crop.rect, within: window(of: drag)) {
             return (found.rect, .init(held: found.rect, cornerRadius: found.radius))
         }
@@ -600,6 +617,8 @@ final class SelectionView: NSView {
             let (rect, fit) = settled(crop(drag), drag)
             state.drag(to: rect, fit: fit, gliding: true)
             if let fit, rect.width >= Self.minSide, rect.height >= Self.minSide { tap(on: fit.held, for: .taken) }
+        } else if let area = state.area, case let page = followed(area, drag), page != area {
+            state.drag(to: page, fit: .init(held: page), gliding: true)
         }
         let area = state.area ?? shown
         self.drag = nil
@@ -634,6 +653,8 @@ final class SelectionView: NSView {
     }
 
     override func rightMouseDown(with event: NSEvent) {
+        // By then there is work to lose. Escape and Discard say what they do.
+        guard state.marking == nil else { return }
         waiting?.cancel()
         events?.done(nil, [])
     }
@@ -642,7 +663,11 @@ final class SelectionView: NSView {
         // The next ⌘ shortcut is for the app below, which gets the keys back as this goes.
         if finished, event.modifierFlags.contains(.command) { window?.orderOut(nil) }
         guard !settling else { return }
-        state.optionHeld = event.modifierFlags.contains(.option)
+        let option = event.modifierFlags.contains(.option)
+        if state.optionHeld != option {
+            state.optionHeld = option
+            updateHover()
+        }
         guard state.area != nil, let drag else { return }
         let snapping = snaps(event)
         guard drag.snapping != snapping else { return }

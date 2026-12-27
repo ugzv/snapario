@@ -125,6 +125,11 @@ struct SelectionOverlay: View {
                 .overlay { FocusPulse(radius: radius + 2, color: Brand.orange).id(rect) }
                 .frame(width: frame.width, height: frame.height)
                 .offset(x: frame.minX, y: frame.minY)
+            if let part = target.points {
+                FocusOutline(radius: part.cornerRadius ?? 7)
+                    .frame(width: part.rect.width, height: part.rect.height)
+                    .offset(x: part.rect.minX, y: part.rect.minY)
+            }
 
             HStack(spacing: 7) {
                 if let window = target.window {
@@ -256,7 +261,7 @@ struct ScrollSteps: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            step(1, "Click a window", "or drag over just the page")
+            step(1, "Click the page", "or drag over part of it")
             next
             step(2, itself ? "Snapario scrolls it" : "Scroll down", itself ? "keep the pointer on the page" : "not too fast")
             next

@@ -220,6 +220,19 @@ public enum SmartSelect {
         return (last, window)
     }
 
+    /// The part of the window a long picture follows when `area` was drawn: never less than can be
+    /// followed, and `toEnd` down to the window's bottom, or the end of the page would never come into it.
+    public static func followed(_ area: CGRect, in window: CGRect, toEnd: Bool) -> CGRect {
+        var rect = area
+        if toEnd { rect.size.height = max(rect.maxY, window.maxY) - rect.minY }
+        let short = CGSize(width: max(0, leastFollowed - rect.width), height: max(0, leastFollowed - rect.height))
+        rect = rect.insetBy(dx: -short.width / 2, dy: -short.height / 2)
+        // Room the window does not have on one side is taken on the other.
+        if short.width > 0 { rect.origin.x = max(window.minX, min(rect.minX, window.maxX - rect.width)) }
+        if short.height > 0 { rect.origin.y = max(window.minY, min(rect.minY, window.maxY - rect.height)) }
+        return rect
+    }
+
     /// Whether a group is seen to be more than what is in it. One line under a photo adds
     /// little to its size and is still a caption.
     private static func isStep(from inner: CGRect, to outer: CGRect) -> Bool {

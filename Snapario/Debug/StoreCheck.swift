@@ -10,7 +10,7 @@ extension SelfCheck {
         store.onNewItem = nil
         checkMenuDot()
         checkBatch()
-        checkScrollingFrom()
+        await checkScrollingFrom()
         await checkMarking()
         checkNaming()
         await checkScreenshotFolder()
@@ -206,7 +206,7 @@ extension SelfCheck {
     }
 
     /// S goes on from what is pointed at, and only with nothing pointed at from the whole window.
-    func checkScrollingFrom() {
+    func checkScrollingFrom() async {
         let bounds = CGRect(x: 0, y: 0, width: 800, height: 600), card = CGRect(x: 200, y: 150, width: 300, height: 100)
         let view = SelectionView(frame: bounds)
         view.screenFrame = bounds
@@ -245,6 +245,24 @@ extension SelfCheck {
         if case .area(let rect, let frame, _) = taken {
             expect(rect == CGRect(x: 200, y: 0, width: 300, height: 450) && frame == nil, "a click takes just that")
         } else { expect(false, "a click takes just that") }
+        func drag(from start: CGPoint, to end: CGPoint, _ flags: NSEvent.ModifierFlags = []) async -> CGRect? {
+            taken = nil
+            for (type, point) in [(NSEvent.EventType.leftMouseDown, start), (.leftMouseDragged, end), (.leftMouseUp, end)] {
+                let event = NSEvent.mouseEvent(with: type, location: CGPoint(x: point.x, y: bounds.height - point.y), modifierFlags: flags, timestamp: 0,
+                                               windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+                switch type { case .leftMouseDown: view.mouseDown(with: event); case .leftMouseDragged: view.mouseDragged(with: event); default: view.mouseUp(with: event) }
+            }
+            try? await Task.sleep(for: .milliseconds(300))
+            view.setWindowMode(false)
+            guard case .area(let rect, _, _) = taken else { return nil }
+            return CGRect(x: rect.minX, y: bounds.height - rect.maxY, width: rect.width, height: rect.height)
+        }
+        view.boxes = []
+        let (corner, end) = (CGPoint(x: 100, y: 100), CGPoint(x: 400, y: 200))
+        expect(await drag(from: corner, to: end) == CGRect(x: 100, y: 100, width: 300, height: 500), "an area drawn for a long page goes down to the bottom")
+        expect(await drag(from: corner, to: end, .command) == CGRect(x: 100, y: 70, width: 300, height: 160), "with Command it is only made as tall as can be followed")
+        scroll(false)
+        expect(await drag(from: corner, to: end) == CGRect(x: 100, y: 100, width: 300, height: 100), "for any other picture it stays as drawn")
         view.pointerMoved(to: CGPoint(x: 400, y: 200))
         scroll(true, whole: true)
         expect(view.state.target?.window != nil, "asked for with nothing pointed at, it is the whole window")
@@ -370,8 +388,17 @@ extension SelfCheck {
         defaults.set(Marker.Style.arrow.rawValue, forKey: Setting.markStyle)
 
         let (quick, _) = open()
+        quick.pointerMoved(to: middle)
+        quick.flagsChanged(with: event(.leftMouseDragged, middle, .option))
+        expect(quick.state.target?.rect == bounds && quick.state.target?.points?.rect == button, "with Option held the window it takes is lit, and the thing in it")
+        quick.flagsChanged(with: event(.leftMouseDragged, middle, []))
+        expect(quick.state.target?.rect == button && quick.state.target?.points == nil, "and without it the thing alone again")
         press(quick, middle, .option)
         expect(quick.state.marking?.rect == bounds && quick.state.marking?.marks.map(\.rect) == [button], "Option-click still takes the window and marks the thing")
+
+        sent = nil
+        quick.rightMouseDown(with: event(.rightMouseDown, middle, []))
+        expect(sent == nil && quick.state.marking?.marks.count == 1, "a right-click leaves the marks alone")
 
         let (first, _) = open()
         first.state.markFirst = true

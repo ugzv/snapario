@@ -281,6 +281,19 @@ func cropping(name: String, boxes: [ScreenBox], from: CGPoint, to: CGPoint, expe
     #expect(SmartSelect.column(from: 0, of: [surface(300, 700, 400, 60), window], in: []) == (1, window.rect))
 }
 
+/// An area drawn for a long page could miss the page's end, or be too small to follow and quietly
+/// come out as a short screenshot.
+@Test func aDrawnPageCanBeFollowedToItsEnd() {
+    let window = CGRect(x: 100, y: 100, width: 800, height: 700)
+    func followed(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat, toEnd: Bool = true) -> CGRect {
+        SmartSelect.followed(CGRect(x: x, y: y, width: width, height: height), in: window, toEnd: toEnd)
+    }
+    #expect(followed(300, 200, 400, 100) == CGRect(x: 300, y: 200, width: 400, height: 600))
+    #expect(followed(300, 200, 60, 100) == CGRect(x: 250, y: 200, width: 160, height: 600))
+    #expect(followed(110, 750, 60, 20) == CGRect(x: 100, y: 640, width: 160, height: 160))
+    #expect(followed(300, 200, 400, 300, toEnd: false) == CGRect(x: 300, y: 200, width: 400, height: 300))
+}
+
 @Test func loupeKeepsSnappedCornerUnderCrosshairAtRetinaEdges() throws {
     let area = CGRect(x: 0, y: 30, width: 120, height: 70)
     let screen = CGSize(width: 200, height: 100)

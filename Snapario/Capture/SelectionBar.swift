@@ -44,12 +44,14 @@ struct SelectionBar: View {
                 } else {
                     Choice("Long Page", symbol: "arrow.down.to.line", key: "S", on: state.scrollChosen, tint: Brand.orange, action: onScroll)
                 }
-                // In the place of the two buttons it does not go with, so nothing moves.
-                if state.scrollChosen {
-                    BarSteps(first: state.windowMode ? "Click a window" : "Click or drag", then: AutoScroll.isReady ? "Then it scrolls" : "Then scroll down", width: 136)
-                } else if !state.recording {
-                    Choice("Several", symbol: "square.stack", key: "⇧ click", on: false) { onCollect(true) }
-                    Choice("Mark", symbol: "pencil.and.outline", key: "⌥", on: state.marksNext, action: onMark)
+                if !state.recording {
+                    // A page is followed live, so it goes with neither of these.
+                    Group {
+                        Choice("Several", symbol: "square.stack", key: "⇧ click", on: false) { onCollect(true) }
+                        Choice("Mark", symbol: "pencil.and.outline", key: "⌥", on: state.marksNext, action: onMark)
+                    }
+                    .disabled(state.scrollChosen)
+                    .opacity(state.scrollChosen ? 0.35 : 1)
                 }
             }
             BarSeparator()
