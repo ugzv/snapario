@@ -378,7 +378,7 @@ sealed class SelectionBar
         var ink = choice.On ? choice.Tint ?? Drawing.White : Drawing.White.Fade(choice.Main ? 1 : 0.85);
         // A line is kept for a key it may get, so the names stay level.
         var top = rect.MinY;
-        Icons.Draw(canvas, choice.Glyph, rect.MidX, top + 15, 20, ink.Fade(ink.Alpha / 255.0 * opacity));
+        Icons.Draw(canvas, choice.Glyph, rect.MidX, top + 15, 20, ink.Fade(ink.Alpha / 255.0 * opacity), bold: true);
         var title = Drawing.Font(12, choice.On || choice.Main ? SKFontStyleWeight.SemiBold : SKFontStyleWeight.Medium);
         Drawing.Text(canvas, choice.Label ?? choice.Title, rect.MidX, top + 38, title, Drawing.White.Fade(opacity), centered: true);
         Drawing.Text(canvas, choice.Key, rect.MidX, top + 52, KeyFont, Drawing.White.Fade((choice.Main ? 0.85 : 0.6) * opacity), centered: true);

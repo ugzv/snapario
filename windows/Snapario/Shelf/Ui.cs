@@ -51,8 +51,9 @@ static class Ui
     /// <summary>
     /// An icon, sharp on the screen it is shown on. Without a colour it takes that of whatever it sits
     /// in, as text does. Its size is 16 beside words and on a small button, 20 above a word, and 12 on a picture.
+    /// <paramref name="bold"/> is for a bar of tools.
     /// </summary>
-    public static PathIcon Icon(Glyph glyph, double size = 16, Brush? color = null)
+    public static PathIcon Icon(Glyph glyph, double size = 16, Brush? color = null, bool bold = false)
     {
         var icon = new PathIcon { Width = size, Height = size, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         if (color is not null) icon.Foreground = color;
@@ -64,7 +65,7 @@ static class Ui
             var scale = icon.XamlRoot?.RasterizationScale ?? 1;
             if (scale == drawn) return;
             drawn = scale;
-            icon.Data = (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), Core.Icons.Data(glyph, size, scale));
+            icon.Data = (Geometry)XamlBindingHelper.ConvertValue(typeof(Geometry), Core.Icons.Data(glyph, size, scale, bold));
         }
         // The window may move to a screen of another scale.
         void Changed(XamlRoot sender, XamlRootChangedEventArgs args) => Draw();

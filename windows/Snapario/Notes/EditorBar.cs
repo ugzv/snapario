@@ -385,7 +385,7 @@ sealed class ToolButton : Button
         (this.model, this.tool) = (model, tool);
         title.Text = tool.Title();
         face.Width = tool == Tools.Background ? 82 : 62;
-        glyph = Shelf.Ui.Icon(tool.Glyph(), 20);
+        glyph = Shelf.Ui.Icon(tool.Glyph(), 20, bold: true);
         icon.Children.Add(glyph);
         if (tool == Tools.Background)
         {

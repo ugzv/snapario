@@ -19,12 +19,14 @@ public enum Glyph
 /// <summary>
 /// Snapario's icons: one set, one weight, for the shelf, the menus, the editor and the picker. Each is
 /// drawn on a square of 16 points with a line of 1 point, as Windows 11's own are. When shown, its
-/// straight lines are moved onto whole pixels, so it is sharp at 100%, 125% and 150% alike.
+/// straight lines are moved onto whole pixels and made whole pixels thick, so it is sharp at every display scale.
+/// The bars of the picker and the editor have their own bolder ones, the same as on the Mac.
 /// </summary>
 public static class Icons
 {
     // Parts are split by ";". "r x y w h c" is a rectangle with round corners, "o x y r" a circle,
-    // "* x y r" a dot, "f path" a filled shape, and anything else a line, as SVG writes a path.
+    // "* x y r" a dot, "f path" a filled shape, "x path" a line that keeps clear of what it crosses,
+    // and anything else a line, as SVG writes a path.
     // Lines go through the middle of a point (.5). What has one line down its middle is centred on 7.5.
     static readonly Dictionary<Glyph, string> Drawings = new()
     {
@@ -42,12 +44,12 @@ public static class Icons
         [Glyph.Play] = "f M4 3.2 A1 1 0 0 1 5.54 2.36 L13.0 7.16 A1 1 0 0 1 13.0 8.84 L5.54 13.64 A1 1 0 0 1 4 12.8 Z",
 
         // Marking
-        [Glyph.Mark] = "M8.5 2.5 H4.5 A2 2 0 0 0 2.5 4.5 V11.5 A2 2 0 0 0 4.5 13.5 H11.5 A2 2 0 0 0 13.5 11.5 V7.5;M6.3 9.7 L6.9 7.3 L12.1 2.1 A1.27 1.27 0 0 1 13.9 3.9 L8.7 9.1 Z",
+        [Glyph.Mark] = "M8.5 2.5 H4.5 A2 2 0 0 0 2.5 4.5 V11.5 A2 2 0 0 0 4.5 13.5 H11.5 A2 2 0 0 0 13.5 11.5 V7.5;f M6 10.4 A0.4 0.4 0 0 1 5.6 9.9 L6.2 7.5 L12 1.7 A1.63 1.63 0 0 1 14.3 4 L8.5 9.8 Z",
         [Glyph.Pencil] = "M10.3 3.3 L11.3 2.3 A1.7 1.7 0 0 1 13.7 4.7 L5.3 13.1 L2.4 13.6 L2.9 10.7 Z M9.5 4.1 L11.9 6.5",
         [Glyph.Arrow] = "M3.5 12.5 L12.5 3.5 M6.5 3.5 H12.5 V9.5",
         [Glyph.Box] = "r 1.5 3.5 13 9 2",
         [Glyph.Highlighter] = "M3.5 1.5 V5.5 A2 2 0 0 0 5.5 7.5 H9.5 A2 2 0 0 0 11.5 5.5 V1.5 M5.5 7.5 V12.2 L9.5 10.3 V7.5 M2.5 14.5 H12.5",
-        [Glyph.Wand] = "M2 12.6 L9.1 5.5 L10.5 6.9 L3.4 14 Z M7.5 7.1 L8.9 8.5 M12.5 1.5 V4.5 M11 3 H14 M4.5 2.5 V5.5 M3 4 H6 M13.5 9.5 V12.5 M12 11 H15",
+        [Glyph.Wand] = "f M1.6 12.4 L8.5 5.5 L10.5 7.5 L3.6 14.4 A1.41 1.41 0 0 1 1.6 12.4 Z;M12.5 1.5 V4.5 M11 3 H14 M4.5 2.5 V5.5 M3 4 H6 M13.5 9.5 V12.5 M12 11 H15",
         [Glyph.Cover] = "r 2.5 2.5 11 11 1;M6.5 2.5 V13.5 M9.5 2.5 V13.5 M2.5 6.5 H13.5 M2.5 9.5 H13.5",
         [Glyph.Number] = "M6.5 2.5 L4.5 13.5 M11.5 2.5 L9.5 13.5 M3 5.5 H13.5 M2.5 10.5 H13",
         [Glyph.Crop] = "M4.5 1.5 V9.5 A2 2 0 0 0 6.5 11.5 H14.5 M1.5 4.5 H9.5 A2 2 0 0 1 11.5 6.5 V14.5",
@@ -57,7 +59,7 @@ public static class Icons
 
         // Hiding
         [Glyph.Eye] = "M1.5 9.5 C2.4 6.5 5 4.5 8 4.5 C11 4.5 13.6 6.5 14.5 9.5;o 8 10 2.5",
-        [Glyph.EyeOff] = "M1.5 8.6 C1.95 7.05 2.8 5.8 3.95 4.95 M6.3 3.75 C6.85 3.6 7.4 3.5 8 3.5 C11 3.5 13.6 5.5 14.5 8.6 M6.2 7.25 A2.5 2.5 0 1 0 9.75 10.8 M2.5 2.5 L13.5 13.5",
+        [Glyph.EyeOff] = "M1.5 8.5 C2.4 5.5 5 3.5 8 3.5 C11 3.5 13.6 5.5 14.5 8.5;o 8 9 2.5;x M2.5 3.5 L12.5 13.5",
         [Glyph.Person] = "o 8 5 2.5;M4.5 9.5 H11.5 A1 1 0 0 1 12.5 10.5 C12.5 12.6 10.7 13.5 8 13.5 C5.3 13.5 3.5 12.6 3.5 10.5 A1 1 0 0 1 4.5 9.5 Z",
         [Glyph.Lock] = "r 3.5 6.5 9 7 2;M5.5 6.5 V4.5 A2.5 2.5 0 0 1 10.5 4.5 V6.5;* 8 10 1",
 
@@ -72,10 +74,10 @@ public static class Icons
         [Glyph.Swap] = "M2.5 4.5 H13.5 M11.5 2.5 L13.5 4.5 L11.5 6.5 M13.5 11.5 H2.5 M4.5 9.5 L2.5 11.5 L4.5 13.5",
         [Glyph.Sideways] = "M1.5 7.5 H14.5 M4.5 4.5 L1.5 7.5 L4.5 10.5 M11.5 4.5 L14.5 7.5 L11.5 10.5",
         [Glyph.Pin] = "M9.35 2.25 A1 1 0 0 1 10.8 2.2 L13.8 5.2 A1 1 0 0 1 13.75 6.65 L11.35 8.6 L10.25 11.45 A0.65 0.65 0 0 1 9.2 11.7 L4.3 6.8 A0.65 0.65 0 0 1 4.55 5.75 L7.4 4.65 Z M6.75 9.25 L2.5 13.5",
-        [Glyph.Unpin] = "M7.4 4.65 L9.35 2.25 A1 1 0 0 1 10.8 2.2 L13.8 5.2 A1 1 0 0 1 13.75 6.65 L11.35 8.6 M10.2 11.5 A0.65 0.65 0 0 1 9.2 11.7 L4.3 6.8 A0.65 0.65 0 0 1 4.5 5.8 M6.75 9.25 L2.5 13.5 M2.5 2.5 L13.5 13.5",
+        [Glyph.Unpin] = "M9.35 2.25 A1 1 0 0 1 10.8 2.2 L13.8 5.2 A1 1 0 0 1 13.75 6.65 L11.35 8.6 L10.25 11.45 A0.65 0.65 0 0 1 9.2 11.7 L4.3 6.8 A0.65 0.65 0 0 1 4.55 5.75 L7.4 4.65 Z M6.75 9.25 L2.5 13.5;x M3.5 2 L14 12.5",
         [Glyph.Select] = "r 2.5 2.5 11 11 2;M5.5 8.5 L7.5 10.5 L11.5 6.5",
         [Glyph.Tidy] = "M1.5 3.5 H14.5 M1.5 7.5 H6.5 M1.5 11.5 H5.5 M9.5 8.5 L14.5 13.5 M14.5 8.5 L9.5 13.5",
-        [Glyph.Trash] = "M2.5 4.5 H13.5 M6 4.5 A2 2 0 0 1 10 4.5 M3.8 4.5 L4.65 12.7 A2 2 0 0 0 6.65 14.5 H9.35 A2 2 0 0 0 11.35 12.7 L12.2 4.5 M6.5 7.5 V11.5 M9.5 7.5 V11.5",
+        [Glyph.Trash] = "M2.5 4.5 H13.5 M6.5 4.5 V3.5 A1 1 0 0 1 7.5 2.5 H8.5 A1 1 0 0 1 9.5 3.5 V4.5 M3.5 4.5 V12.5 A2 2 0 0 0 5.5 14.5 H10.5 A2 2 0 0 0 12.5 12.5 V4.5 M6.5 7.5 V11.5 M9.5 7.5 V11.5",
         [Glyph.Sparkle] = "f M6.5 3 C6.9 6.7 8.3 8.1 12 8.5 C8.3 8.9 6.9 10.3 6.5 14 C6.1 10.3 4.7 8.9 1 8.5 C4.7 8.1 6.1 6.7 6.5 3 Z;M12.5 1.5 V5.5 M10.5 3.5 H14.5",
 
         // Files and places
@@ -95,7 +97,7 @@ public static class Icons
         [Glyph.Power] = "M7.5 1.5 V7.5 M4.6 3.8 A5.5 5.5 0 1 0 10.4 3.8",
         [Glyph.Close] = "M3.5 3.5 L12.5 12.5 M12.5 3.5 L3.5 12.5",
         [Glyph.Check] = "M2.5 8.5 L5.5 11.5 L13.5 3.5",
-        [Glyph.More] = "* 3.5 8 1;* 8 8 1;* 12.5 8 1",
+        [Glyph.More] = "* 3.5 8 1.2;* 8 8 1.2;* 12.5 8 1.2",
         [Glyph.Plus] = "M7.5 2.5 V12.5 M2.5 7.5 H12.5",
         [Glyph.Enter] = "M13.5 3.5 V7.5 A2 2 0 0 1 11.5 9.5 H2.5 M5.5 6.5 L2.5 9.5 L5.5 12.5",
         [Glyph.Back] = "M9.5 3.5 L5.5 7.5 L9.5 11.5",
@@ -112,30 +114,58 @@ public static class Icons
         [Glyph.Learned] = "o 7.5 7.5 4;M7.5 1.5 V5.5 M7.5 9.5 V13.5 M1.5 7.5 H5.5 M9.5 7.5 H13.5",
     };
 
+    // The Mac's icons for the bars, on a square of 24 with lines of 2, round corners of 4.5 and at most one
+    // solid part. "b x y w h c" is a solid rectangle, "s path" a solid shape with its corners rounded off, and
+    // "w thickness path" a line of another thickness, for slanted ones, which look thin.
+    static readonly Dictionary<Glyph, string> Bold = new()
+    {
+        [Glyph.Camera] = "M2.5 10 A3.5 3.5 0 0 1 6 6.5 H7.1 L8.3 4.7 A2.3 2.3 0 0 1 10.2 3.6 H13.8 A2.3 2.3 0 0 1 15.7 4.7 L16.9 6.5 H18 A3.5 3.5 0 0 1 21.5 10 V16.5 A3.5 3.5 0 0 1 18 20 H6 A3.5 3.5 0 0 1 2.5 16.5 Z;* 12 13 3.7",
+        [Glyph.Video] = "r 2 4.5 14 15 4.5;s M18.5 10 L21.7 7.4 A0.6 0.6 0 0 1 22.7 7.9 V16.1 A0.6 0.6 0 0 1 21.7 16.6 L18.5 14 Z",
+        [Glyph.Window] = "r 2.5 4 19 16 4.5;M2.5 9 H21.5;f M2.5 9 V8.5 A4.5 4.5 0 0 1 7 4 H17 A4.5 4.5 0 0 1 21.5 8.5 V9 Z",
+        [Glyph.Screen] = "r 2.5 4 19 16 4.5;b 7.3 8.8 9.4 6.4 1",
+        [Glyph.Page] = "M7 20 A4.5 4.5 0 0 1 2.5 15.5 V8.5 A4.5 4.5 0 0 1 7 4 H17 A4.5 4.5 0 0 1 21.5 8.5 V15.5 A4.5 4.5 0 0 1 17 20;w 3 M12 9.5 V15;s M7.1 15 H16.9 L12 22 Z",
+        [Glyph.Several] = "M8.5 3 H16 A5 5 0 0 1 21 8 V15.5;b 3.5 8.5 11.5 11.5 3.3",
+        [Glyph.Mark] = "M12 3.5 H8 A4.5 4.5 0 0 0 3.5 8 V16 A4.5 4.5 0 0 0 8 20.5 H16 A4.5 4.5 0 0 0 20.5 16 V12;s M9.2 14.8 L10 11.1 L17.6 3.5 A2.05 2.05 0 0 1 20.5 6.4 L12.9 14 Z",
+        [Glyph.Wand] = "w 3.2 M4 20 L12 12;s M16.3 2.2 C16.8 5.5 18.4 7.1 21.7 7.6 C18.4 8.1 16.8 9.7 16.3 13 C15.8 9.7 14.2 8.1 10.9 7.6 C14.2 7.1 15.8 5.5 16.3 2.2 Z;s M6.2 3.8 C6.45 5.6 7.3 6.45 9.1 6.7 C7.3 6.95 6.45 7.8 6.2 9.6 C5.95 7.8 5.1 6.95 3.3 6.7 C5.1 6.45 5.95 5.6 6.2 3.8 Z;s M18 15.3 C18.25 17.1 19.1 17.95 20.9 18.2 C19.1 18.45 18.25 19.3 18 21.1 C17.75 19.3 16.9 18.45 15.1 18.2 C16.9 17.95 17.75 17.1 18 15.3 Z",
+        [Glyph.Close] = "w 2.5 M5 5 L19 19 M19 5 L5 19",
+        [Glyph.Box] = "r 2.5 4 19 16 4.5",
+        [Glyph.Arrow] = "w 2.5 M4.5 19.5 L19 5;M8.5 4.5 H19.5 V15.5",
+        [Glyph.Pencil] = "M3.5 20.5 L4.7 15.3 L16 4 A2.83 2.83 0 0 1 20 8 L8.7 19.3 Z;s M13 7 L17 11 L20 8 A2.83 2.83 0 0 0 16 4 Z",
+        [Glyph.Undo] = "w 2.5 M8.5 3.5 L3.5 8.5 L8.5 13.5;M4 8.5 H14.5 A5.75 5.75 0 0 1 14.5 20 H11",
+        [Glyph.Check] = "w 2.8 M3.8 12.8 L9.2 18.2 L20.2 6",
+        [Glyph.Trash] = "M4 6.5 H20 M9 6.3 A3 3 0 0 1 15 6.3 M6 6.5 V17 A3.5 3.5 0 0 0 9.5 20.5 H14.5 A3.5 3.5 0 0 0 18 17 V6.5 M10 11 V16 M14 11 V16",
+        [Glyph.Back] = "w 2.5 M15 4.5 L7.5 12 L15 19.5",
+        [Glyph.Crop] = "M7 3 V13.5 A3.5 3.5 0 0 0 10.5 17 H21 M3 7 H13.5 A3.5 3.5 0 0 1 17 10.5 V21",
+    };
+
     public static IEnumerable<Glyph> All => Drawings.Keys;
+
+    /// <summary>The ones with a bolder drawing for a bar.</summary>
+    public static IEnumerable<Glyph> Bolder => Bold.Keys;
 
     /// <summary>
     /// The icon as filled shapes, <paramref name="pixels"/> wide, with its corner at 0, 0. The one
     /// returned is shared: do not change it.
     /// </summary>
-    public static SKPath Shape(Glyph glyph, double pixels) =>
-        made.GetOrAdd((glyph, Math.Round(pixels, 2)), key => Make(Drawings[key.Glyph], key.Pixels / 16));
+    public static SKPath Shape(Glyph glyph, double pixels, bool bold = false) =>
+        made.GetOrAdd((glyph, Math.Round(pixels, 2), bold), key => key.Bold && Bold.TryGetValue(key.Glyph, out var drawing)
+            ? Make(drawing, key.Pixels / 24, 2) : Make(Drawings[key.Glyph], key.Pixels / 16, 1));
 
-    static readonly ConcurrentDictionary<(Glyph Glyph, double Pixels), SKPath> made = new();
+    static readonly ConcurrentDictionary<(Glyph Glyph, double Pixels, bool Bold), SKPath> made = new();
 
     /// <summary>
     /// The icon as an SVG path in points, for a screen of <paramref name="scale"/>. It has a speck in two
     /// corners, too small to see, so that what shows it takes the whole square for its size.
     /// </summary>
-    public static string Data(Glyph glyph, double size, double scale)
+    public static string Data(Glyph glyph, double size, double scale, bool bold = false)
     {
-        using var points = new SKPath(Shape(glyph, size * scale));
+        using var points = new SKPath(Shape(glyph, size * scale, bold));
         points.Transform(SKMatrix.CreateScale((float)(1 / scale), (float)(1 / scale)));
         return string.Create(CultureInfo.InvariantCulture, $"{points.ToSvgPathData()} M0 0h.001v.001z M{size} {size}h-.001v-.001z");
     }
 
     /// <summary>Draws it round a centre, on a canvas scaled to a screen's points. Lands on whole pixels when the canvas is not turned.</summary>
-    public static void Draw(SKCanvas canvas, Glyph glyph, double centreX, double centreY, double size, SKColor color)
+    public static void Draw(SKCanvas canvas, Glyph glyph, double centreX, double centreY, double size, SKColor color, bool bold = false)
     {
         var place = canvas.TotalMatrix;
         var scale = place.ScaleX;
@@ -144,32 +174,46 @@ public static class Icons
         using var paint = new SKPaint { Color = color, IsAntialias = true };
         canvas.Save();
         canvas.SetMatrix(SKMatrix.CreateTranslation(MathF.Round(corner.X), MathF.Round(corner.Y)));
-        canvas.DrawPath(Shape(glyph, size * scale), paint);
+        canvas.DrawPath(Shape(glyph, size * scale, bold), paint);
         canvas.Restore();
     }
 
-    static SKPath Make(string drawing, double scale)
+    static SKPath Make(string drawing, double scale, double thickness)
     {
-        // No thinner than a pixel, however small the icon.
-        var line = Math.Max(scale, 1);
-        // A line of about one pixel sits on the middle of one, a line of two between them.
-        var middle = (int)Math.Round(line, MidpointRounding.ToZero) % 2 == 1 ? 0.5 : 0;
+        // Whole pixels thick, or a grey edge runs along every line at 125%, 150% and 175%.
+        var line = Math.Max(Math.Round(thickness * scale, MidpointRounding.AwayFromZero), 1);
+        // An odd line sits on the middle of a pixel, an even one between two.
+        var middle = line % 2 == 1 ? 0.5 : 0;
         var parts = drawing.Split(';').Select(Part.Read).ToList();
-        var across = new Fit(parts.SelectMany(p => p.Lines(vertical: true)), scale, middle, line);
-        var down = new Fit(parts.SelectMany(p => p.Lines(vertical: false)), scale, middle, line);
+        List<double> upright = [.. parts.SelectMany(p => p.Lines(vertical: true))], level = [.. parts.SelectMany(p => p.Lines(vertical: false))];
+        Fit across = new(upright, scale, middle, line), down = new(level, scale, middle, line);
+        // Slanted lines never fill their pixels, so an icon of those alone looks thin beside the others.
+        var pressed = thickness == 1 && upright.Count + level.Count == 0 ? line * 1.25 : line;
 
         using var pen = new SKPaint
         {
-            Style = SKPaintStyle.Stroke, StrokeWidth = (float)line, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round,
+            Style = SKPaintStyle.Stroke, StrokeWidth = (float)pressed, StrokeCap = SKStrokeCap.Round, StrokeJoin = SKStrokeJoin.Round,
         };
         var whole = new SKPath();
         foreach (var part in parts)
         {
             using var shape = part.Placed(across, down, scale, middle);
-            if (part.Filled)
+            if (part.Filled || part.Solid)
             {
-                whole.AddPath(shape);
-                continue;
+                var under = whole;
+                whole = under.Op(shape, SKPathOp.Union) ?? under;
+                if (whole != under) under.Dispose();
+                if (part.Filled) continue;
+            }
+            pen.StrokeWidth = (float)(part.Kind == 's' ? scale : part.Kind == 'w' ? line * part.Numbers[0] / thickness : pressed);
+            if (part.Kind == 'x')
+            {
+                pen.StrokeWidth = (float)(3 * line);
+                using var gap = pen.GetFillPath(shape);
+                pen.StrokeWidth = (float)pressed;
+                var crossed = whole;
+                whole = crossed.Op(gap, SKPathOp.Difference) ?? crossed;
+                if (whole != crossed) crossed.Dispose();
             }
             using var outline = pen.GetFillPath(shape);
             // As one shape, or two lines that cross would cut each other out.
@@ -194,7 +238,7 @@ public static class Icons
             {
                 var to = Math.Round(at * scale - middle, MidpointRounding.AwayFromZero) + middle;
                 // Two lines never run together.
-                if (stops.Count > 0 && at - stops[^1].From >= 2) to = Math.Max(to, stops[^1].To + Math.Ceiling(width) + 1);
+                if (stops.Count > 0 && at - stops[^1].From >= 2) to = Math.Max(to, stops[^1].To + width + 1);
                 stops.Add((at, to));
             }
         }
@@ -216,23 +260,31 @@ public static class Icons
     sealed record Part(char Kind, double[] Numbers, string Path)
     {
         public bool Filled => Kind is 'f' or '*';
+        /// <summary>Filled, and with a line round it.</summary>
+        public bool Solid => Kind is 'b' or 's';
 
         public static Part Read(string text) => text[1] != ' ' ? new('m', [], text)
-            : text[0] == 'f' ? new('f', [], text[2..])
+            : text[0] is 'f' or 'x' or 's' ? new(text[0], [], text[2..])
+            : text[0] == 'w' ? new('w', [double.Parse(text.Split(' ')[1], CultureInfo.InvariantCulture)], text[text.IndexOf('M')..])
             : new(text[0], text[2..].Split(' ').Select(n => double.Parse(n, CultureInfo.InvariantCulture)).ToArray(), "");
 
         /// <summary>The places of its upright lines, or of its level ones.</summary>
         public IEnumerable<double> Lines(bool vertical)
         {
-            if (Kind == 'r') return vertical ? [Numbers[0], Numbers[0] + Numbers[2]] : [Numbers[1], Numbers[1] + Numbers[3]];
-            if (Kind != 'm') return [];
+            if (Kind is 'r' or 'b') return vertical ? [Numbers[0], Numbers[0] + Numbers[2]] : [Numbers[1], Numbers[1] + Numbers[3]];
+            if (Kind is not ('m' or 'w')) return [];
             var found = new List<double>();
             using var path = SKPath.ParseSvgPathData(Path);
             using var each = path.CreateRawIterator();
             var points = new SKPoint[4];
+            SKPoint start = default, last = default;
             while (each.Next(points) is var verb && verb != SKPathVerb.Done)
             {
-                if (verb != SKPathVerb.Line) continue;
+                if (verb == SKPathVerb.Move) start = points[0];
+                // The line that closes a shape has no points of its own.
+                if (verb == SKPathVerb.Close) (points[0], points[1]) = (last, start);
+                else last = points[verb switch { SKPathVerb.Move => 0, SKPathVerb.Line => 1, SKPathVerb.Cubic => 3, _ => 2 }];
+                if (verb is not (SKPathVerb.Line or SKPathVerb.Close) || SKPoint.Distance(points[0], points[1]) < 0.01) continue;
                 var (from, to) = vertical ? (points[0].X, points[1].X) : (points[0].Y, points[1].Y);
                 if (Math.Abs(from - to) < 0.001) found.Add(Math.Round(from, 3));
             }
@@ -245,7 +297,7 @@ public static class Icons
             var placed = new SKPath();
             switch (Kind)
             {
-                case 'r':
+                case 'r' or 'b':
                     var (from, to) = (At(Numbers[0], Numbers[1]), At(Numbers[0] + Numbers[2], Numbers[1] + Numbers[3]));
                     var corner = (float)(Numbers[4] * scale);
                     placed.AddRoundRect(new SKRect(from.X, from.Y, to.X, to.Y), corner, corner);
