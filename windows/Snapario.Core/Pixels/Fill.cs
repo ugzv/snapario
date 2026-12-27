@@ -244,6 +244,8 @@ public sealed class Fill
             return new Sides(colors, colors, null, Rough(plain.Count * 2 > along.Count ? plain : along), lines, there.Any(i => Known(low - 1, i)));
         }
         Sides? across = Look(true), down = Look(false);
+        // In a corner of the picture there is one side each way. When they differ, neither is known to be the page.
+        if (across is { Off: null } && down is { Off: null } && Apart(Middle(across.From), Middle(down.From)) > 24) return false;
         if (across is not { Rough: <= 4 } || across.Off > 24) across = null;
         if (down is not { Rough: <= 4 } || down.Off > 24) down = null;
         var best = Math.Min(across?.Off ?? float.MaxValue, down?.Off ?? float.MaxValue);

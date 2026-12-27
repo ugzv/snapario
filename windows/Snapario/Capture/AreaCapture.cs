@@ -329,7 +329,7 @@ sealed class AreaCapture
         if (view?.Vanish is not { } gone) return [];
         await gone.Work;
         from?.Replace(gone.Image, screen);
-        return gone.Hidden(screen.ToPoints(pick.Place(screen)), pick.Source());
+        return gone.Hidden(screen.ToPoints(pick.Place(screen)), pick.Source(), whole: pick is WindowPick);
     }
 
     void SaveBatch(Screen screen)

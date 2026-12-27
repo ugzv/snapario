@@ -747,7 +747,7 @@ sealed class SelectionView
             // Shown as it was until the marking has made its own.
             var shown = State.Vanished.Covered is var (cleared, _)
                 ? cleared.Cropping(Pick.Pixels(new Rect(rect.X * Screen.Scale, rect.Y * Screen.Scale, rect.Width * Screen.Scale, rect.Height * Screen.Scale))) : null;
-            marking.Keep(gone.Hidden(rect, pick.Source()), shown);
+            marking.Keep(gone.Hidden(rect, pick.Source(), whole: pick is WindowPick), shown);
         }
         events.Marking(this);
         // Along the far side from what is pointed at, or else along the bottom unless the pick reaches down there.
@@ -879,7 +879,7 @@ sealed class SelectionView
     {
         if (await events.Picture(id) is not { } shot) return null;
         if (Vanish is null || Windows.FirstOrDefault(w => Hwnd.Id(w.Handle) == id) is not { } window) return shot;
-        var hidden = Vanish.Hidden(Local(window.Bounds), id);
+        var hidden = Vanish.Hidden(Local(window.Bounds), id, whole: true);
         if (hidden.Length == 0) return shot;
         return await Task.Run(() => Redactor.Hiding(hidden, shot.Image)) is { } made ? shot with { Image = made } : shot;
     }

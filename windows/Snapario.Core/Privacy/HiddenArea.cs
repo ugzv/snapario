@@ -52,6 +52,11 @@ public record struct HiddenArea
     public bool? Face { get; set; }
     /// <summary>True when it is gone altogether, with the background closed over it.</summary>
     public bool? Erased { get; set; }
+    /// <summary>
+    /// What was put in its place on the screen it was taken from. The picture alone can have too little
+    /// round it to make that again.
+    /// </summary>
+    public PaintedPart? Painted { get; set; }
 
     [JsonIgnore]
     public readonly PrivacyLevel Level => Person == true ? PrivacyLevel.People : PrivacyLevel.Details;
@@ -72,7 +77,7 @@ public record struct HiddenArea
     {
         var here = Rect.Intersection(part);
         if (here.IsNull || here.Width <= part.Width * 0.001 || here.Height <= part.Height * 0.001) return null;
-        var area = this;
+        var area = this with { Painted = null };
         (area.X, area.Y) = ((here.MinX - part.MinX) / part.Width, (here.MinY - part.MinY) / part.Height);
         (area.Width, area.Height) = (here.Width / part.Width, here.Height / part.Height);
         return area;

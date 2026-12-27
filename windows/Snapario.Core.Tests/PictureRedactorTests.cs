@@ -37,6 +37,38 @@ public class PictureRedactorTests : IDisposable
         Assert.Equal(SKColors.White, Pictures.At(made, 95, 95));
     }
 
+    /// <summary>
+    /// A word was dots on the screen and a grey block in a small picture taken of it. What had vanished was
+    /// painted again from the little that was taken, and was not what had been on the screen.
+    /// </summary>
+    [Fact]
+    public void APictureTakenOfTheScreenShowsWhatWasHiddenThereTheSame()
+    {
+        var image = PictureDrawing.Canvas(pen =>
+        {
+            pen.FillColor = Pen.Srgb(0.1, 0.1, 0.1);
+            for (var i = 0; i < 8; i++) pen.Fill(100 + i * 16, 100, 10, 40);
+        });
+        Rect box = new(90, 90, 150, 60), taken = new(80, 80, 200, 80);
+        var area = new HiddenArea(Shares(box));
+        var small = Redactor.Hiding([area.Inside(Shares(taken))!.Value], image.Cropping(taken)!)!;
+        // Dots, in the colour of the word, and as much of them.
+        int Dark(PixelImage i) => Enumerable.Range(0, i.Height).Sum(y => Enumerable.Range(0, i.Width).Count(x => Pictures.At(i, x, y).Red < 100));
+        Assert.InRange(Dark(small), Dark(Redactor.Hiding([area], image)!) * 0.9, Dark(Redactor.Hiding([area], image)!) * 1.1);
+
+        area.Erased = true;
+        var red = PictureDrawing.Canvas(pen => { pen.FillColor = Pen.Srgb(1, 0, 0); pen.Fill(0, 0, 600, 300); }).Cropping(box)!;
+        var kept = area.Inside(Shares(taken))!.Value with { Painted = PaintedPart.Of(red, box, taken) };
+        var read = System.Text.Json.JsonSerializer.Deserialize<HiddenArea>(System.Text.Json.JsonSerializer.Serialize(kept));
+        Assert.Equal(kept, read);
+        var made = Redactor.Hiding([read], image.Cropping(taken)!)!;
+        Assert.Equal(SKColors.Red, Pictures.At(made, 20, 20));
+        Assert.Equal(SKColors.White, Pictures.At(made, 5, 5));
+        // What is hidden later covers that too.
+        var over = Redactor.Hiding([read, new HiddenArea(new Rect(0, 0, 1, 1), standIn: null, face: true)], image.Cropping(taken)!)!;
+        Assert.NotEqual(SKColors.Red, Pictures.At(over, 20, 20));
+    }
+
     [Fact]
     public void AStandInReplacesTheWordsAndEverythingAboveAndBelowStaysTheSame()
     {

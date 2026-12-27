@@ -31,6 +31,8 @@ sealed class SelectionVanish(SelectionState state, Size size, double scale, Pixe
     }
 
     readonly List<Gone> gone = [];
+    /// <summary>What was put in the place of each that is erased, and where, in pixels of the screen.</summary>
+    Dictionary<Guid, (PixelImage Image, Rect At)> painted = [];
 
     /// <summary>The screen as it was frozen, with what is behind the things taken off its windows.</summary>
     public PixelImage Image { get; private set; } = screen;
@@ -90,13 +92,14 @@ sealed class SelectionVanish(SelectionState state, Size size, double scale, Pixe
             }
             var laid = now.Where(g => g.Real is not null).Select(g => (g.Real!, Place(g).Origin)).ToList();
             var rest = now.Where(g => g.Real is null).Select(g => g.Area).ToArray();
-            var (seen, covered) = await Task.Run(() =>
+            var (seen, covered, parts) = await Task.Run(() =>
             {
                 var shown = frozen.With(laid);
-                return (shown, rest.Length == 0 ? shown : Redactor.Hiding(rest, shown));
+                var made = new Dictionary<Guid, (PixelImage, Rect)>();
+                return (shown, rest.Length == 0 ? shown : Redactor.Hiding(rest, shown, (area, image, at) => made[area.Id] = (image, at)), made);
             });
             if (covered is null || !state.Vanished.Hidden.SequenceEqual(areas)) return;
-            Image = seen;
+            (Image, painted) = (seen, parts);
             state.Vanished = (areas, areas.Length == 0 ? null : (covered, areas));
             onChange();
             Trail.Note($"[vanish] {laid.Count} behind, {rest.Length} erased");
@@ -124,9 +127,17 @@ sealed class SelectionVanish(SelectionState state, Size size, double scale, Pixe
 
     /// <summary>
     /// What is to be hidden in a picture of <paramref name="place"/>, in the overlay's points. One that comes
-    /// from a window's own picture has only that window's things in it.
+    /// from a window's own picture has only that window's things in it. A part of the screen keeps what was
+    /// painted there: it has less round it to make that from. A <paramref name="whole"/> window has all of its own.
     /// </summary>
-    public HiddenArea[] Hidden(Rect place, uint? window) => gone
-        .Where(g => g.Real is null && (window is null || g.Thing.Window == window))
-        .Select(g => g.Area.Inside(place.SharesOf(size))).OfType<HiddenArea>().ToArray();
+    public HiddenArea[] Hidden(Rect place, uint? window, bool whole = false)
+    {
+        var pixels = Pick.Pixels(place.SharesOf(size).ScaledTo(frozen.Size));
+        return gone.Where(g => g.Real is null && (window is null || g.Thing.Window == window)).Select(g =>
+        {
+            if (g.Area.Inside(place.SharesOf(size)) is not { } area) return (HiddenArea?)null;
+            if (!whole && painted.TryGetValue(g.Area.Id, out var part)) area.Painted = PaintedPart.Of(part.Image, part.At, pixels);
+            return area;
+        }).OfType<HiddenArea>().ToArray();
+    }
 }

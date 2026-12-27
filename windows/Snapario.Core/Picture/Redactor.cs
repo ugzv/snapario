@@ -26,13 +26,23 @@ public static class Redactor
 
     /// <summary>
     /// The picture with each of <paramref name="areas"/> covered. One with a stand-in is rewritten to look
-    /// untouched; any other is dotted out, melted or pixelated.
+    /// untouched; any other is dotted out, melted or pixelated. Tells <paramref name="onPaint"/> what it puts
+    /// in the place of each that is erased, and where, in pixels.
     /// </summary>
-    public static PixelImage? Hiding(IReadOnlyList<HiddenArea> areas, PixelImage image)
+    public static PixelImage? Hiding(IReadOnlyList<HiddenArea> areas, PixelImage image, Action<HiddenArea, PixelImage, Rect>? onPaint = null)
     {
         if (areas.Count == 0) return image;
         using var bitmap = image.ToBitmap();
         using var canvas = new SKCanvas(bitmap);
+        // What was painted on the screen comes first, as if the picture had been taken so: what is hidden
+        // beside it later has to cover that too.
+        var kept = areas.Where(area => DrawPainted(area, image, canvas)).Select(a => a.Id).ToHashSet();
+        if (kept.Count > 0)
+        {
+            canvas.Flush();
+            image = PixelImage.From(bitmap) ?? image;
+            areas = areas.Where(a => !kept.Contains(a.Id)).ToList();
+        }
         // What is erased goes last, and is made from what is round it: never from a part that is
         // still to be hidden, or that would come back there.
         var waiting = areas.Where(a => a.Erased == true).ToList();
@@ -46,7 +56,10 @@ public static class Redactor
                 var others = waiting.Select(a => a.Rect.ScaledTo(new Size(image.Width, image.Height))).ToList();
                 canvas.Flush();
                 if (PixelImage.From(bitmap) is { } covered && Core.Fill.Patch(source, covered, others, Painter) is { } patch)
+                {
+                    onPaint?.Invoke(area, patch.Image, patch.Rect);
                     Draw(canvas, patch.Image, patch.Rect, Quality.None);
+                }
                 else FillHidden(source, canvas);
                 continue;
             }
@@ -70,6 +83,17 @@ public static class Redactor
             canvas.Restore();
         }
         return PixelImage.From(bitmap);
+    }
+
+    /// <summary>Draws what was painted over an erased part on the screen, when that is there and covers all of it.</summary>
+    static bool DrawPainted(HiddenArea area, PixelImage image, SKCanvas canvas)
+    {
+        if (area.Erased != true || area.Painted is not { } painted) return false;
+        var at = painted.Rect.ScaledTo(image.Size);
+        var place = new Rect(at.MinX.Rounded(), at.MinY.Rounded(), at.Width.Rounded(), at.Height.Rounded());
+        if (!place.Inset(-1, -1).Contains(area.Rect.ScaledTo(image.Size)) || painted.Image() is not { } part) return false;
+        Draw(canvas, part, place, Quality.None);
+        return true;
     }
 
     static void Cover(Rect source, ThingShape? shape, HiddenArea area, PixelImage image, SKCanvas canvas)
@@ -253,10 +277,11 @@ public static class Redactor
     static void FillHidden(Rect box, SKCanvas canvas) => FillRect(canvas, box, Fill);
 
     /// <summary>
-    /// A line of text is at most this share of the picture's height. Anything taller in a
-    /// box is a picture or an icon, which dots would not stand in for.
+    /// A line of text is at most so many pixels high, or this share of a larger picture. Anything taller
+    /// in a box is a picture or an icon, which dots would not stand in for. The share alone made a word
+    /// that was dots on the screen a grey block in a small picture taken of it.
     /// </summary>
-    const double TallestLine = 0.08;
+    const double TallestLine = 0.08, TallestLinePixels = 144;
 
     /// <summary>
     /// Hides a box drawn by hand over text: paints the whole box in the colour behind the
@@ -344,7 +369,7 @@ public static class Redactor
             canvas.DrawRoundRect(Ink.Box(new Rect(around.MidX - wide / 2, around.MidY - high / 2, wide, high)), (float)soft, (float)soft, paint);
         }
         // An icon can be in several pieces, one under the other.
-        var tallest = Math.Max(image.Height * TallestLine, 24);
+        var tallest = Math.Max(image.Height * TallestLine, TallestLinePixels);
         var all = (Lower: bands[0].Lower, Upper: bands[^1].Upper);
         var whole = Runs(all, columns);
         if (bands.Count > 1 && whole.Count > 0 && all.Upper - all.Lower <= tallest && Distance(whole[0].Ink) > 0
