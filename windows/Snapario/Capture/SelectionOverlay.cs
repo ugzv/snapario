@@ -136,23 +136,18 @@ sealed class SelectionOverlay
             Drawing.Badge(canvas, index + 1, new Point(pick.Rect.MinX + 11, pick.Rect.MinY + 11), 11, Drawing.Orange);
         }
         if (state.Area is Rect sized && !sized.IsEmpty && state.Pointer is Point hand) Callout(canvas, sized, hand, bounds);
-        if (state.ScrollChosen && state.Area is null && state.Bar is Rect bar) ScrollSteps(canvas, bar, bounds);
+        if (state.Area is null && state.Bar is Rect bar && state.Steps is { Length: > 0 } steps) StepCard(canvas, steps, bar, bounds);
     }
 
-    /// <summary>What to do with the Scroll button on, from the pick to the finished picture.</summary>
-    static void ScrollSteps(SKCanvas canvas, Rect bar, Rect bounds)
+    /// <summary>What to do after a button in the bar, on a card beside it. One step goes without a number.</summary>
+    static void StepCard(SKCanvas canvas, (string What, string More)[] steps, Rect bar, Rect bounds)
     {
-        var itself = LongCapture.StartsItself;
-        (string What, string More)[] steps =
-        [
-            ("Click the page", "or drag over part of it"),
-            itself ? ("Snapario scrolls it", "keep the pointer on the page") : ("Scroll down", "not too fast"),
-            itself ? ("Saved at the end", "Enter stops sooner") : ("Press Enter", "when it has it all"),
-        ];
         var head = Drawing.Font(13, SKFontStyleWeight.SemiBold);
         var small = Drawing.Font(11);
         var number = Drawing.Font(13, SKFontStyleWeight.Bold);
-        const double circle = 24, inside = 9, between = 34, side = 16, height = 54;
+        const double between = 34, side = 16, height = 54;
+        var numbered = steps.Length > 1;
+        double circle = numbered ? 24 : 0, inside = numbered ? 9 : 0;
         var widths = steps.Select(s => circle + inside + Math.Max(Drawing.Width(s.What, head), Drawing.Width(s.More, small))).ToList();
         var width = widths.Sum() + between * (steps.Length - 1) + 2 * side;
         var scale = Math.Min(1, (bounds.Width - 16) / width);
@@ -171,12 +166,15 @@ sealed class SelectionOverlay
         var x = card.MinX + side;
         for (var index = 0; index < steps.Length; index++)
         {
-            using (var dot = Drawing.Fill(Drawing.Orange))
+            if (numbered)
+            {
+                using var dot = Drawing.Fill(Drawing.Orange);
                 canvas.DrawCircle((float)(x + circle / 2), 0, (float)circle / 2, dot);
-            Drawing.Text(canvas, $"{index + 1}", x + circle / 2, Drawing.Middle(number, -10, 20), number, Drawing.White, centered: true);
-            var words = x + circle + inside;
-            Drawing.Text(canvas, steps[index].What, words, Drawing.Middle(head, -17, 18), head, Drawing.White);
-            Drawing.Text(canvas, steps[index].More, words, Drawing.Middle(small, 1, 16), small, Drawing.White.Fade(0.65));
+                Drawing.Text(canvas, $"{index + 1}", x + circle / 2, Drawing.Middle(number, -10, 20), number, Drawing.White, centered: true);
+            }
+            var words = numbered ? x + circle + inside : 0;
+            Drawing.Text(canvas, steps[index].What, words, Drawing.Middle(head, -17, 18), head, Drawing.White, centered: !numbered);
+            Drawing.Text(canvas, steps[index].More, words, Drawing.Middle(small, 1, 16), small, Drawing.White.Fade(0.65), centered: !numbered);
             x += widths[index];
             if (index == steps.Length - 1) break;
             using (var arrow = Drawing.Stroke(Drawing.White.Fade(0.4), 1.6, round: true))
@@ -196,7 +194,7 @@ sealed class SelectionOverlay
     {
         var frame = rect.Inset(-2).Intersection(bounds);
         if (frame.IsNull) return;
-        var margin = (target.Window is null ? 62 : 90) + (state.Recording || state.VanishNext ? 66 : state.ScrollChosen ? 100 : 0);
+        var margin = (target.Window is null ? 62 : 90) + (state.Recording || state.VanishNext || state.MarkChosen ? 66 : state.ScrollChosen ? 100 : 0);
         Drawing.FocusOutline(canvas, frame, radius + 2);
         if (target.Points is { } part) Drawing.FocusOutline(canvas, part.Rect, part.CornerRadius ?? 7);
         if (!calm)
@@ -234,9 +232,9 @@ sealed class SelectionOverlay
             const string hint = "Click or Enter to select";
             parts.Add((Drawing.Width(hint, plain), (c, x, y) => Drawing.Text(c, hint, x, Drawing.Middle(plain, y - 10, 20), plain, Drawing.White.Fade(0.7))));
         }
-        if (state.VanishNext)
+        if (state.VanishNext || state.MarkChosen)
         {
-            const string hint = "Click to make it vanish";
+            var hint = state.VanishNext ? "Click to make it vanish" : "Click to mark it";
             parts.Add((Drawing.Width(hint, plain), (c, x, y) => Drawing.Text(c, hint, x, Drawing.Middle(plain, y - 10, 20), plain, Drawing.White.Fade(0.7))));
         }
         if (target.Learned) parts.Add((16, (c, x, y) => Icons.Draw(c, Glyph.Learned, x + 8, y, 16, Drawing.Orange)));

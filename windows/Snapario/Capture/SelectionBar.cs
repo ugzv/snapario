@@ -87,7 +87,7 @@ sealed class SelectionBar
         {
             // A page is followed live, so it goes with none of these.
             parts.Add(new Choice("Several", Glyph.Several, "Shift+click", false, () => events.Collect(true), Enabled: !state.ScrollChosen));
-            parts.Add(new Choice("Mark", Glyph.Pencil, "Alt", state.MarksNext, events.ToggleMarking, Enabled: !state.ScrollChosen));
+            parts.Add(new Choice("Mark", Glyph.Mark, "Alt+click", state.MarksNext && !state.VanishNext, events.ToggleMarking, Drawing.Orange, Enabled: !state.ScrollChosen));
             parts.Add(new Choice(MarkupModel.Tools.Hide.Title(), MarkupModel.Tools.Hide.Glyph(), state.Vanished.Hidden.Length == 0 ? "V" : "V, Ctrl+Z",
                 state.VanishNext, events.ToggleVanishing, Drawing.Orange, Enabled: !state.ScrollChosen));
         }

@@ -47,7 +47,7 @@ static class AppMenu
         Add("Area or Window", Glyph.Area, () => capture.Begin(), ShortcutAction.Capture);
         Add("Whole Screen", Glyph.Screen, capture.CaptureScreen, ShortcutAction.CaptureScreen);
         Add("Long Page", Glyph.Page, capture.BeginLong, ShortcutAction.CaptureLong);
-        Add("Take and Mark", Glyph.Pencil, () => capture.Begin(forMarking: true), ShortcutAction.CaptureToMark);
+        Add("Take and Mark", Glyph.Mark, () => capture.Begin(forMarking: true), ShortcutAction.CaptureToMark);
         Add("Same Area Again", Glyph.Again, capture.RepeatLast, ShortcutAction.CaptureAgain, capture.CanRepeat);
 
         Section("Video");

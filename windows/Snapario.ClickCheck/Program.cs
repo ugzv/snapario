@@ -394,6 +394,7 @@ sealed partial class Check(string exe, string look)
         if (mark)
         {
             if (!ClickBar("Mark")) return;
+            Shot("mark-next");
         }
         var badge = card.BadgeOnScreen;
         var middle = new Point(badge.X + badge.Width / 2, badge.Y + badge.Height / 2);

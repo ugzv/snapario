@@ -8,7 +8,7 @@ namespace Snapario.Core;
 public enum Glyph
 {
     Camera, Video, Area, Window, Screen, Page, Several, Again, Record, Stop, Play,
-    Pencil, Arrow, Box, Highlighter, Wand, Cover, Number, Crop, Undo, Adjust, Palette, Eye, EyeOff,
+    Mark, Pencil, Arrow, Box, Highlighter, Wand, Cover, Number, Crop, Undo, Adjust, Palette, Eye, EyeOff,
     Person, Lock, Shelf, Copy, Picture, Stack, Apart, Compare, Combine, Swap, Sideways,
     Pin, Unpin, Select, Tidy, Trash, Sparkle, Folder, Notes, Open, Save, Download,
     Terminal, Code, Globe, Apps, Keyboard, Settings, Power, Close, Check, More,
@@ -34,7 +34,7 @@ public static class Icons
         [Glyph.Area] = "M1.5 5.5 V4.5 A2 2 0 0 1 3.5 2.5 H4.5 M7 2.5 H9 M11.5 2.5 H12.5 A2 2 0 0 1 14.5 4.5 V5.5 M14.5 7.5 V8.5 M14.5 10.5 V11.5 A2 2 0 0 1 12.5 13.5 H11.5 M9 13.5 H7 M4.5 13.5 H3.5 A2 2 0 0 1 1.5 11.5 V10.5 M1.5 8.5 V7.5",
         [Glyph.Window] = "r 1.5 2.5 13 11 2;M1.5 5.5 H14.5",
         [Glyph.Screen] = "r 1.5 2.5 13 8 2;M6.5 10.5 V13.5 M9.5 10.5 V13.5 M4.5 13.5 H11.5",
-        [Glyph.Page] = "r 3.5 1.5 8 13 2;M7.5 4.5 V11.5 M5.5 9.5 L7.5 11.5 L9.5 9.5",
+        [Glyph.Page] = "M3.5 8.5 V4 A2.5 2.5 0 0 1 6 1.5 H9 A2.5 2.5 0 0 1 11.5 4 V8.5;M7.5 5.5 V14.5 M4.5 11.5 L7.5 14.5 L10.5 11.5",
         [Glyph.Several] = "r 5.5 1.5 9 9 2;M3.5 5.5 A2 2 0 0 0 1.5 7.5 V12.5 A2 2 0 0 0 3.5 14.5 H8.5 A2 2 0 0 0 10.5 12.5",
         [Glyph.Again] = "M13.17 6.1 A5.5 5.5 0 1 0 13.5 8;M13.5 2.5 V6.5 H9.5",
         [Glyph.Record] = "o 8 8 6.5;* 8 8 3",
@@ -42,6 +42,7 @@ public static class Icons
         [Glyph.Play] = "f M4 3.2 A1 1 0 0 1 5.54 2.36 L13.0 7.16 A1 1 0 0 1 13.0 8.84 L5.54 13.64 A1 1 0 0 1 4 12.8 Z",
 
         // Marking
+        [Glyph.Mark] = "M8.5 2.5 H4.5 A2 2 0 0 0 2.5 4.5 V11.5 A2 2 0 0 0 4.5 13.5 H11.5 A2 2 0 0 0 13.5 11.5 V7.5;M6.3 9.7 L6.9 7.3 L12.1 2.1 A1.27 1.27 0 0 1 13.9 3.9 L8.7 9.1 Z",
         [Glyph.Pencil] = "M10.3 3.3 L11.3 2.3 A1.7 1.7 0 0 1 13.7 4.7 L5.3 13.1 L2.4 13.6 L2.9 10.7 Z M9.5 4.1 L11.9 6.5",
         [Glyph.Arrow] = "M3.5 12.5 L12.5 3.5 M6.5 3.5 H12.5 V9.5",
         [Glyph.Box] = "r 1.5 3.5 13 9 2",

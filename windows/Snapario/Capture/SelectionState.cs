@@ -61,10 +61,32 @@ sealed class SelectionState
     /// </summary>
     public bool ScrollsWhole { get; private set; }
 
+    /// <summary>
+    /// What to do next, after a button that is about what is clicked next and not what was lit before.
+    /// Not for the setting or for Alt, which are there all the time.
+    /// </summary>
+    public (string What, string More)[] Steps
+    {
+        get
+        {
+            if (Recording || Batch.Collecting || Marking is not null) return [];
+            if (VanishNext) return [("Click what should vanish", "or drag around it")];
+            if (!ScrollChosen) return MarkChosen ? [("Click what you want to mark", "or drag over an area")] : [];
+            // From the pick to the finished picture.
+            var itself = LongCapture.StartsItself;
+            return
+            [
+                ("Click the page", "or drag over part of it"),
+                itself ? ("Snapario scrolls it", "keep the pointer on the page") : ("Scroll down", "not too fast"),
+                itself ? ("Saved at the end", "Enter stops sooner") : ("Press Enter", "when it has it all"),
+            ];
+        }
+    }
+
     public void ToggleMarking()
     {
-        var on = !ScrollChosen && (MarkChosen || MarkFirst);
-        (MarkChosen, MarkFirst, ScrollChosen) = (!on, false, false);
+        var on = !ScrollChosen && !VanishNext && (MarkChosen || MarkFirst);
+        (MarkChosen, MarkFirst, ScrollChosen, VanishNext) = (!on, false, false, false);
     }
 
     public void SetScrolling(bool on, bool whole = true)
