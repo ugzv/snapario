@@ -801,6 +801,17 @@ sealed class SelectionView
             Take(new AreaPick(EdgesOf(target), target.Frame, target.Source?.Id));
     }
 
+    /// <summary>
+    /// Follows what is lit at once. With nothing lit it is chosen next, as after the button, which is itself
+    /// in the way of what was pointed at.
+    /// </summary>
+    void ScrollLit()
+    {
+        var lit = State.Target is not null;
+        if (!lit || !State.ScrollChosen) events.ToggleScrolling();
+        if (lit && State.ScrollChosen && State.Target is not null) Click();
+    }
+
     /// <summary>The true edges of what is clicked, also when the click came before they were all known.</summary>
     Rect EdgesOf(SelectionState.Pointed target)
     {
@@ -971,7 +982,7 @@ sealed class SelectionView
         }
         else if (key == 'S' && !ctrl && !State.Recording && !State.Batch.Collecting && drag is null)
         {
-            events.ToggleScrolling();
+            ScrollLit();
         }
         else if (key == 'V' && !ctrl)
         {

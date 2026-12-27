@@ -108,6 +108,7 @@ sealed partial class Check(string exe, string look)
         Scenario("vanish first", ThingsVanishBeforeThePicture);
         Scenario("scroll on", ScrollingOnMakesItLonger);
         Scenario("scrolling page", () => AskedForAScrollingPage(itself: false));
+        Scenario("scroll key", SFollowsWhatIsLit);
         Scenario("scrolls itself", () => AskedForAScrollingPage(itself: true));
         Scenario("shortcuts", ShortcutCanBeChanged);
         Scenario("relaunch", SecondLaunchShowsExistingShelf);
@@ -179,6 +180,25 @@ sealed partial class Check(string exe, string look)
             itself ? $"it scrolls to the end by itself ({item?.Height} of {full} high)" : $"Enter keeps the long picture ({item?.Height} high)");
         Pause(1);
         Expect(Items().Count == before.Count + 1, "and only the long one is kept");
+    }
+
+    /// <summary>S in the picker needs no click after it.</summary>
+    void SFollowsWhatIsLit()
+    {
+        using var page = OpenPage();
+        var before = Ids();
+        Keyboard.TypeSimultaneously(CONTROL, SHIFT, KEY_3);
+        if (!Expect(Wait(Overlay, 5) != IntPtr.Zero, "the selection opens on a page")) return;
+        Pause(0.6);
+        Mouse.MoveTo(page.Middle);
+        Pause(0.8);
+        Shot("before-s");
+        Keyboard.Type(KEY_S);
+        Expect(Wait(() => InApp("longDone"), 5) is not null, "S starts following it at once");
+        Shot("after-s");
+        Keyboard.Type(ESCAPE);
+        Pause(1);
+        Expect(Items().Count == before.Count, "and Escape leaves nothing behind");
     }
 
     sealed record Scrollable(Card Card, Page Form, Point Middle, int Height, int Most) : IDisposable
