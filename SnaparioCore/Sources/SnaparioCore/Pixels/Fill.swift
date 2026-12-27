@@ -84,12 +84,51 @@ public struct Fill {
 
     // MARK: Calm backgrounds
 
+    /// The colours along two opposite sides of the part to fill.
+    private struct Sides {
+        var from: [Color], to: [Color]
+        /// How much the two differ. Nil where the picture ends at one of them, so there is only one to go by.
+        var off: Float?
+        /// The grain of a photo.
+        var rough: Float
+        /// Of only one side, where it has a line that runs on.
+        var lines: [Bool] = []
+        var isLow = false
+
+        func color(_ i: Int, at t: Float) -> Color { from[i] * (1 - t) + to[i] * t }
+        /// Nearer sides say more.
+        func weight(at t: Float) -> Float { 1 / (off != nil ? min(t, 1 - t) : isLow ? t : 1 - t) }
+    }
+
+    /// What is known of one side only: the page there without what stands out from it, such as the
+    /// tops of letters, unless it `runsOn` as a line does.
+    private static func calm(_ side: [Color], runsOn: (Int) -> Bool) -> (colors: [Color], lines: [Bool], page: [Bool]) {
+        let middle = Color(side.map(\.x).sorted()[side.count / 2], side.map(\.y).sorted()[side.count / 2], side.map(\.z).sorted()[side.count / 2])
+        let start = side.indices.min { apart(side[$0], middle) < apart(side[$1], middle) }!
+        var page = [Bool](repeating: false, count: side.count)
+        for way in [Array(start..<side.count), Array((0...start).reversed())] {
+            var last = side[start]
+            // A blend goes on slowly.
+            for i in way where apart(side[i], last) <= 12 { (page[i], last) = (true, side[i]) }
+        }
+        let lines = side.indices.map { !page[$0] && runsOn($0) }
+        // The soft edge of a letter can be close to the page.
+        let sure = side.indices.filter { i in i == start || page[i] && (max(0, i - 2)...min(side.count - 1, i + 2)).allSatisfy { page[$0] || lines[$0] } }
+        var colors = side, next = 0
+        for i in side.indices where !lines[i] {
+            while next < sure.count, sure[next] < i { next += 1 }
+            let before = next > 0 ? sure[next - 1] : sure[0], after = next < sure.count ? sure[next] : before
+            let t = after > before ? Float(max(0, i - before)) / Float(after - before) : 0
+            colors[i] = side[before] * (1 - t) + side[after] * t
+        }
+        return (colors, lines, page)
+    }
+
     /// Fills across or down where the two sides go together, as with one colour, a blend, the
     /// rows of a table or a line that runs behind. False where they do not, as in a photo.
     private mutating func straight() -> Bool {
         func color(_ x: Int, _ y: Int) -> Color { pixels[y * width + x] }
-        /// The colours along two opposite sides, and how much they differ from each other.
-        func sides(_ across: Bool) -> (from: [Color], to: [Color], off: Float, rough: Float)? {
+        func sides(_ across: Bool) -> Sides? {
             let low = across ? x0 : y0, high = across ? x1 : y1, end = across ? width : height
             guard low > 0 || high < end else { return nil }
             let along = across ? y0..<y1 : x0..<x1
@@ -98,44 +137,56 @@ public struct Fill {
             // Where one side has nothing to go by the other stands in for it, and where neither has, what is beside it.
             let there = along.filter { known(low - 1, $0) || known(high, $0) }
             guard there.count * 2 > along.count else { return nil }
-            let pairs = along.map { i -> (Color, Color) in
-                let i = known(low - 1, i) || known(high, i) ? i : there.min { abs($0 - i) < abs($1 - i) }!
-                return (at(known(low - 1, i) ? low - 1 : high, i), at(known(high, i) ? high : low - 1, i))
-            }
-            let from = pairs.map(\.0), to = pairs.map(\.1)
-            let off = zip(from, to).map { Self.apart($0, $1) }.sorted()
-            // The grain of a photo: how much a pixel differs from the one further out.
+            let used = along.map { i in known(low - 1, i) || known(high, i) ? i : there.min { abs($0 - i) < abs($1 - i) }! }
+            let from = used.map { at(known(low - 1, $0) ? low - 1 : high, $0) }, to = used.map { at(known(high, $0) ? high : low - 1, $0) }
             func step(_ a: Int, _ b: Int, _ i: Int) -> Float { known(a, i) && known(b, i) ? Self.apart(at(a, i), at(b, i)) : 0 }
-            var grain: [Float] = []
-            for i in along { for d in 1...3 { grain += [step(low - d, low - 1 - d, i), step(high + d - 1, high + d, i)] } }
-            grain.sort()
-            return (from, to, off[off.count * 97 / 100], grain[grain.count * 9 / 10])
+            func rough(_ along: [Int]) -> Float {
+                var grain: [Float] = []
+                for i in along { for d in 1...3 { grain += [step(low - d, low - 1 - d, i), step(high + d - 1, high + d, i)] } }
+                grain.sort()
+                return grain[grain.count * 9 / 10]
+            }
+            if there.contains(where: { known(low - 1, $0) && known(high, $0) }) {
+                let each = zip(from, to).map { Self.apart($0, $1) }, off = each.sorted()[each.count * 97 / 100]
+                // Where only one of them meets a letter, what is beside it goes on there.
+                let agree = each.indices.filter { each[$0] <= max(off, 24) }
+                let like = each.indices.map { i in each[i] <= max(off, 24) ? i : agree.min { abs($0 - i) < abs($1 - i) }! }
+                return Sides(from: like.map { from[$0] }, to: like.map { to[$0] }, off: off, rough: rough(Array(along)))
+            }
+            let (colors, lines, page) = Self.calm(from) { index in
+                let i = used[index]
+                return (known(low - 1, i) ? 0..<low : high..<end).allSatisfy { !known($0, i) || Self.apart(at($0, i), from[index]) <= 16 }
+            }
+            // The soft tops of letters are no grain, as long as most of it is page.
+            let plain = along.filter { page[$0 - along.lowerBound] }
+            return Sides(from: colors, to: colors, off: nil, rough: rough(plain.count * 2 > along.count ? plain : Array(along)), lines: lines, isLow: there.contains { known(low - 1, $0) })
         }
-        let across = sides(true), down = sides(false)
-        let best = [across, down].compactMap(\.self).filter { $0.rough <= 4 }.map(\.off).min()
-        guard let best, best <= 24 else { return false }
-        let takeAcross = across.map { $0.rough <= 4 && $0.off <= best + 0.5 } ?? false, takeDown = down.map { $0.rough <= 4 && $0.off <= best + 0.5 } ?? false
+        let both = [sides(true), sides(false)].map { $0.flatMap { $0.rough <= 4 && $0.off ?? 0 <= 24 ? $0 : nil } }
+        let best = both.compactMap { $0?.off }.min() ?? 0
+        let taken = both.map { $0.flatMap { $0.off ?? 0 <= best + 0.5 ? $0 : nil } }
         // What a line that runs through stands out from.
-        let round = [takeAcross ? across : nil, takeDown ? down : nil].compactMap(\.self).flatMap { $0.from + $0.to }
+        let round = taken.compactMap(\.self).flatMap { $0.from + $0.to }
+        guard !round.isEmpty else { return false }
         let page = Color(round.map(\.x).sorted()[round.count / 2], round.map(\.y).sorted()[round.count / 2], round.map(\.z).sorted()[round.count / 2])
         for y in y0..<y1 {
             for x in x0..<x1 {
-                var made: [(color: Color, weight: Float)] = []
-                if takeAcross, let across {
-                    let t = (Float(x - x0) + 1) / Float(x1 - x0 + 1)
-                    made.append((across.from[y - y0] * (1 - t) + across.to[y - y0] * t, 1 / min(t, 1 - t)))
+                let s = (Float(x - x0) + 1) / Float(x1 - x0 + 1), t = (Float(y - y0) + 1) / Float(y1 - y0 + 1)
+                guard let across = taken[0], let down = taken[1] else {
+                    pixels[y * width + x] = taken[0]?.color(y - y0, at: s) ?? taken[1]!.color(x - x0, at: t)
+                    continue
                 }
-                if takeDown, let down {
-                    let t = (Float(y - y0) + 1) / Float(y1 - y0 + 1)
-                    made.append((down.from[x - x0] * (1 - t) + down.to[x - x0] * t, 1 / min(t, 1 - t)))
-                }
+                let a = across.color(y - y0, at: s), b = down.color(x - x0, at: t)
                 // A line goes on in its own direction. The other one knows nothing of it.
-                if made.count == 2, Self.apart(made[0].color, made[1].color) > 8 {
-                    made.remove(at: Self.apart(made[0].color, page) > Self.apart(made[1].color, page) ? 1 : 0)
+                let isAcross: Bool?
+                switch (across.off, down.off) {
+                case (_?, _?): isAcross = Self.apart(a, b) > 8 ? Self.apart(a, page) > Self.apart(b, page) : nil
+                // Two sides that go together say more than one alone, which has only its lines to add.
+                case (_?, nil): isAcross = !down.lines[x - x0]
+                case (nil, _?): isAcross = across.lines[y - y0]
+                case (nil, nil): isAcross = across.lines[y - y0] == down.lines[x - x0] ? nil : across.lines[y - y0]
                 }
-                // Nearer sides say more.
-                let total = made.reduce(0) { $0 + $1.weight }
-                pixels[y * width + x] = made.reduce(Color.zero) { $0 + $1.color * ($1.weight / total) }
+                let u = across.weight(at: s), v = down.weight(at: t)
+                pixels[y * width + x] = isAcross.map { $0 ? a : b } ?? a * (u / (u + v)) + b * (v / (u + v))
             }
         }
         return true

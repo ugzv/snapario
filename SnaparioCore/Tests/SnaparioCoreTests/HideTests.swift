@@ -147,6 +147,28 @@ private func photo(in context: CGContext) {
     #expect(off.isEmpty, "\(patch.rect): \(off.count) of \(made.count), first at row \((off.first ?? 0) / 4 / patch.image.width)")
 }
 
+/// On the screen an icon went cleanly, but in the picture taken of it, where it touched the edge,
+/// the letters under it were drawn on over it as stripes.
+@Test(arguments: [CGRect(x: 60, y: 100, width: 400, height: 150), CGRect(x: 200, y: 100, width: 260, height: 150), CGRect(x: 200, y: 100, width: 80, height: 150)])
+func whatIsErasedAtTheEdgeOfAPictureTakesNothingFromTheLettersBesideIt(taken: CGRect) throws {
+    let icon = CGRect(x: 200, y: 100, width: 80, height: 50), line = CGRect(x: 262, y: 0, width: 2, height: 300)
+    let whole = picture {
+        $0.setFillColor(CGColor(srgbRed: 0.8, green: 0.1, blue: 0.1, alpha: 1))
+        $0.fill(icon)
+        word(at: 205, 151, letters: 7, in: $0)
+        $0.setFillColor(ink)
+        $0.fill(line)
+    }
+    let image = try #require(whole.cropping(to: taken))
+    let patch = try #require(Fill.patch(over: icon.offsetBy(dx: -taken.minX, dy: -taken.minY), in: image))
+    let made = try #require(patch.image.rgbaBytes(width: patch.image.width, height: patch.image.height))
+    for x in 0..<patch.image.width {
+        let there = CGFloat(x) + patch.rect.minX + taken.minX, runs = there >= line.minX && there < line.maxX
+        // Halfway up, and at the edge.
+        for y in [0, 25] { #expect(made[(y * patch.image.width + x) * 4] == (runs ? 26 : 242), "\(there), \(y)") }
+    }
+}
+
 /// What was erased can be private, so what is put there may depend on nothing that was there,
 /// nor on another part that is still to go.
 @Test(arguments: [(false, false), (true, false), (true, true)]) func anErasedPartIsMadeOnlyFromWhatIsRoundIt(photo: Bool, painted: Bool) throws {
