@@ -10,7 +10,13 @@ struct SelectionOverlay: View {
     let state: SelectionState
     let still: CGImage?
     let picture: (CGWindowID) async -> Shot?
-    @State private var preview: (target: SelectionState.Target, shot: Shot)?
+    @State private var preview: (request: Request, shot: Shot)?
+
+    /// A window's picture is asked for again when something has vanished from it.
+    private struct Request: Equatable {
+        var target: SelectionState.Target
+        var gone: [HiddenArea]
+    }
 
     @Environment(\.accessibilityReduceMotion) private var calm
     @AppStorage(Setting.magnifier) private var magnifier = true
@@ -35,14 +41,22 @@ struct SelectionOverlay: View {
 
     private func picking(in bounds: CGRect) -> some View {
         let target = state.target
-        let requested = target?.source == nil ? nil : target
-        let shot = requested == preview?.target ? preview?.shot : nil
+        let requested = target.flatMap { $0.source == nil ? nil : Request(target: $0, gone: state.vanishing.hidden) }
+        let shot = requested == preview?.request ? preview?.shot : nil
         let radius = shot?.cornerRadius ?? target.map {
             $0.outlineRadius
         } ?? 0
         let focus = !state.recording && target != nil
 
         return ZStack(alignment: .topLeading) {
+            if let covered = state.vanishing.covered?.picture, !state.recording {
+                Image(decorative: covered, scale: 1).resizable().frame(width: bounds.width, height: bounds.height)
+            }
+            // Under the dark, as it is still a part of the screen.
+            VanishLayer(hidden: state.vanishing.hidden, covered: state.vanishing.covered?.areas ?? [],
+                        picture: state.vanishing.covered?.picture ?? still, hand: state.vanishing.hand, thing: state.vanishing.went)
+                .frame(width: bounds.width, height: bounds.height)
+                .opacity(state.recording ? 0 : 1)
             ZStack(alignment: .topLeading) {
                 // A drag keeps the dark of what was pointed at before it, with a hole of its own.
                 Dim(cutout: shot == nil ? (target?.rect ?? .zero) : .zero, radius: radius)
@@ -63,6 +77,7 @@ struct SelectionOverlay: View {
                 }
             }
             .modifier(FocusMotion(rect: target?.rect, stepped: target?.stepped == true))
+            if let thing = state.vanishing.aim, target != nil { HideOutline(thing: thing, size: bounds.size) }
 
             // Keep the drag guides off the content once an element is in focus.
             if !state.windowMode, !state.overBar, state.area == nil,
@@ -102,14 +117,14 @@ struct SelectionOverlay: View {
         }
         .task(id: requested) {
             preview = nil
-            guard let requested, let source = requested.source, let window = requested.sourceRect else { return }
+            guard let requested, let source = requested.target.source, let window = requested.target.sourceRect else { return }
             // Don't fetch a window for every control crossed on the way.
             if !state.windowMode {
                 do { try await Task.sleep(for: .milliseconds(110)) } catch { return }
             }
             guard let shot = await picture(source.id), !Task.isCancelled,
-                  let portion = shot.portion(requested.rect, of: window) else { return }
-            preview = (requested, requested.window == nil ? portion.isolated(requested.frame) : portion)
+                  let portion = shot.portion(requested.target.rect, of: window) else { return }
+            preview = (requested, requested.target.window == nil ? portion.isolated(requested.target.frame) : portion)
         }
     }
 
@@ -118,7 +133,7 @@ struct SelectionOverlay: View {
     private func highlight(_ target: SelectionState.Target, radius: CGFloat, in bounds: CGRect) -> some View {
         let rect = target.rect
         let frame = rect.insetBy(dx: -2, dy: -2).intersection(bounds)
-        let margin: CGFloat = (target.window == nil ? 62 : 90) + (state.recording ? 66 : state.scrollChosen ? 100 : 0)
+        let margin: CGFloat = (target.window == nil ? 62 : 90) + (state.recording || state.vanishNext ? 66 : state.scrollChosen ? 100 : 0)
 
         return ZStack(alignment: .topLeading) {
             FocusOutline(radius: radius + 2)
@@ -142,6 +157,7 @@ struct SelectionOverlay: View {
                     Text(state.thing.rawValue).fontWeight(.semibold)
                 }
                 if state.recording { Text("Click or ↩ to select") }
+                if state.vanishNext { Text("Click to make it vanish") }
                 if state.scrollChosen { Text(target.isColumn ? "Click to capture from here down" : "Click to capture its whole page") }
                 if target.learned { Image(systemName: "scope").foregroundStyle(Brand.orange) }
                 if state.hasLevels {
@@ -187,7 +203,7 @@ struct SelectionOverlay: View {
             label.position(labelSpot(of: area, in: bounds, margin: 62)).transition(.opacity.animation(.easeOut(duration: 0.12)))
         } else {
             let right = pointer.x >= area.midX, down = pointer.y >= area.midY
-            let sample = magnifier && !state.recording ? still.flatMap { loupe($0, area: area, pointer: pointer, in: bounds) } : nil
+            let sample = magnifier && !state.recording ? (state.vanishing.covered?.picture ?? still).flatMap { loupe($0, area: area, pointer: pointer, in: bounds) } : nil
             let size = sample == nil ? CGSize(width: 76, height: 26) : CGSize(width: Self.loupeSize, height: Self.loupeSize + 34)
             let edge = CGPoint(x: right ? max(pointer.x, area.maxX) : min(pointer.x, area.minX),
                                y: down ? max(pointer.y, area.maxY) : min(pointer.y, area.minY))

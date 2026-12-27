@@ -11,6 +11,8 @@ struct SelectionEvents {
     var toggleMarking: () -> Void
     /// The Scroll button was pressed.
     var toggleScrolling: () -> Void
+    /// The Vanish button was pressed.
+    var toggleVanishing: () -> Void = {}
     /// This screen's pick is now being marked.
     var marking: (SelectionView) -> Void
     /// The same isolated window for hover, marking and capture.
@@ -53,7 +55,7 @@ final class SelectionPanel: NSPanel {
         }
 
         // The drawing sits on top and lets every click through to the input view.
-        let drawing = PassthroughHostingView(rootView: SelectionOverlay(state: selectionView.state, still: still, picture: events.picture))
+        let drawing = PassthroughHostingView(rootView: SelectionOverlay(state: selectionView.state, still: still, picture: { [weak selectionView] in await selectionView?.seen($0) }))
         drawing.frame = bounds
         drawing.autoresizingMask = [.width, .height]
         drawing.safeAreaRegions = []
@@ -65,7 +67,7 @@ final class SelectionPanel: NSPanel {
             onScreen: { [weak selectionView] in
                 selectionView?.take(.area(NSRect(origin: .zero, size: screen.frame.size)))
             },
-            onScroll: events.toggleScrolling, onMark: events.toggleMarking, onCollect: events.collect, onSave: events.finishBatch,
+            onScroll: events.toggleScrolling, onMark: events.toggleMarking, onVanish: events.toggleVanishing, onCollect: events.collect, onSave: events.finishBatch,
             onCancel: { events.done(nil, []) }))
         selectionView.barBottom = screen.visibleFrame.minY - screen.frame.minY + 16
         selectionView.add(bar: bar, atTop: false)

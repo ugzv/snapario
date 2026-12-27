@@ -23,6 +23,18 @@ public struct ShapeMask: Codable, Hashable, Sendable {
         guard filled else { return nil }
     }
 
+    /// What of it lies in `part`, in shares of its box. Nil when that is nothing.
+    func cut(to part: CGRect) -> ShapeMask? {
+        guard let canvas = CGContext.rgba(max(1, Int((part.width * CGFloat(width)).rounded())), max(1, Int((part.height * CGFloat(height)).rounded()))),
+              let out = canvas.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        for y in 0..<canvas.height {
+            for x in 0..<canvas.width where contains(part.minX + (CGFloat(x) + 0.5) / CGFloat(canvas.width) * part.width, part.minY + (CGFloat(y) + 0.5) / CGFloat(canvas.height) * part.height) {
+                for channel in 0..<4 { out[y * canvas.bytesPerRow + x * 4 + channel] = 255 }
+            }
+        }
+        return canvas.makeImage().flatMap(ShapeMask.init)
+    }
+
     /// Whether the thing is at a point given in shares of the box. What was read from a file may be cut short.
     func contains(_ x: CGFloat, _ y: CGFloat) -> Bool {
         guard x >= 0, y >= 0, x < 1, y < 1 else { return false }

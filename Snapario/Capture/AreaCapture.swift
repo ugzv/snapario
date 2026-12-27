@@ -214,6 +214,11 @@ final class AreaCapture {
                 let lit = panels.lazy.compactMap { $0.selectionView.state.target }.first
                 scrollNext(!on, whole: lit == nil || lit?.window != nil)
             },
+            toggleVanishing: { [weak self] in
+                guard let self, let on = panels.first?.selectionView.state.vanishNext else { return }
+                for panel in panels { panel.selectionView.state.vanishNext = !on }
+                if !on { HideAim.warmUp() }
+            },
             marking: { [weak self] view in self?.keepOnly(view) },
             picture: { [weak self, weak frozen] id in
                 guard let self, let frozen, self.frozen === frozen else { return nil }
@@ -241,6 +246,7 @@ final class AreaCapture {
         guard !selectingForRecording, !panels.contains(where: { $0.selectionView.state.marking != nil || $0.selectionView.state.batch.collecting }) else { return }
         for panel in panels {
             panel.selectionView.state.setScrolling(on, whole: whole)
+            if on { panel.selectionView.seesLive() }
             panel.selectionView.setWindowMode(false)
         }
     }
@@ -251,9 +257,20 @@ final class AreaCapture {
         batch.collecting = on
         for panel in panels {
             panel.selectionView.state.markChosen = false
+            panel.selectionView.state.vanishNext = false
             panel.selectionView.state.setScrolling(false)
             panel.selectionView.setWindowMode(false)
         }
+    }
+
+    /// What is to be hidden in a pick, as it had vanished before. What was taken off a window is
+    /// gone from the frozen screen itself.
+    private func vanished(from view: SelectionView?, in pick: Pick, on screen: NSScreen, _ frozen: FrozenScreens?) async -> [HiddenArea] {
+        guard let view, let vanish = view.vanish else { return [] }
+        await vanish.work?.value
+        frozen?.replace(vanish.image, on: screen)
+        let window: CGWindowID? = switch pick { case .window(let id, _): id; case .area(_, _, let id): id }
+        return vanish.hidden(in: view.local(pick.place(on: screen)), window: window)
     }
 
     private func saveBatch(on screen: NSScreen) {
@@ -271,7 +288,10 @@ final class AreaCapture {
                                       width: pick.rect.width, height: pick.rect.height)
                     selection = .area(rect, pick.frame, pick.source?.id)
                 }
+                let view = panels.first { $0.selectionView.state.display == pick.screen }?.selectionView
+                let hidden = await vanished(from: view, in: selection, on: display, frozen)
                 guard var capture = await frozen.resolve(selection, on: display) else { NSSound.beep(); return }
+                capture.hidden = hidden
                 capture.batch = batch
                 capture.correction = pick.correction
                 captures.append(capture)
@@ -362,7 +382,7 @@ final class AreaCapture {
         guard !panels.isEmpty else { return }
         let chosen = panels.first { $0.selectionView.state.display == screen.displayID }
         let correction = chosen?.selectionView.acceptedCorrection
-        let hidden = chosen?.selectionView.state.marking?.hidden ?? []
+        let view = chosen?.selectionView, marked = view?.state.marking?.hidden
         let numbering: Numbering? = marks.isEmpty ? nil : chosen?.selectionView.state.marking?.numbers == true ? .always : .never
         let forRecording = selectingForRecording
         // What was picked stays in sight until its picture is there to lift off it.
@@ -380,6 +400,7 @@ final class AreaCapture {
         if forRecording { return prepare(pick, on: screen) }
         let release = staying?.selectionView.finish(pick.place(on: screen))
         Task {
+            let before = await vanished(from: view, in: pick, on: screen, frozen), hidden = marked ?? before
             var taken = await frozen?.resolve(pick, on: screen)
             if taken == nil, case .area = pick { taken = await picture(of: pick, on: screen) }
             guard var taken else {

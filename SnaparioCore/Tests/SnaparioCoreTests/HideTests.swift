@@ -266,3 +266,57 @@ private func photo(in context: CGContext) {
     areas.cover(CGRect(x: 0.15, y: 0.12, width: 0.1, height: 0.05), erasing: true)
     #expect(areas.count == 2 && areas.last?.erased == true)
 }
+
+/// What vanished on the screen has to be gone from the part that is then taken, at the same place
+/// and in the same shape, also when that part cuts through it.
+@Test func aHiddenAreaMovesOntoAPartOfThePicture() throws {
+    let canvas = try #require(CGContext.rgba(40, 40))
+    canvas.setFillColor(CGColor(gray: 0, alpha: 1))
+    // The left half of the box.
+    canvas.fill(CGRect(x: 0, y: 0, width: 20, height: 40))
+    let shape = try #require(canvas.makeImage().flatMap(ShapeMask.init))
+    let area = HiddenArea(CGRect(x: 0.4, y: 0.4, width: 0.2, height: 0.2), erased: true, shape: shape)
+    let whole = try #require(area.inside(CGRect(x: 0.2, y: 0.2, width: 0.5, height: 0.5)))
+    #expect(whole.rect.isClose(to: CGRect(x: 0.4, y: 0.4, width: 0.4, height: 0.4), within: 0.0001))
+    #expect(whole.shape == shape && whole.erased == true && whole.id == area.id)
+    let cut = try #require(area.inside(CGRect(x: 0.45, y: 0, width: 0.5, height: 1)))
+    #expect(cut.rect.isClose(to: CGRect(x: 0, y: 0.4, width: 0.3, height: 0.2), within: 0.0001))
+    #expect(cut.shape?.contains(0.2, 0.5) == true && cut.shape?.contains(0.5, 0.5) == false)
+    // Its box reaches in there, but the thing does not.
+    #expect(area.inside(CGRect(x: 0.51, y: 0, width: 0.4, height: 1)) == nil)
+    #expect(area.inside(CGRect(x: 0.7, y: 0, width: 0.3, height: 1)) == nil)
+}
+
+/// What lay over a window can be taken off it, and the page behind it is then real. A button that
+/// is only lit under the pointer is the page's own, and would come straight back.
+@Test func whatLiesOverAWindowIsToldFromTheWindow() throws {
+    func page(_ draw: (CGContext) -> Void) throws -> CGImage {
+        let canvas = try #require(CGContext.rgba(400, 200))
+        canvas.setFillColor(CGColor(gray: 1, alpha: 1))
+        canvas.fill(CGRect(x: 0, y: 0, width: 400, height: 200))
+        canvas.setFillColor(CGColor(gray: 0.1, alpha: 1))
+        for row in 0..<9 { canvas.fill(CGRect(x: 20, y: 12 + row * 20, width: 300 - row * 17, height: 8)) }
+        draw(canvas)
+        return try #require(canvas.makeImage())
+    }
+    func button(_ canvas: CGContext, _ blue: CGFloat) {
+        canvas.setFillColor(CGColor(red: 0.1, green: 0.3, blue: blue, alpha: 1))
+        canvas.fill(CGRect(x: 80, y: 40, width: 240, height: 120))
+        canvas.setFillColor(CGColor(gray: 1, alpha: 1))
+        canvas.fill(CGRect(x: 160, y: 90, width: 80, height: 20))
+    }
+    func note(_ canvas: CGContext, _ gray: CGFloat) {
+        canvas.setFillColor(CGColor(gray: gray, alpha: 1))
+        canvas.fill(CGRect(x: 80, y: 40, width: 240, height: 120))
+        canvas.setFillColor(CGColor(red: 0.9, green: 0.4, blue: 0.2, alpha: 1))
+        canvas.fill(CGRect(x: 95, y: 80, width: 40, height: 40))
+    }
+    let box = CGRect(x: 0.2, y: 0.2, width: 0.6, height: 0.6), text = try page { _ in }
+    #expect(try page { note($0, 0.97) }.isCovered(over: text, at: box))
+    #expect(try page { note($0, 0.15) }.isCovered(over: text, at: box))
+    #expect(!text.isCovered(over: text, at: box))
+    #expect(try !page { button($0, 0.9) }.isCovered(over: page { button($0, 0.6) }, at: box))
+    // A page that has moved on since is no longer what was behind it.
+    let other = try page { $0.setFillColor(CGColor(gray: 0.2, alpha: 1)); $0.fill(CGRect(x: 0, y: 0, width: 400, height: 200)) }
+    #expect(try !page { note($0, 0.97) }.isCovered(over: other, at: box))
+}

@@ -12,6 +12,7 @@ struct SelectionBar: View {
     let onScreen: () -> Void
     let onScroll: () -> Void
     let onMark: () -> Void
+    let onVanish: () -> Void
     let onCollect: (Bool) -> Void
     let onSave: () -> Void
     let onCancel: () -> Void
@@ -33,22 +34,23 @@ struct SelectionBar: View {
                 Choice("Screenshot", symbol: "camera", key: Shortcut.chosen(.capture)?.label ?? "", on: !state.recording) { onKind(false) }
                 Choice("Video", symbol: "video", key: Shortcut.chosen(.record)?.label ?? "", on: state.recording, tint: .red) { onKind(true) }
                 BarSeparator()
-                Choice("Area", symbol: "rectangle.dashed", key: "click or drag", on: !state.windowMode) { onWindowMode(false) }
-                Choice("Window", symbol: "macwindow", key: "hold Space", on: state.windowMode) { onWindowMode(true) }
+                Choice("Window", symbol: "macwindow", key: "hold Space", on: state.windowMode) { onWindowMode(!state.windowMode) }
                 Choice("Screen", symbol: "inset.filled.rectangle", key: Shortcut.chosen(state.recording ? .recordScreen : .captureScreen)?.label ?? "", on: false, action: onScreen)
                     // A whole screen has no page to follow.
                     .disabled(state.scrollChosen)
                     .opacity(state.scrollChosen ? 0.35 : 1)
                 if state.recording {
-                    BarSteps(first: state.windowMode ? "Click a window" : "Click or drag an area", then: "Then press ↩ to start", width: 206)
+                    BarSteps(first: state.windowMode ? "Click a window" : "Click or drag an area", then: "Then press ↩ to start", width: 276)
                 } else {
                     Choice("Long Page", symbol: "arrow.down.to.line", key: "S", on: state.scrollChosen, tint: Brand.orange, action: onScroll)
                 }
                 if !state.recording {
-                    // A page is followed live, so it goes with neither of these.
+                    // A page is followed live, so it goes with none of these.
                     Group {
                         Choice("Several", symbol: "square.stack", key: "⇧ click", on: false) { onCollect(true) }
                         Choice("Mark", symbol: "pencil.and.outline", key: "⌥", on: state.marksNext, action: onMark)
+                        Choice(MarkupModel.Tool.hide.title, symbol: MarkupModel.Tool.hide.symbol, key: state.vanishing.hidden.isEmpty ? "V" : "V, ⌫ undo",
+                               on: state.vanishNext, tint: Brand.orange, action: onVanish)
                     }
                     .disabled(state.scrollChosen)
                     .opacity(state.scrollChosen ? 0.35 : 1)
@@ -87,7 +89,7 @@ struct MarkingBar: View {
                 case .outline, .highlight: each == .mark
                 case nil: false
                 }
-                Choice(each.title, symbol: each.symbol, key: tabs ? "tab" : "", on: each == tool, tint: Brand.orange, name: each == .mark ? "Box" : nil) { onTool(each) }
+                Choice(each.title, symbol: each.symbol, key: each == .hide ? "V" : tabs ? "tab" : "", on: each == tool, tint: Brand.orange, name: each == .mark ? "Box" : nil) { onTool(each) }
             }
             BarSeparator()
             Choice("Undo", symbol: "arrow.uturn.backward", key: "⌫", on: false, action: onUndo)

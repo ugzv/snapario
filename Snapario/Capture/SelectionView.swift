@@ -9,15 +9,22 @@ final class SelectionView: NSView {
     var events: SelectionEvents?
     /// Other apps' windows, menus and popovers, front to back.
     var windows: [WindowProbe.AppWindow] = []
+    /// The ones that have not vanished.
+    private var open: [WindowProbe.AppWindow] {
+        guard let closed = vanish?.closed, !closed.isEmpty else { return windows }
+        return windows.filter { !closed.contains($0.id) }
+    }
     /// What was seen on this screen's frozen picture, in the overlay's points. It arrives a
     /// moment after the overlay opens.
+    var boxes: [ScreenBox] = [] {
+        didSet { see() }
+    }
+    /// The ones that have not vanished.
     private var targets = SmartSelect.Targets([])
-    var boxes: [ScreenBox] {
-        get { targets.boxes }
-        set {
-            targets = SmartSelect.Targets(newValue)
-            if state.area != nil { updateDrag() } else { updateHover() }
-        }
+
+    private func see() {
+        targets = SmartSelect.Targets(vanish.map { vanish in boxes.filter { !vanish.isGone($0.rect) } } ?? boxes)
+        if state.area != nil { updateDrag() } else { updateHover() }
     }
     /// The boxes have the true edges of what they are round.
     var knowsEdges = false
@@ -70,6 +77,10 @@ final class SelectionView: NSView {
     /// The pick being marked, once made, and what is marked on it.
     private var picked: AreaCapture.Pick?
     private(set) var marking: SelectionMarking?
+    /// Once something has vanished.
+    private(set) var vanish: SelectionVanish?
+    /// Finds things in photos.
+    private let aim = HideAim()
 
     /// A drag smaller than this is a slip of the hand: a click, and a mark on one spot.
     static let minSide: CGFloat = 4
@@ -130,12 +141,19 @@ final class SelectionView: NSView {
     /// A video has to see the screen live, so the frozen one is put aside for it.
     func setRecording(_ recording: Bool) {
         state.recording = recording
+        if recording { seesLive() }
         still?.isHidden = recording
         updateHover()
         placeBar()
     }
 
     // MARK: Pointing
+
+    /// What vanished is still there on the live screen.
+    func seesLive() {
+        state.vanishNext = false
+        vanish?.clear()
+    }
 
     func setWindowMode(_ on: Bool) {
         guard state.marking == nil else { return }
@@ -181,11 +199,11 @@ final class SelectionView: NSView {
             return
         }
         let global = CGPoint(x: point.x + screenFrame.minX, y: point.y + NSScreen.primaryHeight - screenFrame.maxY)
-        hovered = windows.first { $0.bounds.contains(global) }
+        hovered = open.first { $0.bounds.contains(global) }
         let window = hovered.map { local($0.bounds).intersection(bounds) }
         let levels = state.windowMode
             ? window.map { [ScreenBox($0, .surface)] } ?? []
-            : SmartSelect.levels(at: point, in: boxes, window: window)
+            : SmartSelect.levels(at: point, in: targets.boxes, window: window)
         var preference: Int?
         var learned = false
         let scrolls = state.scrollChosen && !state.recording && window != nil
@@ -193,7 +211,7 @@ final class SelectionView: NSView {
             // The wheel still goes to a part of it.
             preference = levels.count - 1
         } else if !state.recording, !state.windowMode, let hovered, hovered.isOrdinary,
-           windows.first(where: { $0.pid == hovered.pid && $0.isOrdinary })?.id == hovered.id {
+           open.first(where: { $0.pid == hovered.pid && $0.isOrdinary })?.id == hovered.id {
             let pid = hovered.pid
             if requestedScopes.insert(pid).inserted {
                 Task { [weak self] in
@@ -211,11 +229,11 @@ final class SelectionView: NSView {
         }
         var column: CGRect?
         if scrolls {
-            var found = SmartSelect.column(from: index, of: levels, in: boxes)
+            var found = SmartSelect.column(from: index, of: levels, in: targets.boxes)
             // Levels too small to follow all show the same one, so a step goes past them.
             while step != 0, let before, found.rect.isClose(to: before, within: 1), let next = cursor.index(in: levels, step: step, preferred: preference), next != index {
                 index = next
-                found = SmartSelect.column(from: index, of: levels, in: boxes)
+                found = SmartSelect.column(from: index, of: levels, in: targets.boxes)
             }
             index = found.level
             if index < levels.count - 1 { column = found.rect }
@@ -229,7 +247,7 @@ final class SelectionView: NSView {
         if let hovered, !state.recording {
             if whole {
                 source = .window(hovered.id)
-            } else if !hovered.isOrdinary || windows.prefix(while: { $0.id != hovered.id }).contains(where: {
+            } else if !hovered.isOrdinary || open.prefix(while: { $0.id != hovered.id }).contains(where: {
                 local($0.bounds).intersects(rect)
             }) {
                 // Keep the frozen screen for unobstructed content, including transient hover states.
@@ -252,6 +270,7 @@ final class SelectionView: NSView {
         }
         (state.thing, state.hasLevels) = (Thing(levels[index]), levels.count > 1)
         sure = whole || SmartSelect.isSure(levels[index])
+        state.vanishing.aim = state.vanishNext ? pictured(at: point) : nil
         // At the last level a step changes nothing, and is not felt.
         if step != 0, rect != before { tap(on: rect, for: .stepped) }
         if state.windowMode || !whole && sure {
@@ -370,7 +389,7 @@ final class SelectionView: NSView {
             rect: rect, scale: window?.backingScaleFactor ?? 2, style: defaults.string(forKey: Setting.markStyle).flatMap(Marker.Style.init) ?? .arrow,
             numbers: Setting.numbersMarks, color: defaults.object(forKey: Setting.markColor) as? Int)
         marking = SelectionMarking(
-            state: state, view: self, boxes: boxes.filter { rect.insetBy(dx: -3, dy: -3).contains($0.rect) },
+            state: state, view: self, boxes: targets.boxes.filter { rect.insetBy(dx: -3, dy: -3).contains($0.rect) },
             onCopy: { [weak self] in self?.copyMarked() }, onOpen: { [weak self] in self?.keepBar(off: $0) })
         marking?.onFound = { [weak self] in self?.tap(on: $0, for: .found) }
         if let frozenImage {
@@ -380,6 +399,13 @@ final class SelectionView: NSView {
                 marking?.image = part
                 sharpen(in: part)
             }
+        }
+        if let vanish {
+            // Shown as it was until the marking has made its own.
+            let id: CGWindowID? = switch pick { case .window(let id, _): id; case .area(_, _, let id): id }
+            marking?.keep(hidden: vanish.hidden(in: rect, window: id), shown: state.vanishing.covered.flatMap { covered in
+                covered.picture.cropping(to: rect.shares(of: bounds.size).scaled(to: CGSize(width: covered.picture.width, height: covered.picture.height)).integral)
+            })
         }
         events?.marking(self)
         let bar = SelectionBarHost(rootView: MarkingBar(
@@ -418,6 +444,7 @@ final class SelectionView: NSView {
             if !state.batch.collecting && !state.recording { events?.done(nil, []) }
             return
         }
+        if state.vanishNext { return vanishLit() }
         if sure { tap(on: target.thing, for: .taken) }
         if state.batch.collecting {
             state.batch.picks.toggle(screen: state.display, rect: target.rect, radius: target.cornerRadius,
@@ -443,6 +470,71 @@ final class SelectionView: NSView {
         return shape.rect.shares(of: pixels).scaled(to: bounds.size)
     }
 
+    // MARK: Vanishing
+
+    /// The thing in a photo at `point`, when a photo is what is pointed at and not made larger or smaller.
+    private func pictured(at point: CGPoint, now: Bool = false) -> HideAim.Thing? {
+        guard let target = state.target, let frozenImage, !cursor.adjusted, !state.windowMode, target.window != nil || state.thing == .image else { return nil }
+        if aim.image !== frozenImage {
+            aim.image = frozenImage
+            aim.onFound = { [weak self] in self?.updateHover() }
+        }
+        // Asked for a whole window it can be anything in it, and else only a thing with an outline.
+        return aim.thing(at: point, in: targets.boxes, size: bounds.size, now: now).flatMap { now && target.window != nil || $0.mask != nil ? $0 : nil }
+    }
+
+    /// Makes what is lit vanish. A window goes when another can be seen behind it, or else what is
+    /// at the pointer in it.
+    func vanishLit() {
+        guard canVanish, let target = state.target, let point = state.pointer else { return NSSound.beep() }
+        state.vanishNext = false
+        let found = pictured(at: point, now: true)
+        if let found, found.mask != nil { return vanish(.init(spot: found, window: hovered?.id), from: point) }
+        let isWindow = target.window != nil && target.points == nil
+        func thing(_ rect: CGRect, _ radius: CGFloat?) -> HideAim.Thing {
+            HideAim.Thing(spot: HideSpot.Spot(rect.shares(of: bounds.size), corner: radius.map { $0 / bounds.width }))
+        }
+        if isWindow, let hovered {
+            let next = open.drop { $0.id != hovered.id }.dropFirst().first { local($0.bounds).contains(target.rect) }
+            if next != nil || !hovered.isOrdinary {
+                return vanish(.init(spot: thing(target.rect, target.cornerRadius), closes: hovered.id, behind: next.map { ($0.id, local($0.bounds)) }), from: point)
+            }
+            guard let found else { return NSSound.beep() }
+            return vanish(.init(spot: found, window: hovered.id), from: point)
+        }
+        let part = target.points.map { SelectionState.Target(rect: $0.rect, cornerRadius: $0.cornerRadius) } ?? target
+        vanish(.init(spot: thing(edges(of: part), part.cornerRadius), window: hovered?.id,
+                     behind: hovered.flatMap { $0.isOrdinary ? ($0.id, local($0.bounds)) : nil }), from: point)
+    }
+
+    /// Only from a screen that stands still, and one picture at a time.
+    private var canVanish: Bool {
+        frozenImage != nil && drag == nil && state.marking == nil && !state.recording && !state.scrollChosen && !state.batch.collecting
+    }
+
+    private func vanish(_ thing: SelectionVanish.Thing, from hand: CGPoint) {
+        guard let frozenImage else { return }
+        HideAim.warmUp()
+        if vanish == nil {
+            vanish = SelectionVanish(state: state, size: bounds.size, frozen: frozenImage, picture: { [weak self] in await self?.events?.picture($0) }) { [weak self] in
+                guard let self, let vanish, state.marking == nil, !finished else { return }
+                if self.frozenImage !== vanish.image { self.frozenImage = vanish.image }
+                see()
+            }
+        }
+        cursor = SmartSelect.Cursor()
+        vanish?.add(thing, from: hand)
+    }
+
+    /// A window's own picture, without what vanished from it.
+    func seen(_ id: CGWindowID) async -> Shot? {
+        guard var shot = await events?.picture(id) else { return nil }
+        guard let window = windows.first(where: { $0.id == id }), let hidden = vanish?.hidden(in: local(window.bounds), window: id), !hidden.isEmpty else { return shot }
+        let whole = shot.image
+        if let without = await Task.detached(priority: .userInitiated, operation: { Redactor.hiding(hidden, in: whole) }).value { shot.image = without }
+        return shot
+    }
+
     #if DEBUG
     func markWindow(_ window: WindowProbe.AppWindow) {
         state.markChosen = true
@@ -465,10 +557,10 @@ final class SelectionView: NSView {
         bar?.isHidden = true
         let rect = local(area), hand = state.pointer ?? CGPoint(x: rect.maxX, y: rect.maxY)
         return Release(hand: CGPoint(x: hand.x - rect.minX, y: hand.y - rect.minY),
-                       things: SmartSelect.things(in: rect, of: boxes),
+                       things: SmartSelect.things(in: rect, of: targets.boxes),
                        corner: state.fit?.cornerRadius ?? state.target?.outlineRadius ?? 0,
-                       lines: SmartSelect.lines(in: rect, of: boxes),
-                       photo: SmartSelect.photoShare(in: rect, of: boxes))
+                       lines: SmartSelect.lines(in: rect, of: targets.boxes),
+                       photo: SmartSelect.photoShare(in: rect, of: targets.boxes))
     }
 
     private func endDrag() {
@@ -577,7 +669,7 @@ final class SelectionView: NSView {
     }
 
     private func window(of drag: Drag) -> CGRect? {
-        windows.lazy.map { self.local($0.bounds) }.first { $0.contains(drag.press) }
+        open.lazy.map { self.local($0.bounds) }.first { $0.contains(drag.press) }
     }
 
     private func crop(_ drag: Drag) -> SmartSelect.Crop {
@@ -594,7 +686,7 @@ final class SelectionView: NSView {
         if let found = cardBounds(near: crop.rect, within: window(of: drag)) {
             return (found.rect, .init(held: found.rect, cornerRadius: found.radius))
         }
-        let rect = crop.rect.intersection(bounds), exact = boxes.contains { $0.isExact && $0.rect == crop.rect }
+        let rect = crop.rect.intersection(bounds), exact = targets.boxes.contains { $0.isExact && $0.rect == crop.rect }
         return (exact ? rect : rect.integral, crop.held.map { .init(held: $0) })
     }
 
@@ -632,6 +724,16 @@ final class SelectionView: NSView {
             endDrag()
             pointerMoved(to: place(of: event))
             return
+        }
+        if state.vanishNext {
+            let point = place(of: event), window = open.first { local($0.bounds).contains(area) }
+            endDrag()
+            state.vanishNext = false
+            if canVanish, let frozenImage, area.width >= Self.minSide, area.height >= Self.minSide {
+                let whole = drag.snapping ? HideSpot.area(drawn: area.shares(of: bounds.size), in: frozenImage) : area.shares(of: bounds.size)
+                vanish(.init(spot: HideAim.Thing(spot: HideSpot.Spot(whole), drawn: true), window: window?.id), from: point)
+            }
+            return pointerMoved(to: point)
         }
         // A drag back to almost nothing is no pick, and nothing to mark.
         if area.width >= Self.minSide, area.height >= Self.minSide {
@@ -684,6 +786,7 @@ final class SelectionView: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
+        let isV = event.charactersIgnoringModifiers?.lowercased() == "v" && !event.isARepeat && event.modifierFlags.isDisjoint(with: [.command, .control])
         let undoes = event.keyCode == Key.backspace
             || event.modifierFlags.contains(.command) && event.charactersIgnoringModifiers == "z"
         if finished {
@@ -702,7 +805,7 @@ final class SelectionView: NSView {
         } else if state.marking != nil {
             if Key.returns.contains(event.keyCode) { copyMarked() } else if undoes { marking?.undo() } else if event.keyCode == Key.tab {
                 marking?.nextShape(back: event.modifierFlags.contains(.shift))
-            }
+            } else if isV { marking?.vanishPointed() }
         } else if event.keyCode == Key.space {
             // Pressed during a drag it moves the area, as it does in macOS. Repeats count:
             // Space may have gone down before the screen was frozen.
@@ -713,6 +816,10 @@ final class SelectionView: NSView {
             }
         } else if event.charactersIgnoringModifiers?.lowercased() == "s", !state.recording, !state.batch.collecting, drag == nil {
             events?.toggleScrolling()
+        } else if isV {
+            vanishLit()
+        } else if undoes, drag == nil, vanish?.undo() == true {
+            return
         } else if event.keyCode == Key.up {
             step(1)
         } else if event.keyCode == Key.down {

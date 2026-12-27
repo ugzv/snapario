@@ -11,6 +11,7 @@ extension SelfCheck {
         checkMenuDot()
         checkBatch()
         await checkScrollingFrom()
+        await checkVanishing()
         await checkMarking()
         checkNaming()
         await checkScreenshotFolder()
@@ -266,6 +267,76 @@ extension SelfCheck {
         view.pointerMoved(to: CGPoint(x: 400, y: 200))
         scroll(true, whole: true)
         expect(view.state.target?.window != nil, "asked for with nothing pointed at, it is the whole window")
+    }
+
+    /// V takes what is lit off a made-up screen. A note that lay over a page gives way to the page, and
+    /// a button is erased from whatever is taken next.
+    func checkVanishing() async {
+        let bounds = CGRect(x: 0, y: 0, width: 800, height: 500), note = CGRect(x: 480, y: 40, width: 260, height: 90), button = CGRect(x: 100, y: 300, width: 120, height: 40)
+        func screen(noted: Bool) -> CGImage {
+            let canvas = CGContext.rgba(800, 500)!
+            func fill(_ rect: CGRect, _ color: NSColor) {
+                canvas.setFillColor(color.cgColor)
+                canvas.fill(CGRect(x: rect.minX, y: 500 - rect.maxY, width: rect.width, height: rect.height))
+            }
+            fill(bounds, .white)
+            for row in 0..<10 { fill(CGRect(x: 60, y: 30 + row * 22, width: 690 - row * 9, height: 9), .black) }
+            fill(button, .systemBlue)
+            if noted { fill(note, .darkGray); fill(CGRect(x: 495, y: 60, width: 40, height: 40), .orange) }
+            return canvas.makeImage()!
+        }
+        let page = screen(noted: false), seen = screen(noted: true)
+        let view = SelectionView(frame: bounds)
+        view.screenFrame = bounds
+        view.windows = [WindowProbe.AppWindow(id: 1, bounds: bounds.offsetBy(dx: 0, dy: NSScreen.primaryHeight - bounds.height), pid: 0)]
+        view.frozenImage = seen
+        view.boxes = [ScreenBox(note, .surface), ScreenBox(button, .surface)]
+        view.knowsEdges = true
+        view.events = SelectionEvents(chooseRecording: { _ in }, windowMode: { _ in }, toggleMarking: {}, toggleScrolling: {}, marking: { _ in },
+                                      picture: { _ in Shot(image: page, scale: 1) }, done: { _, _ in }, collect: { _ in }, finishBatch: {})
+        func key(_ text: String, _ code: UInt16 = 9) async {
+            view.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                                characters: text, charactersIgnoringModifiers: text, isARepeat: false, keyCode: code)!)
+            await view.vanish?.work?.value
+        }
+        func bytes(_ image: CGImage?, _ rect: CGRect) -> [UInt8]? { image?.cropping(to: rect)?.rgbaBytes(width: Int(rect.width), height: Int(rect.height)) }
+        view.pointerMoved(to: CGPoint(x: 600, y: 110))
+        expect(view.state.target?.rect == note, "a note over a page is lit")
+        await key("v")
+        expect(view.state.vanishing.hidden.count == 1 && bytes(view.state.vanishing.covered?.picture, note) == bytes(page, note), "V takes it off, and the page behind it is the real one")
+        expect(view.state.target?.rect != note && view.vanish?.hidden(in: bounds, window: nil).isEmpty == true, "it is no longer lit, and there is nothing left to hide")
+        view.pointerMoved(to: CGPoint(x: 160, y: 320))
+        await key("v")
+        let part = CGRect(x: 50, y: 250, width: 300, height: 200), hidden = view.vanish?.hidden(in: part, window: nil) ?? []
+        expect(hidden.count == 1 && hidden.first?.erased == true && hidden.first.map { $0.rect.scaled(to: part.size).isClose(to: button.offsetBy(dx: -50, dy: -250), within: 1) } == true,
+               "a button of the page is erased, at its place in the picture taken")
+        expect(view.vanish?.hidden(in: bounds, window: 1).count == 1 && view.vanish?.hidden(in: bounds, window: 2).isEmpty == true, "it is only gone from the window it was in")
+        expect(bytes(view.state.vanishing.covered?.picture, button)?.min() == 255, "and the page has closed over it")
+        await key("", Key.backspace)
+        expect(view.state.vanishing.hidden.count == 1, "Delete brings back the last one")
+        view.pointerMoved(to: CGPoint(x: 160, y: 320))
+        expect(view.state.target?.rect == button, "which can be pointed at again")
+        view.state.vanishNext = true
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let event = NSEvent.mouseEvent(with: type, location: CGPoint(x: 160, y: 180), modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!
+            if type == .leftMouseDown { view.mouseDown(with: event) } else { view.mouseUp(with: event) }
+        }
+        await view.vanish?.work?.value
+        expect(view.state.vanishing.hidden.count == 2 && !view.state.vanishNext && view.state.marking == nil, "with the button on, one click does the same and takes no picture")
+        view.state.markChosen = true
+        view.take(.window(1, view.windows[0].bounds))
+        expect(view.state.marking?.hidden.count == 1 && view.state.marking?.covered != nil, "a picture held to be marked starts without it")
+        view.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
+                                            characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: Key.backspace)!)
+        expect(view.state.marking?.hidden.isEmpty == true, "and Undo brings it back there too")
+        view.state.marking = nil
+        view.seesLive()
+        await view.vanish?.work?.value
+        expect(view.state.vanishing.hidden.isEmpty && view.state.vanishing.covered == nil, "for a page that is followed live everything comes back")
+        view.state.setScrolling(true)
+        view.pointerMoved(to: CGPoint(x: 160, y: 320))
+        await key("v")
+        expect(view.state.vanishing.hidden.isEmpty, "and nothing vanishes from it")
     }
 
     /// Marks a made-up window by clicks, drags and keys sent straight to a view that is not on

@@ -23,7 +23,7 @@ Your usual screenshot keys still work. What you take with them lands on the shel
 
 - **Take exactly the thing.** A photo, a button, a paragraph: point at it and it lights up. Press **↑** for the whole group around it.
 - **Take several.** Shift+click each one. They stay together on the shelf, and leave together.
-- **Make things vanish.** Double-click a screenshot, choose **Vanish** and click a word or a button. For anything else, drag a box over it. On macOS 27, one click also takes things out of photos.
+- **Make things vanish.** While you take a screenshot, point at a notification, a word or a button and press **V**. Or double-click a screenshot later and choose **Vanish**. For anything else, drag a box over it. On macOS 27, one click also takes things out of photos.
 - **Hide private details.** Emails, phone numbers and card numbers turn into made-up ones. On Mac, names do too. Have a quick look before you send.
 - **Say what you mean.** Click a spot and type a note, or draw an arrow.
 - **Make it look good.** Give it a background in the picture's own colours.

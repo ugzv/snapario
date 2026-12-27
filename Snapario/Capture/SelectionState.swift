@@ -42,7 +42,7 @@ final class SelectionState {
     var markFirst = false
     var optionHeld = false
     /// ⌥ takes the whole window with the thing in it marked, where it does not skip marking.
-    var pointsNext: Bool { optionHeld && marksNext && !batch.collecting }
+    var pointsNext: Bool { optionHeld && marksNext && !batch.collecting && !vanishNext }
     var marksNext: Bool { !recording && !scrollChosen && (markChosen || markFirst != optionHeld) }
     /// The Scroll button is on: what is picked next is followed while its page is scrolled.
     private(set) var scrollChosen = false
@@ -57,8 +57,25 @@ final class SelectionState {
 
     func setScrolling(_ on: Bool, whole: Bool = true) {
         (scrollChosen, scrollsWhole) = (on, whole)
-        if on { markChosen = false }
+        if on { (markChosen, vanishNext) = (false, false) }
     }
+
+    /// The Vanish button is on: what is clicked next goes from the screen, instead of being taken.
+    var vanishNext = false
+    var vanishing = Vanishing()
+
+    /// What was made to vanish from the frozen screen, for `SelectionVanish`. All in shares of it.
+    struct Vanishing {
+        var hidden: [HiddenArea] = []
+        /// The screen without them, and which they were.
+        var covered: (picture: CGImage, areas: [HiddenArea])?
+        /// Where the hand was, and what was found there.
+        var hand: CGPoint?
+        var went: HideAim.Thing?
+        /// The thing in a photo a click would take, with the button on.
+        var aim: HideAim.Thing?
+    }
+
     /// The pick being marked, once made.
     var marking: Marking?
 

@@ -39,6 +39,9 @@ final class FrozenScreens {
         return frozen
     }
 
+    /// Shows what was behind something that has vanished.
+    func replace(_ image: CGImage, on screen: NSScreen) { screens[screen.displayID]?.image = image }
+
     func image(of screen: NSScreen) -> CGImage? { screens[screen.displayID]?.image }
 
     /// One window by itself, dropping what is still being taken of any not in `keeping`.

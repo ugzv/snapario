@@ -43,6 +43,18 @@ public struct HiddenArea: Identifiable, Codable, Hashable, Sendable {
     /// In shares of the picture.
     public var rect: CGRect { CGRect(x: x, y: y, width: width, height: height) }
 
+    /// The same area on a picture of only `part`, which is in shares of this one. Nil when it is not in there.
+    public func inside(_ part: CGRect) -> HiddenArea? {
+        let here = rect.intersection(part)
+        guard !here.isNull, here.width > part.width * 0.001, here.height > part.height * 0.001 else { return nil }
+        var area = self
+        (area.x, area.y) = ((here.minX - part.minX) / part.width, (here.minY - part.minY) / part.height)
+        (area.width, area.height) = (here.width / part.width, here.height / part.height)
+        guard let shape, here != rect else { return area }
+        area.shape = shape.cut(to: CGRect(x: (here.minX - x) / width, y: (here.minY - y) / height, width: here.width / width, height: here.height / height))
+        return area.shape == nil ? nil : area
+    }
+
     /// True when two boxes cover mostly the same spot, so the same detail is not hidden twice.
     public func overlaps(_ other: HiddenArea) -> Bool {
         let shared = rect.intersection(other.rect)

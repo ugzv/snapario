@@ -223,6 +223,24 @@ final class SelectionMarking: NSObject, NSTextFieldDelegate {
         cover()
     }
 
+    /// V does what a click with Vanish does, and has it on from then.
+    func vanishPointed() {
+        let point = pointer
+        if state.marking?.hiding != true { choose(.hide) }
+        guard press == nil, let point, covered(at: point) == nil else { return }
+        hide(from: point, to: point, snapping: true)
+        moved(to: point)
+    }
+
+    /// Starts with what had vanished before the picture was taken, as `shown`.
+    func keep(hidden: [HiddenArea], shown: CGImage?) {
+        guard !hidden.isEmpty else { return }
+        history = hidden.indices.map { .hid(Array(hidden[..<$0])) }
+        state.marking?.hidden = hidden
+        state.marking?.covered = shown.map { ($0, hidden) }
+        cover()
+    }
+
     /// Draws the picture with its hidden parts covered, as it will be sent.
     func cover() {
         guard let areas = state.marking?.hidden, let image else { return }

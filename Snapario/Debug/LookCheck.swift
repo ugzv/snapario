@@ -197,6 +197,29 @@ extension SelfCheck {
                 $0.hasLevels = true
             })
         }
+        await shoot("selection-vanish", size) {
+            overlay(state {
+                $0.target = .init(rect: button, cornerRadius: 10)
+                ($0.thing, $0.vanishNext) = (.button, true)
+            })
+        }
+        // Halfway, and then the page without it.
+        let area = HiddenArea(button.shares(of: size), erased: true)
+        if let screen, let without = Redactor.hiding([area], in: screen) {
+            for (name, wait) in [("selection-vanishing", 0.05), ("selection-vanished", 1.6)] {
+                let going = state { $0.target = .init(rect: button, cornerRadius: 10) }
+                await shoot(name, size, wait: 1 + wait) {
+                    overlay(going).task {
+                        try? await Task.sleep(for: .seconds(0.6))
+                        going.vanishing.went = .init(spot: HideSpot.Spot(area.rect, corner: 10 / size.width))
+                        going.target = .init(rect: CGRect(x: 20, y: 20, width: 860, height: 560), cornerRadius: 10)
+                        (going.vanishing.hand, going.vanishing.hidden) = (CGPoint(x: 0.86, y: 0.09), [area])
+                        try? await Task.sleep(for: .seconds(0.3))
+                        going.vanishing.covered = (without, [area])
+                    }
+                }
+            }
+        }
         await shoot("selection-scroll", CGSize(width: 900, height: 700)) {
             overlay(state {
                 $0.setScrolling(true)
@@ -234,10 +257,11 @@ extension SelfCheck {
             })
         }
         func bar(_ state: SelectionState) -> some View {
-            SelectionBar(state: state, onKind: { _ in }, onWindowMode: { _ in }, onScreen: {}, onScroll: {}, onMark: {}, onCollect: { _ in }, onSave: {}, onCancel: {})
+            SelectionBar(state: state, onKind: { _ in }, onWindowMode: { _ in }, onScreen: {}, onScroll: {}, onMark: {}, onVanish: {}, onCollect: { _ in }, onSave: {}, onCancel: {})
         }
         let wide = CGSize(width: 850, height: 110)
         await shoot("bar-screenshot", wide) { bar(state { _ in }) }
+        await shoot("bar-vanish", wide) { bar(state { ($0.vanishNext, $0.vanishing.hidden) = (true, [HiddenArea(button)]) }) }
         await shoot("bar-scroll", wide) { bar(state { $0.setScrolling(true) }) }
         await shoot("scroll-steps", CGSize(width: 850, height: 90)) { ScrollSteps(itself: false) }
         await shoot("scroll-steps-itself", CGSize(width: 850, height: 90)) { ScrollSteps(itself: true) }
