@@ -462,6 +462,14 @@ final class SelectionView: NSView {
         }
     }
 
+    /// Follows what is lit at once. With nothing lit it is chosen next, as after the button, which
+    /// is itself in the way of what was pointed at.
+    private func scrollLit() {
+        let lit = state.target != nil
+        if !lit || !state.scrollChosen { events?.toggleScrolling() }
+        if lit, state.scrollChosen, state.target != nil { click() }
+    }
+
     /// The true edges of what is clicked, also when the click came before they were all known.
     private func edges(of target: SelectionState.Target) -> CGRect {
         guard !knowsEdges, target.window == nil, !target.isColumn, let frozenImage else { return target.rect }
@@ -815,7 +823,7 @@ final class SelectionView: NSView {
                 events?.windowMode(true)
             }
         } else if event.charactersIgnoringModifiers?.lowercased() == "s", !state.recording, !state.batch.collecting, drag == nil {
-            events?.toggleScrolling()
+            if !event.isARepeat { scrollLit() }
         } else if isV {
             vanishLit()
         } else if undoes, drag == nil, vanish?.undo() == true {

@@ -220,9 +220,9 @@ extension SelfCheck {
             view.state.setScrolling(on, whole: whole)
             view.setWindowMode(false)
         }
-        func arrow(_ code: UInt16) {
+        func press(_ code: UInt16, _ letter: String = "") {
             view.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil,
-                                                characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)!)
+                                                characters: letter, charactersIgnoringModifiers: letter, isARepeat: false, keyCode: code)!)
         }
         let column = CGRect(x: 200, y: 150, width: 300, height: 450)
         view.pointerMoved(to: CGPoint(x: 400, y: 200))
@@ -234,9 +234,9 @@ extension SelfCheck {
         view.pointerMoved(to: CGPoint(x: 250, y: 195))
         scroll(true)
         expect(view.state.target?.rect == column, "a button too small to follow gives way to its card")
-        arrow(Key.up)
+        press(Key.up)
         expect(view.state.target?.window != nil, "one step larger is the window")
-        arrow(Key.down)
+        press(Key.down)
         expect(view.state.target?.rect == column, "and one step back is the card")
         for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
             let event = NSEvent.mouseEvent(with: type, location: CGPoint(x: 250, y: bounds.height - 195), modifierFlags: [], timestamp: 0,
@@ -267,6 +267,22 @@ extension SelfCheck {
         view.pointerMoved(to: CGPoint(x: 400, y: 200))
         scroll(true, whole: true)
         expect(view.state.target?.window != nil, "asked for with nothing pointed at, it is the whole window")
+        // The key needs no click after it, and the button does.
+        scroll(false)
+        view.boxes = [ScreenBox(card, .surface)]
+        view.events = SelectionEvents(chooseRecording: { _ in }, windowMode: { _ in }, toggleMarking: {}, toggleScrolling: { scroll(!view.state.scrollChosen) },
+                                      marking: { _ in }, picture: { _ in nil }, done: { pick, _ in taken = pick }, collect: { _ in }, finishBatch: {})
+        view.pointerMoved(to: CGPoint(x: 400, y: 200))
+        taken = nil
+        press(1, "s")
+        if case .area(let rect, _, _) = taken {
+            expect(rect == CGRect(x: 200, y: 0, width: 300, height: 450), "S follows what is lit at once")
+        } else { expect(false, "S follows what is lit at once") }
+        scroll(false)
+        view.pointerMoved(to: nil)
+        taken = nil
+        press(1, "s")
+        expect(taken == nil && view.state.scrollChosen, "with nothing lit, S waits for a pick")
     }
 
     /// V takes what is lit off a made-up screen. A note that lay over a page gives way to the page, and
