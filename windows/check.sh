@@ -15,8 +15,9 @@ if grep -q "error CS" <<<"$errors"; then
   exit 1
 fi
 [[ -n "$errors" ]] && echo "$errors"
-# Up to date when the app's compiled file is newer than every source file it is made from.
-newest=$(ls -t $(find Snapario Snapario.Core -name '*.cs' -not -path '*/obj/*' -not -path '*/bin/*') | head -1)
+# Up to date when the app's compiled file is newer than its own source files. A change inside the core
+# that the app cannot see does not compile it again; one that breaks it gives a compiler error above.
+newest=$(ls -t $(find Snapario -name '*.cs' -not -path '*/obj/*' -not -path '*/bin/*') | head -1)
 if [[ -z "$(find Snapario/obj -name Snapario.dll -path '*win-x64*' -newer "$newest")" ]]; then
   grep -E " error " <<<"$out" | sed 's/ \[.*//' | sort -u | cut -c1-300
   echo "The app was not compiled."
