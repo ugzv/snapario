@@ -16,7 +16,7 @@ namespace Snapario.Settings;
 /// </summary>
 static class SetupView
 {
-    public const double Width = 560, Height = 580;
+    public const double Width = 560, Height = 564;
 
     /// <param name="finish">True when the person asked to take a screenshot now.</param>
     public static FrameworkElement Build(Action<bool> finish)

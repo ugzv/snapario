@@ -98,6 +98,7 @@ sealed partial class Check(string exe, string look)
         Scenario("drag out", PictureDragsOut);
         Scenario("look closer", SpaceLooksCloser);
         Scenario("editor", EditorMarksAndKeeps);
+        Scenario("compare", TwoPicturesCompared);
         Scenario("recording", RecordingLands);
         Scenario("busy window", BusyWindowStillCaptures);
         Scenario("locked clipboard", CaptureWithoutClipboard);
@@ -911,6 +912,39 @@ sealed partial class Check(string exe, string look)
         Picture("look-closer", large);
         Keyboard.Type(ESCAPE);
         Expect(Wait(() => AppWindows().All(w => w.Properties.NativeWindowHandle.ValueOrDefault != handle), 3), "Escape puts it away");
+    }
+
+    /// <summary>Two pictures picked on the shelf, compared, and copied as the one picture that was on screen.</summary>
+    void TwoPicturesCompared()
+    {
+        var shelf = SettledShelf();
+        AutomationElement[] Pictures() => shelf!.FindAllDescendants(Find.ByAutomationId("item"))
+            .Where(p => !p.IsOffscreen && shelf.BoundingRectangle.Contains(Middle(p))).Take(2).ToArray();
+        if (!Expect(shelf is not null && Wait(() => Pictures().Length == 2, 3), "the shelf has two pictures to compare")) return;
+        Keyboard.Press(CONTROL);
+        try { foreach (var picture in Pictures()) Click(picture); }
+        finally { Keyboard.Release(CONTROL); }
+        Mouse.MoveTo(Middle(Pictures()[0]));
+        Pause(0.2);
+        Mouse.Down(MouseButton.Right);
+        Pause(0.12);
+        Mouse.Up(MouseButton.Right);
+        var compare = Wait(() => Menu()?.FindFirstDescendant(Find.ByName("Compare…")), 3);
+        if (!Expect(compare is not null, "a right-click on two picked pictures offers to compare them")) return;
+        Click(compare);
+        var copy = Wait(() => InApp("boardCopy") is { IsEnabled: true } ready ? ready : null, 10);
+        if (!Expect(copy is not null, "they open together, ready to copy")) return;
+        Pause(0.8);
+        Shot("compare");
+        // What was copied before must not pass for this.
+        card.ClearClipboard();
+        var before = Ids();
+        Click(copy);
+        var item = WaitForNew(before);
+        if (!Expect(item is { Kind: "image", Source: "snapario" } && File.Exists(item.Url), "Copy & Close keeps one picture on the shelf")) return;
+        Expect(Wait(card.CanPastePng, 5), "and it is on the clipboard");
+        Expect(Wait(() => InApp("boardCopy") is null, 3), "and the window closes");
+        Expect(Ids().Count == before.Count + 1, "and nothing else joins the shelf");
     }
 
     static bool ShowsBadge(Rectangle editor)

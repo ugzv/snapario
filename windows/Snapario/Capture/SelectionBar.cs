@@ -19,10 +19,13 @@ sealed class SelectionBar
     public abstract record Part;
     /// <param name="Title">What it is called, and what the click-through check finds it by.</param>
     public abstract record Button(string Title, Action Click, bool Enabled = true) : Part;
-    /// <param name="Main">The button that finishes the job, in solid orange.</param>
+    /// <param name="Key">Empty for one that has no key now, which keeps its line. Null for one that never has: it is centred.</param>
+    /// <param name="Main">The button that finishes the job, in solid orange, or in its tint.</param>
     /// <param name="Label">What it shows, when that is not its title.</param>
-    public sealed record Choice(string Title, Glyph Glyph, string Key, bool On, Action Click, SKColor? Tint = null, bool Enabled = true,
-        bool Main = false, string? Label = null) : Button(Title, Click, Enabled);
+    /// <param name="Busy">Under way: room for a spinner in place of the icon, and no longer something to press, so without a box.</param>
+    /// <param name="Boxed">Has a faint box at rest, for a bar whose buttons are not a row of choices.</param>
+    public sealed record Choice(string Title, Glyph Glyph, string? Key, bool On, Action Click, SKColor? Tint = null, bool Enabled = true,
+        bool Main = false, string? Label = null, bool Busy = false, bool Boxed = false) : Button(Title, Click, Enabled);
     /// <summary>A small choice in the line above the buttons, with a glyph or a dot of a colour.</summary>
     public sealed record Pill(string Title, bool On, Action Click, Glyph? Glyph = null, SKColor? Dot = null) : Button(Title, Click);
     /// <summary>One colour to mark with.</summary>
@@ -31,7 +34,9 @@ sealed class SelectionBar
     /// <summary>Words in the bar: one line, or a heading with a quieter line under it.</summary>
     public sealed record Words(string Heading, string? Hint = null, double? Width = null, bool Small = false) : Part;
 
-    const double CellWidth = 76, CellHeight = 60, Gap = 4, Padding = 6, Clear = 12, Corner = 18;
+    /// <summary>The size of a button and the room round it, which the recording bar shares.</summary>
+    public const double CellWidth = 76, CellHeight = 60, Gap = 4, Padding = 6, Corner = 18, IconSize = 20;
+    const double Clear = 12;
     /// <summary>The line above the buttons, with the room under it.</summary>
     const double LineHeight = 24, LineGap = 5, SwatchSize = 24, SwatchGap = 8, PillGap = 10, PillInset = 9, PillIcon = 13;
     /// <summary>How tall the bar is, with the room round it.</summary>
@@ -170,7 +175,7 @@ sealed class SelectionBar
 
     static double WidthOf(Part part) => part switch
     {
-        Choice choice => Math.Max(CellWidth, Math.Ceiling(Drawing.Width(choice.Key, KeyFont)) + 12),
+        Choice choice => Math.Max(CellWidth, Math.Ceiling(Drawing.Width(choice.Key ?? "", KeyFont)) + 12),
         Separator => 1 + 2 * Gap,
         Swatch => SwatchSize,
         Pill pill => Drawing.Width(pill.Title, HintFont) + 2 * PillInset + PillIcon + 5,
@@ -301,7 +306,8 @@ sealed class SelectionBar
                     DrawWords(canvas, words, rect);
                     break;
                 case Choice choice:
-                    DrawChoice(canvas, choice, rect);
+                    DrawChoice(canvas, choice, rect, lights.TryGetValue(choice.Title, out var light) ? light.At(Clock.Now) : 0,
+                        down: choice.Title == pressed && choice.Title == hovered);
                     break;
                 case Pill pill:
                     DrawPill(canvas, pill, rect);
@@ -362,25 +368,26 @@ sealed class SelectionBar
         Drawing.Text(canvas, words.Hint, rect.MidX, Drawing.Middle(hint, rect.MinY + 28, 16), hint, Drawing.White.Fade(0.6), centered: true);
     }
 
-    void DrawChoice(SKCanvas canvas, Choice choice, Rect rect)
+    /// <summary>How far down a button the middle of its icon is.</summary>
+    public static double IconMiddle(Choice choice) => choice.Key is null ? 23 : 15;
+
+    /// <param name="lit">How far it is lit by the pointer, from 0 to 1.</param>
+    public static void DrawChoice(SKCanvas canvas, Choice choice, Rect rect, double lit, bool down)
     {
-        var lit = choice.Enabled && lights.TryGetValue(choice.Title, out var light) ? light.At(Clock.Now) : 0;
-        var down = choice.Title == pressed && choice.Title == hovered;
-        var back = choice.On ? 0.17 : lit * (down ? 0.16 : 0.1);
-        if (choice.Main || back > 0)
+        if (!choice.Enabled) lit = 0;
+        var opacity = choice.Enabled ? 1 : 0.35;
+        var back = choice.Busy ? 0 : choice.Main ? 1 - lit * (down ? 0.2 : 0.1)
+            : ((choice.On ? 0.17 : lit * (down ? 0.16 : 0.1)) + (choice.Boxed ? 0.1 : 0)) * opacity;
+        if (back > 0)
         {
-            using var fill = Drawing.Fill(choice.Main
-                ? Drawing.Orange.Fade(1 - lit * (down ? 0.2 : 0.1))
-                : Drawing.White.Fade(back));
+            using var fill = Drawing.Fill((choice.Main ? choice.Tint ?? Drawing.Orange : Drawing.White).Fade(back));
             canvas.DrawRoundRect(Drawing.R(rect), 12, 12, fill);
         }
-        var opacity = choice.Enabled ? 1 : 0.35;
         var ink = choice.On ? choice.Tint ?? Drawing.White : Drawing.White.Fade(choice.Main ? 1 : 0.85);
-        // A line is kept for a key it may get, so the names stay level.
-        var top = rect.MinY;
-        Icons.Draw(canvas, choice.Glyph, rect.MidX, top + 15, 20, ink.Fade(ink.Alpha / 255.0 * opacity), bold: true);
+        var icon = rect.MinY + IconMiddle(choice);
+        if (!choice.Busy) Icons.Draw(canvas, choice.Glyph, rect.MidX, icon, IconSize, ink.Fade(ink.Alpha / 255.0 * opacity), bold: true);
         var title = Drawing.Font(12, choice.On || choice.Main ? SKFontStyleWeight.SemiBold : SKFontStyleWeight.Medium);
-        Drawing.Text(canvas, choice.Label ?? choice.Title, rect.MidX, top + 38, title, Drawing.White.Fade(opacity), centered: true);
-        Drawing.Text(canvas, choice.Key, rect.MidX, top + 52, KeyFont, Drawing.White.Fade((choice.Main ? 0.85 : 0.6) * opacity), centered: true);
+        Drawing.Text(canvas, choice.Label ?? choice.Title, rect.MidX, icon + 23, title, Drawing.White.Fade(opacity), centered: true);
+        Drawing.Text(canvas, choice.Key ?? "", rect.MidX, icon + 37, KeyFont, Drawing.White.Fade((choice.Main ? 0.85 : 0.6) * opacity), centered: true);
     }
 }

@@ -1,3 +1,4 @@
+using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
@@ -110,7 +111,7 @@ sealed class PictureBoardView
         if (ids.Count > 2) row.Children.Add(Layout(PictureBoard.Modes.Grid, Glyph.Grid));
         plate.Child = row;
 
-        slider = new Slider { Minimum = 0, Maximum = 1, StepFrequency = 0.01, SmallChange = 0.02, LargeChange = 0.1, Value = divider, Opacity = 0, IsHitTestVisible = false };
+        slider = new Slider { Minimum = 0, Maximum = 1, StepFrequency = 0.01, SmallChange = 0.02, LargeChange = 0.1, Value = divider, Opacity = 0, IsHitTestVisible = false, IsThumbToolTipEnabled = false };
         AutomationProperties.SetName(slider, "Before and after");
         AutomationProperties.SetAutomationId(slider, "boardSlider");
         BuildSlider();
@@ -148,6 +149,12 @@ sealed class PictureBoardView
         var screen = Screen.UnderPointer() ?? Screen.All()[0];
         double width = Math.Min(940 * screen.Scale, screen.WorkArea.Width), height = Math.Min(720 * screen.Scale, screen.WorkArea.Height);
         window.Place(new Rect(screen.WorkArea.MidX - width / 2, screen.WorkArea.MidY - height / 2, width, height));
+        if (window.AppWindow.Presenter is OverlappedPresenter presenter)
+        {
+            // Room for the ways to put them together, and a picture above them.
+            presenter.PreferredMinimumWidth = (int)Math.Min(440 * screen.Scale, screen.WorkArea.Width);
+            presenter.PreferredMinimumHeight = (int)Math.Min(440 * screen.Scale, screen.WorkArea.Height);
+        }
         window.Activate();
         Chrome.MakeRoom(window);
         // The app lives in the tray, so Windows may not bring a new window to the front by itself.
@@ -235,12 +242,13 @@ sealed class PictureBoardView
     {
         var mine = ++drawing;
         if (pause) await Task.Delay(65);
-        if (mine != drawing || board is not { Result: { } result } on || area.ActualWidth <= 0) return;
+        // One that is being saved is about to close, and is not drawn or focused again on its way out.
+        if (mine != drawing || saving || board is not { Result: { } result } on || area.ActualWidth <= 0) return;
         var item = Dressed(result);
         var pixels = (int)(Math.Max(area.ActualWidth, area.ActualHeight) * (root.XamlRoot?.RasterizationScale ?? 1));
         var options = await store.Exports.Presentation(item);
         var made = await Task.Run(() => Annotator.Stage(item, options, pixels, result.Image, result.Colors));
-        if (mine != drawing || made is not var (image, place)) return;
+        if (mine != drawing || saving || made is not var (image, place)) return;
         stage = new Stage(on.Request.Mode, image.Width / (double)Math.Max(image.Height, 1), place);
         whole.Source = Bitmaps.From(image);
         var wipes = result.Before is not null;
@@ -347,6 +355,8 @@ sealed class PictureBoardView
             over.CapturePointer(e.Pointer);
             slider.Focus(FocusState.Pointer);
             Drag(e);
+            // Else Windows takes the focus off the line again, and the arrow keys do nothing.
+            e.Handled = true;
         };
         over.PointerMoved += (_, e) => { if (e.GetCurrentPoint(over).Properties.IsLeftButtonPressed) Drag(e); };
         over.PointerReleased += (_, e) => over.ReleasePointerCapture(e.Pointer);
@@ -398,6 +408,7 @@ sealed class PictureBoardView
         if (!(Request() is { } now && now.Equals(snapshot)) || store.Disk.Keep(data, size.Item1, size.Item2, name) is not ShelfItem kept)
         {
             Update();
+            _ = Dress();
             await NoteViews.Alert(root, "Couldn’t save this picture", "Try again, or select them again on the shelf.");
             return;
         }

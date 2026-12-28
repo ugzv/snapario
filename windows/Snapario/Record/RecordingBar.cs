@@ -9,6 +9,7 @@ using Microsoft.UI.Xaml.Markup;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Shapes;
+using Snapario.Capture;
 using Snapario.Core;
 using Snapario.Platform;
 using SkiaSharp;
@@ -39,8 +40,10 @@ static class RecordingPlace
 sealed class RecordingBar : Window
 {
     static RecordingBar? shared;
-    static readonly Color Red = Color.FromArgb(255, 208, 48, 41);
-    const double ButtonHeight = 34;
+    /// <summary>Deep enough to stand apart from the orange and carry white text.</summary>
+    static readonly SKColor Red = new(219, 33, 43);
+    /// <summary>Room for "Start Recording" on one line.</summary>
+    const double MainWidth = 104;
 
     /// <summary>The space between the bar and the place it belongs to, in points.</summary>
     const double Gap = 12;
@@ -48,7 +51,7 @@ sealed class RecordingBar : Window
     RecordingSession? session;
     IntPtr keyboardOwner;
     Core.Rect area;
-    readonly Border content = new() { Padding = new Thickness(9), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+    readonly Border content = new() { Padding = new Thickness(SelectionBar.Padding), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
     readonly DispatcherQueueTimer clockTimer;
     TextBlock? clock;
     Button? start;
@@ -79,10 +82,10 @@ sealed class RecordingBar : Window
         Title = "Recording";
         this.MakeFloating(takesFocus: true);
         SystemBackdrop = new DesktopAcrylicBackdrop();
-        this.Round();
+        this.Round(SelectionBar.Corner);
         var root = new Grid { RequestedTheme = ElementTheme.Dark, Background = new SolidColorBrush(Color.FromArgb(232, 26, 27, 31)) };
         root.Children.Add(content);
-        root.Children.Add(Fluent.Outline(dark: true, ButtonHeight / 2 + content.Padding.Top));
+        root.Children.Add(Fluent.Outline(dark: true, SelectionBar.Corner));
         // Return starts; Escape leaves, and only before recording: it never throws away.
         root.KeyDown += OnKeyDown;
         // A Return still held from picking the place must not start it: the button would take each repeat.
@@ -163,59 +166,30 @@ sealed class RecordingBar : Window
         start = null;
         // The place a bar belongs depends on the phase, so it is worked out again.
         lastSize = Core.Size.Zero;
-        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center, Height = ButtonHeight };
-        if (session.Phase == RecordingPhase.Ready && !session.Starting)
+        clockTimer.Stop();
+        bool starting = session.Starting, saving = session.Phase == RecordingPhase.Saving;
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = SelectionBar.Gap };
+        if (session.Phase == RecordingPhase.Ready)
         {
-            clockTimer.Stop();
-            start = Filled(new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Spacing = 6,
-                Children = { RecordIcon(), Label("Start Recording"), Shelf.Ui.Icon(Glyph.Enter) },
-            }, () => session.Start());
-            AutomationProperties.SetAutomationId(start, "recordStart");
+            start = Choice(new(starting ? "Starting…" : "Start Recording", Glyph.Record, starting ? null : "Enter", false, session.Start, Red, Main: true, Busy: starting), MainWidth, "recordStart");
             // Return then works at once, as the bar opens: the button is what holds the keyboard.
             start.Loaded += (sender, _) => ((Button)sender).Focus(FocusState.Programmatic);
             row.Children.Add(start);
-            row.Children.Add(Neutral(Label("Cancel", weight: Microsoft.UI.Text.FontWeights.Medium), () => session.Cancel(), null));
-        }
-        else if (session.Phase == RecordingPhase.Recording && session.Since is DateTimeOffset since)
-        {
-            var dot = new Ellipse { Width = 10, Height = 10, Fill = new SolidColorBrush(Color.FromArgb(255, 255, 95, 89)), Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            Pulse(dot);
-            // The running time is what says it has started.
-            // Digits all as wide as each other, so the time does not jitter as it counts.
-            clock = Label($"Recording {AsClock(DateTimeOffset.Now - since)}");
-            Typography.SetNumeralAlignment(clock, FontNumeralAlignment.Tabular);
-            var stop = Filled(new StackPanel
-            {
-                Orientation = Orientation.Horizontal,
-                Spacing = 6,
-                Children =
-                {
-                    new Rectangle { Width = 9, Height = 9, RadiusX = 2, RadiusY = 2, Fill = new SolidColorBrush(Colors.White), VerticalAlignment = VerticalAlignment.Center },
-                    Label("Stop & Save"),
-                },
-            }, () => session.Stop());
-            AutomationProperties.SetAutomationId(stop, "recordStop");
-            var discard = Neutral(Shelf.Ui.Icon(Glyph.Trash), () => session.Cancel(), "Discard without saving");
-            AutomationProperties.SetName(discard, "Discard Recording");
-            row.Children.Add(dot);
-            row.Children.Add(clock);
-            row.Children.Add(stop);
-            row.Children.Add(discard);
-            clockTimer.Start();
-            // From now on the keyboard belongs to what is being recorded.
-            MakeActive(false);
+            row.Children.Add(Choice(new("Cancel", Glyph.Close, "Esc", false, session.Cancel, Enabled: !starting, Boxed: true)));
         }
         else
         {
-            clockTimer.Stop();
-            row.Children.Add(new ProgressRing { Width = 16, Height = 16, IsActive = true, Margin = new Thickness(6, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center });
-            row.Children.Add(Label(session.Starting ? "Starting…" : "Saving…"));
-            row.Children.Add(new Border { Width = 2 });
-            MakeActive(false);
+            row.Children.Add(Time(running: !saving));
+            row.Children.Add(Choice(new(saving ? "Saving…" : "Stop & Save", Glyph.Stop, saving ? null : HotKeys.Shared.ShortcutFor(ShortcutAction.Record)?.Label,
+                false, session.Stop, Red, Main: true, Busy: saving), MainWidth, "recordStop"));
+            var discard = Choice(new("Discard", Glyph.Trash, null, false, session.Cancel, Enabled: !saving, Boxed: true));
+            ToolTipService.SetToolTip(discard, "Discard without saving");
+            row.Children.Add(discard);
+            UpdateClock();
+            if (!saving) clockTimer.Start();
         }
+        // From Start on the keyboard belongs to what is being recorded.
+        if (starting || session.Phase != RecordingPhase.Ready) MakeActive(false);
         content.Child = row;
         // Its buttons have their full size only once they are loaded: a first guess now, then again.
         // On screen it waits for them, or the window would cut off what it still shows.
@@ -236,9 +210,12 @@ sealed class RecordingBar : Window
 
     void UpdateClock()
     {
-        if (clock is null || session?.Since is not DateTimeOffset since) return;
-        var text = $"Recording {AsClock(DateTimeOffset.Now - since)}";
-        if (clock.Text != text) clock.Text = text;
+        if (clock is null || session is null) return;
+        var over = session.Phase == RecordingPhase.Saving;
+        var text = AsClock(over ? session.Recorded : DateTimeOffset.Now - (session.Since ?? DateTimeOffset.Now));
+        if (clock.Text == text) return;
+        clock.Text = text;
+        AutomationProperties.SetName(clock, $"{(over ? "Recorded" : "Recording")} {text}");
     }
 
     /// <summary>As a running clock shows it, such as "1:05".</summary>
@@ -248,26 +225,30 @@ sealed class RecordingBar : Window
         return $"{seconds / 60}:{seconds % 60:00}";
     }
 
-    static TextBlock Label(string text, Windows.UI.Text.FontWeight? weight = null) => new()
+    /// <summary>The running time is what says it has started. It stands still once it is over.</summary>
+    StackPanel Time(bool running)
     {
-        Text = text,
-        FontWeight = weight ?? Microsoft.UI.Text.FontWeights.SemiBold,
-        VerticalAlignment = VerticalAlignment.Center,
-        Foreground = new SolidColorBrush(Colors.White),
-    };
-
-    /// <summary>The ring with a dot in it that says "record".</summary>
-    static UIElement RecordIcon() => new Grid
-    {
-        Width = 14,
-        Height = 14,
-        VerticalAlignment = VerticalAlignment.Center,
-        Children =
+        Ellipse Dot(Color color) => new() { Width = 10, Height = 10, Fill = new SolidColorBrush(color) };
+        var dot = new Grid { VerticalAlignment = VerticalAlignment.Center };
+        if (running)
         {
-            new Ellipse { Stroke = new SolidColorBrush(Colors.White), StrokeThickness = 1.5 },
-            new Ellipse { Width = 6, Height = 6, Fill = new SolidColorBrush(Colors.White) },
-        },
-    };
+            // It pulses over a still one, so it never fades away.
+            var red = Color.FromArgb(255, 255, 69, 58);
+            var pulsing = Dot(red);
+            Pulse(pulsing);
+            dot.Children.Add(Dot(red with { A = 178 }));
+            dot.Children.Add(pulsing);
+        }
+        else dot.Children.Add(Dot(Color.FromArgb(102, 255, 255, 255)));
+        clock = new TextBlock
+        {
+            FontSize = 20, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = new SolidColorBrush(Colors.White), VerticalAlignment = VerticalAlignment.Center,
+        };
+        // Digits all as wide as each other, so the time does not jitter as it counts.
+        Typography.SetNumeralAlignment(clock, FontNumeralAlignment.Tabular);
+        var time = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7, HorizontalAlignment = HorizontalAlignment.Center, Children = { dot, clock } };
+        return new StackPanel { Width = 84, Children = { new Grid { Height = SelectionBar.CellHeight, Children = { time } } } };
+    }
 
     /// <summary>The dot breathes while it records, as the Mac's pulses.</summary>
     static void Pulse(UIElement dot)
@@ -289,47 +270,85 @@ sealed class RecordingBar : Window
 
     // Buttons
 
-    /// <summary>A button with no states of its own: the look below is all there is.</summary>
+    /// <summary>A button with no states of its own: what is drawn in it is all there is.</summary>
     static readonly Lazy<ControlTemplate> Plain = new(() => (ControlTemplate)XamlReader.Load(
         """
         <ControlTemplate xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" TargetType="Button">
-          <ContentPresenter Background="{TemplateBinding Background}" Foreground="{TemplateBinding Foreground}"
-            CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}"
-            Content="{TemplateBinding Content}" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+          <ContentPresenter Content="{TemplateBinding Content}" Background="Transparent" />
         </ControlTemplate>
         """));
 
-    /// <summary>The red button that starts and stops: the one action here that matters.</summary>
-    static Button Filled(object content, Action click)
+    /// <summary>A button of the picker's bar, drawn by it, as one of Windows' own: it takes the keyboard and has a name.</summary>
+    /// <param name="id">What the click-through check finds it by, when that is not its title.</param>
+    static Button Choice(SelectionBar.Choice choice, double width = SelectionBar.CellWidth, string? id = null)
     {
+        const double height = SelectionBar.CellHeight;
+        var picture = new Image { Width = width, Height = height, Stretch = Stretch.Fill };
+        var face = new Grid { Width = width, Height = height, Children = { picture } };
+        if (choice.Busy)
+            face.Children.Add(new ProgressRing
+            {
+                Width = SelectionBar.IconSize, Height = SelectionBar.IconSize, IsActive = true, Foreground = new SolidColorBrush(Colors.White),
+                VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, SelectionBar.IconMiddle(choice) - SelectionBar.IconSize / 2, 0, 0),
+            });
         var button = new Button
         {
-            Content = content,
-            Height = ButtonHeight,
-            Padding = new Thickness(14, 0, 14, 0),
-            CornerRadius = new CornerRadius(ButtonHeight / 2),
-            BorderThickness = new Thickness(0),
-            Foreground = new SolidColorBrush(Colors.White),
-            Template = Plain.Value,
+            Content = face, Width = width, Height = height, Padding = new Thickness(0), BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(12), Template = Plain.Value, IsEnabled = choice.Enabled && !choice.Busy,
         };
-        double opacity = 1;
-        void Apply() => button.Background = new SolidColorBrush(Color.FromArgb((byte)(opacity * 255), Red.R, Red.G, Red.B));
-        button.PointerEntered += (_, _) => { opacity = 0.9; Apply(); };
-        button.PointerExited += (_, _) => { opacity = 1; Apply(); };
-        button.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => { opacity = 0.75; Apply(); }), true);
-        button.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => { opacity = 0.9; Apply(); }), true);
-        button.Click += (_, _) => click();
-        Apply();
-        return button;
-    }
+        AutomationProperties.SetName(button, choice.Title);
+        AutomationProperties.SetAutomationId(button, id ?? choice.Title);
 
-    /// <summary>The quiet button beside it.</summary>
-    static Button Neutral(object content, Action click, string? tip)
-    {
-        var button = Chrome.Quiet(content, click);
-        button.Height = ButtonHeight;
-        button.CornerRadius = new CornerRadius(ButtonHeight / 2);
-        if (tip is not null) ToolTipService.SetToolTip(button, tip);
+        double lit = 0;
+        var down = false;
+        Shelf.Animator.Job? lighting = null;
+        void Draw()
+        {
+            if (button.XamlRoot?.RasterizationScale is not double scale) return;
+            picture.Source = Shelf.Bitmaps.From(PixelImage.Draw((int)Math.Round(width * scale), (int)Math.Round(height * scale), canvas =>
+            {
+                canvas.Scale((float)scale);
+                SelectionBar.DrawChoice(canvas, choice, new Core.Rect(0, 0, width, height), lit, down);
+            }));
+        }
+        void Light(double to)
+        {
+            lighting?.Cancel();
+            var from = lit;
+            lighting = Shelf.Animator.Run(0.12, t =>
+            {
+                lit = from + (to - from) * t;
+                Draw();
+            });
+        }
+        void Press(bool pressed)
+        {
+            down = pressed;
+            Draw();
+        }
+        XamlRoot? root = null;
+        // The window may move to a screen of another scale.
+        void Changed(XamlRoot sender, XamlRootChangedEventArgs args) => Draw();
+        button.Loaded += (_, _) =>
+        {
+            Draw();
+            root = button.XamlRoot;
+            root.Changed += Changed;
+        };
+        button.Unloaded += (_, _) =>
+        {
+            lighting?.Cancel();
+            if (root is not null) root.Changed -= Changed;
+        };
+        button.PointerEntered += (_, _) => Light(1);
+        button.PointerExited += (_, _) =>
+        {
+            down = false;
+            Light(0);
+        };
+        button.AddHandler(UIElement.PointerPressedEvent, new PointerEventHandler((_, _) => Press(true)), true);
+        button.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler((_, _) => Press(false)), true);
+        button.Click += (_, _) => choice.Click();
         return button;
     }
 
