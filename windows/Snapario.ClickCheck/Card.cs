@@ -108,6 +108,8 @@ sealed class Card : Form
         Badge.BackColor = step % 2 == 0 ? Color.Indigo : Color.OrangeRed;
     });
 
+    public void ClearClipboard() => Run(Clipboard.Clear);
+
     public bool ClipboardHasPicture() => Run(() => Clipboard.ContainsImage() || Clipboard.ContainsFileDropList());
 
     public bool CanPastePng() => Run(() =>
