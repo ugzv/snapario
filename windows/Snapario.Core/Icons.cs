@@ -9,7 +9,7 @@ public enum Glyph
 {
     Camera, Video, Area, Window, Screen, Page, Several, Again, Record, Stop, Play,
     Mark, Pencil, Arrow, Box, Highlighter, Wand, Cover, Number, Crop, Undo, Adjust, Palette, Eye, EyeOff,
-    Person, Lock, Shelf, Copy, Picture, Stack, Apart, Compare, Combine, Swap, Sideways,
+    Person, Lock, Shelf, Copy, Picture, Stack, Apart, Compare, Combine, Swap, SwapUp, Sideways, Changes, Row, Column, Grid,
     Pin, Unpin, Select, Tidy, Trash, Sparkle, Folder, Notes, Open, Save, Download,
     Terminal, Code, Globe, Apps, Keyboard, Settings, Power, Close, Check, More,
     Plus, Enter, Back, Levels, Text, Star, Button, Bar, Card, Group, Dot,
@@ -72,6 +72,11 @@ public static class Icons
         [Glyph.Compare] = "M7.5 1.5 V14.5 M5.5 3.5 H3.5 A2 2 0 0 0 1.5 5.5 V10.5 A2 2 0 0 0 3.5 12.5 H5.5 M9.5 3.5 H11.5 A2 2 0 0 1 13.5 5.5 V10.5 A2 2 0 0 1 11.5 12.5 H9.5",
         [Glyph.Combine] = "r 2.5 2.5 11 11 2;M7.5 2.5 V13.5 M7.5 7.5 H13.5",
         [Glyph.Swap] = "M2.5 4.5 H13.5 M11.5 2.5 L13.5 4.5 L11.5 6.5 M13.5 11.5 H2.5 M4.5 9.5 L2.5 11.5 L4.5 13.5",
+        [Glyph.SwapUp] = "M4.5 2.5 V13.5 M2.5 11.5 L4.5 13.5 L6.5 11.5 M11.5 13.5 V2.5 M9.5 4.5 L11.5 2.5 L13.5 4.5",
+        [Glyph.Changes] = "r 1.5 1.5 9 9 2;r 5.5 5.5 9 9 2",
+        [Glyph.Row] = "r 1.5 2.5 5 11 1.5;r 9.5 2.5 5 11 1.5",
+        [Glyph.Column] = "r 2.5 1.5 11 5 1.5;r 2.5 9.5 11 5 1.5",
+        [Glyph.Grid] = "r 1.5 1.5 5 5 1;r 9.5 1.5 5 5 1;r 1.5 9.5 5 5 1;r 9.5 9.5 5 5 1",
         [Glyph.Sideways] = "M1.5 7.5 H14.5 M4.5 4.5 L1.5 7.5 L4.5 10.5 M11.5 4.5 L14.5 7.5 L11.5 10.5",
         [Glyph.Pin] = "M9.35 2.25 A1 1 0 0 1 10.8 2.2 L13.8 5.2 A1 1 0 0 1 13.75 6.65 L11.35 8.6 L10.25 11.45 A0.65 0.65 0 0 1 9.2 11.7 L4.3 6.8 A0.65 0.65 0 0 1 4.55 5.75 L7.4 4.65 Z M6.75 9.25 L2.5 13.5",
         [Glyph.Unpin] = "M9.35 2.25 A1 1 0 0 1 10.8 2.2 L13.8 5.2 A1 1 0 0 1 13.75 6.65 L11.35 8.6 L10.25 11.45 A0.65 0.65 0 0 1 9.2 11.7 L4.3 6.8 A0.65 0.65 0 0 1 4.55 5.75 L7.4 4.65 Z M6.75 9.25 L2.5 13.5;x M3.5 2 L14 12.5",
@@ -136,6 +141,11 @@ public static class Icons
         [Glyph.Trash] = "M4 6.5 H20 M9 6.3 A3 3 0 0 1 15 6.3 M6 6.5 V17 A3.5 3.5 0 0 0 9.5 20.5 H14.5 A3.5 3.5 0 0 0 18 17 V6.5 M10 11 V16 M14 11 V16",
         [Glyph.Back] = "w 2.5 M15 4.5 L7.5 12 L15 19.5",
         [Glyph.Crop] = "M7 3 V13.5 A3.5 3.5 0 0 0 10.5 17 H21 M3 7 H13.5 A3.5 3.5 0 0 1 17 10.5 V21",
+        [Glyph.Compare] = "M9 4 H7 A4.5 4.5 0 0 0 2.5 8.5 V15.5 A4.5 4.5 0 0 0 7 20 H9 M15 4 H17 A4.5 4.5 0 0 1 21.5 8.5 V15.5 A4.5 4.5 0 0 1 17 20 H15 M12 2 V22;* 12 12 3.6",
+        [Glyph.Changes] = "r 2.5 3 13 13 4;r 8.5 8 13 13 4;f M12.5 8 H15.5 V12 A4 4 0 0 1 11.5 16 H8.5 V12 A4 4 0 0 1 12.5 8 Z",
+        [Glyph.Row] = "r 2.5 4 7.5 16 3.2;b 14 4 7.5 16 3.2",
+        [Glyph.Column] = "r 3.5 2.5 17 7.5 3.2;b 3.5 14 17 7.5 3.2",
+        [Glyph.Grid] = "r 3 3 7 7 2.6;r 14 3 7 7 2.6;r 3 14 7 7 2.6;b 14 14 7 7 2.6",
     };
 
     public static IEnumerable<Glyph> All => Drawings.Keys;
