@@ -84,7 +84,7 @@ extension SelfCheck {
     }
 
     private func drawShelf() async {
-        func shelf(small: Bool = false) -> some View {
+        func shelf(_ small: Bool = false) -> some View {
             let layout = ShelfLayout()
             (layout.small, layout.screenHeight) = (small, 1500)
             return ShelfView(store: store, layout: layout, actions: ShelfActions(capture: {}, record: {}, more: {}), onClose: {}, onScrolling: { _ in })
@@ -93,15 +93,34 @@ extension SelfCheck {
         let size = CGSize(width: 380, height: 900)
         await shoot("shelf-light", size) { shelf() }
         await shoot("shelf-dark", size, dark: true) { shelf() }
-        await shoot("shelf-small", size) { shelf(small: true) }
+        await shoot("shelf-small", size) { shelf(true) }
         await shoot("shelf-pointed-at", size, pointing: true) { shelf() }
         Updater.state.news = "0.1.340"
         await shoot("shelf-updated", size) { shelf() }
-        await shoot("shelf-updated-small", size, dark: true) { shelf(small: true) }
+        await shoot("shelf-updated-small", size, dark: true) { shelf(true) }
         Updater.state.news = nil
         store.selected = store.items.suffix(2).map(\.id)
         await shoot("shelf-selected", size) { shelf() }
         store.selected = []
+        await drawJoining(size, shelf)
+    }
+
+    /// A capture joins a project while the shelf is up, with more projects than fit side by side:
+    /// the first of them, then the last, which has to come into view.
+    private func drawJoining(_ size: CGSize, _ shelf: (Bool) -> some View) async {
+        guard wants("shelf-joined") else { return }
+        let before = store.items
+        for (item, name) in zip(store.items, ["orchard", "field notes", "harbour", "lantern works", "marigold"]) {
+            store.move([item.id], to: name)
+        }
+        for (name, project, small, dark) in [("shelf-joined", "marigold", false, false), ("shelf-joined-dark", "marigold", false, true),
+                                             ("shelf-joined-last", "orchard", false, false), ("shelf-joined-small", "marigold", true, false)] {
+            let joins = Task { await pause(0.4); store.joined = project }
+            await shoot(name, size, dark: dark) { shelf(small) }
+            await joins.value
+            store.joined = nil
+        }
+        for item in before { store.record(item.id) { ($0.project, $0.projectFrom) = (item.project, item.projectFrom) } }
     }
 
     /// Pictures leaving the shelf: on their thumbnails as the drag begins, half way, and in the
