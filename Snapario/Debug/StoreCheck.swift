@@ -18,6 +18,7 @@ extension SelfCheck {
         await checkFreeze()
         await checkSeeThrough()
         checkBoard()
+        await checkComparing()
         await checkFrames()
         await checkStyles()
         await checkTwins()
@@ -758,14 +759,14 @@ extension SelfCheck {
             if item.id == first.id { first.pixelWidth = image.width; first.pixelHeight = image.height }
             else { last.pixelWidth = image.width; last.pixelHeight = image.height }
         }
-        var request = PictureBoard.Request(items: [first, first], mode: .changes, gap: 12, paper: .light)
+        var request = PictureBoard.Request(items: [first, first], mode: .changes)
         expect(PictureBoard.render(request)?.changes == 0, "identical frames have no highlighted changes")
         var mark = Marker(CGRect(x: 30, y: 10, width: 32, height: 18),
                           on: CGRect(x: 0, y: 0, width: 100, height: 42), cornerRadius: 8)
         let rendered = Marker.Style.allCases.compactMap { style -> Data? in
             mark.style = style
             let line = [CGPoint(x: 30, y: 10), CGPoint(x: 62, y: 28)]
-            request.items[0].markers = [style == .pencil ? Marker(stroke: line, on: CGRect(x: 0, y: 0, width: 100, height: 42)) : mark]
+            request.items[1].markers = [style == .pencil ? Marker(stroke: line, on: CGRect(x: 0, y: 0, width: 100, height: 42)) : mark]
             guard let result = PictureBoard.render(request), (result.changes ?? 0) > 0 else { return nil }
             return result.image.dataProvider?.data as Data?
         }
@@ -777,10 +778,46 @@ extension SelfCheck {
         request.mode = .column
         request.items[0].pixelHeight = nil
         let made = PictureBoard.render(request)
-        expect(made?.image.height == (first.pixelHeight ?? 0) + (last.pixelHeight ?? 0) + request.gap * 3,
-               "the saved stack contains both pictures and equal gaps")
+        expect(made.map { $0.image.height > (first.pixelHeight ?? 0) + (last.pixelHeight ?? 0) } == true, "the stack holds both pictures, apart")
         request.items[0].awaitingCheck = true
         expect(PictureBoard.render(request) == nil, "a pending privacy check blocks the whole composition")
+    }
+
+    /// Copies what the Compare window shows, in a window nobody sees, and gives what the shelf got.
+    func compared(_ pictures: [ShelfItem], _ mode: PictureBoard.Mode) async -> ShelfItem? {
+        let window = NSWindow(contentRect: CGRect(x: 100, y: 100, width: 940, height: 680), styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.ignoresMouseEvents = true
+        window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) - 1)
+        window.contentView = NSHostingView(rootView: PictureBoardView(store: store, window: nil, ids: pictures.map(\.id), mode: mode))
+        window.orderFrontRegardless()
+        defer { window.close() }
+        let known = Set(store.items.map(\.id))
+        func made() -> ShelfItem? { store.items.first { !known.contains($0.id) } }
+        // Copy & Close answers once the picture is there.
+        _ = await wait(20) {
+            if made() == nil, let copy = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: window.windowNumber,
+                                                          context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36) {
+                _ = window.performKeyEquivalent(with: copy)
+            }
+            return made() != nil
+        }
+        return made()
+    }
+
+    private func checkComparing() async {
+        let pictures = Array(store.items.filter(\.isReadyPicture).suffix(2))
+        guard pictures.count == 2, let made = PictureBoard.render(.init(items: pictures, mode: .wipe)),
+              let split = PictureBoard.split(made, at: 0.5, unit: 1, left: nil, right: nil) else { return expect(false, "the slider is drawn") }
+        func half(_ image: CGImage?, _ x: Int) -> Data? {
+            image?.cropping(to: CGRect(x: x, y: 0, width: split.width / 2 - 4, height: split.height))?.rgbaBytes(width: split.width / 2 - 4, height: split.height).map { Data($0) }
+        }
+        let right = split.width - split.width / 2 + 4
+        expect(half(split, 0) == half(made.before, 0) && half(split, right) == half(made.image, right), "the slider is copied with one picture on each side of the line")
+        let saved = await compared(pictures, .wipe)
+        expect(saved?.title == "Before and After" && saved?.frame?.background == .clean && saved?.pixelWidth ?? 0 > split.width,
+               "a comparison goes to the shelf with the background it was shown on")
+        if let saved { store.remove([saved.id], forGood: true) }
     }
 
     private func checkEditorLifetime() {
@@ -1169,7 +1206,7 @@ extension SelfCheck {
         expect(crop.flatMap { NSBitmapImageRep(data: $0.0) }.map { abs($0.size.width * 2 - CGFloat($0.pixelsWide)) < 1 } == true,
                "a crop of a Retina capture stays one")
         for mode in PictureBoard.Mode.allCases {
-            let board = PictureBoard.render(.init(items: [retina, retina], mode: mode, gap: 12, paper: .light))
+            let board = PictureBoard.render(.init(items: [retina, retina], mode: mode))
             expect(board?.dpi.map { abs($0 - 144) < 0.1 } == true, "\(mode.rawValue) of Retina captures stays one")
         }
     }

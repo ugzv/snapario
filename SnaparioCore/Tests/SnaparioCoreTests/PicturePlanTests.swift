@@ -31,12 +31,20 @@ private let cell = CGSize(width: 200, height: 100)
     }
 }
 
-@Test func changesIgnoreCompressionNoiseButShowRemovedText() throws {
-    let before: [UInt8] = [70, 80, 90, 255, 0, 0, 0, 255]
-    let after: [UInt8] = [72, 81, 89, 255, 255, 255, 255, 255]
-    let delta = try #require(PicturePlan.changes(before, after))
-    #expect(delta.count == 1)
-    #expect(delta.pixels[0] == delta.pixels[1])
-    #expect(delta.pixels[4] > delta.pixels[5])
-    #expect(PicturePlan.changes(before, []) == nil)
+/// Failure: noise shows up as a change, removed text does not, or two far apart become one.
+@Test func changesAreThePartsThatDiffer() throws {
+    let width = 200, height = 100
+    var before = [UInt8](repeating: 255, count: width * height * 4)
+    var after = before.enumerated().map { $0.offset % 4 == 3 ? 255 : $0.element - 10 }
+    func paint(_ pixels: inout [UInt8], x: Int, y: Int) { for i in 0..<3 { pixels[(y * width + x) * 4 + i] = 0 } }
+    for x in 20..<30 { paint(&before, x: x, y: 20) }
+    for x in 150..<160 { paint(&after, x: x, y: 80) }
+    let made = try #require(PicturePlan.changes(before, after, width: width))
+    #expect(made.parts.count == 2)
+    #expect(made.parts.contains { $0.contains(CGRect(x: 20, y: 20, width: 10, height: 1)) && $0.width < 30 })
+    #expect(made.parts.contains { $0.contains(CGRect(x: 150, y: 80, width: 10, height: 1)) && $0.width < 30 })
+    // What changed keeps its own look.
+    #expect(made.pixels[(80 * width + 155) * 4] == 0)
+    #expect(PicturePlan.changes(before, before, width: width)?.parts.isEmpty == true)
+    #expect(PicturePlan.changes(before, [], width: width) == nil)
 }
