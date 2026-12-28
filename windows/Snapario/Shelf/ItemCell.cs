@@ -500,7 +500,7 @@ sealed class ItemCell : Grid
         Spring(visual, lifted ? (float)Cells.Lift : 1f, 180, 0.15f);
     }
 
-    internal static void Spring(Microsoft.UI.Composition.Visual visual, float scale, int milliseconds, float bounce)
+    static void Spring(Microsoft.UI.Composition.Visual visual, float scale, int milliseconds, float bounce)
     {
         var spring = visual.Compositor.CreateSpringVector3Animation();
         spring.FinalValue = new Vector3(scale, scale, 1);
