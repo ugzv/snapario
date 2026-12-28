@@ -163,9 +163,9 @@ public static class Annotator
     /// <summary>
     /// The picture as it will be shared but for its marks, which the editor draws on top, and
     /// where the original lies in it, in shares from the top left. <paramref name="longSide"/> is as many pixels as
-    /// the screen has room for.
+    /// the screen has room for. <paramref name="colors"/> is a picture to take the background's colours from instead.
     /// </summary>
-    public static (PixelImage Image, Rect Place)? Stage(ShelfItem item, Options options, int longSide = int.MaxValue, PixelImage? example = null)
+    public static (PixelImage Image, Rect Place)? Stage(ShelfItem item, Options options, int longSide = int.MaxValue, PixelImage? example = null, PixelImage? colors = null)
     {
         var bare = item;
         bare.Markers = null;
@@ -174,10 +174,10 @@ public static class Annotator
         if (longSide is > 0 and < int.MaxValue && example is null && bare.Kind == ShelfItem.Kinds.Image
             && !HasAdditions(bare, options))
             return Upright.Image(bare.Url, longSide) is { } preview ? (preview, new Rect(0, 0, 1, 1)) : null;
-        return Finish(bare, options, example, longSide) is { } done ? (done.Image, done.Place) : null;
+        return Finish(bare, options, example, longSide, colors) is { } done ? (done.Image, done.Place) : null;
     }
 
-    static (PixelImage Image, double Density, Rect Place)? Finish(ShelfItem item, Options options, PixelImage? example = null, int longSide = int.MaxValue)
+    static (PixelImage Image, double Density, Rect Place)? Finish(ShelfItem item, Options options, PixelImage? example = null, int longSide = int.MaxValue, PixelImage? colors = null)
     {
         if (item.AwaitingCheck == true || (example ?? Upright.Image(item.Url)) is not { } image) return null;
         var markers = item.Markers ?? [];
@@ -233,7 +233,7 @@ public static class Annotator
             var logo = options.Asset(frame.Watermark);
             if ((frame.Background == CaptureFrame.Backgrounds.Custom && wallpaper is null) || (frame.Watermark != null && logo is null)) return null;
             // Marks must not change the background, or it would shift as they are added.
-            var colors = markers.Length == 0 ? null : covered.Cropping(subject.Part);
+            colors ??= markers.Length == 0 ? null : covered.Cropping(subject.Part);
             if (subject.Compose(wallpaper, logo, strip, source, colors, longSide) is not { } framed
                 || subject.Place(strip?.Height ?? 0) is not { } placed) return null;
             (result, place) = (framed, placed);

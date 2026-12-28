@@ -225,7 +225,7 @@ public class PictureTests : IDisposable
         var retina = folder.Item(Page(), "retina");
         File.WriteAllBytes(retina.Url, WithDensity(File.ReadAllBytes(retina.Url), 5669));
         foreach (var mode in Enum.GetValues<PictureBoard.Modes>())
-            Assert.Equal(5669, PictureBoard.Render(new PictureBoard.Request([plain, retina], mode, 12, PictureBoard.Papers.Light))!.PerMetre);
+            Assert.Equal(5669, PictureBoard.Render(new PictureBoard.Request([plain, retina], mode))!.PerMetre);
     }
 
     static byte[] WithDensity(byte[] png, uint perMetre)

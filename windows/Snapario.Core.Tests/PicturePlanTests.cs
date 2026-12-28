@@ -40,15 +40,23 @@ public class PicturePlanTests
         }
     }
 
+    /// <summary>Failure: noise shows up as a change, removed text does not, or two far apart become one.</summary>
     [Fact]
-    public void ChangesIgnoreCompressionNoiseButShowRemovedText()
+    public void ChangesAreThePartsThatDiffer()
     {
-        byte[] before = [70, 80, 90, 255, 0, 0, 0, 255];
-        byte[] after = [72, 81, 89, 255, 255, 255, 255, 255];
-        var delta = PicturePlan.Changes(before, after) ?? throw new Xunit.Sdk.XunitException("no changes");
-        Assert.Equal(1, delta.Count);
-        Assert.Equal(delta.Pixels[0], delta.Pixels[1]);
-        Assert.True(delta.Pixels[4] > delta.Pixels[5]);
-        Assert.Null(PicturePlan.Changes(before, []));
+        const int width = 200, height = 100;
+        var before = Enumerable.Repeat((byte)255, width * height * 4).ToArray();
+        var after = before.Select((b, i) => i % 4 == 3 ? b : (byte)(b - 10)).ToArray();
+        static void Paint(byte[] pixels, int x, int y) => Array.Clear(pixels, (y * width + x) * 4, 3);
+        for (var x = 20; x < 30; x++) Paint(before, x, 20);
+        for (var x = 150; x < 160; x++) Paint(after, x, 80);
+        var made = PicturePlan.Changes(before, after, width)!.Value;
+        Assert.Equal(2, made.Parts.Count);
+        Assert.Contains(made.Parts, p => p.Contains(new Rect(20, 20, 10, 1)) && p.Width < 30);
+        Assert.Contains(made.Parts, p => p.Contains(new Rect(150, 80, 10, 1)) && p.Width < 30);
+        // What changed keeps its own look.
+        Assert.Equal(0, made.Pixels[(80 * width + 155) * 4]);
+        Assert.Empty(PicturePlan.Changes(before, before, width)!.Value.Parts);
+        Assert.Null(PicturePlan.Changes(before, [], width));
     }
 }

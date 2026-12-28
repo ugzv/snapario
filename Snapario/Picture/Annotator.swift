@@ -118,14 +118,14 @@ nonisolated enum Annotator {
 
     /// The picture as it will be shared but for its marks, which the editor draws on top, and
     /// where the original lies in it, in shares from the top left. `longSide` is as many pixels as
-    /// the screen has room for.
-    static func stage(_ item: ShelfItem, _ options: Options, longSide: Int = .max) -> (image: CGImage, place: CGRect)? {
+    /// the screen has room for. `colors` is a picture to take the background's colours from instead.
+    static func stage(_ item: ShelfItem, _ options: Options, example: CGImage? = nil, colors: CGImage? = nil, longSide: Int = .max) -> (image: CGImage, place: CGRect)? {
         var bare = item
         bare.markers = nil
-        return finish(bare, options, longSide: longSide).map { ($0.image, $0.place) }
+        return finish(bare, options, example: example, colors: colors, longSide: longSide).map { ($0.image, $0.place) }
     }
 
-    private static func finish(_ item: ShelfItem, _ options: Options, example: CGImage? = nil, longSide: Int = .max)
+    private static func finish(_ item: ShelfItem, _ options: Options, example: CGImage? = nil, colors: CGImage? = nil, longSide: Int = .max)
         -> (image: CGImage, density: CGFloat, place: CGRect)? {
         guard item.awaitingCheck != true, let image = example ?? Upright.image(at: item.url) else { return nil }
         let markers = item.markers ?? []
@@ -184,7 +184,7 @@ nonisolated enum Annotator {
             guard frame.background != .custom || wallpaper != nil, frame.watermark == nil || logo != nil,
                   let framed = subject.compose(wallpaper: wallpaper, logo: logo, strip: strip, source: source,
                                                // Marks must not change the background, or it would shift as they are added.
-                                               colors: markers.isEmpty ? nil : covered.cropping(to: subject.part), longSide: longSide),
+                                               colors: colors ?? (markers.isEmpty ? nil : covered.cropping(to: subject.part)), longSide: longSide),
                   let placed = subject.place(footer: strip?.height ?? 0) else { return nil }
             (result, place) = (framed, placed)
         }

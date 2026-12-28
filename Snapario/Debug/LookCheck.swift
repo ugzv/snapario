@@ -382,14 +382,26 @@ extension SelfCheck {
     private func drawWindows() async {
         let pictures = Array(store.items.filter { $0.kind == .image }.suffix(3))
         await shoot("set-backgrounds", CGSize(width: 920, height: 640), wait: 6) { SetLooks(store: store, items: pictures, window: nil) }
-        for (name, mode) in [("slider", PictureBoard.Mode.wipe), ("row", .row)] {
+        // Without the editor's notes, so what changed is what the page changed.
+        let noted = pictures.filter { $0.markers != nil || $0.hidden != nil }
+        for item in noted { store.record(item.id) { ($0.markers, $0.hidden) = (nil, nil) } }
+        for (name, mode) in [("slider", PictureBoard.Mode.wipe), ("changes", .changes), ("row", .row), ("column", .column)] {
             await shoot("board-\(name)", CGSize(width: 940, height: 680), wait: 2) {
                 PictureBoardView(store: store, window: nil, ids: pictures.suffix(2).map(\.id), mode: mode)
             }
         }
+        for (name, mode) in [("slider", PictureBoard.Mode.wipe), ("changes", .changes)] where wants("board-\(name)-copied") {
+            guard let item = await compared(pictures.suffix(2), mode) else { save(nil, as: "board-\(name)-copied"); continue }
+            save(Upright.image(at: item.url), as: "board-\(name)-copied")
+            store.remove([item.id], forGood: true)
+        }
+        await shoot("board-grid", CGSize(width: 940, height: 680), wait: 2) {
+            PictureBoardView(store: store, window: nil, ids: store.items.filter { $0.kind == .image }.map(\.id), mode: .grid)
+        }
         await shoot("board-dark", CGSize(width: 940, height: 680), dark: true, wait: 2) {
             PictureBoardView(store: store, window: nil, ids: pictures.suffix(2).map(\.id), mode: .wipe)
         }
+        for item in noted { store.record(item.id) { ($0.markers, $0.hidden) = (item.markers, item.hidden) } }
         for page in SettingsView.Page.allCases {
             await shoot("settings-\(page.rawValue.lowercased())", CGSize(width: 764, height: 664)) {
                 SettingsView(store: store, updateSources: {}, page: page)

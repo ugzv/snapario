@@ -6,6 +6,7 @@ import SwiftUI
 enum Icon: String, CaseIterable {
     case camera, video, record, stop, window, screen, page, several, mark, vanish, cancel
     case box, arrow, pencil, crop, background, undo, check, trash, back
+    case slider, changes, row, column, grid
 
     func view(size: CGFloat) -> some View {
         Image("Icons/\(rawValue)").resizable().frame(width: size, height: size)
