@@ -24,6 +24,8 @@ sealed class RecordingSession(Rect area, CapturedWindow? window, IntPtr? windowH
     public Rect Area => area;
     /// <summary>When recording began, while it is under way.</summary>
     public DateTimeOffset? Since { get; private set; }
+    /// <summary>How long it ran, once it is over.</summary>
+    public TimeSpan Recorded { get; private set; }
     /// <summary>True from the press of Start until recording runs or fails.</summary>
     public bool Starting { get; private set; }
 
@@ -123,6 +125,9 @@ sealed class RecordingSession(Rect area, CapturedWindow? window, IntPtr? windowH
     {
         limit?.Stop();
         limit = null;
+        Recorded = DateTimeOffset.Now - (Since ?? DateTimeOffset.Now);
+        // Nothing is saved when it is thrown away, so the bar does not say so.
+        if (!keeping) TakeDown();
         Set(RecordingPhase.Saving);
         try
         {
@@ -183,9 +188,15 @@ sealed class RecordingSession(Rect area, CapturedWindow? window, IntPtr? windowH
         if (ended) return;
         ended = true;
         limit?.Stop();
+        TakeDown();
+        onEnd(recording, kept);
+    }
+
+    /// <summary>Takes the bar and the outline off the screen.</summary>
+    void TakeDown()
+    {
         RecordingBar.Dismiss(this);
         outline?.Dispose();
         outline = null;
-        onEnd(recording, kept);
     }
 }
