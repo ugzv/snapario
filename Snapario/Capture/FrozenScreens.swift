@@ -28,13 +28,29 @@ final class FrozenScreens {
         let started = Date()
         let frozen = FrozenScreens(of: windows, shooter: shooter)
         let pointer = NSEvent.mouseLocation.flippedOnMainScreen
-        let likely = Set([windows.first { $0.bounds.contains(pointer) }?.id, windows.first?.id].compactMap { $0 })
         let screens = NSScreen.screens.map { screen in
             (id: screen.displayID, shot: Task { await shooter.shot(of: screen.whole, on: screen) })
         }
-        let picked = likely.map { id in (id: id, shot: Task { await shooter.shot(ofWindow: id) }) }
+        var shots: [CGWindowID: Task<Shot?, Never>] = [:]
+        /// Pictures the window that `top` finds, and what it finds next where that one is clear.
+        func likely(_ top: () -> WindowProbe.AppWindow?) async -> CGWindowID? {
+            while let window = top() {
+                let shot = shots[window.id] ?? Task { await shooter.shot(ofWindow: window.id) }
+                shots[window.id] = shot
+                guard !window.isKnown else { return window.id }
+                await WindowProbe.learn(window.id, from: shot.value?.image)
+            }
+            return nil
+        }
+        let pointed = Task { await likely { windows.first { $0.shows(at: pointer) } } }
+        let front = Task { await likely { windows.first { !$0.isSeeThrough } } }
+        // A clear one over a whole screen would also hide the things in the windows under it.
+        for screen in NSScreen.screens.map(\.frame.flippedOnMainScreen) {
+            _ = await likely { windows.first { $0.share(of: screen) >= 0.5 } }
+        }
+        let picked = await Set([pointed.value, front.value].compactMap { $0 })
         for screen in screens { frozen.screens[screen.id] = await screen.shot.value }
-        for window in picked { frozen.windows[window.id] = await window.shot.value.map { frozen.asSeen($0, of: window.id) } }
+        for id in picked { frozen.windows[id] = await shots[id]?.value.map { frozen.asSeen($0, of: id) } }
         Logger.snapario("capture").notice("Froze \(frozen.screens.count) screens and \(frozen.windows.count) windows in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
         return frozen
     }
@@ -76,7 +92,7 @@ final class FrozenScreens {
             CGRect(x: ((rect.minX - corner.x) * shot.scale).rounded(), y: ((rect.minY - corner.y) * shot.scale).rounded(),
                    width: (rect.width * shot.scale).rounded(), height: (rect.height * shot.scale).rounded())
         }
-        let covers = stack.prefix { $0.id != id }.map { pixels($0.bounds) }
+        let covers = stack.prefix { $0.id != id }.filter { $0.share(of: window.bounds) > 0 }.map { pixels($0.bounds) }
         guard let image = shot.image.coloured(from: screen.image, at: pixels(window.bounds).origin, except: covers) else { return shot }
         return Shot(image: image, scale: shot.scale, cornerRadius: shot.cornerRadius)
     }

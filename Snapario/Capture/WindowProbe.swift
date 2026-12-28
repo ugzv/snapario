@@ -1,4 +1,5 @@
 import AppKit
+import SnaparioCore
 
 /// What sits under a captured area.
 nonisolated struct CapturedWindow: Sendable {
@@ -23,6 +24,42 @@ enum WindowProbe {
         var title: String?
         /// False for a menu, a popover or a floating panel.
         var isOrdinary = true
+
+        /// False until it has been looked at. Until then all of it counts as drawn.
+        var isKnown: Bool { WindowProbe.known[id] != nil }
+
+        /// How much of `area` it has something to see in, from 0 to 1.
+        func share(of area: CGRect) -> CGFloat {
+            let shared = bounds.intersection(area)
+            guard !shared.isNull, area.width > 0, area.height > 0 else { return 0 }
+            let drawn = WindowProbe.known[id]??.share(of: shared.offsetBy(dx: -bounds.minX, dy: -bounds.minY).shares(of: bounds.size)) ?? 1
+            return drawn * shared.width * shared.height / (area.width * area.height)
+        }
+
+        /// Whether it has something to see at this point.
+        func shows(at point: CGPoint) -> Bool {
+            bounds.contains(point) && share(of: CGRect(x: point.x, y: point.y, width: 0.01, height: 0.01)) > 0
+        }
+
+        /// Some apps keep a clear window over everything, with nothing in it or a small control.
+        var isSeeThrough: Bool { WindowProbe.known[id]??.share ?? 1 < 0.5 }
+    }
+
+    /// What is drawn in the windows looked at since the last capture began, or nil for one that
+    /// could not be pictured. macOS does not tell, and a picture of each takes too long.
+    private static var known: [CGWindowID: DrawnParts?] = [:]
+
+    static func forget() { known = [:] }
+
+    static func learn(_ window: CGWindowID, from picture: CGImage?) async {
+        known[window] = .some(await Task.detached(priority: .userInitiated) { picture.flatMap(DrawnParts.init) }.value)
+    }
+
+    /// Looks at the window that `top` finds, and while that turns out clear, at the next one it finds.
+    static func look(with shooter: ScreenShooter, _ top: () -> AppWindow?) async {
+        while let window = top(), !window.isKnown {
+            await learn(window.id, from: shooter.shot(ofWindow: window.id)?.image)
+        }
     }
 
     /// The window levels of floating panels, dialogs and pop-up menus.
@@ -34,7 +71,7 @@ enum WindowProbe {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
         guard let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return [] }
         let own = ProcessInfo.processInfo.processIdentifier
-        let screen = NSScreen.main?.frame.size ?? .zero
+        let screens = NSScreen.screens.map(\.frame.flippedOnMainScreen)
         return list.compactMap { entry in
             // Layer 0 holds ordinary app windows; menus, the Dock and overlays sit above.
             let layer = entry[kCGWindowLayer as String] as? Int ?? -1
@@ -44,8 +81,11 @@ enum WindowProbe {
                   let id = entry[kCGWindowNumber as String] as? CGWindowID,
                   let dict = entry[kCGWindowBounds as String] as? NSDictionary,
                   let bounds = CGRect(dictionaryRepresentation: dict),
-                  // A see-through sheet over the whole screen is not a thing to point at.
-                  layer == 0 || bounds.width < screen.width * 0.9 || bounds.height < screen.height * 0.9
+                  // A raised sheet over a whole screen, such as one that dims it, is not a thing to point at.
+                  layer == 0 || !screens.contains(where: {
+                      let shared = $0.intersection(bounds)
+                      return shared.width >= $0.width * 0.9 && shared.height >= $0.height * 0.9
+                  })
             else { return nil }
             return AppWindow(
                 id: id, bounds: bounds, pid: pid,
@@ -69,23 +109,24 @@ enum WindowProbe {
     }
 
     private static func window(under area: CGRect, among windows: [AppWindow]) -> CapturedWindow? {
-        func overlap(_ window: AppWindow) -> CGFloat {
-            let shared = window.bounds.intersection(area)
-            return shared.isNull ? 0 : shared.width * shared.height
-        }
-        let half = area.width * area.height / 2
-        guard let hit = windows.first(where: { overlap($0) >= half })
-                ?? windows.max(by: { overlap($0) < overlap($1) }),
-              overlap(hit) > 0
-        else { return nil }
-        return describe(hit, among: windows)
+        top(over: area, among: windows).map { describe($0, among: windows) }
+    }
+
+    private static func top(over area: CGRect, among windows: [AppWindow]) -> AppWindow? {
+        let hit = windows.first { $0.share(of: area) >= 0.5 } ?? windows.max { $0.share(of: area) < $1.share(of: area) }
+        return hit.flatMap { $0.share(of: area) > 0 ? $0 : nil }
+    }
+
+    /// Looks through what is clear over `area`, so `window(under:)` names what is seen there.
+    static func look(under area: CGRect, among windows: [AppWindow], with shooter: ScreenShooter) async {
+        await look(with: shooter) { top(over: area, among: windows) }
     }
 
     /// The app whose window is at this point of the screens, in AppKit's points, by bundle
     /// identifier: where a drop landed. The bare desktop is the Finder's. Nil on the Dock and
     /// the menu bar, where what is under the pointer is not a window to be found.
     static func app(at point: CGPoint) -> String? {
-        if let window = appWindows(popups: true).first(where: { $0.bounds.contains(point.flippedOnMainScreen) }) {
+        if let window = appWindows(popups: true).first(where: { $0.shows(at: point.flippedOnMainScreen) }) {
             return NSRunningApplication(processIdentifier: window.pid)?.bundleIdentifier
         }
         return NSScreen.screens.contains { $0.visibleFrame.contains(point) } ? "com.apple.finder" : nil
@@ -115,7 +156,7 @@ enum WindowProbe {
             appName: appName,
             bundleID: app?.bundleIdentifier,
             title: trimmed(window.title, appName: appName),
-            isFrontWindow: windows.first { $0.pid == window.pid && $0.isOrdinary }?.id == window.id)
+            isFrontWindow: windows.first { $0.pid == window.pid && $0.isOrdinary && !$0.isSeeThrough }?.id == window.id)
     }
 
     /// Many apps end the title with their own name ("Pricing – Stripe - Google Chrome").

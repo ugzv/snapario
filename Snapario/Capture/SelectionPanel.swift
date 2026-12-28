@@ -17,6 +17,8 @@ struct SelectionEvents {
     var marking: (SelectionView) -> Void
     /// The same isolated window for hover, marking and capture.
     var picture: (_ window: CGWindowID) async -> Shot?
+    /// Finds out where a window is clear, once it is pointed at.
+    var look: (WindowProbe.AppWindow) async -> Void = { _ in }
     /// It is over, with the pick and what was marked on it, or nil when it was dropped.
     var done: (AreaCapture.Pick?, [Marker]) -> Void
     var collect: (Bool) -> Void

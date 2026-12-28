@@ -16,6 +16,7 @@ extension SelfCheck {
         checkNaming()
         await checkScreenshotFolder()
         await checkFreeze()
+        await checkSeeThrough()
         checkBoard()
         await checkFrames()
         await checkStyles()
@@ -673,6 +674,7 @@ extension SelfCheck {
         let whole = await look([window]), covered = await look([cover, window])
         expect(whole.map { $0.left > 40 && $0.right > 40 && $0.corner < 40 } ?? false,
                "a glass menu keeps the colours it had on screen, and its round corners (\(String(describing: whole)))")
+        expect(window.isKnown && window.share(of: bounds) > 0.9, "and is not looked through (\(window.share(of: bounds)))")
         expect(covered.map { $0.left > 40 && $0.right < 10 } ?? false,
                "a window over a menu stays out of its picture (\(String(describing: covered)))")
         // Control Center shows the Wi-Fi menu, and has no window of its own under it.
@@ -684,6 +686,67 @@ extension SelfCheck {
         window.isOrdinary = true
         let ordinary = await look([window])
         expect(ordinary.map { $0.left < 10 && $0.right < 10 } ?? false, "an ordinary window is still pictured alone (\(String(describing: ordinary)))")
+    }
+
+    /// Dictation and screen-control tools keep a clear window over the whole screen. What is under it
+    /// is pointed at, not that. Nothing here shows, as in `checkFreeze`.
+    func checkSeeThrough() async {
+        guard CGPreflightScreenCaptureAccess(), let screen = NSScreen.main else { return }
+        func window(_ frame: NSRect, _ colour: NSColor) -> NSWindow {
+            let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.level = NSWindow.Level(Int(CGWindowLevelForKey(.desktopIconWindow)) + 1)
+            window.isOpaque = false
+            window.backgroundColor = colour
+            window.ignoresMouseEvents = true
+            window.orderFrontRegardless()
+            return window
+        }
+        func listed(_ window: NSWindow) -> WindowProbe.AppWindow {
+            .init(id: CGWindowID(window.windowNumber), bounds: window.frame.flippedOnMainScreen, pid: 0)
+        }
+        let corner = CGPoint(x: screen.frame.minX + 140, y: screen.frame.minY + 160)
+        let card = window(NSRect(origin: corner, size: CGSize(width: 200, height: 100)), .red)
+        let small = window(NSRect(x: corner.x + 60, y: corner.y, width: 60, height: 100), .clear)
+        let faint = window(NSRect(origin: corner, size: CGSize(width: 50, height: 100)), NSColor(white: 0, alpha: 0.2))
+        let sheet = window(screen.frame, .clear)
+        let control = NSView(frame: NSRect(x: 280, y: 160, width: 40, height: 40))
+        control.wantsLayer = true
+        control.layer?.backgroundColor = .white
+        sheet.contentView?.addSubview(control)
+        defer { [card, small, faint, sheet].forEach { $0.orderOut(nil) } }
+        await pause(0.6)
+        let windows = [sheet, faint, small, card].map(listed), under = windows[3]
+        let shooter = ScreenShooter()
+        shooter.onlyWindow = under
+        shooter.lookUp()
+        WindowProbe.forget()
+        _ = await FrozenScreens.take(windows, shooter: shooter)
+        let view = SelectionView(frame: NSRect(origin: .zero, size: screen.frame.size))
+        view.screenFrame = screen.frame
+        view.windows = windows
+        var looks = 0
+        view.events = SelectionEvents(chooseRecording: { _ in }, windowMode: { _ in }, toggleMarking: {}, toggleScrolling: {}, marking: { _ in },
+                                      picture: { _ in nil }, look: { window in looks += 1; await WindowProbe.look(with: shooter) { window } },
+                                      done: { _, _ in }, collect: { _ in }, finishBatch: {})
+        let place = view.local(under.bounds)
+        func pointed(_ x: CGFloat, _ y: CGFloat = 50) -> CGWindowID? {
+            view.pointerMoved(to: CGPoint(x: place.minX + x, y: place.minY + y))
+            return view.state.target?.window?.id
+        }
+        expect(pointed(190, 20) == under.id, "a clear window over the whole screen is looked through")
+        expect(pointed(160, 80) == windows[0].id, "and what is drawn in it can still be picked")
+        expect(pointed(90) == windows[2].id && !windows[2].isKnown, "a window counts as drawn until it is looked at")
+        expect(await wait { view.state.target?.window?.id == under.id }, "a smaller clear window is looked through once it is pointed at")
+        _ = pointed(25)
+        await pause(0.2)
+        expect(windows[1].isKnown && pointed(25) == windows[1].id, "a partly transparent window can still be picked")
+        let before = looks
+        for x in 0..<200 { _ = pointed(CGFloat(x)) }
+        await pause(0.2)
+        expect(looks == before && looks == 2, "a window is looked at once, however the pointer moves (\(looks) looks)")
+        await WindowProbe.look(under: under.bounds, among: windows, with: shooter)
+        expect(windows.first { $0.share(of: under.bounds) >= 0.5 }?.id == under.id, "a picture of an area is named after what is seen there")
     }
 
     func checkBoard() {

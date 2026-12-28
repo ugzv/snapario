@@ -76,6 +76,7 @@ final class AreaCapture {
             return false
         }
         shooter.lookUp()
+        WindowProbe.forget()
         return true
     }
 
@@ -93,7 +94,14 @@ final class AreaCapture {
             // A whole-screen request can arrive while the picker is still opening.
             freezing = nil
             guard ready() else { return }
-            prepare(.area(screen.whole), on: screen)
+            let turn = UUID()
+            freezing = turn
+            Task {
+                await look(under: screen.global(screen.whole))
+                guard freezing == turn else { return }
+                freezing = nil
+                prepare(.area(screen.whole), on: screen)
+            }
         }
     }
 
@@ -149,6 +157,11 @@ final class AreaCapture {
         return WindowProbe.appWindows(popups: true)
     }
 
+    /// So a clear window over `area` does not give it its name.
+    private func look(under area: CGRect) async {
+        await WindowProbe.look(under: area, among: windowsOnScreen().filter(\.isOrdinary), with: shooter)
+    }
+
     private func show(_ windows: [WindowProbe.AppWindow]) {
         let batch = SelectionState.Batch()
         panels = NSScreen.screens.map { screen in
@@ -184,7 +197,7 @@ final class AreaCapture {
     private func lookAt(_ screen: NSScreen, for view: SelectionView) {
         guard let image = frozen?.image(of: screen) else { return }
         let size = screen.frame.size
-        let windows = view.windows.map { view.local($0.bounds) }
+        let windows = view.windows.filter { !$0.isSeeThrough }.map { view.local($0.bounds) }
         let parts = ScreenBoxes.parts(of: CGRect(origin: .zero, size: size), windows: windows)
         Task { [weak view] in
             await withTaskGroup(of: [ScreenBox].self) { group in
@@ -226,6 +239,7 @@ final class AreaCapture {
                 let picks = panels.first?.selectionView.state.batch.picks.items ?? []
                 return await frozen.picture(id, keeping: Set(picks.compactMap { $0.source?.id }))
             },
+            look: { [shooter] window in await WindowProbe.look(with: shooter) { window } },
             done: { [weak self] pick, marks in self?.finish(pick, marks: marks, on: screen) },
             collect: { [weak self] on in self?.collect(on, screen: screen) },
             finishBatch: { [weak self] in self?.saveBatch(on: screen) })
@@ -418,7 +432,9 @@ final class AreaCapture {
     }
 
     private func capture(_ pick: Pick, on screen: NSScreen) async {
-        if let taken = await picture(of: pick, on: screen) { deliver(taken) }
+        guard let taken = await picture(of: pick, on: screen) else { return }
+        if taken.windowID == nil { await look(under: taken.area) }
+        deliver(taken)
     }
 
     /// What is there now, not when the screen was frozen.

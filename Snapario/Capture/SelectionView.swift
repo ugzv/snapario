@@ -69,6 +69,7 @@ final class SelectionView: NSView {
     private var movingFrom: CGPoint?
     /// The window a click would take part of, or all of.
     private var hovered: WindowProbe.AppWindow?
+    private var looked = Set<CGWindowID>()
     private var cursor = SmartSelect.Cursor()
     private var requestedScopes = Set<pid_t>()
     private var scopes: [pid_t: String] = [:]
@@ -187,6 +188,11 @@ final class SelectionView: NSView {
         bounds.offsetBy(dx: -screenFrame.minX, dy: -(NSScreen.primaryHeight - screenFrame.maxY))
     }
 
+    /// The other way round.
+    private func global(_ rect: CGRect) -> CGRect {
+        rect.offsetBy(dx: screenFrame.minX, dy: NSScreen.primaryHeight - screenFrame.maxY)
+    }
+
     /// Works out what a click would take where the pointer is.
     private func updateHover(step: Int = 0) {
         let before = state.target?.thing
@@ -198,8 +204,13 @@ final class SelectionView: NSView {
             state.target = nil
             return
         }
-        let global = CGPoint(x: point.x + screenFrame.minX, y: point.y + NSScreen.primaryHeight - screenFrame.maxY)
-        hovered = open.first { $0.bounds.contains(global) }
+        hovered = open.first { $0.shows(at: global(CGRect(origin: point, size: .zero)).origin) }
+        if let hovered, !hovered.isKnown, looked.insert(hovered.id).inserted {
+            Task { [weak self] in
+                await self?.events?.look(hovered)
+                if let self, !settling { updateHover() }
+            }
+        }
         let window = hovered.map { local($0.bounds).intersection(bounds) }
         let levels = state.windowMode
             ? window.map { [ScreenBox($0, .surface)] } ?? []
@@ -211,7 +222,7 @@ final class SelectionView: NSView {
             // The wheel still goes to a part of it.
             preference = levels.count - 1
         } else if !state.recording, !state.windowMode, let hovered, hovered.isOrdinary,
-           open.first(where: { $0.pid == hovered.pid && $0.isOrdinary })?.id == hovered.id {
+           open.first(where: { $0.pid == hovered.pid && $0.isOrdinary && !$0.isSeeThrough })?.id == hovered.id {
             let pid = hovered.pid
             if requestedScopes.insert(pid).inserted {
                 Task { [weak self] in
@@ -248,7 +259,7 @@ final class SelectionView: NSView {
             if whole {
                 source = .window(hovered.id)
             } else if !hovered.isOrdinary || open.prefix(while: { $0.id != hovered.id }).contains(where: {
-                local($0.bounds).intersects(rect)
+                $0.share(of: global(rect)) > 0
             }) {
                 // Keep the frozen screen for unobstructed content, including transient hover states.
                 source = .element(hovered.id)
@@ -503,7 +514,7 @@ final class SelectionView: NSView {
             HideAim.Thing(spot: HideSpot.Spot(rect.shares(of: bounds.size), corner: radius.map { $0 / bounds.width }))
         }
         if isWindow, let hovered {
-            let next = open.drop { $0.id != hovered.id }.dropFirst().first { local($0.bounds).contains(target.rect) }
+            let next = open.drop { $0.id != hovered.id }.dropFirst().first { local($0.bounds).contains(target.rect) && !$0.isSeeThrough }
             if next != nil || !hovered.isOrdinary {
                 return vanish(.init(spot: thing(target.rect, target.cornerRadius), closes: hovered.id, behind: next.map { ($0.id, local($0.bounds)) }), from: point)
             }
@@ -677,7 +688,7 @@ final class SelectionView: NSView {
     }
 
     private func window(of drag: Drag) -> CGRect? {
-        open.lazy.map { self.local($0.bounds) }.first { $0.contains(drag.press) }
+        open.first { $0.shows(at: global(CGRect(origin: drag.press, size: .zero)).origin) }.map { local($0.bounds) }
     }
 
     private func crop(_ drag: Drag) -> SmartSelect.Crop {
@@ -734,7 +745,7 @@ final class SelectionView: NSView {
             return
         }
         if state.vanishNext {
-            let point = place(of: event), window = open.first { local($0.bounds).contains(area) }
+            let point = place(of: event), window = open.first { local($0.bounds).contains(area) && !$0.isSeeThrough }
             endDrag()
             state.vanishNext = false
             if canVanish, let frozenImage, area.width >= Self.minSide, area.height >= Self.minSide {
