@@ -50,6 +50,9 @@ static class WindowProbe
             var bounds = Frame(hwnd);
             if (bounds.Width < 2 || bounds.Height < 2) return true;
             var ex = GetWindowLongPtr(hwnd, GWL_EXSTYLE);
+            // Dictation and screen-control tools keep a clear window over the whole screen, which
+            // lets every click through to what is under it. The Mac has to look at its picture to tell.
+            if ((ex & WS_EX_TRANSPARENT) != 0 && (ex & WS_EX_LAYERED) != 0) return true;
             var owned = GetWindow(hwnd, GW_OWNER) != IntPtr.Zero;
             var ordinary = (ex & WS_EX_TOOLWINDOW) == 0 && (!owned || (ex & WS_EX_APPWINDOW) != 0);
             if (!ordinary)

@@ -63,6 +63,7 @@ The agent server is a separate process that reads the saved shelf.
 | To change | Look at |
 |---|---|
 | What a click selects | `SmartSelect`, from the boxes `ScreenBoxes` finds and `Reading` corrects by the words |
+| Which window is under the pointer | `WindowProbe`. Some apps keep a clear window over the whole screen, and only its picture tells (`DrawnParts`). A picture takes 25 ms and they come one at a time, so only the windows on top are looked at before picking opens, and any other once it is pointed at |
 | When the trackpad taps | `Trackpad`, which asks `Feel` while something is picked. Checks write their taps down in `Trackpad.felt` and leave the trackpad still |
 | The exact edges of what is picked | `ThingShape` (and `OwnColor`, for a button with a picture on it), which `sharpen`s all found boxes once in the background (too slow for every move of the hand; a click before that looks up its own), so the preview, a click and a drag agree |
 | What Vanish covers (`.hide` in the code) | `HideSpot`: always something whole, never half a word. In a photo `HideAim` asks Apple's network for the thing at that point and shows its outline (macOS 27; macOS fetches it, 55 MB, when Vanish is first used). Without it, or where it is not sure, it looks for what stands out, from closer and closer by. Vision answers on the main queue, so never block the main thread waiting for it. `Redactor` draws the covers |
