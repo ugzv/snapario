@@ -119,7 +119,12 @@ static class ScreenShooter
         PixelImage? whole;
         try
         {
-            whole = Draw(dc, outer.Width, outer.Height, target => PrintWindow(window, target, PW_RENDERFULLCONTENT));
+            // An older app that knows nothing of display scales paints at its own size, and Windows
+            // stretches it on screen. Taken as it paints, it would fill only a part of its picture.
+            var own = GetDpiForWindow(window) / (96 * scale);
+            int width = own is > 0 and < 1 ? (int)Math.Round(outer.Width * own) : outer.Width, height = own is > 0 and < 1 ? (int)Math.Round(outer.Height * own) : outer.Height;
+            whole = Draw(dc, width, height, target => PrintWindow(window, target, PW_RENDERFULLCONTENT));
+            if (width != outer.Width) whole = whole?.Resized(outer.Width, outer.Height);
         }
         finally { ReleaseDC(IntPtr.Zero, dc); }
         // The outer rect holds the invisible borders Windows resizes by. The frame is what shows.
