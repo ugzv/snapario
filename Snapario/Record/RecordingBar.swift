@@ -1,4 +1,5 @@
 import AppKit
+import SnaparioCore
 import SwiftUI
 
 /// The small bar beside what is being recorded: start it, watch the time, stop it or throw
@@ -8,7 +9,7 @@ final class RecordingBar: NSPanel {
     /// The picked place, in AppKit screen points.
     private let area: CGRect
     /// The space between the bar and the place it belongs to, its own clear margin included.
-    private static let gap: CGFloat = 2
+    private static let gap: CGFloat = 0
 
     init(beside area: CGRect, session: RecordingSession) {
         self.area = area
@@ -57,61 +58,62 @@ final class RecordingBar: NSPanel {
     }
 }
 
+/// The capture bar carrying on: the same glass and buttons. The red button is the next step, and
+/// shows a spinner while that is under way, so the bar keeps its shape.
 struct RecordingBarView: View {
     let session: RecordingSession
 
+    /// Room for "Start Recording" on one line.
+    private static let mainWidth: CGFloat = 104
+    /// Deeper than the system's, to stand apart from the orange and carry white text.
+    private static let red = Color(.sRGB, red: 0.86, green: 0.13, blue: 0.17)
+
     var body: some View {
-        HStack(spacing: 10) {
-            switch session.phase {
-            case .ready where !session.starting:
-                Button(action: session.start) {
-                    Label("Start Recording", systemImage: "record.circle")
-                    Image(systemName: "return")
-                        .imageScale(.small)
-                }
-                .buttonStyle(.glassProminent)
-                .tint(.red)
-                .checkpoint("recordStart")
-                Button("Cancel") { session.cancel() }
-                    .buttonStyle(.glass)
-            case .recording(let since):
-                Image(systemName: "record.circle.fill")
-                    .foregroundStyle(.red)
-                    .symbolEffect(.pulse)
-                    .padding(.leading, 6)
-                // The running time is what says it has started.
-                TimelineView(.periodic(from: since, by: 1)) { timeline in
-                    Text("Recording \(timeline.date.timeIntervalSince(since).asClock)")
-                        .monospacedDigit()
-                        .fontWeight(.semibold)
-                }
-                Button("Stop & Save", systemImage: "stop.fill") { session.stop() }
-                    .buttonStyle(.glassProminent)
-                    .tint(.red)
-                    .checkpoint("recordStop")
-                Button("Discard Recording", systemImage: "trash") { session.cancel() }
-                    .labelStyle(.iconOnly)
-                    .buttonStyle(.glass)
+        let starting = session.starting, saving = session.phase == .saving
+        BarGlass {} content: {
+            if session.phase == .ready {
+                Choice(starting ? "Starting…" : "Start Recording", icon: .record, key: starting ? "" : "↩", on: false, tint: Self.red, main: true, busy: starting,
+                       width: Self.mainWidth, name: "recordStart", action: session.start)
+                BarSeparator()
+                Choice("Cancel", icon: .cancel, key: "esc", on: false, action: session.cancel)
+                    .disabled(starting)
+                    .opacity(starting ? 0.35 : 1)
+            } else {
+                clock
+                Choice(saving ? "Saving…" : "Stop & Save", icon: .stop, key: saving ? "" : Shortcut.chosen(.record)?.label ?? "", on: false, tint: saving ? nil : Self.red, main: true, busy: saving,
+                       width: Self.mainWidth, name: "recordStop", action: session.stop)
+                BarSeparator()
+                Choice("Discard", icon: .trash, key: "", on: false, action: session.cancel)
                     .help("Discard without saving")
-            case .ready, .saving:
-                ProgressView()
-                    .controlSize(.small)
-                    .padding(.leading, 6)
-                Text(session.starting ? "Starting…" : "Saving…")
-                    .fontWeight(.semibold)
-                    .padding(.trailing, 6)
+                    .disabled(saving)
+                    .opacity(saving ? 0.35 : 1)
             }
         }
-        .controlSize(.large)
-        .frame(height: 30)
-        .padding(8)
-        .background(.black.opacity(0.55), in: .capsule)
-        .glassEffect(.regular, in: .capsule)
-        .environment(\.colorScheme, .dark)
-        .fontDesign(.rounded)
         .fixedSize()
-        // Clear room round the glass for its shadow.
-        .padding(10)
+    }
+
+    /// The running time is what says it has started. It stands still once it is over.
+    private var clock: some View {
+        HStack(spacing: 7) {
+            if case .recording(let since) = session.phase {
+                // It pulses over a still one, so it never fades away.
+                dot(.red).symbolEffect(.pulse).background { dot(.red.opacity(0.7)) }.accessibilityLabel("Recording")
+                TimelineView(.periodic(from: since, by: 1)) { time($0.date.timeIntervalSince(since)) }
+            } else {
+                dot(.white.opacity(0.4)).accessibilityLabel("Recorded")
+                time(session.recorded)
+            }
+        }
+        .frame(width: 84)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func dot(_ color: Color) -> some View {
+        Image(systemName: "circle.fill").font(.system(size: 10)).foregroundStyle(color)
+    }
+
+    private func time(_ seconds: TimeInterval) -> some View {
+        Text(seconds.asClock).font(.title2.weight(.semibold)).monospacedDigit().foregroundStyle(.white)
     }
 }
 

@@ -316,8 +316,10 @@ extension SelfCheck {
         await shoot("bar-marking-hide", wide) {
             MarkingBar(state: state { $0.marking = .init(rect: .zero, hiding: true) }, onTool: { _ in }, onHighlight: {}, onColor: { _ in }, onNumbers: {}, onErase: {}, onUndo: {}, onDone: {}, onCancel: {})
         }
-        await shoot("bar-recording", wide) {
-            RecordingBarView(session: RecordingSession(area: .zero, window: nil, source: { nil }, onChange: {}, onEnd: { _, _ in }))
+        for (name, phase, starting) in [("", RecordingSession.Phase.ready, false), ("-starting", .ready, true), ("-running", .recording(since: Date() - 65), false), ("-saving", .saving, false)] {
+            let session = RecordingSession(area: .zero, window: nil, source: { nil }, onChange: {}, onEnd: { _, _ in })
+            session.pose(phase, starting: starting)
+            await shoot("bar-recording\(name)", wide) { RecordingBarView(session: session) }
         }
     }
 

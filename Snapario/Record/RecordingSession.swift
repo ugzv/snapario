@@ -46,6 +46,8 @@ struct Recording {
     @ObservationIgnored private var outline: PlaceOutline?
     @ObservationIgnored private var limit: Task<Void, Never>?
     private(set) var starting = false
+    /// How long it ran, once it has stopped.
+    private(set) var recorded: TimeInterval = 0
     private static let log = Logger.snapario("record")
 
     init(
@@ -114,8 +116,14 @@ struct Recording {
 
     /// Stops and keeps the recording, returning once it is handed over.
     func finish(keeping: Bool) async {
-        guard case .recording = phase else { return }
+        guard case .recording(let since) = phase else { return }
         limit?.cancel()
+        recorded = Date().timeIntervalSince(since)
+        // Nothing is saved when it is thrown away, so the bar does not say so.
+        if !keeping {
+            bar?.orderOut(nil)
+            outline?.orderOut(nil)
+        }
         set(.saving)
         let file = await recorder.stop()
         guard keeping else {
@@ -141,6 +149,11 @@ struct Recording {
     #if DEBUG
     func stopAsMacOSDoes() {
         recorder.stopAsMacOSDoes()
+    }
+
+    /// Stands still at one moment, for a picture of the bar.
+    func pose(_ phase: Phase, starting: Bool) {
+        (self.phase, self.starting, recorded) = (phase, starting, 65)
     }
     #endif
 
