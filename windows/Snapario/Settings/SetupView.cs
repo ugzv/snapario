@@ -11,12 +11,12 @@ namespace Snapario.Settings;
 
 /// <summary>
 /// The first window on a new PC: what Snapario does, the keys that start it, and whether it opens at
-/// sign-in. Each choice applies at once. Windows asks nothing of the person that the Mac asks,
+/// sign-in. The rest is offered when it is of use, or found in Settings. Each choice applies at once. Windows asks nothing of the person that the Mac asks,
 /// so there is no screen access to give: the sources it watches are switched on when this closes.
 /// </summary>
 static class SetupView
 {
-    public const double Width = 560, Height = 650;
+    public const double Width = 560, Height = 580;
 
     /// <param name="finish">True when the person asked to take a screenshot now.</param>
     public static FrameworkElement Build(Action<bool> finish)
@@ -33,16 +33,15 @@ static class SetupView
         keys.Add(new ShortcutRow(ShortcutAction.Record, "Record a video").Root);
         var note = keys.AddNote("");
         void Say() => note.Text = new[] { ShortcutAction.Capture, ShortcutAction.Record }.Any(a => HotKeys.Shared.ShortcutFor(a)?.SwitchesTabs == true)
-            ? "These keys won’t switch browser tabs any more. Click them to choose others." : "Click keys to change them.";
+            ? "These keys no longer switch browser tabs. Click to change them." : "Click keys to change them.";
         Say();
         Form.WhileShown(keys.Root, () => HotKeys.Shared.Changed += Say, () => HotKeys.Shared.Changed -= Say);
         body.Children.Add(keys.Root);
 
         var startup = new Section();
-        startup.Add(SettingsPages.AutoScrollRow());
         SettingsPages.AddLogin(startup);
-        startup.AddNote("New screenshots, downloads and images you copy join the shelf. Choose what does in Settings\u00A0→\u00A0Shelf.");
-        startup.AddNote("Snapario counts the PCs it runs on, without an ID. You can turn that off in Settings\u00A0→\u00A0Privacy.");
+        startup.AddNote("New screenshots, downloads and images you copy join the shelf.");
+        startup.AddNote("Snapario counts how many PCs use it, with no ID. Opt out in Settings\u00A0→\u00A0Privacy.");
         body.Children.Add(startup.Root);
         root.Children.Add(new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
 
