@@ -174,7 +174,7 @@ private struct BarSteps: View {
     }
 }
 
-struct BarSeparator: View {
+private struct BarSeparator: View {
     var body: some View {
         Rectangle()
             .fill(.white.opacity(0.18))
@@ -186,13 +186,16 @@ struct BarSeparator: View {
 struct Choice: View {
     let title: String
     let icon: Icon
-    let key: String
+    /// Empty for one that has no key now, which keeps its line. Nil for one that never has: it is centred.
+    let key: String?
     let on: Bool
     var tint: Color?
     /// The button that finishes the job, in solid orange, or in its tint.
     var main = false
-    /// Under way: a spinner in place of the icon, and no longer something to press.
+    /// Under way: a spinner in place of the icon, and no longer something to press, so without a box.
     let busy: Bool
+    /// Has a faint box at rest, for a bar whose buttons are not a row of choices.
+    let boxed: Bool
     let width: CGFloat
     /// What the check knows it by, when that is not its title.
     var name: String?
@@ -200,7 +203,7 @@ struct Choice: View {
 
     @State private var hovering = false
 
-    init(_ title: String, icon: Icon, key: String, on: Bool, tint: Color? = nil, main: Bool = false, busy: Bool = false, width: CGFloat = 66, name: String? = nil, action: @escaping () -> Void) {
+    init(_ title: String, icon: Icon, key: String?, on: Bool, tint: Color? = nil, main: Bool = false, busy: Bool = false, boxed: Bool = false, width: CGFloat = 66, name: String? = nil, action: @escaping () -> Void) {
         self.title = title
         self.icon = icon
         self.key = key
@@ -208,6 +211,7 @@ struct Choice: View {
         self.tint = tint
         self.main = main
         self.busy = busy
+        self.boxed = boxed
         self.width = width
         self.name = name
         self.action = action
@@ -228,9 +232,11 @@ struct Choice: View {
                 Text(title)
                     .font(.caption.weight(on || main ? .semibold : .regular))
                 // A line is kept for a key it may get, so the names stay level.
-                Text(key.isEmpty ? " " : key)
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(.white.opacity(main ? 0.8 : 0.5))
+                if let key {
+                    Text(key.isEmpty ? " " : key)
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(.white.opacity(main ? 0.8 : 0.5))
+                }
             }
             .foregroundStyle(.white)
             .frame(width: width, height: 54)
@@ -246,9 +252,9 @@ struct Choice: View {
     }
 
     private var fill: Color {
-        if busy { return tint?.opacity(0.5) ?? .white.opacity(0.1) }
+        if busy { return .clear }
         if main { return (tint ?? Brand.orange).opacity(hovering ? 0.9 : 1) }
-        return .white.opacity(on ? 0.2 : hovering ? 0.1 : 0)
+        return .white.opacity((on ? 0.2 : hovering ? 0.1 : 0) + (boxed ? 0.1 : 0))
     }
 }
 

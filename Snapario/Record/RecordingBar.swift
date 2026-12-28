@@ -72,18 +72,16 @@ struct RecordingBarView: View {
         let starting = session.starting, saving = session.phase == .saving
         BarGlass {} content: {
             if session.phase == .ready {
-                Choice(starting ? "Starting…" : "Start Recording", icon: .record, key: starting ? "" : "↩", on: false, tint: Self.red, main: true, busy: starting,
+                Choice(starting ? "Starting…" : "Start Recording", icon: .record, key: starting ? nil : "↩", on: false, tint: Self.red, main: true, busy: starting,
                        width: Self.mainWidth, name: "recordStart", action: session.start)
-                BarSeparator()
-                Choice("Cancel", icon: .cancel, key: "esc", on: false, action: session.cancel)
+                Choice("Cancel", icon: .cancel, key: "esc", on: false, boxed: true, action: session.cancel)
                     .disabled(starting)
                     .opacity(starting ? 0.35 : 1)
             } else {
                 clock
-                Choice(saving ? "Saving…" : "Stop & Save", icon: .stop, key: saving ? "" : Shortcut.chosen(.record)?.label ?? "", on: false, tint: saving ? nil : Self.red, main: true, busy: saving,
+                Choice(saving ? "Saving…" : "Stop & Save", icon: .stop, key: saving ? nil : Shortcut.chosen(.record)?.label, on: false, tint: Self.red, main: true, busy: saving,
                        width: Self.mainWidth, name: "recordStop", action: session.stop)
-                BarSeparator()
-                Choice("Discard", icon: .trash, key: "", on: false, action: session.cancel)
+                Choice("Discard", icon: .trash, key: nil, on: false, boxed: true, action: session.cancel)
                     .help("Discard without saving")
                     .disabled(saving)
                     .opacity(saving ? 0.35 : 1)
