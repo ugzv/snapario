@@ -1287,6 +1287,9 @@ sealed partial class Check(string exe, string look)
             Native.OwnsPoint(element.Properties.ProcessId.Value, Middle(element)), 3))
             throw new InvalidOperationException($"Cannot click {element.Name} at {element.BoundingRectangle}. " +
                 $"The window at its center is {Native.Title(Native.WindowFromPoint(Middle(element)))}.");
+        // A menu slides open: measured on the way, its commands are no longer there when the click comes.
+        var last = Rectangle.Empty;
+        Wait(() => { var was = last; Pause(0.05); return (last = element.BoundingRectangle) == was; }, 2);
         Mouse.MoveTo(Middle(element));
         Pause(0.2);
         if (!element.BoundingRectangle.Contains(Mouse.Position)) Mouse.MoveTo(Middle(element));
