@@ -44,12 +44,12 @@ static class SettingsWindow
         }
         var window = Create("Settings", 764, 664, Navigation(), resizable: true);
         settings = window;
-        window.Closed += (_, _) =>
+        window.WhenClosed(() =>
         {
             HotKeys.Shared.StopListening();
             settings = null;
             pages = null;
-        };
+        });
         window.Activate();
         Chrome.MakeRoom(window);
     }
@@ -106,14 +106,14 @@ static class SettingsWindow
         window = Create("Set Up Snapario", SetupView.Width, SetupView.Height, content, resizable: false, titled: false);
         if (window.AppWindow.Presenter is OverlappedPresenter presenter) presenter.IsMinimizable = false;
         setup = window;
-        window.Closed += (_, _) =>
+        window.WhenClosed(() =>
         {
             HotKeys.Shared.StopListening();
             setup = null;
             Setting.Set(Setting.Setup, "done");
             UsageCount.SetUp();
             App.Current?.UpdateSources();
-        };
+        });
         window.Activate();
     }
 

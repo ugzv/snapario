@@ -55,7 +55,7 @@ static class MarkerEditor
     static EditorWindow Keep(ShelfItem item, EditorWindow window)
     {
         windows[item.Id] = window;
-        window.Closed += (_, _) => windows.Remove(item.Id);
+        window.WhenClosed(() => windows.Remove(item.Id));
         return window;
     }
 }
@@ -75,13 +75,16 @@ sealed class EditorWindow : Window
         this.preview = preview is not null;
         Title = item.Title ?? "Edit Picture";
         models.Add(new MarkupModel(store.Item(item.Id) ?? item, store) { Tool = tool });
-        Mount();
-        if (preview is { } frame) Float(frame); else Place(item);
-        Closed += (_, _) =>
+        // Before the title bar's own, so that the marks are saved while everything is still there.
+        this.WhenClosed(() =>
         {
             content?.Detach();
             content = null;
-        };
+            // Windows can keep a closed window itself for good, but not its pictures with it.
+            models.Clear();
+        });
+        Mount();
+        if (preview is { } frame) Float(frame); else Place(item);
         Activated += (_, e) =>
         {
             if (e.WindowActivationState == WindowActivationState.Deactivated) content?.ReleaseKeys();

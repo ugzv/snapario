@@ -93,7 +93,7 @@ sealed class SetLooks : Window
         Content = root;
         Chrome.ApplyTheme(this);
 
-        Closed += (_, _) => open.Remove(this);
+        this.WhenClosed(() => open.Remove(this));
         Place();
         Refresh();
         Activate();

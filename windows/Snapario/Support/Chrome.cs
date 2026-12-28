@@ -168,6 +168,17 @@ static class Chrome
         window.Content = root;
         window.ExtendsContentIntoTitleBar = true;
         window.SetTitleBar(bar);
+        // Two faults in Windows' own title bar, which both ended the app. It redraws when its window loses the
+        // front, and now and then failed at that while the window was being taken apart, so the window goes out of
+        // sight first. And it never gives its drawings back unless told to: after some 150 windows there was no
+        // room for more.
+        window.WhenClosed(() =>
+        {
+            window.AppWindow.Hide();
+            window.AppWindow.TitleBar.ResetToDefault();
+            // What is in it refers back to the window, which would keep both in memory.
+            window.Content = null;
+        });
 
         root.KeyDown += (_, e) =>
         {

@@ -93,7 +93,21 @@ static class Floating
             Hide(0);
         }
         CompositionTarget.Rendering += Drawn;
-        window.Closed += (_, _) => CompositionTarget.Rendering -= Drawn;
+        window.WhenClosed(() => CompositionTarget.Rendering -= Drawn);
+    }
+
+    /// <summary>
+    /// Does this once the window closes. A handler on Closed that stays there and refers to the window
+    /// keeps it, and all that is in it, in memory for good: use this one, which goes when it has run.
+    /// </summary>
+    public static void WhenClosed(this Window window, Action then)
+    {
+        void Gone(object sender, WindowEventArgs e)
+        {
+            window.Closed -= Gone;
+            then();
+        }
+        window.Closed += Gone;
     }
 
     /// <summary>Shows it without taking the keyboard from the app in front.</summary>

@@ -140,11 +140,11 @@ sealed class PictureBoardView
         root.ActualThemeChanged += (_, _) => Paint();
         window.Content = root;
         Chrome.ApplyTheme(window);
-        window.Closed += (_, _) =>
+        window.WhenClosed(() =>
         {
             work?.Cancel();
             drawing++;
-        };
+        });
 
         var screen = Screen.UnderPointer() ?? Screen.All()[0];
         double width = Math.Min(940 * screen.Scale, screen.WorkArea.Width), height = Math.Min(720 * screen.Scale, screen.WorkArea.Height);

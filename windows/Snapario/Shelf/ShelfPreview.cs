@@ -97,10 +97,10 @@ sealed class ShelfPreview
             // The editor itself, so what is seen can be marked, zoomed and read, a long page too.
             var editor = Notes.MarkerEditor.Preview(item, store, frame);
             window = editor;
-            editor.Closed += (_, _) =>
+            editor.WhenClosed(() =>
             {
                 if (window == editor) window = null;
-            };
+            });
             return;
         }
         var made = new Window { Title = item.OutgoingTitle };
@@ -115,13 +115,13 @@ sealed class ShelfPreview
         {
             if (e.Key == VirtualKey.Escape) { made.Close(); e.Handled = true; }
         };
-        made.Closed += (_, _) =>
+        made.WhenClosed(() =>
         {
             player?.Pause();
             player?.Dispose();
             player = null;
             if (window == made) window = null;
-        };
+        });
         made.Place(new Rect(frame.X, frame.Y, w, h));
         made.Activate();
     }
