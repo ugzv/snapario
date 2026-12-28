@@ -136,8 +136,8 @@ struct MarkingBar: View {
     }
 }
 
-/// The dark glass both bars sit on, with room for a line above the buttons.
-private struct BarGlass<Content: View, Above: View>: View {
+/// The dark glass every bar sits on, with room for a line above the buttons.
+struct BarGlass<Content: View, Above: View>: View {
     @ViewBuilder let above: Above
     @ViewBuilder let content: Content
 
@@ -174,7 +174,7 @@ private struct BarSteps: View {
     }
 }
 
-private struct BarSeparator: View {
+struct BarSeparator: View {
     var body: some View {
         Rectangle()
             .fill(.white.opacity(0.18))
@@ -183,27 +183,32 @@ private struct BarSeparator: View {
     }
 }
 
-private struct Choice: View {
+struct Choice: View {
     let title: String
     let icon: Icon
     let key: String
     let on: Bool
     var tint: Color?
-    /// The button that finishes the job, in solid orange.
+    /// The button that finishes the job, in solid orange, or in its tint.
     var main = false
+    /// Under way: a spinner in place of the icon, and no longer something to press.
+    let busy: Bool
+    let width: CGFloat
     /// What the check knows it by, when that is not its title.
     var name: String?
     let action: () -> Void
 
     @State private var hovering = false
 
-    init(_ title: String, icon: Icon, key: String, on: Bool, tint: Color? = nil, main: Bool = false, name: String? = nil, action: @escaping () -> Void) {
+    init(_ title: String, icon: Icon, key: String, on: Bool, tint: Color? = nil, main: Bool = false, busy: Bool = false, width: CGFloat = 66, name: String? = nil, action: @escaping () -> Void) {
         self.title = title
         self.icon = icon
         self.key = key
         self.on = on
         self.tint = tint
         self.main = main
+        self.busy = busy
+        self.width = width
         self.name = name
         self.action = action
     }
@@ -211,9 +216,15 @@ private struct Choice: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 3) {
-                icon.view(size: 21)
-                    .foregroundStyle(on ? tint ?? .white : .white.opacity(main ? 1 : 0.85))
-                    .frame(height: 20)
+                Group {
+                    if busy {
+                        ProgressView().controlSize(.small).brightness(0.6)
+                    } else {
+                        icon.view(size: 21)
+                            .foregroundStyle(on ? tint ?? .white : .white.opacity(main ? 1 : 0.85))
+                    }
+                }
+                .frame(height: 20)
                 Text(title)
                     .font(.caption.weight(on || main ? .semibold : .regular))
                 // A line is kept for a key it may get, so the names stay level.
@@ -222,19 +233,21 @@ private struct Choice: View {
                     .foregroundStyle(.white.opacity(main ? 0.8 : 0.5))
             }
             .foregroundStyle(.white)
-            .frame(width: 66, height: 54)
+            .frame(width: width, height: 54)
             .background(fill, in: .rect(cornerRadius: 14))
             .contentShape(.rect)
             .animation(.easeOut(duration: 0.12), value: hovering)
         }
         .buttonStyle(.plain)
+        .allowsHitTesting(!busy)
         .onHover { hovering = $0 }
         .accessibilityLabel(title)
         .checkpoint(name ?? title)
     }
 
     private var fill: Color {
-        if main { return Brand.orange.opacity(hovering ? 0.9 : 1) }
+        if busy { return tint?.opacity(0.5) ?? .white.opacity(0.1) }
+        if main { return (tint ?? Brand.orange).opacity(hovering ? 0.9 : 1) }
         return .white.opacity(on ? 0.2 : hovering ? 0.1 : 0)
     }
 }
