@@ -55,7 +55,7 @@ enum ScreenAccess {
 /// Whether Snapario may see the screen, and the way to allow it. macOS applies the change
 /// once Snapario reopens, which it offers to do.
 struct ScreenAccessRow: View {
-    @State private var allowed = ScreenAccess.allowed
+    @State var allowed = ScreenAccess.allowed
 
     var body: some View {
         LabeledContent {
@@ -66,7 +66,7 @@ struct ScreenAccessRow: View {
             }
         } label: {
             Text("Screen recording")
-            if !allowed { Text("Turn on Snapario in System Settings, then let macOS reopen it.") }
+            if !allowed { Text("Needed for screenshots and videos. Turn on Snapario in System Settings, then let macOS reopen it.") }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             allowed = ScreenAccess.allowed

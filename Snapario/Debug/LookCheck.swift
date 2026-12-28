@@ -406,7 +406,9 @@ extension SelfCheck {
         HotKeys.shared.stopListening()
         await shoot("setup", SetupView.size()) { SetupView(welcome: true) { _ in } }
         await shoot("setup-dark", SetupView.size(), dark: true) { SetupView(welcome: true) { _ in } }
-        await shoot("setup-misplaced", SetupView.size(misplaced: true)) { SetupView(welcome: true, misplaced: true) { _ in } }
+        await shoot("setup-misplaced", SetupView.size(misplaced: true), titled: "Set Up Snapario", showsTitle: false) { SetupView(welcome: true, misplaced: true) { _ in } }
+        await shoot("setup-first", SetupView.size(), titled: "Set Up Snapario", showsTitle: false) { SetupView(welcome: true, allowed: false) { _ in } }
+        await shoot("setup-again", SetupView.size(welcome: false), titled: "Set Up Snapario", showsTitle: false) { SetupView(welcome: false, allowed: false) { _ in } }
     }
 
     // MARK: Pictures
