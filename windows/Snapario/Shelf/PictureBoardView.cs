@@ -242,12 +242,13 @@ sealed class PictureBoardView
     {
         var mine = ++drawing;
         if (pause) await Task.Delay(65);
-        if (mine != drawing || board is not { Result: { } result } on || area.ActualWidth <= 0) return;
+        // One that is being saved is about to close, and is not drawn or focused again on its way out.
+        if (mine != drawing || saving || board is not { Result: { } result } on || area.ActualWidth <= 0) return;
         var item = Dressed(result);
         var pixels = (int)(Math.Max(area.ActualWidth, area.ActualHeight) * (root.XamlRoot?.RasterizationScale ?? 1));
         var options = await store.Exports.Presentation(item);
         var made = await Task.Run(() => Annotator.Stage(item, options, pixels, result.Image, result.Colors));
-        if (mine != drawing || made is not var (image, place)) return;
+        if (mine != drawing || saving || made is not var (image, place)) return;
         stage = new Stage(on.Request.Mode, image.Width / (double)Math.Max(image.Height, 1), place);
         whole.Source = Bitmaps.From(image);
         var wipes = result.Before is not null;
@@ -407,6 +408,7 @@ sealed class PictureBoardView
         if (!(Request() is { } now && now.Equals(snapshot)) || store.Disk.Keep(data, size.Item1, size.Item2, name) is not ShelfItem kept)
         {
             Update();
+            _ = Dress();
             await NoteViews.Alert(root, "Couldn’t save this picture", "Try again, or select them again on the shelf.");
             return;
         }
